@@ -1,0 +1,2052 @@
+diff --git a/docs/setup/update.md b/docs/setup/update.md
+index 10a6c2e8f8..be0b71f222 100644
+--- a/docs/setup/update.md
++++ b/docs/setup/update.md
+@@ -12,7 +12,7 @@ An update compares three things: the release your tree came from (recorded in
+ | --- | --- |
+ | `.github/atomaton-runtime/` and `.github/workflows/` (the machinery) | **Replaced** with the release's own files, byte for byte. A file you had edited there is replaced too. |
+ | `.github/atomaton-release.json` (the version ledger) | **Replaced** with the release's, after the update has read it to learn where you came from. |
+-| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). Taking any of it is your own commit. |
++| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). A diff too long for the body goes on in comments on the pull request; while the body says it is not all there, read the two releases instead. Taking any of it is your own commit. |
+ | Anything no release ships: your own workflows, skills you added, scripts you keep in `.github/atomaton/scripts/` | **Never looked at**, so never written or deleted. |
+ 
+ The release's copy of the machinery stands after the update even where you had changed it.
+@@ -112,14 +112,36 @@ does the checking, so a new rule protects the updates after the one that brings
+ branch, with no secret. A red result in either stage blocks the merge. A release that
+ drops one of your `checks` entries is also left for a person to merge.
+ 
++A release that changes what your agents are instructed by (`agent-definitions/`, `delegates/`,
++`skills/` or `prompt-template.md`) is never merged by the machinery. The `engineer` agent is
++started on the update branch, once, to take the change into your definitions: it keeps what you
++added and changed, fixes calls to tools the release removed, and reports what it left out. It
++hands a change to `reviewer`, and a person merges, also when nothing needed changing. A change to
++`config.yaml`, `models.yaml`, `rulesets/` or `README.md` alone does not count. With no
++`engineer` definition, or when the request cannot be posted, the pull request says so and a
++person takes the change in. There is no setting for this.
++
++While the body says the definitions' diff is not all there (`definition-diff=incomplete`), or the
++body cannot be read, `engineer` is not started for either reason here or below, and the machinery
++does not merge the pull request.
++
+ When the update's CI is red and the thread names nobody, the `engineer` agent is started
+ once (not while a run is working on the pull request, or after one handed it back to a
+-person), on the update branch. A comment carrying `atomaton:update-repair`, the end of the
++person), on the update branch. Where the same verdict also starts it for changed agent
++instructions, both are asked in one comment. A comment carrying `atomaton:update-repair`, the end of the
+ failed job's log and a brief says what to fix: only `.github/atomaton/` and your own code,
+ the cause first looked for in the body's `## 定義の差分`, and a fault in the release itself
+ handed back to a person. A second red, or a project with no `engineer` definition, mentions
+ a person as for any other pull request. There is no setting for this.
+ 
++## Older update pull requests
++
++Opening (or rewriting) an update pull request closes the open ones for older releases, with a
++link to the newer one, and closes their follow-up issues. Their branches are kept. A closed one
++counts as declined, for its own release only. One that carries a commit whose author or
++committer is not `atomaton[bot]` (a person's, or `engineer`'s), or whose commits cannot be read,
++stays open: a comment there names the newer pull request, and you close it.
++
+ ## Appendix: by hand
+ 
+ For a machine without bun. The workflow overwrites the machinery with the release's own files and leaves your
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 31f223e559..5cc31bc067 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -487,6 +487,12 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
+  * what keeps the automatic repair to one per pull request.
+  */
+ export const UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
++/**
++ * On the comment that starts the engineer to take a release's changes to the agent
++ * instructions in. Apart from the repair's mark, so that asking for this leaves a later
++ * red its one repair.
++ */
++export const UPDATE_ADOPT_TAG = stringTag("update-adopt", "requested");
+ /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
+ export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
+ 
+@@ -816,6 +822,19 @@ export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{
+  */
+ export const DECLINED_UPDATE_TAG = stringTag("update-declined", "[A-Za-z0-9][A-Za-z0-9._+-]*");
+ 
++/**
++ * A pull request comment that carries one continuation of the definitions' diff; the value
++ * is its place among them, from 1. The update reads it back so a second run posts no part
++ * twice, and the context rebuild never drops a comment that has it.
++ */
++export const DEFINITION_DIFF_PART_TAG = numericTag("definition-diff-part");
++
++/**
++ * On an update pull request's BODY: the definitions' diff is not all on the pull request,
++ * or nothing has confirmed that it is. A reader hands such a pull request to a person.
++ */
++export const DEFINITION_DIFF_TAG = stringTag("definition-diff", "incomplete");
++
+ /**
+  * The notice saying a run's session could not be saved — so the store still holds
+  * whatever an earlier run left there, and the next run here continues from that.
+diff --git a/src/domain/machinery/final-verdict.test.ts b/src/domain/machinery/final-verdict.test.ts
+index 7f687e7845..3252675a10 100644
+--- a/src/domain/machinery/final-verdict.test.ts
++++ b/src/domain/machinery/final-verdict.test.ts
+@@ -114,24 +114,36 @@ describe("whether the machinery merges the update pull request", () => {
+   const doesNot = checksVerdict(configWith(["verify"]), configWith([]));
+ 
+   test("nothing replaced and a green that covers this tree: merge", () => {
+-    expect(updateMergeVerdict({ localDifferences: 0, checks: decides })).toEqual({ merge: true, why: "" });
++    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: decides })).toEqual({ merge: true, why: "" });
+   });
+ 
+   test("a replaced path holds the merge back, and says which work it waits for", () => {
+-    const decision = updateMergeVerdict({ localDifferences: 2, checks: decides });
++    const decision = updateMergeVerdict({ localDifferences: 2, instructionsChanged: false, checks: decides });
+     expect(decision.merge).toBe(false);
+     expect(decision.why).toContain("2 path(s)");
+     expect(decision.why).toContain("follow-up");
+   });
+ 
++  test("a definitions' diff that is not all on the pull request holds it back", () => {
++    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, diffIncomplete: true, checks: decides });
++    expect(decision.merge).toBe(false);
++    expect(decision.why).toContain("diff");
++  });
++
+   test("a green planned from a list the release drops holds it back too", () => {
+-    const decision = updateMergeVerdict({ localDifferences: 0, checks: doesNot });
++    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: doesNot });
+     expect(decision.merge).toBe(false);
+     expect(decision.why).toBe(doesNot.why);
+   });
+ 
++  test("a release that changes what the agents are instructed by is a person's to merge", () => {
++    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: true, checks: decides });
++    expect(decision.merge).toBe(false);
++    expect(decision.why).toContain("a person merges");
++  });
++
+   test("both at once: the replaced path is what the run says first", () => {
+-    const decision = updateMergeVerdict({ localDifferences: 1, checks: doesNot });
++    const decision = updateMergeVerdict({ localDifferences: 1, instructionsChanged: false, checks: doesNot });
+     expect(decision.merge).toBe(false);
+     expect(decision.why).toContain("follow-up");
+   });
+diff --git a/src/domain/machinery/final-verdict.ts b/src/domain/machinery/final-verdict.ts
+index e7837de0cb..bf342705c7 100644
+--- a/src/domain/machinery/final-verdict.ts
++++ b/src/domain/machinery/final-verdict.ts
+@@ -212,10 +212,20 @@ export interface MergeDecision {
+  * the final form.
+  */
+ export function updateMergeVerdict(input: {
++  /** The definitions' diff is not all on the pull request, so a person reads it. */
++  readonly diffIncomplete?: boolean;
+   /** `plan.localDifferences.length`: paths the overwrite replaced with the release's copy. */
+   readonly localDifferences: number;
++  /** The release changes text an agent is instructed by (`isAgentInstructionPath`). */
++  readonly instructionsChanged: boolean;
+   readonly checks: ChecksVerdict;
+ }): MergeDecision {
++  if (input.diffIncomplete) {
++    return {
++      merge: false,
++      why: "the definitions' diff is not all on the pull request, so nobody can have judged it from there",
++    };
++  }
+   if (input.localDifferences > 0) {
+     return {
+       merge: false,
+@@ -224,6 +234,12 @@ export function updateMergeVerdict(input: {
+         `issue names them — the merge follows the commits that restore them`,
+     };
+   }
++  if (input.instructionsChanged) {
++    return {
++      merge: false,
++      why: "the release changes what the agents are instructed by, so a person merges once this tree's definitions have taken it in",
++    };
++  }
+   if (!input.checks.headDecides) {
+     return { merge: false, why: input.checks.why };
+   }
+diff --git a/src/domain/machinery/machinery-code.test.ts b/src/domain/machinery/machinery-code.test.ts
+index 5fd7887208..287b434e67 100644
+--- a/src/domain/machinery/machinery-code.test.ts
++++ b/src/domain/machinery/machinery-code.test.ts
+@@ -22,6 +22,7 @@ import { join } from "node:path";
+ import {
+   DEFINITION_PATHS,
+   MACHINERY_OVERWRITE_EXCEPTIONS,
++  isAgentInstructionPath,
+   isDefinitionPath,
+   isMachineryCodePath,
+   isOverwrittenByUpdate,
+@@ -121,3 +122,20 @@ describe("what an update merges", () => {
+     expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/rulesets`);
+   });
+ });
++
++describe("which changes an agent has to take in", () => {
++  test("definitions, delegates, skills and the prompt template, and nothing else a project tunes", () => {
++    const paths = [
++      "agent-definitions/engineer.md",
++      "delegates/delegate/agent.md",
++      "skills/testing/SKILL.md",
++      "prompt-template.md",
++      "config.yaml",
++      "models.yaml",
++      "rulesets/main.json",
++      "README.md",
++      "skills-old/testing/SKILL.md",
++    ].map((path) => `${USER_ROOT}/${path}`);
++    expect(paths.filter(isAgentInstructionPath)).toEqual(paths.slice(0, 4));
++  });
++});
+diff --git a/src/domain/machinery/machinery-code.ts b/src/domain/machinery/machinery-code.ts
+index 2703d6435a..641c75d4e0 100644
+--- a/src/domain/machinery/machinery-code.ts
++++ b/src/domain/machinery/machinery-code.ts
+@@ -144,3 +144,14 @@ export const DEFINITION_PATHS = [
+ export function isDefinitionPath(path: string): boolean {
+   return DEFINITION_PATHS.some((entry) => path === entry || path.startsWith(`${entry}/`));
+ }
++
++/**
++ * Whether `path` is text an agent is instructed by: a release that changes one leaves the
++ * tree's own copy calling what the new machinery may no longer have. Narrower than
++ * `isDefinitionPath`, whose settings and rules say nothing to an agent.
++ */
++export function isAgentInstructionPath(path: string): boolean {
++  return [AGENT_DEFINITIONS_DIR, DELEGATES_DIR, SKILLS_DIR, PROMPT_TEMPLATE].some(
++    (entry) => path === entry || path.startsWith(`${entry}/`),
++  );
++}
+diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
+index 6fa420f563..1c6f11b289 100644
+--- a/src/domain/work/pr-validation.test.ts
++++ b/src/domain/work/pr-validation.test.ts
+@@ -687,3 +687,49 @@ describe("requestToStart", () => {
+     }
+   });
+ });
++
++describe("an update pull request whose release changed the agent instructions", () => {
++  const update = {
++    updatePull: true,
++    instructionsChanged: true,
++    repairAgent: addressed("engineer"),
++    engineerAgent: undefined,
++    hold: { kind: "free" as const },
++  };
++  const judged = (conclusion: string, extra: object = {}) => decideValidationOutcome({ conclusion, ...update, ...extra });
++  const started = (outcome: ReturnType<typeof judged>) => [
++    outcome.adopt && addresseeName(outcome.adopt),
++    outcome.repair && addresseeName(outcome.repair),
++  ];
++
++  test("starts the engineer on green, and on red together with the repair", () => {
++    expect(started(judged("success"))).toEqual(["engineer", undefined]);
++    expect(started(judged("failure"))).toEqual(["engineer", "engineer"]);
++    expect(started(judged("failure", { deliverableProblems: ["x"] }))).toEqual(["engineer", "engineer"]);
++    expect(judged("failure").handOver).toBeUndefined();
++  });
++
++  test("once: a later red is still owed the one repair", () => {
++    expect(started(judged("success"))).toEqual(["engineer", undefined]);
++    expect(started(judged("success", { adoptCalled: true }))).toEqual([undefined, undefined]);
++    expect(started(judged("failure", { adoptCalled: true }))).toEqual([undefined, "engineer"]);
++  });
++
++  test("starts nobody where the thread is not waiting for the work", () => {
++    expect(started(judged("success", { hold: { kind: "parked" } }))[0]).toBe("engineer");
++    for (const kind of ["in-flight", "with-person", "unreadable"] as const) {
++      expect(judged("success", { hold: { kind } }).adopt, kind).toBeUndefined();
++    }
++  });
++
++  test("says so where there is no engineer to start", () => {
++    expect(judged("success", { repairAgent: undefined }).adoptUnstarted).toBe(true);
++    expect(judged("failure", { repairAgent: undefined }).adoptUnstarted).toBe(true);
++  });
++
++  test("starts nobody without a change, or for a pull request that is not an update", () => {
++    expect(judged("success").adopt).toBeDefined();
++    expect(judged("success", { instructionsChanged: false }).adopt).toBeUndefined();
++    expect(judged("success", { updatePull: false }).adopt).toBeUndefined();
++  });
++});
+diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
+index 52094f08f4..73da02a4d4 100644
+--- a/src/domain/work/pr-validation.ts
++++ b/src/domain/work/pr-validation.ts
+@@ -121,6 +121,13 @@ export interface ValidationOutcome {
+    * only then is `next` known.
+    */
+   repair?: Addressee;
++  /**
++   * The agent to start so that this tree's definitions take the release's changes in.
++   * Posted by the caller like `repair`, and as one comment with it when both are set.
++   */
++  adopt?: Addressee;
++  /** `adopt` is owed and there is no agent to start: a person has to be told. */
++  adoptUnstarted?: boolean;
+   /**
+    * Who runs next, when anybody does, and the request that asks for it. Absent hands
+    * back to a person.
+@@ -250,7 +257,11 @@ export interface ValidationInput {
+   repairAgent?: Addressee;
+   /** Whether this pull request has already been handed to the repair agent once. */
+   repairCalled?: boolean;
+-  /** Whose turn the pull request is in (`verdictHold`). Read for the repair only; absent starts none. */
++  /** The release this update takes changes text an agent is instructed by. */
++  instructionsChanged?: boolean;
++  /** Whether that agent has already been asked to take those changes in. */
++  adoptCalled?: boolean;
++  /** Whose turn the pull request is in (`verdictHold`). Read for `repair` and `adopt` only; absent starts neither. */
+   hold?: ThreadHold;
+ }
+ 
+@@ -441,7 +452,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   const turnIsOpen = input.hold?.kind === "free" || input.hold?.kind === "parked";
+   const repair =
+     turnIsOpen && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
+-  const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
++  const adoptOwed =
++    turnIsOpen && !handedOn && input.updatePull === true && input.instructionsChanged === true && !input.adoptCalled;
++  const adopt = adoptOwed ? input.repairAgent : undefined;
++  const unstarted = adoptOwed && adopt === undefined ? { adoptUnstarted: true } : {};
++  const adoptNote =
++    adopt === undefined
++      ? ""
++      : `${addresseeName(adopt)} was started to take the release's changes to the agent instructions in.`;
++  const repairNote =
++    repair === undefined
++      ? ""
++      : adopt === undefined
++        ? `${addresseeName(repair)} was started to repair this update pull request.`
++        : `${addresseeName(repair)} was started to repair this update pull request and to take the release's changes to the agent instructions in.`;
++  // What a verdict on the tree itself starts unasked; a verdict that judged nothing spreads none of it.
++  const starts = { ...(repair === undefined ? {} : { repair }), ...(adopt === undefined ? {} : { adopt }) };
++  const startNote = repair === undefined ? adoptNote : repairNote;
+ 
+   // First of all, because it is the one answer that was never about the work: the rules the
+   // tree would be judged by could not be established, so there is no problem list and no
+@@ -509,12 +536,13 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   if (deliverableProblems.length > 0) {
+     const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
+     const headline = `.github/atomaton/ is not internally consistent (${count}), so CI was not run.`;
+-    if (repair !== undefined) {
+-      return { verdict: "deliverable-invalid", repair, summary: `${headline} ${repairNote}` };
++    if (startNote !== "") {
++      return { verdict: "deliverable-invalid", ...starts, summary: `${headline} ${startNote}` };
+     }
+     return {
+       verdict: "deliverable-invalid",
+       ...next,
++      ...unstarted,
+       summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+     };
+   }
+@@ -533,8 +561,12 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     if (handedOn) {
+       return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.${exemptClause}` };
+     }
++    if (adopt !== undefined) {
++      return { verdict: "passed", adopt, summary: `CI concluded ${normalised}. ${adoptNote}${exemptClause}` };
++    }
+     return {
+       verdict: "passed",
++      ...unstarted,
+       summary: `CI concluded ${normalised}, and nothing was dispatched: ${notStartedBecause(request)}.${exemptClause}`,
+     };
+   }
+@@ -559,13 +591,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
+   }
+   const lead = `CI concluded ${normalised}.`;
+-  if (repair !== undefined) {
+-    return { verdict: "failed", repair, summary: `${lead} ${repairNote}` };
++  if (startNote !== "") {
++    return { verdict: "failed", ...starts, summary: `${lead} ${startNote}` };
+   }
+   const why = `Nobody was dispatched to fix it. Why: ${notStartedBecause(request)}.`;
+   const clause = `${why}${askFor(engineerAgent)}`;
+   return {
+     verdict: "failed",
++    ...unstarted,
+     handOver: { lead, clause },
+     summary: `${lead} ${clause}`,
+   };
+diff --git a/src/entrypoints/local/update.test.ts b/src/entrypoints/local/update.test.ts
+index a5caf13a92..46e7e6c447 100644
+--- a/src/entrypoints/local/update.test.ts
++++ b/src/entrypoints/local/update.test.ts
+@@ -149,6 +149,16 @@ describe("a run that goes through", () => {
+     expect(r.stderr).toContain("https://github.com/owner/repo/pull/9");
+   });
+ 
++  test("a release that changes a skill is judged by the same trailers, and the body says a person merges", () => {
++    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
++    const r = run(dir, { target: { ...TARGET_FILES, ".github/atomaton/skills/testing/SKILL.md": "new upstream\n" } });
++    expect(r.status).toBe(0);
++    const message = spawnSync("git", ["--git-dir", bare, "log", "-1", "--format=%(trailers)", BRANCH], { encoding: "utf8", env: hermeticEnv() }).stdout;
++    expect(message).toContain("Atomaton-From: v0.1.0");
++    const created = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
++    expect(created[created.indexOf("--body") + 1]).toContain("`engineer` is started");
++  });
++
+   test("stops at the pull request: no waiting for checks, no merge", () => {
+     const { dir } = onAFeatureBranch();
+     const r = run(dir);
+diff --git a/src/entrypoints/machinery/fetch-events.ts b/src/entrypoints/machinery/fetch-events.ts
+index c7b3e212fb..07c834b6df 100644
+--- a/src/entrypoints/machinery/fetch-events.ts
++++ b/src/entrypoints/machinery/fetch-events.ts
+@@ -37,7 +37,7 @@ import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
+ import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+ import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
+ import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
+-import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
+ import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
+ import { isNodeType } from "../../domain/work/node-type.ts";
+ import { truncationMarker } from "./lib/diff-truncation.ts";
+@@ -84,6 +84,11 @@ export interface GithubEvent {
+    * comment, and the tag is gone by the time the file is read.
+    */
+   agent?: string;
++  /**
++   * Never dropped when a rebuilt conversation is cut to size. Read from the RAW body,
++   * for the same reason as `llm_context`.
++   */
++  pinned?: boolean;
+   created_at: string;
+   sha?: string;
+ }
+@@ -541,6 +546,8 @@ function main(): void {
+       ...event,
+       llm_context: LLM_CONTEXT_TAG.readProse(event.content),
+       agent: AGENT_TAG.readProse(event.content),
++      // A continuation of a definitions' diff: the agent edits from the whole of it.
++      ...(DEFINITION_DIFF_PART_TAG.hasProse(event.content) ? { pinned: true } : {}),
+       content: withoutTags(event.content),
+     };
+   });
+diff --git a/src/entrypoints/machinery/lib/definition-diff-comments.ts b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+new file mode 100644
+index 0000000000..d119fe0d3c
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+@@ -0,0 +1,68 @@
++/**
++ * definition-diff-comments.ts — the rest of a definitions' diff, as comments on the update
++ * pull request.
++ */
++import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/comments.ts";
++import { listComments, type Comment } from "../../../adapters/github/comment-list.ts";
++import { DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
++import { actorOfUserType } from "../../../adapters/github/actor.ts";
++import { fencedDiff } from "./definition-diff.ts";
++
++function commentFor(part: string, number: number, of: number): string {
++  return [DEFINITION_DIFF_PART_TAG.write(number), `定義の差分の続き ${number}/${of}`, "", fencedDiff(part)].join("\n");
++}
++
++/** A part the diff no longer has: no agent reads it, and its number lets a later run reuse it. */
++function retired(number: number): string {
++  return [DEFINITION_DIFF_PART_TAG.write(number), LLM_CONTEXT_TAG.write("exclude"), "この続きは、今の定義の差分にはありません。"].join("\n");
++}
++
++/**
++ * Put each of `parts` on pull request `pr`, once however often this runs: a comment already
++ * holding the same words is left alone, and one the machinery wrote for the same place with
++ * other words is rewritten, and one numbered past the last part is retired. False when any
++ * of that could not be confirmed.
++ */
++export function postDiffComments(
++  repo: string,
++  pr: number,
++  parts: readonly string[],
++  log: (line: string) => void,
++): boolean {
++  let existing: Comment[];
++  try {
++    existing = listComments(repo, pr);
++  } catch (error) {
++    // Posting without knowing what is there could repeat every part.
++    log(`WARN could not read the comments on #${pr}: ${(error as Error).message}`);
++    return false;
++  }
++  let confirmed = true;
++  for (const comment of existing) {
++    const number = DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "");
++    if (number === undefined || number <= parts.length || actorOfUserType(comment.user?.type) === "person") continue;
++    const body = retired(number);
++    if (comment.body?.trimEnd() === body) continue;
++    const rewritten = updateCommentDetailed(repo, comment.id, body);
++    if (!rewritten.ok) {
++      log(`WARN could not retire part ${number} of the definitions' diff on #${pr}: ${rewritten.stderr.trim()}`);
++      confirmed = false;
++    }
++  }
++  for (const [index, part] of parts.entries()) {
++    const number = index + 1;
++    const body = commentFor(part, number, parts.length);
++    if (existing.some((comment) => comment.body?.trimEnd() === body.trimEnd())) continue;
++    const stale = existing.find(
++      (comment) =>
++        actorOfUserType(comment.user?.type) !== "person" &&
++        DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "") === number,
++    );
++    const posted = stale ? updateCommentDetailed(repo, stale.id, body) : commentOnDetailed(repo, pr, body);
++    if (!posted.ok) {
++      log(`WARN could not post part ${number} of the definitions' diff on #${pr}: ${posted.stderr.trim()}`);
++      return false;
++    }
++  }
++  return confirmed;
++}
+diff --git a/src/entrypoints/machinery/lib/definition-diff.test.ts b/src/entrypoints/machinery/lib/definition-diff.test.ts
+index c9ce66ffb4..0a7290fb95 100644
+--- a/src/entrypoints/machinery/lib/definition-diff.test.ts
++++ b/src/entrypoints/machinery/lib/definition-diff.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { definitionDiff } from "./definition-diff.ts";
++import { definitionDiff, splitDefinitionDiff } from "./definition-diff.ts";
+ 
+ const CONFIG = ".github/atomaton/config.yaml";
+ const SKILL = ".github/atomaton/skills/delivery/conventions/SKILL.md";
+@@ -33,3 +33,62 @@ describe("the definitions' diff between two releases", () => {
+     expect(diff).not.toContain(RUNTIME);
+   });
+ });
++
++/** GitHub's limit for one body or comment, in characters. */
++const GITHUB_LIMIT = 65_536;
++/** One argument of a command holds 131072 bytes on Linux, and `gh` takes a body as one. */
++const ARGUMENT_BYTES = 131_072;
++
++/** The diff of one new definition per entry, each `lines` numbered lines of `filler`. */
++function diffOf(lines: readonly number[], filler = "x".repeat(60)): string {
++  const to = new Map(
++    lines.map((count, file) => [
++      `.github/atomaton/skills/demo/part-${file}.md`,
++      Array.from({ length: count }, (_, line) => `${file}:${line} ${filler}\n`).join(""),
++    ]),
++  );
++  return definitionDiff(new Map(), to);
++}
++
++function expectWholeAndPostable(diff: string): readonly string[] {
++  const { body, comments } = splitDefinitionDiff(diff);
++  expect([body, ...comments].join("")).toBe(diff);
++  for (const part of [body, ...comments]) {
++    expect(part.length).toBeLessThan(GITHUB_LIMIT);
++    expect(Buffer.byteLength(part)).toBeLessThan(ARGUMENT_BYTES);
++  }
++  return comments;
++}
++
++describe("a long definitions' diff", () => {
++  test("is returned whole", () => {
++    const diff = diffOf([2_000]);
++    expect(diff).toContain("+0:1999 ");
++  });
++
++  test("that fits the body stays there, with no comment", () => {
++    const diff = diffOf([10, 10]);
++    expect(splitDefinitionDiff(diff)).toEqual({ body: diff, comments: [] });
++  });
++
++  test("over the limit is cut where a file begins", () => {
++    const comments = expectWholeAndPostable(diffOf([400, 400, 400, 400, 400, 400]));
++    expect(comments.length).toBeGreaterThan(0);
++    for (const part of comments) expect(part.startsWith("diff --git ")).toBe(true);
++  });
++
++  test("of one file over the limit is cut where a line begins", () => {
++    const diff = diffOf([3_000]);
++    const comments = expectWholeAndPostable(diff);
++    expect(comments.length).toBeGreaterThan(1);
++    for (const part of comments) expect(part.startsWith("+0:")).toBe(true);
++  });
++
++  test("of one line over the limit is still all there", () => {
++    expect(expectWholeAndPostable(diffOf([1], "y".repeat(200_000))).length).toBeGreaterThan(1);
++  });
++
++  test("in Japanese is cut by its size in bytes too", () => {
++    expect(expectWholeAndPostable(diffOf([3_000], "定義".repeat(20))).length).toBeGreaterThan(1);
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/definition-diff.ts b/src/entrypoints/machinery/lib/definition-diff.ts
+index 61be6f6b68..e935fa881d 100644
+--- a/src/entrypoints/machinery/lib/definition-diff.ts
++++ b/src/entrypoints/machinery/lib/definition-diff.ts
+@@ -9,10 +9,21 @@
+ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+-import { isDefinitionPath } from "../../../domain/machinery/machinery-code.ts";
++import { isAgentInstructionPath, isDefinitionPath } from "../../../domain/machinery/machinery-code.ts";
+ 
+-/** A pull request body holds 65536 characters; the rest of the body needs room. */
+-const MAX_DIFF_CHARS = 40_000;
++/** A size in both the units that limit a body: GitHub counts characters, the command line bytes. */
++interface Size {
++  readonly chars: number;
++  readonly bytes: number;
++}
++
++/**
++ * GitHub refuses a body or comment over 65536 characters, and `gh` takes one as a single
++ * argument, which Linux caps at 131072 bytes — Japanese reaches that first. What is left
++ * under the two goes to the fence, and in the pull request body to its other sections.
++ */
++const BODY_ROOM: Size = { chars: 40_000, bytes: 90_000 };
++const COMMENT_ROOM: Size = { chars: 60_000, bytes: 120_000 };
+ 
+ function writeSide(root: string, files: ReadonlyMap<string, string>): void {
+   for (const [path, content] of files) {
+@@ -32,6 +43,61 @@ export function changedDefinitionPaths(
+   return [...paths].filter((path) => isDefinitionPath(path) && from.get(path) !== to.get(path)).sort();
+ }
+ 
++/** Whether the two releases disagree about anything an agent is instructed by. */
++export function changesAgentInstructions(from: ReadonlyMap<string, string>, to: ReadonlyMap<string, string>): boolean {
++  return changedDefinitionPaths(from, to).some(isAgentInstructionPath);
++}
++
++/** A diff as the pull request carries it: what its body holds, then one string per comment. */
++export interface SplitDiff {
++  readonly body: string;
++  readonly comments: readonly string[];
++}
++
++/** Where a diff may be cut, coarsest first: at a file, at a line, at a character. */
++const CUTS: readonly ((piece: string) => readonly string[])[] = [
++  (diff) => diff.split(/^(?=diff --git )/m),
++  (file) => file.split(/(?<=\n)/),
++  (line) => Array.from(line),
++];
++
++/**
++ * Cut `diff` into what the body holds and what each comment holds. Joined in order they
++ * are `diff` again. A piece is cut finer only when it would not fit a comment of its own,
++ * or when nothing has gone into the body yet.
++ */
++export function splitDefinitionDiff(diff: string): SplitDiff {
++  const parts: string[] = [];
++  let current = "";
++  let used: Size = { chars: 0, bytes: 0 };
++  const fits = (size: Size, room: Size) => size.chars <= room.chars && size.bytes <= room.bytes;
++  const add = (piece: string, level: number): void => {
++    const size = { chars: piece.length, bytes: Buffer.byteLength(piece) };
++    const total = { chars: used.chars + size.chars, bytes: used.bytes + size.bytes };
++    if (fits(total, parts.length === 0 ? BODY_ROOM : COMMENT_ROOM)) {
++      current += piece;
++      used = total;
++    } else if (current !== "" && fits(size, COMMENT_ROOM)) {
++      parts.push(current);
++      current = piece;
++      used = size;
++    } else {
++      for (const finer of CUTS[level]!(piece)) add(finer, level + 1);
++    }
++  };
++  for (const file of CUTS[0]!(diff)) add(file, 1);
++  const [body = "", ...comments] = [...parts, current];
++  return { body, comments };
++}
++
++/** `part` as a fenced diff, under a fence longer than any run of backticks inside it. */
++export function fencedDiff(part: string): string {
++  const longest = Math.max(2, ...[...part.matchAll(/`+/g)].map((run) => run[0].length));
++  const fence = "`".repeat(longest + 1);
++  // One newline only: a diff's blank context line is a line holding a space, and trimming would drop it.
++  return `${fence}diff\n${part.replace(/\n$/, "")}\n${fence}`;
++}
++
+ /**
+  * The unified diff of the definitions from `from` to `to`, or "" when they are the same.
+  *
+@@ -58,10 +124,7 @@ export function definitionDiff(
+     if ((run.exitCode ?? 2) > 1) {
+       throw new Error(`git diff failed: ${run.stderr?.toString("utf8").trim() ?? ""}`);
+     }
+-    const text = run.stdout?.toString("utf8") ?? "";
+-    return text.length > MAX_DIFF_CHARS
+-      ? `${text.slice(0, MAX_DIFF_CHARS)}\n… (diff truncated at ${MAX_DIFF_CHARS} characters)\n`
+-      : text;
++    return run.stdout?.toString("utf8") ?? "";
+   } finally {
+     rmSync(work, { recursive: true, force: true });
+   }
+diff --git a/src/entrypoints/machinery/lib/rebuild-budget.ts b/src/entrypoints/machinery/lib/rebuild-budget.ts
+index ce2862caa0..d7f3147094 100644
+--- a/src/entrypoints/machinery/lib/rebuild-budget.ts
++++ b/src/entrypoints/machinery/lib/rebuild-budget.ts
+@@ -6,10 +6,10 @@
+  * agent says a word. This bounds that one input. A conversation that is continued is
+  * never cut here: shrinking a saved one is atoma's compaction, not this.
+  *
+- * Kept whatever the size: the issue body, the current pull request's body, and the
+- * newest comments. Dropped, oldest first, until the rest fits: every other event. A
+- * diff goes last of those because it is the biggest and the one the agent can re-read
+- * itself, but an old comment is worth less than the diff of the work in hand.
++ * Kept whatever the size: the issue body, the current pull request's body, the newest
++ * comments, and every pinned event. Dropped, oldest first, until the rest fits: every
++ * other event. A diff goes last of those because it is the biggest and the one the agent
++ * can re-read itself, but an old comment is worth less than the diff of the work in hand.
+  */
+ import type { GithubEvent } from "../fetch-events.ts";
+ 
+@@ -32,6 +32,7 @@ function mustKeep(events: GithubEvent[]): Set<GithubEvent> {
+   const keep = new Set<GithubEvent>();
+   if (events.length === 0) return keep;
+   keep.add(events[0]!);
++  for (const e of events.filter((e) => e.pinned)) keep.add(e);
+   // On a pull request the thread opens with the current pull request; on an issue
+   // it is the newest linked one.
+   const prs = events.filter((e) => e.event_type === "pr_opened");
+diff --git a/src/entrypoints/machinery/lib/superseded-updates.ts b/src/entrypoints/machinery/lib/superseded-updates.ts
+new file mode 100644
+index 0000000000..6c003f90da
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/superseded-updates.ts
+@@ -0,0 +1,116 @@
++/**
++ * superseded-updates.ts — the older update pull requests, once a newer one is open.
++ *
++ * Each is closed (its branch kept), unless it carries a commit the update run did not
++ * write: that is somebody's work the newer pull request does not have, so it stays open
++ * and is only told of the newer one. A close reads as "this version is declined"
++ * (`prOnHead`), which is per branch and so per version.
++ */
++import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { gh, ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
++import { commentBodies } from "../../../adapters/github/thread.ts";
++import { withLLMContext } from "../../../adapters/github/tags.ts";
++import {
++  UPDATE_BRANCH_PREFIX,
++  followUpMarker,
++  followUpTitleQuery,
++  isUpdateBranch,
++} from "../../../domain/machinery/update-follow-up.ts";
++import { isNewerRelease } from "../verify-update-overwrite.ts";
++import { closeStandingFollowUp } from "./follow-up-issue.ts";
++
++interface Superseding {
++  readonly repo: string;
++  /** The newer pull request and the release it takes. */
++  readonly pr: number;
++  readonly tag: string;
++  /** The identity the update run commits as; any other author or committer is somebody else. */
++  readonly machineryEmail: string;
++  readonly log: (line: string) => void;
++}
++
++interface Listed {
++  number?: number;
++  headRefName?: string;
++  isCrossRepository?: boolean;
++}
++
++interface Commit {
++  commit?: { author?: { email?: string }; committer?: { email?: string } };
++}
++
++/** Close, or tell, every open update pull request for a release older than `tag`. */
++export function supersedeOlderUpdates(newer: Superseding): void {
++  const { repo, log } = newer;
++  const listed = ghRead(
++    "pr", "list", "--repo", repo, "--state", "open", "--limit", "200",
++    "--json", "number,headRefName,isCrossRepository",
++  );
++  let open: Listed[];
++  try {
++    if (listed.code !== 0) throw new Error(listed.stderr.trim() || `gh exited ${listed.code}`);
++    open = JSON.parse(listed.stdout || "[]") as Listed[];
++  } catch (error) {
++    log(`WARN could not look for older update pull requests: ${(error as Error).message}`);
++    return;
++  }
++  for (const { number, headRefName: branch, isCrossRepository } of open) {
++    // A fork's branch can carry any name, so only this repository's are the update's.
++    if (number === undefined || branch === undefined || isCrossRepository !== false || !isUpdateBranch(branch)) continue;
++    const tag = branch.slice(UPDATE_BRANCH_PREFIX.length);
++    if (isNewerRelease(newer.tag, tag) !== true) continue;
++    if (onlyMachineryCommits(newer, number)) close(newer, number, branch, tag);
++    else tellOfNewer(newer, number);
++  }
++}
++
++/** False when anybody else wrote or rewrote a commit, or when that cannot be read. */
++function onlyMachineryCommits({ repo, machineryEmail, log }: Superseding, number: number): boolean {
++  const read = ghRead("api", `repos/${repo}/pulls/${number}/commits`, "--paginate");
++  try {
++    if (read.code !== 0) throw new Error(read.stderr.trim() || `gh exited ${read.code}`);
++    const commits = splitConcatenatedJson(read.stdout).flat() as Commit[];
++    return (
++      commits.length > 0 &&
++      commits.every(({ commit }) => commit?.author?.email === machineryEmail && commit.committer?.email === machineryEmail)
++    );
++  } catch (error) {
++    log(`WARN could not read the commits of #${number}: ${(error as Error).message}`);
++    return false;
++  }
++}
++
++function close({ repo, pr, tag: newTag, log }: Superseding, number: number, branch: string, tag: string): void {
++  const closed = gh(
++    "pr", "close", String(number), "--repo", repo, "--comment",
++    withLLMContext("exclude", `Superseded by #${pr}, which takes ${newTag}. The branch \`${branch}\` is kept.`),
++  );
++  if (closed.code !== 0) {
++    log(`WARN could not close #${number}: ${closed.stderr.trim() || `gh exited ${closed.code}`}`);
++    return;
++  }
++  log(`closed #${number}: superseded by #${pr}`);
++  // Its follow-up asks for work on a branch nobody will merge; the newer pull request
++  // gets its own from its validation.
++  closeStandingFollowUp(
++    { repo, query: followUpTitleQuery(tag), marker: followUpMarker(branch, tag) },
++    withLLMContext("exclude", `#${number} was closed as superseded by #${pr} (${newTag}), so this is no longer asked for there.`),
++  );
++}
++
++/** Said once: the same newer pull request gives the same words. */
++function tellOfNewer({ repo, pr, tag, log }: Superseding, number: number): void {
++  const said = withLLMContext(
++    "exclude",
++    `#${pr} takes ${tag}, a newer release than this pull request's. This one carries commits the update did not ` +
++      `write (or its commits could not be read), so it is left open: bring anything still needed over to #${pr}, ` +
++      "then close this one.",
++  );
++  try {
++    if (commentBodies(repo, number).includes(said)) return;
++  } catch (error) {
++    log(`WARN could not read #${number} to check whether this was already said: ${(error as Error).message}`);
++  }
++  const told = commentOnDetailed(repo, number, said);
++  if (!told.ok) log(`WARN could not comment on #${number}: ${told.stderr.trim()}`);
++}
+diff --git a/src/entrypoints/machinery/lib/update-follow-up.ts b/src/entrypoints/machinery/lib/update-follow-up.ts
+index ce374b4f99..034063cd39 100644
+--- a/src/entrypoints/machinery/lib/update-follow-up.ts
++++ b/src/entrypoints/machinery/lib/update-follow-up.ts
+@@ -23,6 +23,7 @@
+  */
+ import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
+ import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
++import { changesAgentInstructions } from "./definition-diff.ts";
+ import { git } from "./git-read.ts";
+ import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
+ import type { ReleaseLookup } from "./release-files.ts";
+@@ -48,10 +49,11 @@ export interface FollowUpFiling {
+  *
+  * A tree whose overwrite replaced nothing writes nothing: that update is complete, and
+  * an issue saying so would be one per release forever.
++ *
++ * `instructionsChanged` rides on the answer because the two releases are read here, and
++ * once is enough. A release that could not be read is `done: false`, never "unchanged".
+  */
+-export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+-  const nothing = { done: true, number: 0, opened: false } as const;
+-
++export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome & { readonly instructionsChanged?: true } {
+   const read = overwrittenByTheUpdate({
+     root: filing.headTree,
+     ...(filing.release ? { release: filing.release } : {}),
+@@ -66,6 +68,10 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+     );
+     return { done: false, why: read.why };
+   }
++  const changed = changesAgentInstructions(read.base.files, read.target.files)
++    ? ({ instructionsChanged: true } as const)
++    : {};
++  const nothing = { done: true, number: 0, opened: false, ...changed } as const;
+   const left = modifiedLeftovers({ root: filing.headTree, base: read.base, target: read.target });
+   if ("why" in left) {
+     // Not an empty list: an issue filed without these would read as the whole of the work.
+@@ -103,11 +109,12 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+     modified,
+     refused,
+   };
+-  return ensureFollowUpIssue({
++  const filed = ensureFollowUpIssue({
+     repo: filing.repo,
+     title: followUpTitle(request.tag),
+     query: followUpTitleQuery(request.tag),
+     marker: followUpMarker(request.branch, request.tag),
+     body: followUpBody(request),
+   });
++  return { ...filed, ...changed };
+ }
+diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
+index b12ad00aed..0275d68b27 100755
+--- a/src/entrypoints/machinery/testing/bin/gh
++++ b/src/entrypoints/machinery/testing/bin/gh
+@@ -9,7 +9,7 @@
+  *     server (and every script THEY spawn in turn) resolves `gh` to this
+  *     file instead of the real CLI.
+  *
+- *   FAKE_GH_RESPONSES = JSON array of { match: string[]; stdout?: string; code?: number; writes?: {name,from}[] }.
++ *   FAKE_GH_RESPONSES = (or `@<path>` of a file holding) a JSON array of { match: string[]; stdout?: string; code?: number; writes?: {name,from}[] }.
+  *     A rule matches a real invocation when EVERY string in `match` is a
+  *     substring of at least one argv element (order-independent, and works
+  *     for combined tokens like "repos/owner/repo/issues/5"). The first
+@@ -42,6 +42,7 @@
+  * FAKE_GH_LOG, so a test using `attempt` must set it -- each invocation is its own
+  * process and the log is the only state they share.
+  */
++import { readFileSync } from "node:fs";
+ import { labelWrites, type LabelWrite } from "../label-writes.ts";
+ 
+ const args = process.argv.slice(2);
+@@ -49,7 +50,7 @@ const args = process.argv.slice(2);
+ const logPath = process.env.FAKE_GH_LOG;
+ let history: string[][] = [];
+ if (logPath) {
+-  const { appendFileSync, readFileSync } = await import("node:fs");
++  const { appendFileSync } = await import("node:fs");
+   appendFileSync(logPath, JSON.stringify(args) + "\n");
+   // Every invocation so far, this one included -- so the first call sees length 1.
+   history = readFileSync(logPath, "utf8")
+@@ -83,7 +84,9 @@ function lastBody(): string {
+   return "";
+ }
+ 
+-const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
++const responses = process.env.FAKE_GH_RESPONSES ?? "[]";
++// `@<path>`: rules too long for one environment variable.
++const rules: Rule[] = JSON.parse(responses.startsWith("@") ? readFileSync(responses.slice(1), "utf8") : responses);
+ 
+ function argvMatches(rule: Rule, argv: string[]): boolean {
+   if (!rule.match.every((needle) => argv.some((a) => a.includes(needle)))) return false;
+diff --git a/src/entrypoints/machinery/testing/fake-gh-env.ts b/src/entrypoints/machinery/testing/fake-gh-env.ts
+index a7c9d76a45..fcad7156df 100644
+--- a/src/entrypoints/machinery/testing/fake-gh-env.ts
++++ b/src/entrypoints/machinery/testing/fake-gh-env.ts
+@@ -57,11 +57,18 @@ export function fakeGhEnv(
+   rules: unknown,
+   logPath: string,
+ ): Record<string, string> {
++  // Linux caps one environment variable at 131072 bytes, so rules near that go by file.
++  let responses = JSON.stringify(rules ?? []);
++  if (Buffer.byteLength(responses) > 100_000) {
++    const file = join(binDir, "fake-gh-rules.json");
++    writeFileSync(file, responses);
++    responses = `@${file}`;
++  }
+   return {
+     // Named, not resolved. See `ghCommand` in `adapters/github/gh.ts`: PATH cannot carry this on
+     // Windows, and the way it failed was to fall through to the real CLI.
+     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+-    FAKE_GH_RESPONSES: JSON.stringify(rules ?? []),
++    FAKE_GH_RESPONSES: responses,
+     FAKE_GH_LOG: logPath,
+     // The guard, and the reason it is not redundant. If a future change reaches the
+     // real `gh` anyway, it finds no usable token and none of the developer's config,
+diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
+index 6eca54474f..a929f0a106 100644
+--- a/src/entrypoints/machinery/update-atomaton.test.ts
++++ b/src/entrypoints/machinery/update-atomaton.test.ts
+@@ -176,6 +176,45 @@ describe("a clean update", () => {
+     expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "checks" || call[1] === "merge"))).toEqual([]);
+   });
+ 
++  test("a release that changes a definition is validated, without the mark that would merge it", () => {
++    const sentFor = (path: string) => {
++      const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
++      const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { target: { ...TARGET_FILES, [path]: "new upstream\n" } });
++      expect(r.status).toBe(0);
++      return {
++        marked: r.ghCalls.some((call) => call.join(" ").includes("context=atomaton/auto-merge")),
++        validated: r.ghCalls.some((call) => call[0] === "workflow" && call.includes("atomaton-validate-pr.yml")),
++      };
++    };
++    expect(sentFor(".github/atomaton/models.yaml")).toEqual({ marked: true, validated: true });
++    expect(sentFor(".github/atomaton/agent-definitions/engineer.md")).toEqual({ marked: false, validated: true });
++  });
++
++  test("an update that does not merge itself is still validated", () => {
++    const CONFIG = ".github/atomaton/config.yaml";
++    const checks = "checks:\n  jobs:\n    - name: verify\n";
++    const sentFor = (tree: Tree, releases: { base: Tree; target: Tree }) => {
++      const { dir } = fixtureRepo(tree, "v0.1.0");
++      const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, releases);
++      expect(r.status).toBe(0);
++      return {
++        marked: r.ghCalls.some((call) => call.join(" ").includes("context=atomaton/auto-merge")),
++        validated: r.ghCalls.some((call) => call[0] === "workflow" && call.includes("atomaton-validate-pr.yml")),
++      };
++    };
++    // A path this repository had written is replaced.
++    expect(sentFor({ ...BASE_FILES, [CHECK]: "check: mine\n" }, { base: BASE_FILES, target: TARGET_FILES })).toEqual({
++      marked: false,
++      validated: true,
++    });
++    // The release drops a `checks` entry.
++    const base = { ...BASE_FILES, [CONFIG]: checks };
++    expect(sentFor(base, { base, target: { ...TARGET_FILES, [CONFIG]: "checks:\n  jobs: []\n" } })).toEqual({
++      marked: false,
++      validated: true,
++    });
++  });
++
+   /**
+    * A fork holds branches of its own, and `atomaton/update-<tag>` in somebody's fork is
+    * the same name as this repository's. The read that looks for an existing pull request
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index f6fe96a76f..e230ebd1d1 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -112,7 +112,7 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { commentBodies } from "../../adapters/github/thread.ts";
+-import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
+ import { readConfigText } from "../../adapters/runner/config.ts";
+ import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
+@@ -137,7 +137,9 @@ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import { updateBranchFor } from "./lib/update-branch.ts";
+-import { definitionDiff } from "./lib/definition-diff.ts";
++import { changesAgentInstructions, definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
++import { postDiffComments } from "./lib/definition-diff-comments.ts";
++import { supersedeOlderUpdates } from "./lib/superseded-updates.ts";
+ import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
+ import { applyPlan, insideTree } from "./lib/update-apply.ts";
+ import {
+@@ -201,6 +203,8 @@ export interface UpdateReport {
+   readonly checks: ChecksVerdict;
+   /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
+   readonly definitionsDiff: string;
++  /** Whether the release changes text an agent is instructed by. */
++  readonly instructionsChanged: boolean;
+   /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
+   readonly configProblems: readonly string[];
+ }
+@@ -224,7 +228,7 @@ const MAX_LISTED = 15;
+  * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
+  * `domain/machinery/final-verdict.ts`.
+  */
+-export function updateBody(report: UpdateReport): string {
++export function updateBody(report: UpdateReport, diffComments: DiffComments = "unconfirmed"): string {
+   const { plan } = report;
+   const differences = plan.localDifferences.length;
+   const lines: string[] = [
+@@ -286,7 +290,7 @@ export function updateBody(report: UpdateReport): string {
+     );
+   }
+ 
+-  lines.push(...definitionsSection(plan, report.definitionsDiff));
++  lines.push(...definitionsSection(plan, report.definitionsDiff, diffComments));
+   lines.push(...configProblemsSection(plan, report.configProblems));
+ 
+   lines.push(
+@@ -295,8 +299,11 @@ export function updateBody(report: UpdateReport): string {
+     differences > 0
+       ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
+           "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
+-          "merge is left to the ordinary review that follows them."
+-      : report.checks.headDecides
++          "merge is left to the ordinary review that follows them." +
++          (report.instructionsChanged ? `\n\n${ADOPT_NOTE}` : "")
++      : report.instructionsChanged
++        ? `The repository's checks run on this pull request. ${ADOPT_NOTE}`
++        : report.checks.headDecides
+         ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
+           "the notice."
+         : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
+@@ -318,17 +325,40 @@ export function updateBody(report: UpdateReport): string {
+  */
+ export const DEFINITIONS_HEADING = "## 定義の差分";
+ 
+-function definitionsSection(plan: UpdatePlan, diff: string): string[] {
++/**
++ * What is known of the pull request's diff comments. `stale`: the body holds the whole diff,
++ * but comments from an earlier run could not be retired.
++ */
++type DiffComments = "unconfirmed" | "confirmed" | "stale";
++
++function definitionsSection(plan: UpdatePlan, diff: string, state: DiffComments): string[] {
+   const intro =
+     `\`.github/atomaton/\` is this repository's own and this pull request does not touch it. Below is what ` +
+     `${plan.target} changes there compared with ${plan.base}, computed from the two releases alone.`;
+-  if (diff.trim() === "") {
++  if (diff.trim() === "" && state !== "stale") {
+     return [DEFINITIONS_HEADING, "", intro, "", `${plan.target} does not change the definitions: no difference from ${plan.base}.`, ""];
+   }
+-  // A fence longer than any run of backticks inside the diff, so the diff cannot close it.
+-  const longest = Math.max(2, ...[...diff.matchAll(/`+/g)].map((run) => run[0].length));
+-  const fence = "`".repeat(longest + 1);
+-  return [DEFINITIONS_HEADING, "", intro, "", `${fence}diff`, diff.trimEnd(), fence, ""];
++  const { body, comments } = splitDefinitionDiff(diff);
++  const lines = [DEFINITIONS_HEADING, "", intro, "", fencedDiff(body), ""];
++  if (state === "stale") {
++    lines.push(
++      DEFINITION_DIFF_TAG.write("incomplete"),
++      "**この PR のコメントに、前の実行の定義の差分が残っている可能性があります。** 差し替えを確認できていません。",
++      "",
++    );
++    return lines;
++  }
++  if (comments.length === 0) return lines;
++  if (state === "confirmed") {
++    lines.push(`長いため、この続きはこの PR のコメント ${comments.length} 件にあります。`, "");
++  } else {
++    lines.push(
++      DEFINITION_DIFF_TAG.write("incomplete"),
++      `**定義の差分はここで全部ではありません。** 続きのコメント ${comments.length} 件がそろっていることを確認できていません。`,
++      "",
++    );
++  }
++  return lines;
+ }
+ 
+ export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
+@@ -386,6 +416,11 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
+   });
+ }
+ 
++/** What happens to a release that changes the agent instructions, said the same way wherever it is said. */
++const ADOPT_NOTE =
++  "This release changes what the agents are instructed by. `engineer` is started on it to take the changes into " +
++  "this repository's definitions (a project with no `engineer` definition is told instead), and a person merges it.";
++
+ /**
+  * The comment a settled update leaves, when it was asked for from a thread.
+  *
+@@ -405,6 +440,7 @@ export function doneComment(
+   prNumber: number,
+   merging: boolean,
+   checks: ChecksVerdict,
++  instructionsChanged: boolean,
+ ): string {
+   const replaced = plan.localDifferences.length;
+   return withLLMContext(
+@@ -416,9 +452,12 @@ export function doneComment(
+         : replaced > 0
+           ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
+             `follow-up issue names each of them with where its old content still is, the commits that restore ` +
+-            `them go on #${prNumber}, and the merge follows those commits.`
+-          : checks.headDecides
+-            ? "The repository's checks run on it; once they pass, it can merge."
++            `them go on #${prNumber}, and the merge follows those commits.` +
++            (instructionsChanged ? ` ${ADOPT_NOTE}` : "")
++          : instructionsChanged
++            ? ADOPT_NOTE
++            : checks.headDecides
++              ? "The repository's checks run on it; once they pass, it can merge."
+             : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
+               "person reads this one and merges it.",
+       "",
+@@ -690,6 +729,11 @@ export interface OpenedUpdate {
+   readonly plan: UpdatePlan;
+   readonly checks: ChecksVerdict;
+   readonly localDifferences: number;
++  readonly instructionsChanged: boolean;
++  /** The pull request could not be confirmed to carry the whole definitions' diff, and only it. */
++  readonly diffIncomplete: boolean;
++  /** Whether validation was already dispatched here, the pull request entry being absent. */
++  readonly validationStarted: boolean;
+   /** The open notice, or null/0 when there is none. */
+   readonly notice: number | null;
+ }
+@@ -980,6 +1024,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+     modified: modified.filter((path) => !removed.includes(path)),
+     checks,
+     definitionsDiff,
++    instructionsChanged: changesAgentInstructions(baseRelease.files.files, targetRelease.files.files),
+     configProblems: configProblemList,
+   };
+   // Asked AGAIN here, and not carried down from the top: that answer was from before the
+@@ -1033,11 +1078,34 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+     log(`opened pull request #${prNumber}`);
+   }
+ 
++  // The body written above says the diff is not all here, so a run that dies from here on
++  // leaves that said. Both the comments and the body that takes it back come before
++  // validation: whoever validation starts reads them.
++  const rest = splitDefinitionDiff(definitionsDiff).comments;
++  // A pull request that already stood may hold comments of a longer diff, so it is looked at
++  // even when this one needs none.
++  let diffIncomplete = false;
++  if (rest.length > 0 || existing > 0) {
++    const posted = postDiffComments(repo, prNumber, rest, log);
++    diffIncomplete = !posted;
++    // With no part to post, the body as written says complete; it changes only if that is wrong.
++    if (posted ? rest.length > 0 : rest.length === 0) {
++      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
++      if (marked.code !== 0) {
++        log(`WARN could not rewrite #${prNumber}'s body about its diff: ${marked.stderr.trim()}`);
++        diffIncomplete ||= posted;
++      }
++    }
++  }
++
++  supersedeOlderUpdates({ repo, pr: prNumber, tag: targetTag, machineryEmail: COMMIT_EMAIL, log });
++
+   // The one window where no event can start this pull request's check: the release that
+   // adds `atomaton-pr-entry.yml`.
+-  startValidationIfNoEntryWould(repo, prNumber, branch);
++  const validationStarted = startValidationIfNoEntryWould(repo, prNumber, branch);
+ 
+-  return { prNumber, branch, plan, checks, localDifferences: localDifferences.length, notice };
++  const { instructionsChanged } = report;
++  return { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, validationStarted, localDifferences: localDifferences.length, notice };
+ }
+ 
+ function main(): void {
+@@ -1072,7 +1140,7 @@ function main(): void {
+ 
+   const opened = openUpdatePullRequest({ repo, source, tag: values.tag ?? "", token, stopIfOpen: false });
+   if ("stopped" in opened) return;
+-  const { prNumber, branch, plan, checks, localDifferences, notice } = opened;
++  const { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, localDifferences, notice } = opened;
+ 
+   // The merge is the `auto-merge` job's, after a green verdict on this head. This run
+   // only vouches for the pull request: the provenance status says this workflow wrote
+@@ -1080,26 +1148,28 @@ function main(): void {
+   // nothing of this repository's was replaced, and the green covers the tree). A verdict
+   // that does not merge leaves no status, so validation does not take the pull request for
+   // the job's and a person merges.
+-  const decision = updateMergeVerdict({ localDifferences, checks });
++  const decision = updateMergeVerdict({ localDifferences, instructionsChanged, diffIncomplete, checks });
++  const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
++  const sha = head.known ? head.value.headRefOid ?? "" : "";
+   let merging = false;
+   if (!decision.merge) {
+     log(`#${prNumber} stands unmerged: ${decision.why}`);
++  } else if (sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow")) {
++    merging = true;
+   } else {
+-    const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
+-    const sha = head.known ? head.value.headRefOid ?? "" : "";
+-    const wrote = sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow");
+-    if (!wrote) {
+-      log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
+-    } else {
+-      merging = true;
+-      if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha })) {
+-        log(`WARN could not dispatch validation for #${prNumber} — its merge waits for a validation to run.`);
+-      }
++    log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
++  }
++  // Dispatched on an unmerged verdict too: no event of this token's starts validation, and it
++  // is what runs CI and starts whoever the update is owed to. A merge needs one after its
++  // provenance status.
++  if (merging || !opened.validationStarted) {
++    if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha || undefined })) {
++      log(`WARN could not dispatch validation for #${prNumber} — it waits for a validation to run.`);
+     }
+   }
+   // The notice closes only on a pull request the auto-merge job is to merge, and the
+   // thread that asked hears where things stand.
+-  const said = doneComment(plan, prNumber, merging, checks);
++  const said = doneComment(plan, prNumber, merging, checks, instructionsChanged);
+   if (merging && notice !== null && notice !== 0) {
+     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
+       `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
+@@ -1111,7 +1181,7 @@ function main(): void {
+   // (`!upgrade` on it) the thread below is the same one and would have been skipped.
+   // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
+   // commits move the PR's head and change the count, so a second report is a real one.
+-  if (!merging && plan.localDifferences.length > 0 && notice !== null && notice !== 0) {
++  if (!merging && (plan.localDifferences.length > 0 || instructionsChanged) && notice !== null && notice !== 0) {
+     reportOnce(repo, notice, said);
+   }
+   if (source > 0 && source !== notice) {
+@@ -1165,14 +1235,15 @@ function defaultBranchHasPullRequestEntry(repo: string): boolean {
+  * on a pull request already goes through.
+ 
+  */
+-function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): void {
+-  if (defaultBranchHasPullRequestEntry(repo)) return;
++function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): boolean {
++  if (defaultBranchHasPullRequestEntry(repo)) return false;
+   const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
+   log(
+     started
+       ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
+       : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
+   );
++  return started;
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/update-definition-diff.test.ts b/src/entrypoints/machinery/update-definition-diff.test.ts
+new file mode 100644
+index 0000000000..ee62dcb368
+--- /dev/null
++++ b/src/entrypoints/machinery/update-definition-diff.test.ts
+@@ -0,0 +1,230 @@
++import { afterAll, describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { DEFINITION_DIFF_PART_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, proseOnly } from "../../adapters/github/tags.ts";
++import type { Session } from "../../domain/work/session.ts";
++import type { GithubEvent } from "./fetch-events.ts";
++import { reconcileGithubSession } from "./reconcile-github-session.ts";
++import { commentWrites, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { BASE_FILES, CHECK, cleanupTemps, fixtureRepo, rules, type Tree } from "./testing/update-fixture.ts";
++
++/**
++ * A definitions' diff too long for the update pull request's body: the rest goes into
++ * comments on it, and the whole of it reaches the agent that reads that pull request.
++ */
++
++afterAll(cleanupTemps);
++
++const SKILLS = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `.github/atomaton/skills/demo-${n}/SKILL.md`);
++const LINES = 700;
++const BASE: Tree = { ...BASE_FILES, ...Object.fromEntries(SKILLS.map((path) => [path, "old\n"])) };
++const TARGET: Tree = {
++  [CHECK]: "check: two\n",
++  ...Object.fromEntries(
++    SKILLS.map((path, file) => [
++      path,
++      Array.from({ length: LINES }, (_, line) => `marker ${file}:${line}; ${"z".repeat(50)}\n`).join(""),
++    ]),
++  ),
++};
++const MARKERS = SKILLS.flatMap((_, file) => Array.from({ length: LINES }, (_, line) => `+marker ${file}:${line};`));
++
++/** A comment as GitHub lists it. */
++const listed = (body: string, index: number) => ({
++  id: 100 + index,
++  body,
++  user: { login: "github-actions[bot]", type: "Bot" },
++  created_at: `2026-01-01T00:00:${String(index).padStart(2, "0")}Z`,
++});
++
++const listing = (bodies: readonly string[]): FakeGhRule => ({
++  match: ["issues/9/comments", "--paginate"],
++  stdout: JSON.stringify(bodies.map(listed)),
++});
++
++function update(openPr?: number, extraRules: FakeGhRule[] = []) {
++  const { dir } = fixtureRepo(BASE, "v0.1.0");
++  const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
++    cwd: dir,
++    rules: [...extraRules, ...rules("v0.2.0", { base: BASE, target: TARGET, openPr, noPrEntry: true })],
++    env: { ATOMATON_UPDATE_TOKEN: "tok" },
++  });
++  const bodies = r.ghCalls
++    .filter((call) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))
++    .map((call) => call[call.indexOf("--body") + 1] ?? "");
++  return { ...r, firstBody: bodies[0] ?? "", body: bodies.at(-1) ?? "", parts: commentWrites(r.ghCalls).map((w) => w.body).filter((body) => DEFINITION_DIFF_PART_TAG.hasProse(body)) };
++}
++
++/** How many times each line the release adds appears across `texts`. */
++function occurrences(texts: readonly string[]): number[] {
++  const all = texts.join("\n");
++  return MARKERS.map((marker) => all.split(marker).length - 1);
++}
++
++const ONCE = MARKERS.map(() => 1);
++let first: ReturnType<typeof update> | undefined;
++/** One run that opens the pull request, shared by the tests that only read it. */
++const opened = () => (first ??= update(undefined, [listing([])]));
++
++describe("a definitions' diff too long for the body", () => {
++  test("goes on into comments, each line once, within GitHub's limit", () => {
++    const r = opened();
++    expect(r.status).toBe(0);
++    expect(occurrences([r.body, ...r.parts])).toEqual(ONCE);
++    for (const text of [r.body, ...r.parts]) expect(text.length).toBeLessThanOrEqual(65_536);
++    expect(proseOnly(r.body)).toContain("コメント");
++    expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBeUndefined();
++  });
++
++  test("is marked missing by the body the pull request opens with, until every part is there", () => {
++    expect(DEFINITION_DIFF_TAG.readProse(opened().firstBody)).toBe("incomplete");
++  });
++
++  test("is posted, and the mark taken back, before validation is started", () => {
++    const calls = opened().ghCalls;
++    const lastPost = calls.findLastIndex((call) => call.some((arg) => arg.includes(DEFINITION_DIFF_PART_TAG.marker)));
++    const validation = calls.findIndex((call) => call[0] === "workflow" && call[1] === "run");
++    expect(lastPost).toBeGreaterThanOrEqual(0);
++    expect(validation).toBeGreaterThan(lastPost);
++    const lastEdit = calls.findLastIndex((call) => call[0] === "pr" && call[1] === "edit");
++    expect(lastEdit).toBeGreaterThan(lastPost);
++    expect(validation).toBeGreaterThan(lastEdit);
++  });
++
++  test("is not posted twice by a second run: only what is missing goes", () => {
++    const [present, ...missing] = opened().parts;
++    const again = update(9, [listing(present === undefined ? [] : [present])]);
++    expect(again.status).toBe(0);
++    expect(missing.length).toBeGreaterThan(0);
++    expect(again.parts).toEqual(missing);
++    expect(DEFINITION_DIFF_TAG.readProse(again.body)).toBeUndefined();
++  });
++
++  test("replaces a part the machinery posted with other content, in place", () => {
++    const parts = opened().parts;
++    const stale = parts.map((part, index) => (index === 0 ? part.replace("+marker", "+stale") : part));
++    const again = update(9, [listing(stale)]);
++    expect(again.parts).toEqual([]);
++    const patches = again.ghCalls.filter((call) => call.includes("PATCH") && call.some((arg) => arg.endsWith("issues/comments/100")));
++    expect(patches).toHaveLength(1);
++    expect(patches[0]).toContain(`body=${parts[0]}`);
++  });
++
++  test("that could not be posted is marked missing on the pull request", () => {
++    const r = update(undefined, [listing([]), { match: ["issue", "comment", "9"], code: 1, stdout: "refused" }]);
++    expect(r.status).toBe(0);
++    expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBe("incomplete");
++    expect(proseOnly(r.body)).toContain("全部ではありません");
++  });
++
++  test("is marked missing when the comments cannot be read, and nothing is posted blind", () => {
++    const r = update(9, [{ match: ["issues/9/comments", "--paginate"], code: 1, stdout: "HTTP 404" }]);
++    expect(r.status).toBe(0);
++    expect(r.parts).toEqual([]);
++    expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBe("incomplete");
++  });
++
++  /** The bodies written over the listed comment `id`. */
++  const patched = (calls: string[][], id: number) =>
++    calls
++      .filter((call) => call.includes("PATCH") && call.some((arg) => arg.endsWith(`issues/comments/${id}`)))
++      .map((call) => call.find((arg) => arg.startsWith("body="))?.slice("body=".length) ?? "");
++
++  /** A rewritten comment that no agent reads and that holds none of the diff. */
++  function expectRetired(bodies: string[]) {
++    expect(bodies).toHaveLength(1);
++    expect(LLM_CONTEXT_TAG.readProse(bodies[0] ?? "")).toBe("exclude");
++    expect(bodies[0]).not.toContain("marker ");
++  }
++
++  test("that the new diff no longer needs is rewritten so that no agent reads it", () => {
++    const parts = opened().parts;
++    const surplus = DEFINITION_DIFF_PART_TAG.write(parts.length + 1) + "\n+marker surplus";
++    const again = update(9, [listing([...parts, surplus])]);
++    expect(again.status).toBe(0);
++    expectRetired(patched(again.ghCalls, 100 + parts.length));
++    expect(DEFINITION_DIFF_TAG.readProse(again.body)).toBeUndefined();
++  });
++
++  test("is retired too when the new diff needs no comment at all", () => {
++    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
++    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
++      cwd: dir,
++      rules: [listing(opened().parts.slice(0, 1)), ...rules("v0.2.0", { openPr: 9, noPrEntry: true })],
++      env: { ATOMATON_UPDATE_TOKEN: "tok" },
++    });
++    expect(r.status).toBe(0);
++    expectRetired(patched(r.ghCalls, 100));
++  });
++
++  test("that could not be retired is marked on the pull request", () => {
++    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
++    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
++      cwd: dir,
++      rules: [
++        { match: ["issues/comments/100", "PATCH"], code: 1, stdout: "HTTP 502" },
++        listing(opened().parts.slice(0, 1)),
++        ...rules("v0.2.0", { openPr: 9, noPrEntry: true }),
++      ],
++      env: { ATOMATON_UPDATE_TOKEN: "tok" },
++    });
++    const body = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit").at(-1);
++    expect(DEFINITION_DIFF_TAG.readProse(body?.[body.indexOf("--body") + 1] ?? "")).toBe("incomplete");
++  });
++
++  test("a pull request missing part of a diff is not marked for the machinery to merge", () => {
++    const config = ".github/atomaton/config.yaml";
++    const base = { ...BASE_FILES, [config]: "# old\n" };
++    const long = Array.from({ length: 3_000 }, (_, line) => `# note ${line} ${"z".repeat(50)}\n`).join("");
++    const vouched = (extraRules: FakeGhRule[]) => {
++      const { dir } = fixtureRepo(base, "v0.1.0");
++      const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
++        cwd: dir,
++        rules: [...extraRules, listing([]), ...rules("v0.2.0", { base, target: { [CHECK]: "check: two\n", [config]: long } })],
++        env: { ATOMATON_UPDATE_TOKEN: "tok" },
++      });
++      expect(r.status).toBe(0);
++      return r.ghCalls.some((call) => call.some((arg) => arg.includes("statuses/abc123")) && call.includes("POST"));
++    };
++    expect(vouched([])).toBe(true);
++    expect(vouched([{ match: ["issue", "comment", "9"], code: 1, stdout: "refused" }])).toBe(false);
++  });
++
++  test("reaches an agent's rebuilt context whole, however many comments follow it", () => {
++    const { body, parts } = opened();
++    const later = [0, 1, 2, 3, 4, 5].map((n) => `later comment ${n}`);
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
++    try {
++      const out = join(dir, "events.json");
++      const output = join(dir, "output");
++      writeFileSync(output, "");
++      const fetched = runWithFakeGh(scriptPath("fetch-events.ts"), ["--type", "pr", "--number", "9", "--out", out], {
++        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
++        rules: [
++          { match: ["pulls/9", "application/vnd.github.v3.diff"], stdout: "" },
++          { match: ["pulls/9/reviews"], stdout: "[]" },
++          { match: ["pulls/9/comments"], stdout: "[]" },
++          listing([...parts, ...later]),
++          {
++            match: ["pulls/9"],
++            stdout: JSON.stringify({
++              number: 9, title: "Update", body, labels: [], head: { sha: "abc1234567" },
++              user: { login: "github-actions[bot]", type: "Bot" },
++              created_at: "2025-12-31T00:00:00Z", updated_at: "2025-12-31T00:00:00Z",
++            }),
++          },
++        ],
++      });
++      expect(fetched.status).toBe(0);
++      const events = JSON.parse(readFileSync(out, "utf8")) as GithubEvent[];
++      const session: Session = { messages: [] };
++      const { mergedSession } = reconcileGithubSession(session, events, "engineer", { contextLimit: 3_000 });
++      const context = (mergedSession.messages ?? []).map((message) => String(message.content));
++      expect(parts.length).toBeGreaterThan(0);
++      expect(occurrences(context)).toEqual(ONCE);
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/update-superseded.test.ts b/src/entrypoints/machinery/update-superseded.test.ts
+new file mode 100644
+index 0000000000..f211a17d81
+--- /dev/null
++++ b/src/entrypoints/machinery/update-superseded.test.ts
+@@ -0,0 +1,133 @@
++import { afterAll, describe, expect, test } from "bun:test";
++import { commentWrites, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { BASE_FILES, cleanupTemps, fixtureRepo, rules } from "./testing/update-fixture.ts";
++
++/**
++ * A new update pull request supersedes the older ones: they are closed (branches kept),
++ * except one that carries a commit the update did not write.
++ */
++
++afterAll(cleanupTemps);
++
++const WAIT = 30_000;
++const MACHINERY = "atomaton[bot]@users.noreply.github.com";
++
++interface Listed {
++  number: number;
++  headRefName: string;
++  isCrossRepository: boolean;
++}
++
++const OLD: Listed = { number: 5, headRefName: "atomaton/update-v0.1.5", isCrossRepository: false };
++
++/** The open pull requests of the repository, as the search for older updates reads them. */
++const open = (listed: Listed[]): FakeGhRule => ({
++  match: ["pr", "list", "open", "number,headRefName,isCrossRepository"],
++  stdout: JSON.stringify(listed),
++});
++
++const commit = (author: string, committer = author) => ({ commit: { author: { email: author }, committer: { email: committer } } });
++
++const commits = (number: number, list: unknown[]): FakeGhRule => ({
++  match: [`pulls/${number}/commits`],
++  stdout: JSON.stringify(list),
++});
++
++function update(extraRules: FakeGhRule[], latest = "v0.2.0") {
++  const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
++  return runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
++    cwd: dir,
++    rules: [...extraRules, ...rules(latest)],
++    env: { ATOMATON_UPDATE_TOKEN: "tok" },
++  });
++}
++
++const closes = (calls: string[][]) => calls.filter((call) => call[0] === "pr" && call[1] === "close");
++const commentsOn = (calls: string[][], number: number) => commentWrites(calls).filter((write) => write.number === String(number));
++
++describe("older update pull requests, once a new one is open", () => {
++  test("an older one is closed with a link to the new one, and nothing else is touched", () => {
++    const r = update([
++      open([
++        OLD,
++        { number: 6, headRefName: "atomaton/update-v0.3.0", isCrossRepository: false },
++        { number: 7, headRefName: "atomaton/update-v0.1.1", isCrossRepository: true },
++        { number: 8, headRefName: "atomaton/issue-8", isCrossRepository: false },
++      ]),
++      commits(5, [commit(MACHINERY)]),
++    ]);
++    expect(r.status).toBe(0);
++    const closed = closes(r.ghCalls);
++    expect(closed.map((call) => call[2])).toEqual(["5"]);
++    expect(closed[0]?.join(" ")).toContain("#9");
++    expect(closed[0], "the branch stays").not.toContain("--delete-branch");
++  }, WAIT);
++
++  test.each([
++    ["a person's commit", commits(5, [commit(MACHINERY), commit("someone@example.com")])],
++    ["the engineer's commit", commits(5, [commit(MACHINERY), commit("atomaton-engineer@users.noreply.github.com")])],
++    ["a commit a person rewrote", commits(5, [commit(MACHINERY, "someone@example.com")])],
++    ["commits that cannot be read", { match: ["pulls/5/commits"], code: 1, stdout: "HTTP 502" }],
++  ] satisfies [string, FakeGhRule][])("one with %s stays open and is only told of the new one", (_what, rule) => {
++    const r = update([open([OLD]), rule]);
++    expect(r.status).toBe(0);
++    const said = commentsOn(r.ghCalls, 5);
++    expect(said).toHaveLength(1);
++    expect(said[0]?.body).toContain("#9");
++    expect(closes(r.ghCalls)).toEqual([]);
++  }, WAIT);
++
++  test("the news on one that stays open is said once", () => {
++    const kept = [open([OLD]), commits(5, [commit("someone@example.com")])];
++    const first = commentsOn(update(kept).ghCalls, 5);
++    expect(first).toHaveLength(1);
++    const again = update([
++      ...kept,
++      { match: ["issues/5/comments", "--paginate"], stdout: JSON.stringify([{ id: 1, body: first[0]?.body, user: { type: "Bot" } }]) },
++    ]);
++    expect(commentsOn(again.ghCalls, 5)).toEqual([]);
++  }, WAIT);
++
++  test("the follow-up issue of a closed one is closed with a link to the new one", () => {
++    const r = update([
++      open([OLD]),
++      commits(5, [commit(MACHINERY)]),
++      { match: ["pr", "close", "5"], stdout: "" },
++      {
++        match: ["issue", "list", `"Restore the local changes v0.1.5 overwrote" in:title`],
++        stdout: JSON.stringify([
++          { number: 31, state: "OPEN", body: "<!-- atomaton:follow-up:atomaton/update-v0.1.5@v0.1.5 -->\n" },
++        ]),
++      },
++    ]);
++    const closed = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close");
++    expect(closed.map((call) => call[2])).toEqual(["31"]);
++    expect(closed[0]?.join(" ")).toContain("#9");
++  }, WAIT);
++
++  test("the follow-up issue stands when the pull request could not be closed", () => {
++    const r = update([
++      open([OLD]),
++      commits(5, [commit(MACHINERY)]),
++      { match: ["pr", "close", "5"], code: 1, stdout: "HTTP 502" },
++      {
++        match: ["issue", "list", `"Restore the local changes v0.1.5 overwrote" in:title`],
++        stdout: JSON.stringify([
++          { number: 31, state: "OPEN", body: "<!-- atomaton:follow-up:atomaton/update-v0.1.5@v0.1.5 -->\n" },
++        ]),
++      },
++    ]);
++    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
++  }, WAIT);
++
++  test("closing one declines that version only: a newer release is still taken", () => {
++    const first = update([open([OLD]), commits(5, [commit(MACHINERY)])]);
++    expect(closes(first.ghCalls).map((call) => call[2])).toEqual(["5"]);
++    const later = update(
++      [{ match: ["pr", "list", "atomaton/update-v0.2.0"], stdout: JSON.stringify([{ number: 9, state: "CLOSED", isCrossRepository: false }]) }],
++      "v0.3.0",
++    );
++    expect(later.status).toBe(0);
++    expect(later.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create")).toHaveLength(1);
++  }, WAIT);
++});
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 989fd47225..5d41fc8e88 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
+ import { dirname, join } from "node:path";
+ import { tmpdir } from "node:os";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
+-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+ import {
+   hermeticEnv,
+   makeConfigDir,
+@@ -27,7 +27,7 @@ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+ import type { RunJob } from "../../domain/delivery/unfetched.ts";
+ import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+ import { ASSET_NAME } from "./lib/release-files.ts";
+-import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
++import { BASE, TARGET, TARGET_PATHS, overwriteHistory } from "./testing/overwrite-history.ts";
+ import { zipOf } from "./testing/update-fixture.ts";
+ import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
+ 
+@@ -497,6 +497,8 @@ describe("notifyCiWaiting, through the whole script", () => {
+     ownWorkflow?: boolean;
+     /** A wait recorded on the head long enough ago to have used up its time. */
+     overdue?: boolean;
++    /** Files an exempted update's new release ships on top of the fixture's. */
++    releaseAdds?: Record<string, string>;
+   } = {}): Validation {
+     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
+     const thread = options.thread ?? [];
+@@ -601,7 +603,9 @@ describe("notifyCiWaiting, through the whole script", () => {
+         ? []
+         : [
+             { match: ["v0.1.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("base.zip", "v0.1.0", BASE) }] },
+-            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("target.zip", "v0.2.0", TARGET) }] },
++            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: options.releaseAdds === undefined
++              ? zipOf("target.zip", "v0.2.0", TARGET)
++              : zipOf("target-adds.zip", "v0.2.0", { ...TARGET_PATHS, ...options.releaseAdds }) }] },
+             { match: ["issue", "list"], stdout: "[]" },
+             { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/1502\n" },
+           ]),
+@@ -1634,6 +1638,105 @@ jobs:
+     expect(repair(claimed)).toBe("");
+   }, WAIT);
+ 
++  describe("a release that changes the agent instructions", () => {
++    const SKILL = { ".github/atomaton/skills/testing/SKILL.md": "new upstream\n" };
++    const greenVerdict = { existing: ciActionRun("completed", "success"), poll: ciActionRun("completed", "success") };
++    const judged = (options: Parameters<typeof runValidation>[0] = {}) =>
++      runValidation({
++        ...greenVerdict,
++        asked: false,
++        agents: ["engineer"],
++        update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
++        releaseAdds: SKILL,
++        // The request is posted for its id, which the thread's read rule would swallow.
++        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" }],
++        ...options,
++      });
++    const requests = (v: Validation) =>
++      v.ghCalls.filter((call) => call.includes("POST")).flat().filter((arg) => arg.includes("atomaton:update-adopt"));
++    /** What was posted through the API, where a comment whose id is needed goes. */
++    const posted = (v: Validation) => v.ghCalls.filter((call) => call.includes("POST")).flat().join("\n");
++
++    test("a green update starts the engineer with the brief", () => {
++      const v = judged();
++      expect(v.out.next_agent).toBe("engineer");
++      expect(requests(v)).toHaveLength(1);
++      expect(requests(v)[0]).toContain("/engineer");
++      expect(requests(v)[0]).toContain("## 定義の差分");
++      expect(requests(v)[0]).not.toContain("atomaton:update-repair");
++    }, WAIT);
++
++    test("a red one is asked for both in one comment", () => {
++      const v = judged(redVerdict);
++      expect(v.out.next_agent).toBe("engineer");
++      expect(requests(v)).toHaveLength(1);
++      expect(requests(v)[0]).toContain("atomaton:update-repair");
++    }, WAIT);
++
++    test("only config.yaml changing starts nobody", () => {
++      expect(judged().out.next_agent).toBe("engineer");
++      expect(judged({ releaseAdds: { ".github/atomaton/config.yaml": "checks: []\n" } }).out.next_agent).toBe("");
++    }, WAIT);
++
++    test("it is asked once", () => {
++      expect(judged().out.next_agent).toBe("engineer");
++      const earlier = { id: 5, body: "<!-- atomaton:update-adopt=requested -->\nAtomaton: asked.", user: { type: "Bot" } };
++      expect(judged({ thread: [earlier] }).out.next_agent).toBe("");
++    }, WAIT);
++
++    test("with no engineer a person is told, on the thread", () => {
++      const v = judged({ agents: [] });
++      expect(v.out.next_agent).toBe("");
++      expect(posted(v)).toContain("there is no `engineer` definition");
++    }, WAIT);
++
++    test("a release that cannot be read leaves the pull request unchecked, not unchanged", () => {
++      const v = judged({
++        extraRules: [{ match: ["v0.2.0", "release", "download"], code: 1, stdout: "HTTP 502" }],
++      });
++      expect(v.out.cannot_check).toBe("true");
++      expect(v.out.next_agent).toBe("");
++      expect(requests(v)).toHaveLength(0);
++    }, WAIT);
++
++    test("a request that cannot be posted is told to a person", () => {
++      const v = judged({
++        extraRules: [
++          { match: ["--method", "POST", "atomaton:update-adopt"], code: 1, stdout: "HTTP 502" },
++        ],
++      });
++      expect(v.out.next_agent).toBe("");
++      expect(posted(v)).toContain("the request could not be posted");
++    }, WAIT);
++
++    /** The pull request's body says the definitions' diff is not all there, or cannot be read. */
++    const unreadable: FakeGhRule = { match: ["pr", "view", "7", "body"], code: 1, stdout: "HTTP 502" };
++    const incomplete: FakeGhRule = {
++      match: ["pr", "view", "7", "body"],
++      stdout: JSON.stringify({ body: DEFINITION_DIFF_TAG.write("incomplete") }),
++    };
++    const post: FakeGhRule = { match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" };
++
++    test.each([
++      ["whose diff is not all there, green", incomplete, {}],
++      ["whose diff is not all there, red", incomplete, redVerdict],
++      ["whose body cannot be read", unreadable, {}],
++    ] as const)("on a pull request %s, nobody is started and a person is told", (_what, body, verdict) => {
++      const v = judged({ ...verdict, asked: false, extraRules: [body, post] });
++      expect(v.out.next_agent).toBe("");
++      expect(requests(v)).toHaveLength(0);
++      expect(posted(v)).toContain("not all on the pull request");
++    }, WAIT);
++
++    test("a thread that cannot be read counts as already asked", () => {
++      const v = judged({
++        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--paginate"], code: 1, stdout: "HTTP 404: Not Found" }],
++      });
++      expect(v.out.next_agent).toBe("");
++      expect(requests(v)).toHaveLength(0);
++    }, WAIT);
++  });
++
+   test("a run already going for this commit is announced, with its run URL", () => {
+     const v = runValidation({ existing: ciActionRun("in_progress", null) });
+     const notice = waiting(v.comments);
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 0db3ec8dcc..78059d9024 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -175,7 +175,7 @@ import { readBranchRules, type BranchRules } from "../../adapters/github/branch-
+ import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
+ import { reportValidationFailure } from "./lib/validation-failure.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { DEFINITION_DIFF_TAG, ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { waitingForChecks, type Request } from "../../domain/work/request.ts";
+ import type { Comment } from "../../adapters/github/thread.ts";
+ import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
+@@ -484,43 +484,79 @@ const REPAIR_INSTRUCTIONS = [
+   "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
+ ].join("\n");
+ 
+-/** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
+-function repairAlreadyCalled(repo: string, number: string): boolean {
++const ADOPT_INSTRUCTIONS = [
++  "This release changes what the agents are instructed by, and an update does not write this repository's definitions. Take the changes in on this branch.",
++  "- Read this pull request's body under `## 定義の差分`, the comments that continue it, and the definitions as they are now.",
++  "- Bring the release's changes into the current definitions. Keep what this repository added and what it changed on purpose; where the two cannot both stand, keep this repository's side and report it.",
++  "- Search all of `.github/atomaton/`, including skills and definitions this repository added, for calls to tools or arguments the release removed, and fix them.",
++  "- Add the files the release added. A file the release changed that is not here was deleted by this repository: do not restore it. A file the release deleted: delete it if it is identical to the old release's, otherwise keep it and report it.",
++  "- Change `config.yaml` or `models.yaml` only where definition validation requires it. Do not touch `.github/atomaton-runtime/` or `.github/workflows/`.",
++  "- Report what you took in, what you left out, and why. If you changed anything, hand it to `reviewer`; if nothing needed changing, say why and hand it to a person, who merges this pull request either way.",
++].join("\n");
++
++/** Whether an earlier validation already posted the request `tag` marks. A thread that cannot be read counts as yes: the safe side is the mention. */
++function alreadyCalled(repo: string, number: string, tag: { hasProse(body: string): boolean }): boolean {
+   try {
+     return listComments(repo, number).some(
+-      (comment) => actorOfUserType(comment.user?.type) !== "person" && UPDATE_REPAIR_TAG.hasProse(comment.body ?? ""),
++      (comment) => actorOfUserType(comment.user?.type) !== "person" && tag.hasProse(comment.body ?? ""),
+     );
+   } catch (error) {
+-    log(`WARN could not read the thread to see whether the repair agent was called, so it is not: ${(error as Error).message}`);
++    log(`WARN could not read the thread to see whether the agent was called, so it is not: ${(error as Error).message}`);
+     return true;
+   }
+ }
+ 
+ /**
+- * The one comment that starts the repair agent: its mark, the `/<agent>` line, the
+- * brief, and the failed job's log tail. Returns the comment's id, which is the request
+- * the dispatch claims, or null when it did not land.
++ * The one comment that starts the agent on an update pull request: the marks of what it
++ * asks for, the `/<agent>` line, the briefs, and for a repair the failed job's log tail.
++ * Returns the comment's id, which is the request the dispatch claims, or null when it did
++ * not land.
+  */
+-function postRepairRequest(repo: string, number: string, agent: string, runId: number, summary: string): number | null {
++function postUpdateRequest(
++  repo: string,
++  number: string,
++  agent: string,
++  asks: { readonly adopt: boolean; readonly repair: boolean },
++  runId: number,
++  summary: string,
++): number | null {
+   let tail = "";
+-  if (runId > 0) {
++  if (asks.repair && runId > 0) {
+     const log_ = ghRead("run", "view", String(runId), "--repo", repo, "--log-failed");
+     if (log_.code === 0) tail = log_.stdout.split("\n").slice(-REPAIR_LOG_TAIL_LINES).join("\n").trim();
+   }
+   const body = [
+-    UPDATE_REPAIR_TAG.write("requested"),
++    ...(asks.adopt ? [UPDATE_ADOPT_TAG.write("requested")] : []),
++    ...(asks.repair ? [UPDATE_REPAIR_TAG.write("requested")] : []),
+     `Atomaton: ${summary}`,
+     "",
+     `/${agent}`,
+-    REPAIR_INSTRUCTIONS,
++    ...(asks.adopt ? [ADOPT_INSTRUCTIONS] : []),
++    ...(asks.repair ? [REPAIR_INSTRUCTIONS] : []),
+     ...(tail === "" ? [] : ["", "<details><summary>End of the failed job's log</summary>", "", "```", tail, "```", "", "</details>"]),
+   ].join("\n");
+   const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", body));
+-  if (!posted.ok) log(`WARN could not post the repair request: ${posted.stderr}`);
++  if (!posted.ok) log(`WARN could not post the request to the update pull request's agent: ${posted.stderr}`);
+   const id = Number(posted.id);
+   return Number.isInteger(id) && id > 0 ? id : null;
+ }
+ 
++/** Tells a person that nobody was started for the release's instruction changes, once per reason. */
++function reportAdoptUnstarted(repo: string, number: string, why: string): void {
++  const said =
++    "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
++    `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
++  let mention = "";
++  try {
++    if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
++    mention = mentionPrefix(resolveNotify(repo, Number(number)));
++  } catch (error) {
++    log(`WARN posting without a mention or a duplicate check: ${(error as Error).message}`);
++  }
++  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
++  if (!posted.ok) log(`WARN could not tell anyone on #${number}: ${posted.stderr}`);
++}
++
+ /** How many marker paths the comment names before it summarises the rest. */
+ const LISTED_MARKERS = 20;
+ 
+@@ -1655,8 +1691,10 @@ function validate(values: Record<string, string | undefined>): void {
+   // issue. A follow-up that could not be established is therefore no pass. A tree that is
+   // already red keeps its own problems as the reason. Not moved to CI's green side: that
+   // is a second place filing the same issue, and CI would need to write issues.
++  let instructionsChanged = false;
+   if (updateExempt !== "") {
+     const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
++    instructionsChanged = followUp.instructionsChanged === true;
+     if (!followUp.done) {
+       const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
+       log(`${why}`);
+@@ -1754,6 +1792,9 @@ function validate(values: Record<string, string | undefined>): void {
+     "author",
+   ]);
+   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
++  // An agent must not work from part of a release's definitions diff, so a body that says so,
++  // or cannot be read, starts none.
++  const diffUnread = !bodyRead.known || DEFINITION_DIFF_TAG.readProse(prBody) === "incomplete";
+   // A tag naming an agent with no definition is the same answer as no tag: a person
+   // cannot ask for it, and the summary must not offer a name nothing can start.
+   const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
+@@ -1783,9 +1824,11 @@ function validate(values: Record<string, string | undefined>): void {
+     // The one red an update pull request answers with an agent (#1749). The mark is read
+     // only where the verdict could use it.
+     updatePull: updateExempt !== "",
+-    repairAgent: addresseeOf(resolver("engineer")),
++    repairAgent: diffUnread ? undefined : addresseeOf(resolver("engineer")),
+     hold: latest?.hold ?? { kind: "unreadable" as const },
+-    repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
++    repairCalled: updateExempt !== "" && alreadyCalled(repo, values.number ?? "", UPDATE_REPAIR_TAG),
++    instructionsChanged,
++    adoptCalled: instructionsChanged && alreadyCalled(repo, values.number ?? "", UPDATE_ADOPT_TAG),
+   };
+   // A head the merge queue holds (#2190): the queue decides what follows, on green and on
+   // red, so this run starts nobody and lifts no wait. A person's command still gets its own
+@@ -1799,15 +1842,25 @@ function validate(values: Record<string, string | undefined>): void {
+   // run, so one that nothing judged is taken out before the queue can read it.
+   if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
+   let outcome = decideValidationOutcome(decisionInput);
+-  if (outcome.repair !== undefined && !queued) {
+-    const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
++  let adoptUnstartedWhy = !outcome.adoptUnstarted
++    ? ""
++    : diffUnread
++      ? "the definitions' diff is not all on the pull request, or its body could not be read"
++      : "there is no `engineer` definition";
++  const starting = outcome.adopt ?? outcome.repair;
++  if (starting !== undefined && !queued) {
++    const asks = { adopt: outcome.adopt !== undefined, repair: outcome.repair !== undefined };
++    const id = postUpdateRequest(repo, values.number ?? "", addresseeName(starting), asks, runId, outcome.summary);
+     // A request that did not land is not a call: the mention a person gets is the same
+     // verdict the pull request would have had without this exception.
+-    outcome =
+-      id === null
+-        ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
+-        : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
++    if (id === null) {
++      if (asks.adopt) adoptUnstartedWhy = "the request could not be posted";
++      outcome = decideValidationOutcome({ ...decisionInput, repairCalled: true, adoptCalled: true });
++    } else {
++      outcome = { ...outcome, next: { agent: starting, claim: { kind: "comment", id } } };
++    }
+   }
++  if (adoptUnstartedWhy !== "" && !queued) reportAdoptUnstarted(repo, values.number ?? "", adoptUnstartedWhy);
+   // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
+   // job, which merges it or hands it to a person with the reason. So this run starts
+   // nobody and moves no label: a reviewer dispatched here would race the merge, and a
+@@ -2025,7 +2078,8 @@ function validate(values: Record<string, string | undefined>): void {
+     hand_to_person:
+       !autoMerge &&
+       !queued &&
+-      (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
++      (handsToPerson(outcome, decisionInput.request) ||
++        ((parkRecord !== undefined || adoptUnstartedWhy !== "") && contextsPassed(outcome.verdict))),
+     park_record: parkRecord ?? "",
+     // Whether the `auto-merge` job takes this pull request: marked, and green.
+     auto_merge: autoMerge,
+diff --git a/tests/contract/pr-read-sites.test.ts b/tests/contract/pr-read-sites.test.ts
+index 2830be94f9..84be32f793 100644
+--- a/tests/contract/pr-read-sites.test.ts
++++ b/tests/contract/pr-read-sites.test.ts
+@@ -43,6 +43,8 @@ const THE_READER = "src/adapters/github/pull-request.ts";
+  * things.
+  */
+ const NOT_A_READ: Record<string, string> = {
++  "src/entrypoints/machinery/lib/superseded-updates.ts":
++    "reads the commit list (`pulls/<n>/commits`) — a paginated list of commit objects with their emails, not the pull request",
+   "src/adapters/github/merge-signals.ts":
+     "reads the changed-FILES list (`pulls/<n>/files`) — a paginated list, and it fails closed, neither of which a field of the pull request does",
+   "src/adapters/actions/workflow-change-notice.ts":
+diff --git a/tests/contract/update-pr-final-verdict.test.ts b/tests/contract/update-pr-final-verdict.test.ts
+index 5e93d7e3b5..5dea8f2a60 100644
+--- a/tests/contract/update-pr-final-verdict.test.ts
++++ b/tests/contract/update-pr-final-verdict.test.ts
+@@ -57,6 +57,7 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
+     modified: [],
+     checks,
+     definitionsDiff: "",
++    instructionsChanged: false,
+     configProblems: [],
+   };
+ }
+@@ -97,14 +98,14 @@ describe("an overwrite that empties `checks` is not judged by its own green", ()
+     const verdict = checksVerdict(ships(config), emptied);
+     expect(verdict.headDecides).toBe(false);
+     expect(verdict.lost.length).toBeGreaterThan(0);
+-    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(false);
++    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: verdict }).merge).toBe(false);
+   });
+ 
+   test("a release that keeps the same list is merged on its green", () => {
+     const config = Bun.YAML.parse(readFileSync(".github/atomaton/config.yaml", "utf8")) as unknown;
+     const verdict = checksVerdict(ships(config), ships(config));
+     expect(verdict.headDecides).toBe(true);
+-    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(true);
++    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: verdict }).merge).toBe(true);
+   });
+ });
+ 
+@@ -157,7 +158,20 @@ describe("the verdict says which CI it rests on, where a reader looks", () => {
+   test("the comment that ends the run names it too, whichever state the run ends in", () => {
+     const plan = reportFor(stopped).plan;
+     for (const merging of [true, false]) {
+-      expect(doneComment(plan, 7, merging, stopped)).toContain("default branch");
++      expect(doneComment(plan, 7, merging, stopped, false)).toContain("default branch");
+     }
+   });
+ });
++
++describe("an update whose release changes the agent instructions", () => {
++  const decides = checksVerdict(
++    ships({ checks: { jobs: [{ name: "verify" }] } }),
++    ships({ checks: { jobs: [{ name: "verify" }] } }),
++  );
++
++  test("says in the pull request and in the run's comment that the engineer takes them in and a person merges", () => {
++    const report = { ...reportFor(decides), instructionsChanged: true };
++    expect(updateBody(report)).toContain("`engineer` is started");
++    expect(doneComment(report.plan, 7, false, decides, true)).toContain("`engineer` is started");
++  });
++});
