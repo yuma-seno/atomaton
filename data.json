@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T15:12:46.291Z",
+  "generatedAt": "2026-12-30T15:15:50.419Z",
   "fullReadAt": "2026-12-30T15:12:46.291Z",
+  "runNumber": "4822",
   "truncated": [],
   "issues": [
     {
@@ -444,6 +445,283 @@
       ]
     },
     {
+      "number": 2146,
+      "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2146",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T07:09:13Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2466,
+          "title": "summary の閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待つ呼び出しを直す（#2146 の追加）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2466",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T14:29:40Z",
+          "prs": [
+            {
+              "number": 2470,
+              "title": "閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待てる不具合を直す (#2466)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2470",
+              "state": "OPEN",
+              "turnState": "running",
+              "draft": false,
+              "checks": "PENDING",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T15:14:46Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "issues": [
+                2466
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2437,
+          "title": "未完了で返す・開き直すための、エージェントへの指示と文書（#2146 の 4/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2437",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T15:15:48Z",
+          "prs": [
+            {
+              "number": 2469,
+              "title": "docs: 未完了で返す・開き直すための指示と文書 (#2437)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2469",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T15:10:32Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2437
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2435,
+          "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2435",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T13:35:30Z",
+          "prs": [
+            {
+              "number": 2460,
+              "title": "launch_sub_agent の reopen_note で未完了の子を開き直す (#2435)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2460",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T13:38:55Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2435
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2436,
+          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T12:23:08Z",
+          "prs": [
+            {
+              "number": 2458,
+              "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2458",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T12:17:25Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2436
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2434,
+          "title": "未完了の記録と return_to_parent、親の読み取りと関門、後片付けの除外（#2146 の 1/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2434",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T10:18:20Z",
+          "prs": [
+            {
+              "number": 2443,
+              "title": "未完了の子を親へ返す return_to_parent と、親の読み取り・関門・後片付けの除外（#2146 の 1/4）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2443",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:12:35Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2434
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 4,
+        "total": 5
+      },
+      "updatedAt": "2026-12-30T15:15:05Z",
+      "prs": []
+    },
+    {
       "number": 2217,
       "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2217",
@@ -739,284 +1017,6 @@
         "total": 6
       },
       "updatedAt": "2026-12-30T15:11:05Z",
-      "prs": []
-    },
-    {
-      "number": 2146,
-      "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2146",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T07:09:13Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2437,
-          "title": "未完了で返す・開き直すための、エージェントへの指示と文書（#2146 の 4/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2437",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T15:13:47Z",
-          "prs": [
-            {
-              "number": 2469,
-              "title": "docs: 未完了で返す・開き直すための指示と文書 (#2437)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2469",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T15:10:32Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2437
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2466,
-          "title": "summary の閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待つ呼び出しを直す（#2146 の追加）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2466",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T14:29:40Z",
-          "prs": [
-            {
-              "number": 2470,
-              "title": "閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待てる不具合を直す (#2466)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2470",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "NONE",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T15:13:56Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "issues": [
-                2466
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2435,
-          "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2435",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T13:35:30Z",
-          "prs": [
-            {
-              "number": 2460,
-              "title": "launch_sub_agent の reopen_note で未完了の子を開き直す (#2435)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2460",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T13:38:55Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2435
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2436,
-          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T12:23:08Z",
-          "prs": [
-            {
-              "number": 2458,
-              "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2458",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T12:17:25Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2436
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2434,
-          "title": "未完了の記録と return_to_parent、親の読み取りと関門、後片付けの除外（#2146 の 1/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2434",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:18:20Z",
-          "prs": [
-            {
-              "number": 2443,
-              "title": "未完了の子を親へ返す return_to_parent と、親の読み取り・関門・後片付けの除外（#2146 の 1/4）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2443",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T10:12:35Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2434
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 5
-      },
-      "updatedAt": "2026-12-30T13:52:53Z",
       "prs": []
     },
     {
