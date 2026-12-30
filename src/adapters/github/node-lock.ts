@@ -27,7 +27,7 @@
  * rather than a hunt through every judgement's own I/O.
  */
 import type { listComments } from "./comment-list.ts";
-import { readers, readAskState, endingWalkReaders, type AskComment } from "./thread.ts";
+import { askLeftForPatrol, readers, readAskState, endingWalkReaders, type AskComment } from "./thread.ts";
 import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
 import type { RunPresenceRead, StandingAsk } from "../../domain/work/stale-lock.ts";
@@ -89,6 +89,7 @@ export function standingAskOn(
     // answered, which would leave it open to a later run's failure (#2141).
     answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
+    leftForPatrol: askLeftForPatrol(comments, ask.id),
     run: presence,
   };
 }

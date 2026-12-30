@@ -5,7 +5,7 @@
 import { runOutcomeFor, type LiveRunListing } from "../../../adapters/github/run-status.ts";
 import { workingChildren } from "../../../adapters/github/sibling-check.ts";
 import { ENDED_TAG, PATROL_ESCALATED, PATROL_REDISPATCHED, PATROL_TAG, STOP_TAG } from "../../../adapters/github/tags.ts";
-import { readers, shapeComment, type listComments } from "../../../adapters/github/thread.ts";
+import { askLeftForPatrol, readers, shapeComment, type listComments } from "../../../adapters/github/thread.ts";
 import type { RestartFacts } from "../../../domain/work/patrol-restart.ts";
 import type { IdentifiedComment } from "../../../domain/work/thread.ts";
 
@@ -88,6 +88,9 @@ export function restartFacts(
   const askIndex = raw.findIndex((comment) => comment.id === ask);
   const since = raw.slice(askIndex + 1).map(shapeComment);
   const askedAt = Date.parse(raw[askIndex]?.created_at ?? "");
+  // A run that left its request to the patrol may still conclude `success` (#2401).
+  const outcome = Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined;
+  const left = outcome?.kind === "succeeded" && askLeftForPatrol(raw.map((comment) => ({ body: comment.body ?? "" })), ask);
   return {
     nodeClosed,
     stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
@@ -101,7 +104,7 @@ export function restartFacts(
     humanSpokeSince: raw
       .slice(askIndex + 1)
       .some((comment) => comment.user?.type !== "Bot" && !readers.requestedAgent(comment.body ?? "")),
-    runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
+    runOutcome: left ? undefined : outcome,
     attempts: records.attempts,
     askAgeMs: Number.isFinite(askedAt) ? Date.now() - askedAt : 0,
   };

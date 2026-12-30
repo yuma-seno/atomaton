@@ -9,7 +9,7 @@
  *     server (and every script THEY spawn in turn) resolves `gh` to this
  *     file instead of the real CLI.
  *
- *   FAKE_GH_RESPONSES = JSON array of { match: string[]; stdout?: string; code?: number; writes?: {name,from}[] }.
+ *   FAKE_GH_RESPONSES = (or `@<path>` of a file holding) a JSON array of { match: string[]; stdout?: string; code?: number; writes?: {name,from}[] }.
  *     A rule matches a real invocation when EVERY string in `match` is a
  *     substring of at least one argv element (order-independent, and works
  *     for combined tokens like "repos/owner/repo/issues/5"). The first
@@ -42,6 +42,7 @@
  * FAKE_GH_LOG, so a test using `attempt` must set it -- each invocation is its own
  * process and the log is the only state they share.
  */
+import { readFileSync } from "node:fs";
 import { labelWrites, type LabelWrite } from "../label-writes.ts";
 
 const args = process.argv.slice(2);
@@ -49,7 +50,7 @@ const args = process.argv.slice(2);
 const logPath = process.env.FAKE_GH_LOG;
 let history: string[][] = [];
 if (logPath) {
-  const { appendFileSync, readFileSync } = await import("node:fs");
+  const { appendFileSync } = await import("node:fs");
   appendFileSync(logPath, JSON.stringify(args) + "\n");
   // Every invocation so far, this one included -- so the first call sees length 1.
   history = readFileSync(logPath, "utf8")
@@ -83,7 +84,9 @@ function lastBody(): string {
   return "";
 }
 
-const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
+const responses = process.env.FAKE_GH_RESPONSES ?? "[]";
+// `@<path>`: rules too long for one environment variable.
+const rules: Rule[] = JSON.parse(responses.startsWith("@") ? readFileSync(responses.slice(1), "utf8") : responses);
 
 function argvMatches(rule: Rule, argv: string[]): boolean {
   if (!rule.match.every((needle) => argv.some((a) => a.includes(needle)))) return false;

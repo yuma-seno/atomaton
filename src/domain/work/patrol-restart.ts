@@ -15,7 +15,8 @@
  *   - the node is closed;
  *   - a person asked for a stop, or a run ended `stopped`, after the request;
  *   - a later ending gave the turn back to a person, even one that answers another request;
- *   - the newest run for the request succeeded without claiming it or ending it;
+ *   - the newest run for the request succeeded without claiming it or ending it (one that
+ *     recorded `left-for-patrol` did not: that request is restarted);
  *   - the newest run for the request was cancelled (a queued run cancelled counts, because
  *     GitHub concludes it `cancelled` too);
  *   - a person commented after the request.

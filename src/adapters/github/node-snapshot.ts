@@ -35,10 +35,10 @@ import {
   readRunState,
   runFinished,
   runHasJobs,
-  RUNNER_WORKFLOW,
   VALIDATION_WORKFLOW,
 } from "./run-status.ts";
 import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
+import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { readTargetState } from "./target-state.ts";
 
 /** A standing read after the caller's last write: what may move a label or start a run. */

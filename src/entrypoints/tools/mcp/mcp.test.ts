@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, nodeThreadRule, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
@@ -22,7 +22,7 @@ import { runComing, shapedThread } from "../../../domain/work/thread.ts";
 const eventsOf = (bodies: string[]) =>
   shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { DISPATCH_TAG, HOLD_TAG, TOOK_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
 import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 
@@ -7954,6 +7954,135 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
+   * A child with a run already working on it gets no second one (#2319). A parent whose
+   * call timed out after the dispatch calls again with the same tasks, and both runs of
+   * the second call used to start behind the first.
+   */
+  describe("launch_sub_agent on a child that already has a run", () => {
+    const comment = (id: number, body: string, type = "Bot") => ({
+      id, body, created_at: new Date().toISOString(), user: { type, login: type === "Bot" ? "bot" : "someone" },
+    });
+    const marker = comment(555, "<!-- atomaton:dispatch=engineer -->");
+    const command = comment(555, "/engineer", "User");
+    const took = comment(556, TOOK_TAG.write({ ask: 555, run: 4242 }));
+    const liveRunnerRun = [{ databaseId: 4242, displayTitle: "engineer on #7", status: "in_progress", conclusion: "", createdAt: new Date().toISOString() }];
+
+    async function launch(child: {
+      thread: unknown[];
+      /** The runs GitHub lists for the child; `null` is a listing that cannot be read. */
+      runs?: unknown[] | null;
+      /** The status of the run the thread's claim names. */
+      claimRun?: string;
+    }) {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-running-"));
+      const log = join(dir, "gh.log");
+      try {
+        const runs = child.runs === undefined ? [] : child.runs;
+        const r = await sendRequest(
+          "atomaton.ts",
+          {
+            jsonrpc: "2.0", id: 80, method: "tools/call",
+            params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "3",
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              nodeThreadRule(7, child.thread as Parameters<typeof nodeThreadRule>[1]),
+              nothingUnder(7),
+              ...launchableParent(3),
+              ...parentChain(7, 3),
+              { match: ["api", "collaborators/someone/permission"], stdout: "write" },
+              runs === null
+                ? { match: ["actions/runs?created="], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" }
+                : {
+                    match: ["actions/runs?created="],
+                    stdout: JSON.stringify({
+                      workflow_runs: (runs as typeof liveRunnerRun).map((run) => ({
+                        id: run.databaseId,
+                        path: ".github/workflows/atomaton-runner.yml",
+                        display_title: run.displayTitle,
+                        status: run.status,
+                        conclusion: run.conclusion || null,
+                        created_at: run.createdAt,
+                      })),
+                    }),
+                  },
+              { match: ["api", "actions/runs/4242"], stdout: JSON.stringify({ status: child.claimRun ?? "in_progress" }) },
+              { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
+              // The fake cannot add this launch's own marker as it is posted, so its id is listed
+              // from the start, ahead of the earlier records where it changes no judgement.
+              { match: ["api", "issues/7/comments"], stdout: JSON.stringify([comment(900, "<!-- atomaton:dispatch=engineer -->"), ...child.thread]) },
+              { match: ["label", "create"] },
+              { match: ["issue", "edit"] },
+              { match: ["issue", "comment"] },
+              { match: ["workflow", "run"] },
+              { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
+            ]),
+          },
+          process.cwd(),
+          [],
+          20_000,
+        );
+        const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+        return {
+          result: r.result,
+          text: r.result.content[0].text as string,
+          started: calls.some((c) => c[0] === "workflow" && c[1] === "run"),
+        };
+      } finally {
+        removeTemp(dir);
+      }
+    }
+
+    test("calling again after the child's run took its turn starts nothing and succeeds", async () => {
+      const again = await launch({ thread: [marker, took], runs: liveRunnerRun });
+      expect(again.started).toBe(false);
+      expect(again.result.isError).toBe(false);
+      expect(again.result._meta?.session_ends).toBe(true);
+      expect(again.text).toContain("already started");
+    });
+
+    test("a launch whose run is not listed yet is not started twice either", async () => {
+      const again = await launch({ thread: [marker] });
+      expect(again.started).toBe(false);
+      expect(again.result.isError).toBe(false);
+    });
+
+    test.each([
+      ["a person's command took the turn", { thread: [command, took] }],
+      ["a runner run is listed for it", { thread: [command], runs: liveRunnerRun }],
+    ])("a run no launch started is refused with the reason: %s", async (_, child) => {
+      const refused = await launch(child);
+      expect(refused.started).toBe(false);
+      expect(refused.result.isError).toBe(true);
+      expect(refused.text).toContain("already working");
+    });
+
+    test("the claim of a run that is over does not hold the launch", async () => {
+      const relaunched = await launch({ thread: [marker, took], claimRun: "completed" });
+      expect(relaunched.started).toBe(true);
+      expect(relaunched.result.isError).toBe(false);
+    });
+
+    test("a launch's marker no run ever took does not hold the launch for ever", async () => {
+      const old = { ...marker, created_at: "2026-01-01T00:00:00Z" };
+      const relaunched = await launch({ thread: [old] });
+      expect(relaunched.started).toBe(true);
+    });
+
+    test("nothing is started when whether a run is working cannot be read", async () => {
+      // No claim names a run, so only the listing can say, and the launch is old enough to ask it.
+      const unclaimed = { ...marker, created_at: "2026-01-01T00:00:00Z" };
+      const refused = await launch({ thread: [unclaimed], runs: null });
+      expect(refused.started).toBe(false);
+      expect(refused.result.isError).toBe(true);
+      expect(refused.text).toContain("could not be read");
+    });
+  });
+
+  /**
    * #1283, the parent end of the ordering: a parent that has finished does not start a
    * child.
    *
@@ -8279,6 +8408,10 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The request arrives between the launch's look at the child and the dispatch's.
+            { ...nodeThreadRule(7, []), attempt: 1 },
+            nodeThreadRule(7, [{ id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", created_at: new Date().toISOString(), user: { type: "Bot" } }]),
+            { match: ["run", "list"], stdout: "[]" },
             ...issueLinksGraphql(7),
             // The dispatch marker, posted first, and the thread read that follows it.
             // Listed before the state rule, whose `["api", "issues"]` is a substring
@@ -9484,11 +9617,18 @@ describe("mcp/delegate.ts", () => {
    * named for a tier its model does not belong to would be the drift this catches.
    */
   test("the tier a caller is told about comes from the model, not from the name", async () => {
-    // The chosen row is read from the machinery root's models.yaml, so the shipped one is
-    // put there; this repository's own file would answer for this repository's models.
+    // The chosen row is read from the machinery root's models.yaml, so a file is put
+    // there that names a `/free` model for the plain delegates and a paid one for the
+    // `_large` ones. The shipped file is not used: it names no free model, and the tier
+    // is a property of the model, which is what this test pins.
     const root = mkdtempSync(join(tmpdir(), "atomaton-tier-"));
     mkdirSync(join(root, ".github/atomaton"), { recursive: true });
-    writeFileSync(join(root, ".github/atomaton/models.yaml"), readFileSync("src/content/models.yaml"));
+    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
+    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
+    writeFileSync(
+      join(root, ".github/atomaton/models.yaml"),
+      "agents:\n" + free("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
+    );
     // The roster directory is resolved under the same root.
     mkdirSync(join(root, "src/content"), { recursive: true });
     symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
@@ -9505,6 +9645,7 @@ describe("mcp/delegate.ts", () => {
     );
     expect(byName.get("delegate")).toContain("FREE");
     expect(byName.get("delegate_large")).toContain("PAID");
+    expect(byName.get("delegate_large")).toContain("reach for the free delegate first");
     // And the shared-limit consequence, which is what makes a refusal readable
     // rather than a failure: the caller is told to try it and read the answer.
     expect(byName.get("delegate")).toContain("shared with every other agent");
@@ -9529,6 +9670,47 @@ describe("mcp/delegate.ts", () => {
     );
     expect(readOnly.get("delegate_readonly")).toContain("no task fits");
     removeTemp(root);
+  });
+
+  test("paid delegates do not tell callers to try a free delegate when the roster has none", async () => {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-tier-paid-only-"));
+    mkdirSync(join(root, ".github/atomaton"), { recursive: true });
+    // Put a free model on the other roster to verify the check stays scoped to one roster.
+    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
+    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
+    writeFileSync(
+      join(root, ".github/atomaton/models.yaml"),
+      "agents:\n" + paid("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
+    );
+    mkdirSync(join(root, "src/content"), { recursive: true });
+    symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
+    const rootEnv = { ATOMATON_MACHINERY_ROOT: root };
+    try {
+      const r = await sendRequest(
+        "delegate.ts",
+        { jsonrpc: "2.0", id: 8, method: "tools/list", params: {} },
+        rootEnv,
+        process.cwd(),
+        ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
+      );
+      for (const tool of r.result.tools as { name: string; description: string }[]) {
+        expect(tool.description, tool.name).toContain("This one is PAID.");
+        expect(tool.description, tool.name).not.toContain("reach for the free delegate first");
+      }
+      const ro = await sendRequest(
+        "delegate.ts",
+        { jsonrpc: "2.0", id: 9, method: "tools/list", params: {} },
+        rootEnv,
+        process.cwd(),
+        ["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR],
+      );
+      const readOnly = new Map(
+        (ro.result.tools as { name: string; description: string }[]).map((t) => [t.name, t.description]),
+      );
+      expect(readOnly.get("delegate_readonly_large")).toContain("reach for the free delegate first");
+    } finally {
+      removeTemp(root);
+    }
   });
 
   test("refuses to start when the roster names no folders for this server", async () => {

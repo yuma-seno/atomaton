@@ -260,5 +260,32 @@
  * under an older binary one such pattern, a lookahead for instance, stops an
  * `antigravity` run at zero tokens. Only what the model is told changes; the
  * server still checks the argument on each call.
+ *
+ * **An `antigravity` turn that reports its quota used up, or ends on a failure line
+ * of a shape atoma does not know, is a failure.** Written by the core from v0.12.13
+ * (yuma-seno/atoma#364, #362) and v0.12.14 (#369, #368): an older binary ends such
+ * a run as completed, with the CLI's message as its answer.
+ *
+ * **A compaction carries the skills the run loaded, and gives the summary the
+ * executor's thinking.** Written by the core from v0.12.15 (yuma-seno/atoma#371):
+ * an older binary drops a loaded skill with the older turns, so the run loads it
+ * again, and summarises an ACP executor's turns without the thinking behind them.
+ * In the compacted session the summary is now followed by synthetic
+ * `load_skill` exchanges, and an ACP executor's assistant messages may carry a
+ * `thought` field, which atoma never sends to a provider.
+ *
+ * **An `antigravity` compaction summary is a summary of the work.** Written by the
+ * core from v0.12.16 (yuma-seno/atoma#373): an older binary sends the summary request
+ * last, after the system prompt, and `agy` cuts a prompt after its first 191,584 bytes,
+ * so on a long session the request never arrives and the summary is the model carrying
+ * on with the work instead. The request now comes first, without the system prompt,
+ * and is held to 160,000 bytes by shortening the older tool results first.
+ *
+ * **A failed inference records what kind it was.** Written by the core from v0.12.17
+ * (yuma-seno/atoma#377): the last `atoma_runs` entry of a run that failed in inference
+ * carries `inference_failure`, whose `kind` is `transient`, `quota`, `auth`, `request` or
+ * `provider`. `read-run-ending.ts` publishes it, and only `transient` is left for the
+ * patrol to resume. An older binary writes no such field, so under one no failed run is
+ * resumed and every failure goes to a person.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.12";
+export const ATOMA_DEFAULT_VERSION = "v0.12.17";

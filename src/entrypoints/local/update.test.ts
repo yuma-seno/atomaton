@@ -149,6 +149,16 @@ describe("a run that goes through", () => {
     expect(r.stderr).toContain("https://github.com/owner/repo/pull/9");
   });
 
+  test("a release that changes a skill is judged by the same trailers, and the body says a person merges", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, { target: { ...TARGET_FILES, ".github/atomaton/skills/testing/SKILL.md": "new upstream\n" } });
+    expect(r.status).toBe(0);
+    const message = spawnSync("git", ["--git-dir", bare, "log", "-1", "--format=%(trailers)", BRANCH], { encoding: "utf8", env: hermeticEnv() }).stdout;
+    expect(message).toContain("Atomaton-From: v0.1.0");
+    const created = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+    expect(created[created.indexOf("--body") + 1]).toContain("`engineer` is started");
+  });
+
   test("stops at the pull request: no waiting for checks, no merge", () => {
     const { dir } = onAFeatureBranch();
     const r = run(dir);

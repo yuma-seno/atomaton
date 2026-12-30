@@ -82,7 +82,7 @@ agents:
 - **ACP providers** (`claude-code`, `antigravity`, `codex`) run a local CLI. Their rows must set neither `extra_body` nor `extra_headers`; the shipped `claude-code` rows set neither. The binaries can be moved with `ATOMA_CLAUDE_BIN`, `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT`, `ATOMA_CODEX_BIN` and `ATOMA_CODEX_ACP_BIN`.
 - **Reserved names.** The credential secrets, `ATOMA_PROVIDER` and the variables above are reserved: a project cannot declare them as its own secrets ([config.md](config.md)).
 
-The shipped first rows use `orcarouter`, with a `claude-code` row second. `atomaton` and `architect` use Chat Completions; `engineer`, `reviewer`, `auditor` and `designer` use Responses (`api: responses`).
+The shipped entries list four rows in order: `antigravity`, `claude-code`, `orcarouter`, `openrouter`. On the two HTTP routers (`orcarouter` and `openrouter`), `architect`, `atomaton`, `reviewer` and the delegates use Chat Completions; `auditor`, `designer` and `engineer` use Responses (`api: responses`).
 
 ## Validate a definition
 

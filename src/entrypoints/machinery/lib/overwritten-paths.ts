@@ -19,8 +19,8 @@
  * The old release's asset is the same on every tree that took it, so it cannot answer
  * what THIS repository had. The difference between the two is the whole of what was
  * overwritten, and it exists exactly once, in the parent of the overwrite commit. A
- * shallow clone has neither — `atomaton-validate-pr.yml` checks the pull request's tree
- * out with `fetch-depth: 0` for the first-stage check, and this reads the same history.
+ * shallow clone has neither — `verify-update-overwrite.ts` fetches the history of an
+ * update's tree before it exempts it, and this reads the same clone.
  *
  * Nothing here writes to the tree, and nothing under it is executed.
  */

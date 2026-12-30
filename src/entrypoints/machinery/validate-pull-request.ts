@@ -135,7 +135,7 @@
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
  *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
- *     --update-report FILE --update-exempt FILE --definitions-report FILE
+ *     --update-report FILE --update-exempt FILE --update-unfetched FILE --definitions-report FILE
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds SECONDS]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -153,7 +153,7 @@ import {
 } from "../../domain/work/pr-validation.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
-import { queuedApproval } from "../../adapters/github/merge-queue-thread.ts";
+import { queuedApproval, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
@@ -162,9 +162,11 @@ import {
   listCiRuns,
   pickDispatchedRun,
   readCiRun,
+  readRunJobs,
   readVerdictJob,
   type RunRef,
 } from "../../adapters/actions/ci-run.ts";
+import { ciFetchStopWhy, ownStopWhy, reportedStopWhy, unfinishedStage } from "../../domain/delivery/unfetched.ts";
 import { ciWaitExpired, ciWaitSummary, pendingCiWait, readCiWaitSummary } from "../../domain/delivery/ci-wait.ts";
 
 // Kept importable from here: the validation's own tests and the update machinery name them here.
@@ -173,7 +175,7 @@ import { readBranchRules, type BranchRules } from "../../adapters/github/branch-
 import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
 import { reportValidationFailure } from "./lib/validation-failure.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DEFINITION_DIFF_TAG, ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { waitingForChecks, type Request } from "../../domain/work/request.ts";
 import type { Comment } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
@@ -293,6 +295,11 @@ export interface ValidatePullRequestArgs {
    * found nothing.
    */
   "definitions-report": string;
+  /** File `verify-update-overwrite.ts` wrote: which fetch kept it from judging the tree. */
+  "update-unfetched": string;
+  /** `needs.machinery.result` and `needs.definitions.result`: what tells a stage that never ran from a pass. */
+  "machinery-result": string;
+  "definitions-result": string;
   /**
    * Whether a person asked for this run, rather than an agent.
    *
@@ -477,41 +484,77 @@ const REPAIR_INSTRUCTIONS = [
   "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
 ].join("\n");
 
-/** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
-function repairAlreadyCalled(repo: string, number: string): boolean {
+const ADOPT_INSTRUCTIONS = [
+  "This release changes what the agents are instructed by, and an update does not write this repository's definitions. Take the changes in on this branch.",
+  "- Read this pull request's body under `## 定義の差分`, the comments that continue it, and the definitions as they are now.",
+  "- Bring the release's changes into the current definitions. Keep what this repository added and what it changed on purpose; where the two cannot both stand, keep this repository's side and report it.",
+  "- Search all of `.github/atomaton/`, including skills and definitions this repository added, for calls to tools or arguments the release removed, and fix them.",
+  "- Add the files the release added. A file the release changed that is not here was deleted by this repository: do not restore it. A file the release deleted: delete it if it is identical to the old release's, otherwise keep it and report it.",
+  "- Change `config.yaml` or `models.yaml` only where definition validation requires it. Do not touch `.github/atomaton-runtime/` or `.github/workflows/`.",
+  "- Report what you took in, what you left out, and why. If you changed anything, hand it to `reviewer`; if nothing needed changing, say why and hand it to a person, who merges this pull request either way.",
+].join("\n");
+
+/** Whether an earlier validation already posted the request `tag` marks. A thread that cannot be read counts as yes: the safe side is the mention. */
+function alreadyCalled(repo: string, number: string, tag: { hasProse(body: string): boolean }): boolean {
   try {
     return listComments(repo, number).some(
-      (comment) => actorOfUserType(comment.user?.type) !== "person" && UPDATE_REPAIR_TAG.hasProse(comment.body ?? ""),
+      (comment) => actorOfUserType(comment.user?.type) !== "person" && tag.hasProse(comment.body ?? ""),
     );
   } catch (error) {
-    log(`WARN could not read the thread to see whether the repair agent was called, so it is not: ${(error as Error).message}`);
+    log(`WARN could not read the thread to see whether the agent was called, so it is not: ${(error as Error).message}`);
     return true;
   }
 }
 
 /**
- * The one comment that starts the repair agent: its mark, the `/<agent>` line, the
- * brief, and the failed job's log tail. Returns the comment's id, which is the request
- * the dispatch claims, or null when it did not land.
+ * The one comment that starts the agent on an update pull request: the marks of what it
+ * asks for, the `/<agent>` line, the briefs, and for a repair the failed job's log tail.
+ * Returns the comment's id, which is the request the dispatch claims, or null when it did
+ * not land.
  */
-function postRepairRequest(repo: string, number: string, agent: string, runId: number, summary: string): number | null {
+function postUpdateRequest(
+  repo: string,
+  number: string,
+  agent: string,
+  asks: { readonly adopt: boolean; readonly repair: boolean },
+  runId: number,
+  summary: string,
+): number | null {
   let tail = "";
-  if (runId > 0) {
+  if (asks.repair && runId > 0) {
     const log_ = ghRead("run", "view", String(runId), "--repo", repo, "--log-failed");
     if (log_.code === 0) tail = log_.stdout.split("\n").slice(-REPAIR_LOG_TAIL_LINES).join("\n").trim();
   }
   const body = [
-    UPDATE_REPAIR_TAG.write("requested"),
+    ...(asks.adopt ? [UPDATE_ADOPT_TAG.write("requested")] : []),
+    ...(asks.repair ? [UPDATE_REPAIR_TAG.write("requested")] : []),
     `Atomaton: ${summary}`,
     "",
     `/${agent}`,
-    REPAIR_INSTRUCTIONS,
+    ...(asks.adopt ? [ADOPT_INSTRUCTIONS] : []),
+    ...(asks.repair ? [REPAIR_INSTRUCTIONS] : []),
     ...(tail === "" ? [] : ["", "<details><summary>End of the failed job's log</summary>", "", "```", tail, "```", "", "</details>"]),
   ].join("\n");
   const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", body));
-  if (!posted.ok) log(`WARN could not post the repair request: ${posted.stderr}`);
+  if (!posted.ok) log(`WARN could not post the request to the update pull request's agent: ${posted.stderr}`);
   const id = Number(posted.id);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Tells a person that nobody was started for the release's instruction changes, once per reason. */
+function reportAdoptUnstarted(repo: string, number: string, why: string): void {
+  const said =
+    "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
+    `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
+  let mention = "";
+  try {
+    if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
+    mention = mentionPrefix(resolveNotify(repo, Number(number)));
+  } catch (error) {
+    log(`WARN posting without a mention or a duplicate check: ${(error as Error).message}`);
+  }
+  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
+  if (!posted.ok) log(`WARN could not tell anyone on #${number}: ${posted.stderr}`);
 }
 
 /** How many marker paths the comment names before it summarises the rest. */
@@ -1270,6 +1313,29 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
   if (!posted.ok) throw new Error(`could not hand #${number} to a person: ${posted.stderr}`);
 }
 
+/** Takes an approved head out of the merge queue and hands it to a person. */
+function leaveQueueUnfetched(repo: string, number: string): void {
+  let mention = "";
+  try {
+    mention = mentionPrefix(resolveNotify(repo, Number(number)));
+  } catch (error) {
+    log(`WARN could not resolve who to notify: ${(error as Error).message}`);
+  }
+  const posted = commentOnDetailed(
+    repo,
+    Number(number),
+    queueRecordBody(
+      { kind: "left" },
+      turnCommentBody({
+        ended: "done",
+        audience: "person",
+        body: `${mention}Atomaton: this pull request left the merge queue, because CI did not run. It is yours to take up.`,
+      }),
+    ),
+  );
+  if (!posted.ok) throw new Error(`could not take #${number} out of the merge queue: ${posted.stderr}`);
+}
+
 /**
  * Write off a `waiting` ending that a concluded verdict leaves with nobody coming (#1347):
  * a run that named nobody and ended before the checks did. Left standing, the thread says
@@ -1354,8 +1420,11 @@ function main(): void {
       "cannot-check": { type: "string" },
       "update-report": { type: "string" },
       "update-exempt": { type: "string" },
+      "update-unfetched": { type: "string" },
       "head-tree": { type: "string" },
       "definitions-report": { type: "string" },
+      "machinery-result": { type: "string" },
+      "definitions-result": { type: "string" },
       "asked-by-person": { type: "string" },
       ask: { type: "string" },
       "ci-run": { type: "string" },
@@ -1391,7 +1460,7 @@ function validate(values: Record<string, string | undefined>): void {
     console.error(
       "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
         "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR " +
-        "--update-report FILE --update-exempt FILE --definitions-report FILE",
+        "--update-report FILE --update-exempt FILE --update-unfetched FILE --definitions-report FILE",
     );
     process.exit(1);
   }
@@ -1444,13 +1513,24 @@ function validate(values: Record<string, string | undefined>): void {
   const updateExempt = readFileSync(updateExemptPath, "utf8").trim();
   if (updateExempt !== "") log(`the deliverable check does not apply: ${updateExempt}`);
 
+  const updateUnfetchedPath = values["update-unfetched"] ?? "";
+  if (!updateUnfetchedPath) {
+    console.error("usage: validate-pull-request.ts ... --update-unfetched FILE");
+    process.exit(1);
+  }
+  if (!existsSync(updateUnfetchedPath)) {
+    log(`cannot validate: no update fetch report at ${updateUnfetchedPath}`);
+    process.exit(1);
+  }
+  const updateUnfetched = readFileSync(updateUnfetchedPath, "utf8").trim();
+
   // Whether the deliverable step ran. It was skipped for an update pull request, and it
-  // was skipped for one of the two answers above: exempted, where the machinery is a newer
+  // was skipped for one of the three answers above: not judged, exempted, where the machinery is a newer
   // release's and so are the definitions this validator is too old to judge, or refused,
   // where the differing paths are the verdict instead. Both of its files are absent BY
   // DESIGN in either case, which is why their absence is an error only when this says the
   // step should have run.
-  const deliverableRan = machineryProblems.length === 0 && updateExempt === "";
+  const deliverableRan = machineryProblems.length === 0 && updateExempt === "" && updateUnfetched === "";
 
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the
@@ -1543,6 +1623,22 @@ function validate(values: Record<string, string | undefined>): void {
     deliverableProblems.push(...definitionsProblems);
   }
 
+  // A fetch or a stage that did not finish judged nothing, which is not a problem with the tree.
+  let unfinished = "";
+  const stage = unfinishedStage(values["machinery-result"] ?? "", values["definitions-result"] ?? "");
+  if ((updateUnfetched !== "" || stage !== undefined) && machineryProblems.length === 0 && deliverableProblems.length === 0) {
+    const ownRun = Number(process.env.GITHUB_RUN_ID ?? "");
+    if (updateUnfetched !== "") {
+      unfinished = reportedStopWhy(updateUnfetched);
+    } else if (stage !== undefined) {
+      unfinished =
+        ownStopWhy(stage.job, readRunJobs(repo, ownRun)) ??
+        `CI did not run: the \`${stage.job}\` job did not finish (${stage.result}), so the release's definitions were not judged`;
+    }
+    unfinished += `. [This validation](https://github.com/${repo}/actions/runs/${ownRun}) has the log`;
+    log(unfinished);
+  }
+
   // Two fields, and the fields are the question: the commit CI runs against and the
   // branch whose rules say what passing means. A failed read is NOT "no head SHA" —
   // this script mirrors one check run per required context and decides with `every()`,
@@ -1595,8 +1691,10 @@ function validate(values: Record<string, string | undefined>): void {
   // issue. A follow-up that could not be established is therefore no pass. A tree that is
   // already red keeps its own problems as the reason. Not moved to CI's green side: that
   // is a second place filing the same issue, and CI would need to write issues.
+  let instructionsChanged = false;
   if (updateExempt !== "") {
     const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
+    instructionsChanged = followUp.instructionsChanged === true;
     if (!followUp.done) {
       const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
       log(`${why}`);
@@ -1609,7 +1707,7 @@ function validate(values: Record<string, string | undefined>): void {
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
   const ci: CiWait =
-    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== ""
+    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== "" || unfinished !== ""
       ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
       : runCiAndWait(
           repo,
@@ -1629,6 +1727,15 @@ function validate(values: Record<string, string | undefined>): void {
     return;
   }
   const { conclusion, runId, runStatus, runUrl } = ci;
+  // A CI run whose every stopped job stopped at a fetch judged nothing either.
+  if (runId > 0 && conclusion !== "" && conclusion !== "success") {
+    const why = ciFetchStopWhy(readRunJobs(repo, runId), CHECK_JOB_NAME);
+    if (why !== undefined) {
+      const validation = `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID ?? ""}`;
+      unfinished = `${why}. [The CI run](${runUrl}), [this validation](${validation})`;
+      log(unfinished);
+    }
+  }
 
   // A no-conclusion with a URL to name is the wait that ran out against a run that never
   // reached one, which is a different sentence addressed at a different reader than the
@@ -1685,6 +1792,9 @@ function validate(values: Record<string, string | undefined>): void {
     "author",
   ]);
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
+  // An agent must not work from part of a release's definitions diff, so a body that says so,
+  // or cannot be read, starts none.
+  const diffUnread = !bodyRead.known || DEFINITION_DIFF_TAG.readProse(prBody) === "incomplete";
   // A tag naming an agent with no definition is the same answer as no tag: a person
   // cannot ask for it, and the summary must not offer a name nothing can start.
   const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
@@ -1705,6 +1815,7 @@ function validate(values: Record<string, string | undefined>): void {
     // approving a governed-path merge, or the agent dispatched next, reads.
     deliverableExempt: updateExempt,
     cannotCheck,
+    unfinished,
     dispatchRefused: ci.refused,
     // Only the no-conclusion verdict reads this, and it reads it for the one thing the
     // empty conclusion cannot say: whether CI never started, was still going, or was not
@@ -1713,27 +1824,43 @@ function validate(values: Record<string, string | undefined>): void {
     // The one red an update pull request answers with an agent (#1749). The mark is read
     // only where the verdict could use it.
     updatePull: updateExempt !== "",
-    repairAgent: addresseeOf(resolver("engineer")),
+    repairAgent: diffUnread ? undefined : addresseeOf(resolver("engineer")),
     hold: latest?.hold ?? { kind: "unreadable" as const },
-    repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
+    repairCalled: updateExempt !== "" && alreadyCalled(repo, values.number ?? "", UPDATE_REPAIR_TAG),
+    instructionsChanged,
+    adoptCalled: instructionsChanged && alreadyCalled(repo, values.number ?? "", UPDATE_ADOPT_TAG),
   };
   // A head the merge queue holds (#2190): the queue decides what follows, on green and on
   // red, so this run starts nobody and lifts no wait. A person's command still gets its own
   // answer, and a verdict with no conclusion is nothing the queue can act on.
-  const queued =
-    conclusion !== "" &&
-    !isTrue(values["asked-by-person"]) &&
+  const nothingJudged = unfinished !== "";
+  const approved =
+    (nothingJudged || (conclusion !== "" && !isTrue(values["asked-by-person"]))) &&
     queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
+  const queued = approved && !nothingJudged;
+  // The queue sends a head with failing checks back to its author, whoever asked for this
+  // run, so one that nothing judged is taken out before the queue can read it.
+  if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
   let outcome = decideValidationOutcome(decisionInput);
-  if (outcome.repair !== undefined && !queued) {
-    const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
+  let adoptUnstartedWhy = !outcome.adoptUnstarted
+    ? ""
+    : diffUnread
+      ? "the definitions' diff is not all on the pull request, or its body could not be read"
+      : "there is no `engineer` definition";
+  const starting = outcome.adopt ?? outcome.repair;
+  if (starting !== undefined && !queued) {
+    const asks = { adopt: outcome.adopt !== undefined, repair: outcome.repair !== undefined };
+    const id = postUpdateRequest(repo, values.number ?? "", addresseeName(starting), asks, runId, outcome.summary);
     // A request that did not land is not a call: the mention a person gets is the same
     // verdict the pull request would have had without this exception.
-    outcome =
-      id === null
-        ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
-        : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
+    if (id === null) {
+      if (asks.adopt) adoptUnstartedWhy = "the request could not be posted";
+      outcome = decideValidationOutcome({ ...decisionInput, repairCalled: true, adoptCalled: true });
+    } else {
+      outcome = { ...outcome, next: { agent: starting, claim: { kind: "comment", id } } };
+    }
   }
+  if (adoptUnstartedWhy !== "" && !queued) reportAdoptUnstarted(repo, values.number ?? "", adoptUnstartedWhy);
   // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
   // job, which merges it or hands it to a person with the reason. So this run starts
   // nobody and moves no label: a reviewer dispatched here would race the merge, and a
@@ -1878,7 +2005,9 @@ function validate(values: Record<string, string | undefined>): void {
       repo,
       values.number ?? "",
       headSha,
-      runUrl,
+      // The sentence for an unjudged run links it itself; the brief's own lines would
+      // call it a failing run and say re-running it is not the way.
+      nothingJudged ? "" : runUrl,
       brief,
       [...machineryProblems, ...deliverableProblems],
       runLabel,
@@ -1949,7 +2078,8 @@ function validate(values: Record<string, string | undefined>): void {
     hand_to_person:
       !autoMerge &&
       !queued &&
-      (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
+      (handsToPerson(outcome, decisionInput.request) ||
+        ((parkRecord !== undefined || adoptUnstartedWhy !== "") && contextsPassed(outcome.verdict))),
     park_record: parkRecord ?? "",
     // Whether the `auto-merge` job takes this pull request: marked, and green.
     auto_merge: autoMerge,
@@ -1958,7 +2088,7 @@ function validate(values: Record<string, string | undefined>): void {
     // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict
     // too, and that step's sentence — the checks this wait was for never concluded — is
     // about a run that never finished rather than a check that was never asked for.
-    cannot_check: cannotCheck !== "",
+    cannot_check: cannotCheck !== "" || unfinished !== "",
     parked: false,
   });
 

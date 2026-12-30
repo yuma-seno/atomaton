@@ -7,8 +7,9 @@ agents:
   designer:
     vision: true
     models:
-      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }
-      - { provider: claude-code, model: sonnet }
+      - { provider: antigravity, model: gemini-4-carbon-medium, context_limit: 200000 }
+      - { provider: claude-code, model: sonnet, context_limit: 200000 }
+      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }
 ```
 
 **Change the model:** edit `model` in the row, and merge. That is the whole change when you stay with the same provider.

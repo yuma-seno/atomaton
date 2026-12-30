@@ -24,6 +24,7 @@ function source(overrides: Record<string, string | undefined> = {}): Record<stri
     AGENT: "engineer",
     ATOMATON_MACHINERY_ROOT: "/tmp/machinery",
     ATOMATON_UNTRUSTED_USER: "atomaton-untrusted",
+    ATOMATON_UNTRUSTED_BUN_CACHE: "/tmp/shell-cache/bun",
     GITHUB_REPOSITORY: "o/r",
     BRANCH: "atomaton/issue-1",
     NUMBER: "1",
@@ -40,6 +41,11 @@ function source(overrides: Record<string, string | undefined> = {}): Record<stri
 }
 
 describe("buildAgentEnv", () => {
+  test("carries the bun cache the wrapper gives the untrusted user", () => {
+    const entries = buildAgentEnv(source(), { toolCache: "/tmp/cache", runDir: "/run" });
+    expect(entries).toContain("ATOMATON_UNTRUSTED_BUN_CACHE=/tmp/shell-cache/bun");
+  });
+
   test("every entry arrives as NAME=VALUE, and the run's URL is built from its parts", () => {
     const entries = buildAgentEnv(source(), { toolCache: "/tmp/cache", runDir: "/run" });
     expect(entries).toContain("HOME=/home/runner");

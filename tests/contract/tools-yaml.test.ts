@@ -273,6 +273,8 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
       // Git mutations and what follows them (push, merge, dispatch), which have
       // taken longer than the default and ran on after being cut off.
       "github",
+      // `launch_sub_agent` starts each child in turn, and two have outlasted the default.
+      "atomaton",
     ]);
     for (const [name, entry] of Object.entries(parse(SOURCE))) {
       if (entry.request_timeout_secs === undefined) continue;

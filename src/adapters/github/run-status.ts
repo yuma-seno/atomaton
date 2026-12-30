@@ -34,6 +34,7 @@ import { parseRunTitle } from "../../domain/work/run-title.ts";
 import type { ClaimLiveness, EndedRunFact, RunPresenceRead, RunStatusRead } from "../../domain/work/stale-lock.ts";
 import type { OpenClaim, RunLiveness } from "../../domain/work/thread-standing.ts";
 import { runOutcomeSince, type EndedRun, type RunOutcome } from "../../domain/work/patrol-restart.ts";
+import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 
 /**
  * The one status GitHub reports for a run that is over.
@@ -260,7 +261,6 @@ export function commitCiStranded(repo: string, sha: string, nowMs: number = Date
  * resolves a file name or a numeric id and not a display name.
  */
 export const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
-export const RUNNER_WORKFLOW = "atomaton-runner.yml";
 /** The workflow that passes a comment on to the agent it calls. */
 export const ROUTER_WORKFLOW = "atomaton-manual-comment.yml";
 
