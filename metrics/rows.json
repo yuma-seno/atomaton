@@ -149695,21 +149695,28 @@
     {
       "path": "sessions/issue-2477/reviewer.json",
       "agent": "reviewer",
-      "messages": 38,
-      "calls": 18,
+      "messages": 96,
+      "calls": 48,
       "failed": 0,
       "refused": 0,
       "skills": [
         "testing",
         "japanese",
-        "conventions"
+        "conventions",
+        "object-design",
+        "invariant-shape"
       ],
       "reported": true,
       "tools": {
-        "load_skill": 3,
-        "get_job_log": 12,
-        "grep": 2,
-        "get_issue": 1
+        "load_skill": 5,
+        "read": 21,
+        "grep": 13,
+        "get_pr": 2,
+        "get_issue": 1,
+        "list_workflow_runs": 1,
+        "check_merge_readiness": 3,
+        "get_issue_comments": 1,
+        "get_branch": 1
       },
       "acts": {},
       "runs": [
@@ -149732,6 +149739,31 @@
               "get_job_log": 25,
               "get_pr_reviews": 1,
               "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T20:53:08Z",
+          "ended": "2026-12-30T20:57:04Z",
+          "seconds": 236,
+          "ended_because": "completed",
+          "messages": 96,
+          "compactions": 2,
+          "iterations": 24,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 15,
+              "read": 40
+            },
+            "github": {
+              "check_merge_readiness": 4,
+              "get_branch": 1,
+              "get_issue": 1,
+              "get_issue_comments": 1,
+              "get_pr": 3,
+              "get_pr_diff": 1,
+              "list_workflow_runs": 1
             }
           },
           "loop_recoveries": 0
@@ -241433,6 +241465,52 @@
     },
     {
       "path": "sessions/pr-2482/archive/reviewer-2.json",
+      "agent": "reviewer",
+      "messages": 45,
+      "calls": 18,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "japanese",
+        "conventions"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 3,
+        "get_job_log": 12,
+        "grep": 2,
+        "get_issue": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-30T18:19:00Z",
+          "ended": "2026-12-30T18:21:01Z",
+          "seconds": 121,
+          "ended_because": "completed",
+          "messages": 38,
+          "compactions": 1,
+          "iterations": 15,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 5,
+              "read": 9
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue": 1,
+              "get_job_log": 25,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2482/archive/reviewer-3.json",
       "agent": "reviewer",
       "messages": 45,
       "calls": 18,
