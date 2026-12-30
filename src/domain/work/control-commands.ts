@@ -36,12 +36,15 @@
  * everything under it, and closes the issue as not planned. See
  * `entrypoints/machinery/close-with-remove-branch.ts`.
  *
- * Neither stop nor resume is a state. A stopped run has ended and handed back to a
+ * Neither stop nor resume is a label. A stopped run has ended and handed back to a
  * person, which is the same terminal state as an agent that finished its turn, ran
  * out of time, or hit the chain's limit — `domain/work/turn.ts` tells them apart by
  * name and treats all of them alike when it comes to the guard, and a stop joins
  * them rather than adding a fourth. This is why there is no `paused` label: "nothing
  * is executing here" is already said by the in-progress label being gone.
+ *
+ * The stop itself outlasts the run: until a person asks again, nothing the machinery
+ * starts runs on that node or under it. `tree-hold.ts` says what lifts it.
  */
 
 /** Every control command, as it is typed after the bang. */

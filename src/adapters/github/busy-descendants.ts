@@ -13,8 +13,8 @@ import { issueLinks } from "./issue-links.ts";
 import { standingAskOn } from "./node-lock.ts";
 import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, readRunStatus, type LiveRunListing } from "./run-status.ts";
 import { heldLaunchTasks } from "./sibling-check.ts";
+import { holdSource } from "./start-chain.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
-import { STOP_TAG } from "./tags.ts";
 import { readers, threadOrUnreadable } from "./thread.ts";
 
 export type Descendants =
@@ -78,7 +78,7 @@ function working(repo: string, number: number, ownRunId: number | undefined, run
   const standing = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(repo, number),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    hold: holdSource(repo, number),
   });
   if (!standing.readable) throw new Error(`the thread of #${number} could not be read`);
 

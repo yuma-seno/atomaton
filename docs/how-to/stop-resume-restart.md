@@ -26,6 +26,8 @@ Your `!stop` comment is deleted so the agent does not read it as an instruction 
 
 A stopped run has handed back to a person: `atomaton/in-progress` comes off and nothing is dispatched next. On a parent issue, `!stop` reaches the sub-issues and pull requests underneath too, and the reply lists them.
 
+The stop stays after the run has ended. A merged pull request, a closed sub-issue or a finished check starts nothing on a stopped node or under it. Only a person's request lifts the stop, and only for the node you write it on and what is under it: `!resume`, or a `/<agent>` comment. A `/<agent>` on one child of a stopped parent runs that child; the parent and the other children stay stopped.
+
 ## Resume
 
 ```text

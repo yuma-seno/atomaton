@@ -955,6 +955,8 @@ describe("the aggregation scenes of #1196", () => {
         "<!-- atomaton:dispatch=atomaton -->",
         PARKED,
         "<!-- atomaton:stop=requested -->\nAtomaton: this run stops at its next turn.",
+        // #2133: the stopped run ending does not lift the stop.
+        "<!-- atomaton:ended=stopped answers=1 run=9 -->",
       ]),
       AGGREGATION_MARKER_POST,
       DISPATCH_WORKS,

@@ -285,3 +285,29 @@ describe("the patrol leaves alone", () => {
   }
 });
 
+
+// #2438: `!stop` on #1, then a person's request there, which the copy of the stop on #5
+// cannot show.
+describe("a stop copied onto #5 from its parent #1", () => {
+  const stopCopy = bot(3, "<!-- atomaton:stop=requested -->\\n<!-- atomaton:stop-from=1 -->\\nAtomaton: stopped.", 3.5);
+  const under = (askedOnParent: boolean): FakeGhRule[] => [
+    linkHistoryRule(5, 1),
+    linkHistoryRule(1, null),
+    {
+      match: ["api", "issues/1/comments"],
+      stdout: JSON.stringify(askedOnParent ? [bot(1, `<!-- atomaton:person-asked=${Date.now()} -->`, 0)] : []),
+    },
+    { match: ["api", "issues/1"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+    // With a stop on the thread, the patrol first asks whether the run it names still goes.
+    { match: ["api", "actions/runs/100"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) },
+  ];
+  const world = (asked: boolean): World => ({ thread: [...parked(), stopCopy], children: [done], extra: under(asked) });
+
+  test("the patrol leaves #5 alone while nobody has asked again", () => {
+    expect(patrol(world(false)).dispatches).toBe(0);
+  }, 30_000);
+
+  test("the patrol wakes #5 once a person has asked on #1", () => {
+    expect(patrol(world(true)).dispatches).toBe(1);
+  }, 30_000);
+});

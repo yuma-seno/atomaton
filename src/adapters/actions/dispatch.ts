@@ -49,7 +49,7 @@ import {
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
-import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
+import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, PERSON_ASKED_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -229,6 +229,8 @@ export interface RunnerDispatch {
    * than it was withdrawn by it, the same as for a command on the target itself.
    */
   commandedAt?: number;
+  /** The start chain, when the caller has just read it to judge before writing its request. */
+  chain?: readonly ChainNode[];
   /**
    * This dispatch is the patrol restarting `ask`: its marker then also carries the
    * `/<agent>` line a person would have written and the `atomaton:patrol=redispatched`
@@ -806,6 +808,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
       // thread says who asked for what in the one shape every reader already knows.
       ...(d.restart === undefined ? [] : [`/${d.agent}`]),
       DISPATCH_TAG.write(d.agent),
+      ...(d.commandedAt === undefined ? [] : [PERSON_ASKED_TAG.write(d.commandedAt)]),
       ...(d.restart === undefined ? [] : [PATROL_TAG.write(PATROL_REDISPATCHED)]),
       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
       // The request this dispatch went out for (#1299), so the thread can say it was
@@ -1631,7 +1634,7 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
 
   const target = Number(d.number);
   const commandedAt = personCommandAt(d);
-  const chain = readStartChain(repoOf(d), target);
+  const chain = d.chain ?? readStartChain(repoOf(d), target);
   const verdict = startBlocker(chain, commandedAt ?? Number.NEGATIVE_INFINITY);
   const commandedByPerson = commandedAt !== undefined;
   if (verdict.kind === "unreadable") {
@@ -1676,8 +1679,10 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     ask = d.claim.kind === "comment" ? d.claim.id : undefined;
   } else {
     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
-    markerId = provided === "" ? postDispatchMarker(d) : provided;
-    const refusal = refuseOutstandingRequest(d, markerId, provided === "");
+    // The marker records the person's request, which is what lifts a stop for the run.
+    const marked = commandedAt === undefined ? d : { ...d, commandedAt };
+    markerId = provided === "" ? postDispatchMarker(marked) : provided;
+    const refusal = refuseOutstandingRequest(marked, markerId, provided === "");
     if (refusal !== undefined) return refusal;
     ask = markerId;
   }

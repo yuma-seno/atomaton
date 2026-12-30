@@ -55,8 +55,9 @@ import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type 
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
-import { standingStopAt } from "../../adapters/github/start-chain.ts";
-import { withLLMContext } from "../../adapters/github/tags.ts";
+import { readStartChain } from "../../adapters/github/start-chain.ts";
+import { startBlocker } from "../../domain/work/start-blocker.ts";
+import { PERSON_ASKED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { lastEnding, readWorkTree } from "../../adapters/github/work-tree.ts";
 import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
@@ -112,21 +113,15 @@ function park(repo: string, number: number, ask: number): boolean {
 }
 
 /**
- * Withdraw a stop on a node that `!resume` neither parks nor starts an agent on. Nothing
- * else would write a turn after the stop, and it would refuse every later start under the
- * node: those carry no `commandedAt`.
+ * Record the person's `!resume` on the node they typed it on, which lifts the stops on it
+ * and above it for it and everything under it. Not every node under it starts a run that
+ * would record it.
  */
-function withdrawStop(repo: string, number: number, ask: number): boolean {
+function liftStop(repo: string, number: number, askedAt: number): boolean {
   return commentOn(
     repo,
     number,
-    turnCommentBody({
-      ended: "done",
-      audience: "person",
-      answers: ask,
-      run: Number(process.env.GITHUB_RUN_ID ?? 0),
-      body: "Atomaton: `!resume` lifted the stop on this node. No agent has run here, so none was started on it.",
-    }),
+    withLLMContext("exclude", `${PERSON_ASKED_TAG.write(askedAt)}\nAtomaton: \`!resume\` lifted the stop on this node and the work under it.`),
   );
 }
 
@@ -159,6 +154,11 @@ function main(): void {
     return;
   }
 
+  // Before anything is started, so that no start under this node meets the stop.
+  if (startBlocker(readStartChain(repo, root), Number.NEGATIVE_INFINITY).kind === "blocked" && !liftStop(repo, root, askedAt)) {
+    console.error(`::warning::could not lift the stop on #${root}.`);
+  }
+
   // The endings come one node at a time, and only for the ones that could still be
   // resumed on structure alone. Asking every node in a large tree how its last run
   // ended would be a request per node for an answer most of them cannot use.
@@ -178,7 +178,7 @@ function main(): void {
   }
 
   // Every wait is restored before anything is started: a child that finishes at once
-  // finds its parent already waiting, and no stop left on it.
+  // finds its parent already waiting, and the stop above it already lifted.
   const starting: WorkNode[] = [];
   const rootWaits = waitsOn(repo, nodes, rootNode);
   writeStepOutput({ hold: !rootWaits.read || rootWaits.waits ? "true" : "false" });
@@ -192,12 +192,6 @@ function main(): void {
       // A running node is already held, by a run or by its wait.
       if (!park(repo, node.number, ask)) console.error(`::warning::could not restore the wait on #${node.number}.`);
     }
-  }
-
-  // With no agent to resume here, `resolve-resume-agent.ts` dispatches nothing. A thread
-  // that could not be read gets the record too: lifting the stop is what the person asked.
-  if (rootWaits.read && !rootWaits.waits && !mostRecentAgentOn(repo, root) && standingStopAt(repo, root, undefined) !== undefined) {
-    if (!withdrawStop(repo, root, ask)) console.error(`::warning::could not withdraw the stop on #${root}.`);
   }
 
   if (starting.length === 0) {

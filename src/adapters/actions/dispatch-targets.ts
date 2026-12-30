@@ -78,6 +78,8 @@ import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../d
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW,
   MERGE_QUEUE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { heldFromAutoWake } from "../github/awaited-issues.ts";
+import { readStartChain } from "../github/start-chain.ts";
+import { startBlocker } from "../../domain/work/start-blocker.ts";
 import { readTargetState } from "../github/target-state.ts";
 
 // Every workflow name this module starts is a constant in
@@ -996,6 +998,14 @@ function dispatchDirective(
     continuesChain?: boolean;
   },
 ): DispatchOutcome {
+  // Judged before the directive is written, so that a refused start leaves no request on the
+  // thread. An unreadable node is left to `dispatchRunner`.
+  const chain = readStartChain(repo, number);
+  const verdict = startBlocker(chain, Number.NEGATIVE_INFINITY);
+  if (verdict.kind === "blocked") {
+    log(`${request.context}: #${verdict.node} is ${verdict.reason}, so ${agent} was not started on #${number}`);
+    return "refused-closed";
+  }
   // `dispatches=self` (#1299): this comment is both the marker and the request it
   // dispatches — the caller wrote the directive and hands its id over as the marker, so
   // there is no older request behind it to consume.
@@ -1016,6 +1026,7 @@ function dispatchDirective(
     notify: request.notify ?? "",
     repo,
     markerCommentId,
+    chain,
     directive: request.directive,
     ...(request.continuesChain === true ? { continuesChain: true } : {}),
     log,

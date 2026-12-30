@@ -16,8 +16,8 @@
  *     caller's own label bend (#352);
  *   - the head's required checks — `checksOnHead`, left out where nothing machinery-side
  *     stands behind them, and `undefined` when the pull request could not be read;
- *   - the stop — `STOP_TAG`'s receipt for a person's `!stop` (#1232), read here because a
- *     stop is not a turn event and the shaping has no reader for it.
+ *   - the stop — `holdSource` (#1232): the receipts of a person's `!stop` and what lifts
+ *     it, up to the root, because a stop is not a turn event.
  *
  * And the facts beside the thread (#1144), each left out unless the path asks:
  *
@@ -39,7 +39,7 @@ import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { requestFieldsOf } from "../../../adapters/github/request-fields.ts";
-import { STOP_TAG } from "../../../adapters/github/tags.ts";
+import { holdSource } from "../../../adapters/github/start-chain.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
 import { requestOf } from "../../../domain/work/request.ts";
@@ -110,7 +110,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
   return readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(source.repo, number),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    hold: holdSource(source.repo, Number(source.number)),
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...besideReads(source),

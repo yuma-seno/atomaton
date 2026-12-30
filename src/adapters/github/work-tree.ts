@@ -43,7 +43,7 @@ import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
 import { listComments, runInFlight, shapeComment } from "./thread.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
-import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
+import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_FROM_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
 import { requesterLookup } from "./notify.ts";
 import { receiptRepeatsRunReport, sameLogin } from "../../domain/work/stop-receipt.ts";
 import {
@@ -575,8 +575,8 @@ function across(args: {
         aRunReports: true,
       });
     const body = quiet
-      ? stopRequestTagsOnly()
-      : withLLMContext("exclude", [STOP_TAG.write("requested"), args.reached(root)].join("\n"));
+      ? stopRequestTagsOnly(root)
+      : withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_FROM_TAG.write(root), args.reached(root)].join("\n"));
     if (commentOn(repo, node.number, body)) {
       stopped.push(node.number);
       propagation.reached.push(node.number);

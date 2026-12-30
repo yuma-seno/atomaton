@@ -13,7 +13,7 @@
  *
  * | | reach | ending | undone by |
  * | --- | --- | --- | --- |
- * | stop | the node and everything under it | held | `!resume` over the same subtree |
+ * | stop | the node and everything under it | held | a person's request (`tree-hold.ts`); `!resume` restarts the subtree |
  * | close | the node and everything under it | over | nothing; reopening is not undo |
  *
  * ## Why not "you cannot stop a parent"
@@ -32,10 +32,10 @@
  * ## No new state
  *
  * A stopped run still ends and still drops the in-progress label — `control-commands.ts`
- * argues that out, and nothing here reopens it. "Stopped" is not stored: a node is
+ * argues that out, and nothing here reopens it. There is no stored "stopped": a node is
  * resumable when it is open, nothing is running on it, and its last run ended on a
  * stop, and all three are readable from the tree and the thread. So `!resume` needs no
- * record of what a `!stop` covered; it asks the same question again.
+ * list of what a `!stop` covered; it asks the same question again.
  *
  * ## One edge, two records
  *
@@ -229,7 +229,9 @@ export function stopReachedNotice(root: number): string {
     "",
     "It stops after its current step, so it may take a minute, and it will report here when it has.",
     "",
-    `To pick the work back up, comment \`!resume\` on #${root} — that restarts everything this stop held, rather than this piece alone.`,
+    "Until a person asks again, nothing is started here automatically.",
+    "",
+    `To pick the work back up, comment \`!resume\` on #${root} — that restarts everything this stop held, rather than this piece alone. A \`/<agent>\` comment here restarts this piece and what is under it.`,
   ].join("\n");
 }
 

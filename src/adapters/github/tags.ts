@@ -172,6 +172,19 @@ function makeCompoundTag<T>(
 export const STOP_TAG = stringTag("stop", "requested");
 
 /**
+ * On a comment the machinery writes when it accepts a person's request: when that person
+ * made it, in epoch milliseconds. It is what lifts a `!stop` (`domain/work/tree-hold.ts`).
+ */
+export const PERSON_ASKED_TAG = numericTag("person-asked");
+
+/** Beside `STOP_TAG` on a descendant: the node the stop was typed on. */
+export const STOP_FROM_TAG = numericTag("stop-from");
+
+/** A freeze, and its lifting, accepted on this node. */
+export const FREEZE_TAG = stringTag("freeze", "requested");
+export const UNFREEZE_TAG = stringTag("unfreeze", "requested");
+
+/**
  * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
  * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
  * outside fences like every other, and a release script quoted in a body is not a marker.
@@ -1028,8 +1041,9 @@ export const STOP_REQUEST_NOTICE = "Atomaton: stop requested.";
  * notification happens either way, and this line says only what the tag already says,
  * so it adds no news. `domain/work/stop-receipt.ts` decides when that happens.
  */
-export function stopRequestTagsOnly(): string {
-  return withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_REQUEST_NOTICE].join("\n"));
+export function stopRequestTagsOnly(from?: number): string {
+  const copied = from === undefined ? [] : [STOP_FROM_TAG.write(from)];
+  return withLLMContext("exclude", [STOP_TAG.write("requested"), ...copied, STOP_REQUEST_NOTICE].join("\n"));
 }
 
 // `readAnyParentTag` was here: `PARENT_TAG.read(text) ?? PARENT_ISSUE_TAG.read(text)`,
