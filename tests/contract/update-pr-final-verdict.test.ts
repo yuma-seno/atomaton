@@ -182,7 +182,7 @@ describe("an update whose release changes the agent instructions", () => {
       for (const text of [updateBody(report), doneComment(report.plan, 7, false, decides, instructionsChanged, true)]) {
         expect(text).toContain("does not merge it");
         expect(text).not.toContain("`engineer` is started");
-        expect(text).not.toContain("merge it and closes");
+        expect(text).not.toContain("merges it and closes");
         expect(text).not.toContain("it can merge");
       }
     }
