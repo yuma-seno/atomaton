@@ -160,7 +160,7 @@
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";

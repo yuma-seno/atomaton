@@ -17,7 +17,7 @@
  */
 
 import { DEFECT_KINDS, NON_SERVER_SOURCES } from "../../../../../domain/work/filed-issue.ts";
-import { gh, ghGraphql, ghGraphqlRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
+import { ghGraphqlRead, ghRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
 import { resolveRepoSlug } from "../../../../../adapters/github/repo-slug.ts";
 import { positiveInt, stringArray, z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
@@ -43,7 +43,7 @@ export function mcpFail(message: string): never {
 }
 
 export function ghJsonOrThrow<T>(...args: string[]): T {
-  const { code, stdout, stderr } = gh(...args);
+  const { code, stdout, stderr } = ghRead(...args);
   if (code) mcpFail(stderr || stdout);
   return stdout ? (JSON.parse(stdout) as T) : (null as T);
 }
@@ -60,13 +60,13 @@ export function ghJsonOrThrow<T>(...args: string[]): T {
  * out, so the loss was indistinguishable from a short thread.
  *
  * `splitConcatenatedJson` is the repository's splitter for exactly this shape; the
- * flattening below is `ghPaginated`'s. This reads with plain `gh` rather than
+ * flattening below is `ghPaginated`'s. This reads with `ghRead` rather than
  * `ghPaginated` only to keep this file's failure policy, which is one: a failed read is
  * a tool error here, never an empty list — an empty review comment list is the answer
  * that means "nobody commented on this code".
  */
 export function ghJsonPagesOrThrow<T>(...args: string[]): T[] {
-  const { code, stdout, stderr } = gh(...args, "--paginate");
+  const { code, stdout, stderr } = ghRead(...args, "--paginate");
   if (code) mcpFail(stderr || stdout);
   const flat: T[] = [];
   for (const page of splitConcatenatedJson(stdout)) {
@@ -121,7 +121,7 @@ export function filterCount(
 
 export async function resolveIssueId(number: number): Promise<string> {
   const [owner, repo] = REPO.split("/", 2);
-  const d = ghGraphql<{ repository: { issue: { id: string } } }>(
+  const d = ghGraphqlRead<{ repository: { issue: { id: string } } }>(
     "query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){id}}}",
     { owner: owner!, repo: repo!, num: number },
   );

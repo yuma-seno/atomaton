@@ -85,7 +85,7 @@
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";

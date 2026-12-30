@@ -5,8 +5,8 @@
  * refused stays closed, and one whose start fails is put back as unfinished.
  */
 import { cutPlanOf, startOf } from "../../../adapters/github/branch-placement.ts";
-import { commentOn } from "../../../adapters/github/comments.ts";
-import { gh } from "../../../adapters/github/gh.ts";
+import { commentOn } from "../../../adapters/github/ops/comment.ts";
+import { closeIssue, reopenIssueByCommand } from "../../../adapters/github/ops/issue.ts";
 import { isContained } from "../../../adapters/github/git-tags.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { readPullRequestObject } from "../../../adapters/github/pull-request.ts";
@@ -79,7 +79,7 @@ function whyStillWaiting(repo: string, issue: number, needs: number): string | u
  * open puts the issue back as unfinished, and the error says so.
  */
 export function startReopened(repo: string, issue: number, needs: number, note: string, start: () => void): void {
-  const opened = gh("issue", "reopen", String(issue), "--repo", repo);
+  const opened = reopenIssueByCommand(repo, issue);
   if (opened.code !== 0) throw new Error(`could not reopen #${issue}: ${(opened.stderr || opened.stdout).trim()}`);
   try {
     confirmOpen(repo, issue);
@@ -112,7 +112,7 @@ function putBack(repo: string, issue: number, needs: number): string {
     issue,
     withLLMContext("exclude", `${UNFINISHED_TAG.write(needs)}\nAtomaton: not started, so it is unfinished again (needs #${needs}).`),
   );
-  const closed = marked && gh("issue", "close", String(issue), "--repo", repo, "--reason", "not planned").code === 0;
+  const closed = marked && closeIssue(repo, issue, { reason: "not planned" }).code === 0;
   return closed
     ? `#${issue} was closed again and is still unfinished.`
     : `#${issue} could NOT be closed again and is still open.`;

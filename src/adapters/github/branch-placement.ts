@@ -10,7 +10,8 @@
  * `repo` is passed rather than read from the environment, so the decision is
  * never quietly about a different repository than the caller meant.
  */
-import { gh, gitRun, mustSucceed } from "./gh.ts";
+import { gitRun, mustSucceed } from "./gh.ts";
+import { createBranch } from "./ops/branch.ts";
 import { MAX_PARENT_HOPS, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
 import { nextOrdinal, newestFirst } from "../../domain/work/issue-branch.ts";
@@ -277,10 +278,7 @@ export function materialize(repo: string, plan: CutPlan, headFallback = true): S
       sha = head.stdout.trim();
     }
   }
-  const { code, stderr, stdout } = gh(
-    "api", `repos/${repo}/git/refs`, "-X", "POST",
-    "-f", `ref=refs/heads/${parentBranch}`, "-f", `sha=${sha}`,
-  );
+  const { code, stderr, stdout } = createBranch(repo, parentBranch, sha);
   if (code) return unknownBase(`could not create ${parentBranch}: ${stderr || stdout}`);
   const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
   if (fetched.code) return unknownBase(`could not fetch the new ${parentBranch}`);

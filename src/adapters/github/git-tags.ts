@@ -11,7 +11,7 @@
  * only meaningful when both were gathered the same way. Two readers that paginated
  * differently would report a tag as new on the first run past the page boundary.
  */
-import { gh } from "./gh.ts";
+import { ghRead } from "./gh.ts";
 
 /**
  * Every tag name in the repository, or null when they could not be read.
@@ -46,7 +46,7 @@ export interface RepositoryTag {
  * second API call per tag to learn something the caller's one call already handles.
  */
 export function readTags(repo: string): RepositoryTag[] | null {
-  const { code, stdout } = gh(
+  const { code, stdout } = ghRead(
     "api", "--paginate", `repos/${repo}/git/matching-refs/tags`, "--jq", '.[] | "\\(.ref) \\(.object.sha)"',
   );
   if (code) return null;
@@ -70,7 +70,7 @@ export function readTags(repo: string): RepositoryTag[] | null {
  */
 export function commitsAdded(repo: string, before: string, after: string): string[] | null {
   if (!before || !after || /^0+$/.test(before)) return [];
-  const { code, stdout } = gh("api", "--paginate", `repos/${repo}/compare/${before}...${after}`, "--jq", ".commits[].sha");
+  const { code, stdout } = ghRead("api", "--paginate", `repos/${repo}/compare/${before}...${after}`, "--jq", ".commits[].sha");
   if (code) return null;
   return stdout.split("\n").map((line) => line.trim()).filter(Boolean);
 }
@@ -89,7 +89,7 @@ export function commitsAdded(repo: string, before: string, after: string): strin
  * a tag placed on one of them deploys.
  */
 export function isContained(repo: string, branch: string, commit: string): boolean | null {
-  const { code, stdout } = gh("api", `repos/${repo}/compare/${branch}...${commit}`, "--jq", ".status");
+  const { code, stdout } = ghRead("api", `repos/${repo}/compare/${branch}...${commit}`, "--jq", ".status");
   if (code) return null;
   const status = stdout.trim();
   return status === "behind" || status === "identical";

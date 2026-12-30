@@ -962,9 +962,18 @@ describe("remaining-branches.ts remainingIssueBranches", () => {
   });
 
   test("a list that cannot be read holds the close", () => {
-    const read = ask([{ match: ["matching-refs"], code: 1, stdout: "", stderr: "HTTP 502" }]);
+    // A refusal no retry clears, so the read gives up at once.
+    const read = ask([{ match: ["matching-refs"], code: 1, stdout: "", stderr: "HTTP 403" }]);
     expect(read.remains).toBe(true);
     expect(read.branches).toEqual([]);
-    expect(read.unreadable).toContain("HTTP 502");
+    expect(read.unreadable).toContain("HTTP 403");
+  });
+
+  test("one transient failure of the list is read again", () => {
+    const read = ask([
+      { match: ["matching-refs"], attempt: 1, code: 1, stdout: "", stderr: "HTTP 502" },
+      ownsBranches(12, ["atomaton/issue-12"]),
+    ]);
+    expect(read).toEqual({ branches: ["atomaton/issue-12"], remains: true });
   });
 });

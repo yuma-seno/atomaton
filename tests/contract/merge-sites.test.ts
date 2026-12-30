@@ -13,8 +13,8 @@
  * out of three — and nothing could see the set, which is what this test is: the place
  * a fourth has to pass through.
  *
- * The merge call is now in one module, and that module reaches it only after a
- * verdict. Two shapes of bypass remain, and both are checked here: another place
+ * The merge is now reached through one module, which makes it only after a verdict;
+ * the argv itself is in the pull request component. Two shapes of bypass remain, and both are checked here: another place
  * writing the same argv, and a workflow step doing it from bash where no module can
  * reach.
  *
@@ -29,14 +29,15 @@ import { join } from "node:path";
 /** Written this way for the reason `generated-workflows.test.ts` does: a literal newline in a source file here is a CRLF. */
 const NEWLINE = String.fromCharCode(10);
 
+/** The component that builds the command, and the one module allowed to call it. */
+const BUILDS_THE_CALL = "src/adapters/github/ops/pull-request.ts";
+
 /**
- * The one module allowed to build the command.
- *
  * Not "who may merge" — three callers legitimately do, and each of them says who it
- * is (`actor`) and why. What is drawn here is "who may write the call", so a merge is
- * a call to a named function rather than an argv nobody else can see.
+ * is (`actor`) and why. What is drawn here is "who may reach the call", so a merge is
+ * a call to a function that asks for a verdict first.
  */
-const MAY_BUILD_THE_CALL = "src/adapters/github/merge-execution.ts";
+const MAY_CALL_IT = "src/adapters/github/merge-execution.ts";
 
 /**
  * Workflows allowed to merge from their own bash, each with the reason. None today.
@@ -76,14 +77,25 @@ function stepBodies(yaml: string): string[] {
 }
 
 describe("the places that make a merge", () => {
-  test("only the shared merge module builds a `gh pr merge` command", () => {
+  test("only the pull request component builds a `gh pr merge` command", () => {
     const offenders = sourceFiles()
-      .filter((path) => path !== MAY_BUILD_THE_CALL)
+      .filter((path) => path !== BUILDS_THE_CALL)
       .filter((path) => /"pr"\s*,\s*"merge"/.test(readFileSync(path, "utf8")));
 
     expect(
       offenders,
       `these build their own merge instead of calling executeMerge, so nothing asks whether it is allowed: ${offenders.join(", ")}`,
+    ).toEqual([]);
+  });
+
+  test("only the shared merge module calls the component's merge", () => {
+    const offenders = sourceFiles()
+      .filter((path) => path !== BUILDS_THE_CALL && path !== MAY_CALL_IT)
+      .filter((path) => /\bmergeAtHead\b/.test(readFileSync(path, "utf8")));
+
+    expect(
+      offenders,
+      `these merge without asking whether it is allowed; call executeMerge: ${offenders.join(", ")}`,
     ).toEqual([]);
   });
 

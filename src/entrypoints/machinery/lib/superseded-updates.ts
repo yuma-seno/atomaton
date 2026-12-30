@@ -6,8 +6,9 @@
  * and is only told of the newer one. A close reads as "this version is declined"
  * (`prOnHead`), which is per branch and so per version.
  */
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
-import { gh, ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
+import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
+import { ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
+import { closePullRequest, listOpenPullRequestHeads } from "../../../adapters/github/ops/pull-request.ts";
 import { commentBodies } from "../../../adapters/github/thread.ts";
 import { withLLMContext } from "../../../adapters/github/tags.ts";
 import {
@@ -42,10 +43,7 @@ interface Commit {
 /** Close, or tell, every open update pull request for a release older than `tag`. */
 export function supersedeOlderUpdates(newer: Superseding): void {
   const { repo, log } = newer;
-  const listed = ghRead(
-    "pr", "list", "--repo", repo, "--state", "open", "--limit", "200",
-    "--json", "number,headRefName,isCrossRepository",
-  );
+  const listed = listOpenPullRequestHeads(repo, 200);
   let open: Listed[];
   try {
     if (listed.code !== 0) throw new Error(listed.stderr.trim() || `gh exited ${listed.code}`);
@@ -81,8 +79,9 @@ function onlyMachineryCommits({ repo, machineryEmail, log }: Superseding, number
 }
 
 function close({ repo, pr, tag: newTag, log }: Superseding, number: number, branch: string, tag: string): void {
-  const closed = gh(
-    "pr", "close", String(number), "--repo", repo, "--comment",
+  const closed = closePullRequest(
+    repo,
+    number,
     withLLMContext("exclude", `Superseded by #${pr}, which takes ${newTag}. The branch \`${branch}\` is kept.`),
   );
   if (closed.code !== 0) {

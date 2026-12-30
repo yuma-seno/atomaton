@@ -77,7 +77,7 @@
  * Env: PR_BODY, PR_NUMBER, ISSUE_NUMBER, OWNER, REPO, CLOSER
  */
 
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { claimLivenessOn } from "../../adapters/github/run-status.ts";

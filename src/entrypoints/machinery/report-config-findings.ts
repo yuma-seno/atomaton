@@ -53,7 +53,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { createIssue } from "../../adapters/github/ops/issue.ts";
 import { dispatchConfigFindingAgent } from "../../adapters/actions/dispatch-targets.ts";
 import { getConfigFindingAgent } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -160,7 +161,7 @@ function main(): void {
     const marker = findingMarker(fields);
     // OPEN only. A closed issue carrying this marker means the defect was fixed and
     // has come back, which is worth saying again rather than suppressing.
-    const existing = gh(
+    const existing = ghRead(
       "issue", "list", "--repo", repo, "--state", "open", "--search", marker,
       "--json", "number", "--jq", ".[0].number",
     );
@@ -184,11 +185,7 @@ function main(): void {
       "guarding -- it would only remove the agent's ability to repair the configuration.",
     ].join("\n");
 
-    const created = gh(
-      "issue", "create", "--repo", repo,
-      "--title", findingTitle(fields),
-      "--body", body,
-    );
+    const created = createIssue(repo, { title: findingTitle(fields), body });
     if (created.code !== 0) {
       console.error(`::warning::could not open an issue for this finding: ${created.stderr.trim()}`);
       continue;

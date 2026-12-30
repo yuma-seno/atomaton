@@ -61,21 +61,20 @@ function fakeGithub(init: { events: Ev[]; shown?: number; childStarted?: string 
   const stamp = () => `2027-01-01T00:00:${String(++state.clock).padStart(2, "0")}Z`;
   const io: CleanupIo = {
     read,
-    mutate: <T>(query: string, variables: Record<string, string | number>): T => {
-      const target = Number(String(variables.parent).slice(1));
-      if (query.includes("addSubIssue")) {
-        if (state.shown !== undefined && state.shown !== target) {
-          state.events.push({ type: "ParentIssueRemovedEvent", at: stamp(), parent: state.shown, bot: true });
-        }
-        state.events.push({ type: "ParentIssueAddedEvent", at: stamp(), parent: target, bot: true });
-        state.shown = target;
-        state.mutations.push(`relink:${target}`);
-      } else {
-        state.events.push({ type: "ParentIssueRemovedEvent", at: stamp(), parent: target, bot: true });
-        state.shown = undefined;
-        state.mutations.push(`unlink:${target}`);
+    relink: (parent) => {
+      const target = Number(parent.slice(1));
+      if (state.shown !== undefined && state.shown !== target) {
+        state.events.push({ type: "ParentIssueRemovedEvent", at: stamp(), parent: state.shown, bot: true });
       }
-      return {} as T;
+      state.events.push({ type: "ParentIssueAddedEvent", at: stamp(), parent: target, bot: true });
+      state.shown = target;
+      state.mutations.push(`relink:${target}`);
+    },
+    unlink: (parent) => {
+      const target = Number(parent.slice(1));
+      state.events.push({ type: "ParentIssueRemovedEvent", at: stamp(), parent: target, bot: true });
+      state.shown = undefined;
+      state.mutations.push(`unlink:${target}`);
     },
     commentBodies: () => state.comments,
     comment: (_repo, _n, body) => void state.comments.push(body),

@@ -81,8 +81,8 @@
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { gh, ghRead } from "../../adapters/github/gh.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { commentOnDetailed, deleteComment } from "../../adapters/github/ops/comment.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
 import type { ThreadHolder } from "../../domain/work/handover.ts";
@@ -459,9 +459,7 @@ function main(): void {
   const original = couldNotRead ? "" : readBack.stdout ?? "";
   const commands = commandsIn(proseOnly(original)).map(commandLabel);
 
-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
-  );
+  const { code: delCode, stdout: delOut, stderr: delErr } = deleteComment(repo, values["comment-id"]);
   const deleted = delCode === 0;
   if (!deleted) {
     console.error(`Warning: could not delete comment #${values["comment-id"]} on #${values.number} (${delErr || delOut || "no output"}). The comment stays and its notifications continue.`);

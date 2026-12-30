@@ -3,7 +3,7 @@
  * on (or as a root), reading an issue, its children and its comments, and closing one.
  */
 
-import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
+import { addSubIssue } from "../../../../../adapters/github/ops/sub-issue.ts";
 import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
@@ -23,7 +23,7 @@ import { unfinishedNeeds } from "../../../../../adapters/github/unfinished.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
-import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
@@ -38,6 +38,8 @@ import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
 import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { closeIssue, createIssue, editIssue } from "../../../../../adapters/github/ops/issue.ts";
+import { ensureLabel } from "../../../../../adapters/github/ops/label.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -169,20 +171,11 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   }
 
   const subIssueLabel = getLabel("sub_issue");
-  const ensured = gh(
-    "label", "create", subIssueLabel,
-    "--repo", REPO,
-    "--force",
-    "--color", "8250df",
-    "--description", "Child delivery task managed by Atomaton",
-  );
+  const ensured = ensureLabel(REPO, subIssueLabel, "8250df", "Child delivery task managed by Atomaton");
   if (ensured.code) mcpFail(`Failed to ensure sub-issue label '${subIssueLabel}': ${ensured.stderr || ensured.stdout}`);
   if (!labels.includes(subIssueLabel)) labels = [...labels, subIssueLabel];
 
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", body];
-  for (const l of labels) cmd.push("--label", l);
-
-  const { code, stdout, stderr } = gh(...cmd);
+  const { code, stdout, stderr } = createIssue(REPO, { title, body, labels });
   if (code) mcpFail(stderr || stdout);
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
@@ -205,10 +198,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   try {
     const pid = await resolveIssueId(parentNum);
     const sid = await resolveIssueId(num);
-    ghGraphql(
-      "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:false}){issue{number}}}",
-      { parent: pid, sub: sid },
-    );
+    addSubIssue(pid, sid, { replaceParent: false });
     log(`Linked sub-issue #${num} to parent #${parentNum} via official sub-issues API`);
   } catch (e) {
     mcpFail(
@@ -340,7 +330,7 @@ export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>)
     "Use `launch_sub_agent` to start an agent on a sub-issue.",
     "A sub-issue's body is the work order the agent started on it is given.",
   );
-  const { code, stdout, stderr } = gh("issue", "edit", String(a.issue), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editIssue(REPO, a.issue, { body });
   if (code) mcpFail(stderr || stdout);
   logOp("edit_sub_issue_body", { number: a.issue });
   return JSON.stringify({ number: a.issue, edited: true });
@@ -358,7 +348,7 @@ function checkCloseReason(issue: number, reason: string): void {
 function withdrawUnfinished(issue: number, reason: string): string {
   checkCloseReason(issue, reason);
   const body = `${UNFINISHED_LIFTED_TAG.write("withdrawn")}\n\n${withoutTags(withCheckedMentions(reason))}`;
-  const { code, stdout, stderr } = gh("issue", "comment", String(issue), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = commentOnDetailed(REPO, issue, body);
   if (code) mcpFail(stderr || stdout);
   logOp("close_sub_issue", { number: issue, withdrawn: true });
   return JSON.stringify({ number: issue, closed: true, withdrawn: true });
@@ -379,9 +369,7 @@ export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): 
   if (unfinished !== undefined) return withdrawUnfinished(a.issue, a.reason);
   guardUnlaunchedChild(a.issue, "close_sub_issue");
   checkCloseReason(a.issue, a.reason);
-  const { code, stdout, stderr } = gh(
-    "issue", "close", String(a.issue), "--repo", REPO, "--reason", "not planned", "--comment", withCheckedMentions(a.reason),
-  );
+  const { code, stdout, stderr } = closeIssue(REPO, a.issue, { reason: "not planned", comment: withCheckedMentions(a.reason) });
   if (code) mcpFail(stderr || stdout);
   logOp("close_sub_issue", { number: a.issue });
   return JSON.stringify({ number: a.issue, closed: true, reason: "not planned" });
@@ -480,10 +468,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting)]),
     body,
   ].join("\n");
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
-  for (const l of labels) cmd.push("--label", l);
-
-  const { code, stdout, stderr } = gh(...cmd);
+  const { code, stdout, stderr } = createIssue(REPO, { title, body: filedBody, labels });
   if (code) mcpFail(stderr || stdout);
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);

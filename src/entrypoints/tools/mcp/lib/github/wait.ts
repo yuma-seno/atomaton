@@ -1,5 +1,5 @@
 /** wait.ts — `wait_for_issue`: parking the run's issue on an issue that already exists. */
-import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { parentChain, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { WAITING_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";

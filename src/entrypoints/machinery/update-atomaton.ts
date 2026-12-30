@@ -106,11 +106,13 @@ import { parseArgs } from "node:util";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeProvenance } from "../../adapters/github/merge-execution.ts";
-import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { createPullRequest, editPullRequest } from "../../adapters/github/ops/pull-request.ts";
+import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
 import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
@@ -1053,7 +1055,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     // Ambient on purpose: this rewrites the title and body of a pull request that
     // already exists, and the identity making that change starts nothing either way. The
     // token matters for the read above, the create below and the merge later.
-    const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report));
+    const edited = editPullRequest(repo, existing, { title: updateTitle(targetTag), body: updateBody(report) });
     if (edited.code !== 0) {
       console.error(`::error::could not update the pull request #${existing}: ${edited.stderr.trim() || `gh exited ${edited.code}`}`);
       process.exit(1);
@@ -1070,10 +1072,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     // Opened with the workflow's own token, so the author is a bot: the auto-merge job
     // merges only a bot-authored pull request (`autoMergeEligibility`). That token's
     // events start nothing, which is why `main` dispatches the validation itself.
-    const created = gh(
-      "pr", "create", "--repo", repo, "--base", base, "--head", branch,
-      "--title", updateTitle(targetTag), "--body", updateBody(report),
-    );
+    const created = createPullRequest(repo, { title: updateTitle(targetTag), head: branch, base, body: updateBody(report) });
     if (created.code !== 0) {
       console.error(`::error::could not open the pull request: ${created.stderr.trim() || `gh exited ${created.code}`}`);
       process.exit(1);
@@ -1102,7 +1101,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     diffIncomplete = !posted;
     // With no part to post, the body as written says complete; it changes only if that is wrong.
     if (posted ? rest.length > 0 : rest.length === 0) {
-      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
+      const marked = editPullRequest(repo, prNumber, { body: updateBody(report, posted ? "confirmed" : "stale") });
       if (marked.code !== 0) {
         log(`WARN could not rewrite #${prNumber}'s body about its diff: ${marked.stderr.trim()}`);
         diffIncomplete ||= posted;
@@ -1183,8 +1182,9 @@ function main(): void {
   // thread that asked hears where things stand.
   const said = doneComment(plan, prNumber, merging, checks, instructionsChanged, diffIncomplete);
   if (merging && notice !== null && notice !== 0) {
-    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
+    const closed = closeIssue(repo, notice, {
+      comment: `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`,
+    });
     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
   }
   // A pull request standing on a replaced path is the one verdict a person has to act

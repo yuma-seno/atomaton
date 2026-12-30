@@ -2,7 +2,7 @@
  * definition-diff-comments.ts — the rest of a definitions' diff, as comments on the update
  * pull request.
  */
-import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/comments.ts";
+import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/ops/comment.ts";
 import { listComments, type Comment } from "../../../adapters/github/comment-list.ts";
 import { DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
 import { actorOfUserType } from "../../../adapters/github/actor.ts";
