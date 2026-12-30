@@ -121,6 +121,10 @@ hands a change to `reviewer`, and a person merges, also when nothing needed chan
 `engineer` definition, or when the request cannot be posted, the pull request says so and a
 person takes the change in. There is no setting for this.
 
+While the body says the definitions' diff is not all there (`definition-diff=incomplete`), or the
+body cannot be read, `engineer` is not started for either reason here or below, and the machinery
+does not merge the pull request.
+
 When the update's CI is red and the thread names nobody, the `engineer` agent is started
 once (not while a run is working on the pull request, or after one handed it back to a
 person), on the update branch. Where the same verdict also starts it for changed agent
@@ -129,6 +133,14 @@ failed job's log and a brief says what to fix: only `.github/atomaton/` and your
 the cause first looked for in the body's `## 定義の差分`, and a fault in the release itself
 handed back to a person. A second red, or a project with no `engineer` definition, mentions
 a person as for any other pull request. There is no setting for this.
+
+## Older update pull requests
+
+Opening (or rewriting) an update pull request closes the open ones for older releases, with a
+link to the newer one, and closes their follow-up issues. Their branches are kept. A closed one
+counts as declined, for its own release only. One that carries a commit whose author or
+committer is not `atomaton[bot]` (a person's, or `engineer`'s), or whose commits cannot be read,
+stays open: a comment there names the newer pull request, and you close it.
 
 ## Appendix: by hand
 

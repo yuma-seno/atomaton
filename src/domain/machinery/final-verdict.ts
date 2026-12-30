@@ -220,6 +220,12 @@ export function updateMergeVerdict(input: {
   readonly instructionsChanged: boolean;
   readonly checks: ChecksVerdict;
 }): MergeDecision {
+  if (input.diffIncomplete) {
+    return {
+      merge: false,
+      why: "the definitions' diff is not all on the pull request, so nobody can have judged it from there",
+    };
+  }
   if (input.localDifferences > 0) {
     return {
       merge: false,

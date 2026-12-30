@@ -92,6 +92,7 @@ describe("older update pull requests, once a new one is open", () => {
     const r = update([
       open([OLD]),
       commits(5, [commit(MACHINERY)]),
+      { match: ["pr", "close", "5"], stdout: "" },
       {
         match: ["issue", "list", `"Restore the local changes v0.1.5 overwrote" in:title`],
         stdout: JSON.stringify([
@@ -102,6 +103,21 @@ describe("older update pull requests, once a new one is open", () => {
     const closed = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close");
     expect(closed.map((call) => call[2])).toEqual(["31"]);
     expect(closed[0]?.join(" ")).toContain("#9");
+  }, WAIT);
+
+  test("the follow-up issue stands when the pull request could not be closed", () => {
+    const r = update([
+      open([OLD]),
+      commits(5, [commit(MACHINERY)]),
+      { match: ["pr", "close", "5"], code: 1, stdout: "HTTP 502" },
+      {
+        match: ["issue", "list", `"Restore the local changes v0.1.5 overwrote" in:title`],
+        stdout: JSON.stringify([
+          { number: 31, state: "OPEN", body: "<!-- atomaton:follow-up:atomaton/update-v0.1.5@v0.1.5 -->\n" },
+        ]),
+      },
+    ]);
+    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
   }, WAIT);
 
   test("closing one declines that version only: a newer release is still taken", () => {
