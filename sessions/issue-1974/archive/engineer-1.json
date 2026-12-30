@@ -1,0 +1,304 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1974: 誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む\n**Labels:** atomaton/in-progress\n\n## 何が困るか\n\n「誰の番か・何を待っているか」を、guard・Run Watch・巡回・ラベル・dispatch が、ラベル・終わりの印・run の名前から別々に推し量っている。読む側ごとに解釈がずれ、今夜（2026-12-21）だけで次が起きた。\n\n- 子のいない run が `ended=waiting`（子の完了待ち）の印を残した。guard は人の返事を「子を待っている」として消し、秘書の追記も消した（#1946、#1959）。\n- #1872 の engineer が子なしで `ended=waiting` を残し、#1910 の保留が 6 時間解けなかった。巡回は「GitHub が拒み続けた」という違う理由で知らせた。\n- 依頼が消えたかどうかを run の名前から推し量っているので、猶予時間が要る（#1839）。\n\n## あるべき姿\n\n起きたことだけがスレッドと Actions にあり、状態は 1 つの関数が毎回組み立てる。どのワークフローも、どの道具も、その関数の結果だけを読む。\n\n- 状態をファイルやデータの枝に書き写さない（検知してから push するまでの間が穴になる）。\n\n## 受け入れ条件\n\n1. **元は 2 つだけ。** スレッド（コメント・ラベル・子 Issue と PR のつながり）と、run の状態（動いているか・どう終わったか）。この 2 つから状態を組み立てる関数は 1 つにする。\n2. **スレッドに残す印は、起きたことだけ。** 「いつ誰が何を頼んだ」「run が何で終わった」は残す。「今どういう状態か」（子を待っている、など）は書かない。\n3. **子の完了待ちは、実際のつながりから組み立てる。** 開いている子 Issue や PR が結ばれているときだけ「子を待つ」になる。`ended=waiting` の印を読んで決める所は無くす。\n4. **読む側は解釈しない。** guard・Run Watch・巡回・ラベル・dispatch・エージェントの run は、どれもこの関数の結果だけを読む。run の名前の読み解き（#1839）も、この関数の中の 1 か所だけにする。\n5. **外に書く直前に組み立て直す。** run の起動時に組み立てた姿は、中で読むだけならそのまま使ってよい。ラベル・dispatch・終わりの印・人への返事・子の起動の直前には、同じ関数で組み立て直してから決める。エージェントの道具（conclude・handoff・launch_sub_agent など、外に書くもの）も同じ。読むだけの道具は、手元の姿のままでよい。\n6. **guard は、run が動いている間の人の書き込みを消す。CI 待ちの間（run は動いていない）の人のコマンドは受け付ける。** 書き込みを預かって run の終了後に渡す仕組みは作らない（2026-12-26 オーナー決定。前の版の「消さずに預かって渡す」は取り消し）。\n7. 組み立てた姿が食い違ったら（子がいないのに子を待つ形になる、など）、park や returned に読み替えない。止まって人に知らせる。\n8. 読み込みはまとめて行い、run ごとの API の回数を増やさない（#1958 と合わせる）。\n\n## ほかの Issue との関係\n\n- #1959 と PR #1971 は、この Issue で片付ける（読む側の読み替えは入れない）。\n- #1839 の run 名の読み解きは、条件 4 の 1 か所に寄せる。\n- 方向はユーザーが決めた（2026-12-21）。\n\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1974",
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T10:14:40Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7908772198,
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T10:14:44Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/architect\n\nissue #1974 の実現方法を決めてください。実装には進まず、決定を書いてください。決まったら私が分解します。\n\n**目的**: 「誰の番か・何を待つか」を、guard・Run Watch・巡回・ラベル・dispatch がラベルや終わりの印、run 名から別々に推し量っているのをやめます。そのため、スレッドと run の状態の 2 つだけから、1 つの関数が毎回状態を組み立てる形にします。読む側はその結果だけを読みます。\n\n**決めてほしいこと**\n1. 関数の置き場所と型です。入力は、スレッド（コメント、ラベル、子 Issue と PR のつながり）と run の状態です。出力は、誰の番か、何を待つか、まだ渡していない依頼があるかです。run 名の読み解き（#1839）は、この関数の中の 1 か所に寄せます。\n2. 今の読み手（guard、Run Watch、巡回、ラベル、dispatch、エージェントの道具）が推し量っている箇所の洗い出しと、置き換えの順序です。各段階が 1 PR で出せる単位になるようにしてください。\n3. `ended=waiting` の印を読む箇所を無くす方法です。印には「何が起きたか」だけを残し、「今の状態」は書きません。\n4. 外に書く直前の組み立て直しの対象です。ラベル、dispatch、終わりの印、人への返事、子の起動のほか、conclude・handoff・launch_sub_agent などです。読むだけの道具は手元の姿のままにします。\n5. guard が run 中や run 開始前の人の書き込みを消さず、「まだ渡していない依頼」として扱い、run 終了後に渡す方法です。\n6. 組み立てた姿が食い違ったとき（子がいないのに子を待つ形になる、など）は、park や returned に読み替えず、止まって人に知らせます。その表現です。\n7. 読み込みをまとめて行い、run ごとの API 回数を増やさない方法です（#1958 と合わせます）。\n\n**制約**\n- 状態をファイルやデータの枝に書き写しません。\n- #1959 と PR #1971 はこの Issue で片付けます。読む側の読み替えは入れません。\n- 方向はユーザーが決めました（2026-12-21）。方向そのものは問い直さないでください。\n\n<details><summary>関連する事例と受け入れ条件</summary>\n\n- 事例: #1946 と #1959 では、子のいない run が `ended=waiting` を残しました。guard が人の返事と秘書の追記を消しました。\n- 事例: #1872 の engineer が子なしで `ended=waiting` を残しました。#1910 の保留が 6 時間解けませんでした。\n- 受け入れ条件は issue 本文の 1〜8 です。\n</details>\n\n---\n_Tokens: 43138 total (42043 prompt + 1095 completion, 40144 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/50778150071) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7909057536,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-21T10:26:34Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1974 の決定です。新しい部品は 1 つです。今ある `readThreadStanding`（`src/domain/work/thread-standing.ts:473`）を、スレッドと run の一覧だけを入力にとる唯一の関数 `standNode` に育てます。そのうえで、読み手を 7 つの PR で順に付け替えます。`ended=waiting` は、どこからも判断に使われない形にします。\n\n## 1. 置き場所と型\n\n`readThreadStanding` は「その時点で読み、1 回で畳む」入口としてすでに 3 か所から直接使われています（`aggregation.ts:395`、`actions/dispatch.ts:1409`、`launch-readiness.ts:77`）。ほかにも `threadStandingOn` を通した読み手がいます。ただし、問題が 3 つあります。\n\n- 「子を待つ」が `waiting` という終わりの印から決まっています（`domain/work/thread.ts:440`、`:1127`）。\n- 読む材料を呼ぶ側が選ぶので、呼び手ごとに姿が変わります。\n- guard や Run Watch、巡回の一部はこの関数を通っていません。\n\nこの 3 つを直したものを 1 つの関数にします。\n\n- **置き場所**: 組み立ては `src/domain/work/node-standing.ts`（純粋な関数）、読み込みは `src/adapters/github/node-snapshot.ts` に置きます。\n- **入力**: `NodeSnapshot` = `{ thread, runs, readAt }`\n  - `thread`: コメント、人が付けたラベル、開閉、PR かどうか、子 Issue（状態と作成時刻）、結ばれた PR（状態と作成時刻）、PR の head と必須 check\n  - `runs`: `{ read: true, runs: RunRecord[] } | { read: false, why }`\n  - 呼び手が材料を選ぶ口はなくします。\n- **出力**: `Standing`\n  ```ts\n  type Standing =\n    | { kind: \"unreadable\"; why: string }\n    | { kind: \"contradiction\"; findings: Contradiction[]; notified: boolean }\n    | { kind: \"settled\"; turn: Turn; waitingOn: Wait[]; pending: PendingRequest[]; due: Due };\n  type Turn = { holder: \"person\" }\n            | { holder: \"agent\"; agent: AgentRef; run: number }    // 動いている run がある\n            | { holder: \"machine\"; agent: AgentRef; ask: number }; // 頼んだがまだ始まっていない\n  type Wait = { on: \"children\"; open: number[] } | { on: \"checks\"; sha: string; pending: string[] };\n  type Due  = { kind: \"nothing\" } | { kind: \"deliver\"; request: PendingRequest }\n            | { kind: \"resume\"; agent: AgentRef } | { kind: \"notify\"; finding: Contradiction }\n            | { kind: \"redispatch\"; ask: number };\n  ```\n  `due` は、仕組みが今やるべきことを 1 つ示します。読み手はこれを実行するだけで、自分では解釈しません（条件 4）。\n- **run 名の読み解き（#1839）**: `parseRunTitle`（`domain/work/run-report.ts:104`）とそれを使う一覧の読み（`run-status.ts:402`、`:467`、`:475`）を、`node-snapshot.ts` の中だけに移します。`RunRecord` は番号を解いた後の値として生まれるので、外の読み手が名前を解く場面はなくなります。依頼が消えたと判断するまでの猶予時間も、この関数の中の定数 1 つにします。#1967（run 名の作り方と読み方を 1 つの出入口にする）はこの段で一緒に片付けます。\n- **ラベルの扱い**: 仕組みが書くラベル（`atomaton/in-progress` など）は出力専用で、入力として読み戻しません。入力にするのは人が付けたラベルだけです。読み戻すと「状態を書き写す」のと同じ穴ができるためです。\n\n## 2. 置き換える箇所と順序（1 段 = 1 PR）\n\n| 段 | 対象 | 中身 |\n|---|---|---|\n| 1 | 関数の本体 | `standNode` と `readNodeSnapshot` を作り、試験を足します。読み手はまだ変えません。#1946、#1959、#1872/#1910 の並びを試験にします。 |\n| 2 | guard と依頼の受け渡し | `guard-comment-during-run.ts:163` の `commentWouldBeRemoved` と `lockAbandoned`/`runLivenessOn` をやめます。人の書き込みは消しません（5 章）。run 終了時に `due: deliver` を実行します。 |\n| 3 | 終わりの判定とラベル | `decide-turn-ending.ts:118`、`lib/post-result/ending.ts:60`、`lib/park-handback.ts:83`、`turn-labels.ts`（`projectTurnLabels` の 6 か所の呼び手） |\n| 4 | dispatch | `actions/dispatch.ts:1002`、`:1409`、`dispatch-agent.ts:184`、`:219`、`claim-turn.ts:166`、`:192`、`aggregation.ts:357`、`:395`、`start-chain.ts:66`、`launch-readiness.ts:77`、`:120`、`parked-parent.ts:45`、`resume-subtree.ts:85` |\n| 5 | Run Watch と巡回 | `patrol-turns.ts` の `liveRunForNode`（`:602`、`:720`、`:833`）、`runOutcomeFor`（`:774`、`:846`）、`:767`、`request-stop.ts:516`、Run Watch の判定。run 名の読み解きをここで 1 か所にまとめます（#1967）。 |\n| 6 | 外に書く道具と終わりの印の書き手 | 4 章の道具に「組み立て直した姿」を要求させます。`ended=waiting` の書き手も 3 章のとおり変えます。 |\n| 7 | 古い道具の削除 | `whoseTurn`、`threadHold`、`TurnEvent` の `\"waiting\"`、`lockOf` の park、`parkedOn`、`lastEnding`、`commentWouldBeRemoved`、外向けの `ENDED_TAG.readProse` を消します。 |\n\n順序の理由は 2 つです。いちばん困っている「人の書き込みが消える」を段 2 で先に止めます。書き手の印を変えるのは段 6 で、読み手がすべて移った後にします。途中で古い読み手が新しい印を誤読しないようにするためです。\n\n## 3. `ended=waiting` を読む箇所を無くす\n\n- 終わりの印は、run がどう終わったかという事実だけを残します。`done`、`stopped`、`limit`、`handoff`、`launched`（子 Issue か PR を作って終わった）です。`launch_sub_agent`（`atomaton.ts:385`）と `create_pr`（`pr-write.ts:424`）は `launched` を書きます。\n- 人に質問して終わった run（`holdOrStart`、`atomaton.ts:180`）は `done` を書きます。#1946 と #1959 の元になったのはこの run です。\n- check 待ちの印（`base-sync-gate.ts:150`、`:167`）も `done` にします。check 待ちは、PR の head と必須 check の状態から組み立てます。\n- 「子を待つ」は、開いている子 Issue か PR が結ばれていて、その作成がその Issue の最新の run の依頼より後のときだけ成り立ちます。子が全部閉じ、子を作った run の担当がいるときは `due: resume` になります。\n- 古いスレッドに残る `ended=waiting` は「run が終わった」とだけ読みます。どの値でも判断を変えないので、読み替えの層は要りません。\n- 外から印の値を読む口は段 7 で閉じます（`tags.ts` は書き手だけを出し、読み手は `node-standing.ts` の中にだけ置きます）。CI で読み手を探す試験は、別の書き方をすり抜けられるので採りません。\n\n## 4. 外に書く直前に組み立て直す対象\n\n`restand(repo, number): Fresh<Standing>` だけが `Fresh` 型を作れるようにします。外に書く関数は `Fresh` を引数に取るので、run の起動時に組み立てた姿をそのまま渡すと型で落ちます。\n\n- **組み立て直すもの**: ラベルの付け替え（`applyTurnLabels`）、dispatch（`dispatchRunner`）、終わりの印と結果コメント、人への通知と返事（`notify.ts`）、子の起動、そして道具の `conclude`、`handoff`、`launch_sub_agent`、`create_pr`、`create_sub_issue`、`report_to_owner`、`reload_environment`\n- **組み立て直さないもの**: `search_*`、`read`、`check_merge_readiness` など読むだけの道具。手元の姿のままでかまいません。\n\n## 5. guard が人の書き込みを消さない形\n\n- 動いている run がある間（`holder: \"agent\"`）や、頼んだ run がまだ始まっていない間（`\"machine\"`）に人が書き込んでも、消しません。新しい run も起こしません。\n- 人に返すのは「受け取りました。今の run が終わったら渡します」の 1 行です。これは「起きたこと」の記録です。\n- 組み立て側は、最新の依頼記録（`answers` / `ask` が指すコメント ID）より新しく、まだどの dispatch も受け取っていない人の書き込みを `pending` とします。宛先は、空いている Issue に同じ書き込みが来たときと同じ決め方（今の `isRequest` / `latestRequest`）を使い、決め方を 2 つに分けません。\n- 渡すのは次の 2 か所です。\n  - 終わる run の最後の工程です。`restand` して `due: deliver` なら dispatch します。\n  - run が報告せずに落ちたときは Run Watch と巡回です。\n- 複数たまっていれば、最新の 1 件を `ask` にした 1 回の dispatch でまとめて渡します。古いものは「その ID 以下は渡し済み」として片付きます。\n\n## 6. 食い違いの表し方\n\n- `kind: \"contradiction\"` を返します。findings は次の 2 つから始めます。\n  - `launched` で終わったのに、その依頼より後に作られた子も PR もない。\n  - 1 つの Issue に動いている run が 2 本ある。\n- 食い違いを受け取った書き手ができるのは、人への通知 1 件（`due: notify`）だけです。ラベルは動かさず、dispatch もしません。\n- 通知コメント自体が「知らせた」という事実なので、組み立て側は `notified: true` を返します。巡回が 30 分ごとに同じ通知を繰り返すことはありません。\n\n## 7. 読み込みの回数\n\n- `readNodeSnapshot` は、コメント、ラベル、子、結ばれた PR、head の check を 1 本の GraphQL で読みます。コメントが多いときはページ送りします。\n- run の一覧は repo 単位で 1 回読み、巡回のように多くの Issue を回すときは使い回します。\n- 1 本の run で読むのは、起動時の 1 回と、外に書く直前ごとの 1 回です。今は `threadOrUnreadable` や `readRunWatchThread` が 1 本の run の中で何度も呼ばれているので、増えない見込みです。ただし数えてはいません。各段の PR では、#1960 の数え方で run ごとの回数が前より増えていないことを受け入れ条件にしてください。\n\n## 選ばなかった案\n\n- **PR #1971 のように読む側で `waiting` を読み替える案**: 読み手ごとの解釈を 1 つ増やすだけです。#1971 はマージせずに閉じ、#1959 の再現の並びは段 1 の試験に引き継ぎます。\n- **状態を印やデータの枝に書く案**: 方向の決定に反します。\n- **呼び手が読む材料を選ぶ今の形を残す案**: 呼び手ごとに組み立てた姿が変わるのが、今回の問題そのものです。\n\n## 確かめられなかったこと\n\n- 1 本の GraphQL で、結ばれた PR（Issue 側の `closedByPullRequestsReferences` など）と必須 check まで取れるかは、試していません。取れなければ REST を 1 回足します。その場合も、増えるのは組み立て 1 回あたりの固定の数です。\n- 猶予時間をなくせるかは調べていません。dispatch の API が run の ID を返せるならなくせますが、GitHub がそれに対応しているかを確かめていません。対応していなくても、猶予は関数の中の 1 か所に収まるので、決定は変わりません。\n- 人の書き込みだけのコメント（`/agent` なし）がどの担当に渡るかは、今の入口のワークフローの決め方に合わせる前提です。その決め方は読んでいません。\n- Run Watch のワークフローが実際に呼ぶスクリプトは読んでいません。段 5 の対象は、`patrol-turns.ts` と run 一覧の呼び手から推定したものです。\n\n/atomaton\n上の 7 段を 1 PR ずつのサブ Issue に分けて、段 1 から engineer に渡してください。\n\n<details><summary>分けるときに守ること</summary>\n\n- 段 1 は読み手を変えません。試験には #1946、#1959、#1872/#1910 の並びと、子が全部閉じたら `due: resume` になる場合を入れてください。\n- 段 2 では、消さないことと run 終了時に `due: deliver` を実行することを、同じ PR に入れてください。片方だけでは、人の書き込みが誰にも渡らなくなります。\n- 段 5 には #1967 を含めてください。\n- 段 6（書き手の印の変更）は、段 2〜5 がすべてマージされた後にしてください。\n- 段 7 で `ENDED_TAG` の外向けの読み手を消してください。\n- 各段の受け入れ条件に、run ごとの API 回数が増えていないこと（#1960 の数え方）を入れてください。\n- PR #1971 は閉じてください。\n- 子のブランチは #1974 のブランチから切り、#1974 のブランチに戻してください。\n</details>\n\n---\n_Tokens: 610290 total (593517 prompt + 16773 completion, 515537 of the prompt cached)_\n_run by [architect](https://github.com/yuma-seno/atomaton/actions/runs/50780698756) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7909398703,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-21T10:40:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\nPlease re-plan with this before #1979 goes further. #1979 is building `standNode` from `readThreadStanding` on main, but `requestOf` (below) is only on the `atomaton/issue-1898` / `atomaton/issue-1872` branches, not main.\n\nNote on overlap with #1872 / #1898 (the owner's direction, 2026-12-21):\n\n#1898 (under #1872) already routes the readers of \"the current request\" through one pure function, `requestOf` in `src/domain/work/request.ts` (on `atomaton/issue-1898`). It folds the thread's comments (endings, dispatch markers, claims, red verdicts) and reads no file or state record. That is the same function this issue asks for, minus run status.\n\nSo keep one tree, not two:\n- Build on #1898's `requestOf` and its reader routing; do not write a second assembler.\n- This issue extends it to the form in its criteria: add run status as the second source, fold \"waiting on children\" from actual links, rebuild before external writes, and the guard/stop rules.\n- Rearrange the children so the reader routing (#1898 and its children #1910 / #1911) and this issue's additions sit in one tree. Atomaton decides the shape.\n\nTwo more cases from the consumer repo Medurance-Co/int-agent-platform today, both from readers disagreeing:\n- #35 and #45 were put on a base-sync hold on #10 (`ended=waiting` with `base-sync-hold on=#10`). The conflict on #10 was resolved at 10:21Z, but neither hold was released.\n- A person's `/engineer` on #45 was removed as \"waiting for its sub-issues\" (the guard reads `ended=waiting` as a park, with no children and a 30-minute grace). At the same time, `!stop` on #45 found \"no run, park, wait, hold or pending launch\" and removed the stop comment. One reader sees a park and the other does not, so the person cannot take the turn back.\nUnder the one function, a base-sync hold is a wait on #10's branch, not a park on children, and stop and the guard read the same state.\n- yuma-seno/atomaton#1956: at 10:34:09Z the patrol redispatched the stale ask 7906442708 (\"atomaton on #1956\" started). Five seconds later a `handover=wrapped-up` notice said \"no run is coming for it\", and the label stayed `atomaton/waiting-for-person` while the run was in progress. The patrol, the notice and the label each read a different state.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7910328994,
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T11:19:22Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "**#1979 を取り下げ、段 1 は #1872 が main に入るまで起動しません。** 段 1 の土台は、main の `readThreadStanding` ではなく `requestOf` にします。\n\n#1979 は `Atomaton: stop requested.`（11:18）で止まっていて、`atomaton/issue-1979` ブランチも PR もありません。作業は何も残っていません。ただし起動済みなので、`close_sub_issue` では閉じられませんでした。お手数ですが、**#1979 を not planned で閉じてください。** 閉じると、後述の段 3 の issue を立てる契機にもなります。\n\n`requestOf` の中身は、`atomaton/issue-1872` の `src/domain/work/request.ts` を raw URL で読んで確かめました。コメントだけを畳む純粋関数で、状態（waiting / handed-over / returned / withdrawn）と `to=`、`when=checks@sha` を持ちます。#1974 が求める関数から run の状態を引いたものです。\n\n## 組み直し\n\n起動の順序はこうします。\n\n1. **#1872 の木を先に終わらせます。** 内容は #1910、#1911、#1898 の残り（5/6）、#1899（PR #1903）で、#1872 を main に入れます。読み手を `requestOf` へ寄せる作業なので、前回の #1974 の段 2、4、5 の「読み手を付け替える部分」はこれで済みます。#1974 の木では、これらをやり直しません。\n2. **#1974 は main に `requestOf` が入ってから、3 段で進めます。**\n\n| 段 | 中身 |\n|---|---|\n| 1 | `requestOf` を `standNode` に拡張します。入力は run の状態（run 名の読み解きは `node-snapshot.ts` の 1 か所、#1967 と #1839）、子と PR のつながり、人の書き込みです。出力は `turn`、`waitingOn`、`pending`、`due`、`contradiction` で、`restand`/`Fresh` も用意します。読み手は変えません。 |\n| 2 | 読み手側の残りを移します。guard と `!stop` は同じ姿を読んで人の書き込みを消さず、run 終了時に `due: deliver` を実行します。patrol、通知、ラベルも同じ姿を読み、run ごとの API 回数を増やしません。 |\n| 3 | 書き手側を変えます。外に書く道具に `Fresh` を要求します。`launch_sub_agent` と `create_pr` は `launched` を、質問で終わる run は `done` を書きます。`to=subtree` は書かなくなり、`legacyTarget` と `ENDED_TAG` の読み手を消します。 |\n\n#1971 は閉じる方針のままです。再現の並びは段 1 の試験に入れます。\n\n## 段 1 の試験に追加する 4 件\n\n| 事例 | 期待する姿 |\n|---|---|\n| int-agent-platform #35/#45 | base-sync の保留は「#10 のブランチを待つ」という待ち（`Wait` の新しい種類）になります。子の待ちとは別です。#10 のコンフリクトが解けたら、`due` が変わります。 |\n| #45 の人の `/engineer` | guard が消さずに `pending` にします。`!stop` も同じ姿を読みます。 |\n| atomaton #1956 | run が始まっている依頼に `redispatch` を出しません。`wrapped-up` の通知もラベルも同じ `Standing` を読みます。 |\n| #1946、#1959、#1872/#1910 | 前回の並びをそのまま入れます。 |\n\n## 決めたこと\n\n- **`ended=waiting` の読み方**: `requestOf` の `legacyTarget`（`waiting` を `subtree` に読む）は、#1974 の段 3 で消します。それまでの間、#1898 の木に「子を待つ」の判断を足しません。\n- **#1910 との衝突**: #1910 の「期限切れの待ちを patrol が `returned` にする」は、食い違いのときに `returned` へ読み替えないという #1974 の条件 7 と衝突します。矛盾した姿でない通常の期限切れに限るよう、#1910 の PR で確認してください。\n- **並行している #1839 の木**（PR #1972、#1970）: patrol の再 dispatch と run 名の読み解きで重なります。#1974 の段 2 を始めるときに、そこが main に入っているかを先に確かめます。\n\n## 確かめられなかったこと\n\n- #1898 の `requestOf` を呼ぶ読み手が、`atomaton/issue-1872` のどこまで入っているか。shell の fetch が禁止されていて、ブランチの差分は読めていません。\n- #1899 のラベル規則が、`projectTurnLabels` を `Standing` にどう渡すか。\n\n## 決めてほしいこと\n\n「#1872 を main に入れてから #1974 を進める」順序で進めてよいですか。いまの環境では #1974 のブランチに #1872 のブランチを取り込めず、一方で #1898 は別の木に属すため、起動順序はこれしかないと見ています。進めてよければ、#1872 の main への PR がマージされた後に、私を `/atomaton` で呼び直してください。段 1〜3 を engineer に渡します。\n\n@yuma-seno\n\n---\n_Tokens: 481848 total (475882 prompt + 5966 completion, 455999 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/50789094246) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 2 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7910485833,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-21T11:25:58Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1979). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7910523792,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-21T11:27:34Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1979 の取り下げは完了しました。ただし #1974 の作業は始められません。#1872 がまだ main に入っておらず、`requestOf` もありません。\n\n- #1979 は 11:26Z に閉じました。ブランチも PR もなく、何も作っていません。\n- #1872 は open のままです。子の #1898（`requestOf` の読み手を寄せる作業）と #1899（ラベル規則）が終わっていません。\n- main には `src/domain/work/request.ts` がありません。`requestOf` は `atomaton/issue-1872` にだけあります。\n- #1974 の子は、いま 1 つもありません。段 1〜3 の issue は、前回の報告で書いた順序の確認が済むまで作りません。\n\n#1974 の最初の段は、#1872 が main にマージされてから始めます。マージされたら、私を `/atomaton` で呼び直してください。段 1（`requestOf` を `standNode` に拡張）を engineer に渡します。\n\n@yuma-seno\n\n---\n_Tokens: 184224 total (183662 prompt + 562 completion, 176152 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/50790498884) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7910689090,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-21T11:34:28Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\nThe order is fine. I closed #1979 as not planned.\n\nOne question before you go on. In atomaton, dependency is shown by the tree: a child branches from its parent, and the parent waits for its children. If #1974 builds on #1872's result, could #1974 become the next stage inside #1872's tree, or could both sit under one parent? Then the system waits and wakes it up by itself, and nobody has to watch #1872's merge and call you again by hand. You decide the shape. If it can't be done, tell me why.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7910735996,
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T11:36:26Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1974 は #1872 の木の次の段にできます。ただし、いま #1974 を #1872 の子にしても自動では起きません。子にするより、#1872 の子 2 つが閉じたとき #1872 の atomaton に #1974 の段を作らせる形を勧めます。\n\n**いま子にしても自動で起きない理由**\n\n- 親が起こされるのは「子が全部閉じたとき」だけです（`launch_sub_agent` の仕様）。兄弟が閉じても、待っている兄弟は起きません。\n- #1974 が #1872 の子のまま待つと、#1872 は #1974 が閉じるまで起きません。#1974 は #1898 と #1899 が終わるのを待ちます。これは互いに待つ形です。\n- 同じ理由で、共通の親を新しく作って両方をぶら下げても解けません。\n- 私の道具には、issue の親を付け替えるものがありません。付け替えや #1872 への書き込みは、あなたが GitHub 上でするしかありません。\n\n**勧める形**\n\n1. #1974 は今のまま、親のない仕様の issue にします。段 1〜3 の計画は、前回の私の報告にあります。\n2. #1872 に次の 1 コメントを書いてください。「#1898 と #1899 が閉じて再起動されたら、#1974 の段 1〜3 を #1872 の子として作り、段の順に起動する。段がすべて終わってから、#1872 を main へ出す」。\n3. #1898 と #1899 が閉じると、#1872 の atomaton が起こされます。そのときコメントを読んで、段を `requestOf` の入った自分のブランチから切ります。誰も私を呼び直す必要はありません。\n\n**これで失うもの**\n\n- #1872 の main への配達が、#1974 の 3 段が終わるまで遅れます。#1872 の修正は急ぎの修正でもあります。\n- 先に #1872 だけ配達したいなら、子が閉じた時点でそのまま main へ出し、そのあと私を呼んでください。この場合は手で呼ぶ手間が残ります。\n\n**確かめていないこと**\n\n- 子の issue を自分で閉じて親が起きる流れや、#1872 のブランチが取り込み先として使えることは、仕様の記述から読んだだけです。この木では試していません。\n- #1898 の未作成の子（5/6）が、そこで #1872 の子が全部閉じたことになるかは見ていません。\n\n@yuma-seno\n\n---\n_Tokens: 98049 total (95389 prompt + 2660 completion, 94396 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/50791979294) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7910872792,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-21T11:42:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Going with your option B: #1872 goes to main first, and a person calls you on #1974 after that merge. The \"start Y when X reaches main\" dependency is not in the system yet; that is being raised with the owner as a spec question.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7910899792,
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T11:43:26Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Plan change: #1872 will deliver its current work to `main` first, then take over this issue's stages as its own children and open a second PR. Details: see the latest comment on #1872. Please don't start this issue on its own.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7913548643,
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T13:26:39Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#2067 の例（PR #2067。engineer が子を立てずに ended=waiting で終わり、ガードが「子を待っている」として人の /reviewer を消した）から、受け入れ条件の案を足します：\n- waiting の意味を、見える事実で読み分ける。開いている子がある → 子待ち。子が無く、自分の PR の CI が回っている → CI 待ち（機械の番）。どちらでもない → 誰の番でもないので、人に戻す。\n- 人のコマンドを消してよいのは、事実で子待ちと確かめられたときだけ。\n- 今は 30 分で放す stale-lock が唯一の出口になっているが、それに頼らない。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8000071528,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T16:22:47Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "## 書き足し：進め方の変更と、受け入れ条件のまとめ\n\n**進め方の変更**（木の形は任された）\n- 12/21 に決めた「#1872 がこの Issue の段を子として引き取る」はやめる。\n- #1872 は #1898 まで仕上げて main に入れ、閉じる。\n- そのあとで、この Issue を main から自分の木として段 1 から始める。起こすのは人のコマンドにする（#1872 が閉じても、自動では起きない）。それまでは単独で起動しない。\n- #1898 の `requestOf` は部品として使い、置き換えない。`legacyTarget` は、既定どおり段 3 で消す。\n\n**受け入れ条件**（ばらばらに出ていたものを、ここにまとめる）\n- a. 開いている子（Issue か PR）がある間、親は待ちのまま。子がクローズして初めて親が動く。\n- b. PR が動いているかどうかは、PR のスレッドの記録で決める（閉じた #2069 の件）。\n- c. waiting の意味は事実で読み分ける。子がある → 子待ち。子が無く CI が回っている → 機械の番。どちらでもない → 人に戻す（#2067）。\n- d. 人の指示を消すのは、事実で子待ちと確かめたときだけ。\n- e. ラベルは結果を写すだけにして、どの処理もラベルを読まない。\n\n**関連**：#2060、#2202、#2217\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8004095930,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T18:30:29Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "受け入れ条件 c・d の事例：#2227。engineer の ended=waiting（20:38Z）のあと、子も走っている CI も無いのに、検査待ちの猶予（60 分）の間は人の /reviewer（21:26Z）が消された。#2067 と同じ型。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8010707974,
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T22:08:19Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "受け入れ条件 d の事例：Validate が PR 本文のコードブロックの中の auto-merge の印を本物と読み、自動マージされない PR で人の /reviewer を消した件（#2253）。:1924 のこの件は #2259 で直します。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8019821273,
+        "author": "yuma-seno",
+        "created_at": "2026-12-24T03:59:47Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "受け入れ条件 1・4 の事例：`!close_with_remove_branch` が「a run is working on」で断られ続け、#2054・#2037 を閉じられない（12/24 04:09 にも断られた）。そのとき #2096・#2037・#2061 で動いている run は無かった。\n\n判定は [`runInFlight`](https://github.com/yuma-seno/atomaton/blob/8f13394c0ce381720ec92f62a67bfde58ab2c27f/src/adapters/github/thread.ts#L851-L865)（[close-with-remove-branch.ts:86](https://github.com/yuma-seno/atomaton/blob/8f13394c0ce381720ec92f62a67bfde58ab2c27f/src/entrypoints/machinery/close-with-remove-branch.ts#L86) が読む）で、ずれが 2 つある。\n\n1. **run の状態を見ていない。** Actions を見ず、スレッドの印（took が残っている、または最後の言葉が依頼・引き継ぎ）だけで「動いている」と決めている。\n2. **閉じたノードにも依頼のルールが残る。** 依頼のルールを外すのはマージ済みの PR だけ（#449）。閉じた Issue と、マージせずに閉じた PR では、閉じる前の最後の依頼がずっと「動いている」と読まれる。\n   - #2096：最後の機械の印は 12/23 08:45 の `dispatch=atomaton`。そのあとに took も ended も無いまま、09:56 に閉じられた。\n   - #2061：最後の言葉は 12/23 01:59 の人の `/engineer`。そのあとに run の印が無いまま、10:57 にマージせず閉じられた。\n\n#2054・#2037 は、この件が直るまで開いたまま置く。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8020161989,
+        "author": "yuma-seno",
+        "created_at": "2026-12-24T04:14:17Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "受け入れ条件の追加：#1872 の PR #2271（12/24 17:2x にマージ）で直さずに残した次の 4 つを、この Issue で受け持つ。\n- W6/L5 の本来の直し\n- 起動の場所を 1 つにする（依頼の記録を 1 本に束ねる直しを含む）\n- ended=waiting から保留を決めない\n- reviewer が自分を呼び直したあとの札\n経緯：https://github.com/yuma-seno/atomaton/pull/2271#issuecomment-8039802729\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8040740200,
+        "author": "yuma-seno",
+        "created_at": "2026-12-24T17:16:01Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n受け入れ条件に足した 4 つ（直前のコメント）が残っているので、作業を進めてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8069074198,
+        "author": "yuma-seno",
+        "created_at": "2026-12-25T14:46:58Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #2347**\n\n段 1 は完了です。受け入れ条件 1〜5 を満たす PR #2348 が `atomaton/issue-1974` にマージされました。マージした内容は PR の head `ebe3e343` と同じで、その head の `atomaton-check` は成功しています。どの読み手もまだ `standNode` を使っていません。\n\n| 受け入れ条件 | 結果 |\n|---|---|\n| 1. `standNode` に I/O がなく、表の形の単体試験がある | 満たしています |\n| 2. 指定の並びが試験にある | 満たしています。ただし「`!stop` と guard が同じ姿を読める」は、両者を `standNode` に移す段 2 で確かめる必要があります |\n| 3. ラベルが入力に含まれない | 満たしています |\n| 4. API 呼び出し回数が固定で、PR 本文に書いてある | 満たしています。待っている環境 Issue、queued の run、`/<agent>` を書いた人の数だけは増え、本文にもそう書いています |\n| 5. 既存の読み手の挙動と API 回数が変わらない | 満たしていると判断しました。差分は既存の読み取りに `gh` の呼び出しを足しておらず、CI も成功しています。#1960 の数え方での実測はしていません。`get_issue` の出力の `pull_requests` には `closedAt` が増えます |\n\n段 2 に引き継ぐ点が 1 つあります。`src/adapters/github/node-snapshot.ts` の `runsOf` は、結論が `skipped` の run も失敗扱いにします。job が 1 つも動かなかった `atomaton-manual-comment` の run があると、出るはずの `redispatch` が出ない可能性があります。レビューでコードを読んで見つけた推測で、再現はしていません。\n\nLinked pull requests:\n- #2348 段 1: 組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない） (#2347) (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8071162335,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T16:31:05Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #2347). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8071163530,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T16:31:09Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #2350**\n\n段 2 は完了です。PR #2471 は `atomaton/issue-1974` にマージされ、受け入れ条件は、あなたが認めた 1・5・6 の例外つきで満たしています。PR 本文は「例外を認める場合は `/reviewer`」と尋ねていて、あなたがそう返したので、認められたと判断しました。\n\n| 条件 | 判定 |\n| --- | --- |\n| 1. 番は `standNode` だけで判断する | 例外つき。残した判定は #2461 の一覧にあります |\n| 2〜4. guard、`!stop` と guard の一致、close の試験 | 満たしています（子の PR の判定と #2471 のレビューによります） |\n| 5. ラベルを判断の入力にしない | 例外つき。ダッシュボードはラベル読みのままです |\n| 6. API の回数が増えない | 例外つき。prune と、GraphQL だけを数えた巡回で増える場面があります |\n| 7. run 名の読み解きが 1 か所 | 満たしています |\n| 8. lint と試験 | 満たしています |\n\nマージコミット `3ce44756b` は `99cd4d366` と中身が同じで、`99cd4d366` の `atomaton-check` は成功しています。この run では、試験の中身は読み直していません。\n\n<details><summary>残っている未確認の点</summary>\n\n- 子のスレッドをまとめて読む GraphQL は、本番の API で実行していません。リリースを適用した後に、子を持つ issue で `!stop` を一度実行すると確かめられます。\n- `!stop` が claim を `stopped` で閉じるとき、ラベルは移りません。巡回の付け直しで直るかは、試験していません。\n- API の回数は偽の `gh` で測った値で、本番では測っていません。\n\n</details>\n\nLinked pull requests:\n- #2471 段 2: 番の読み手を standNode に移す (#2350) (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8226674335,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T16:03:22Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #2350). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8226676146,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T16:03:26Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "段 1 と段 2 は `atomaton/issue-1974` に入りましたが、最新の `main`（`f6950cd`）を取り込むと 7 ファイルで衝突します。段 3 は同じあたりのコードを触るので、先に衝突を解いてから始めます。衝突は何もコミットしていません。\n\n/engineer\n`main` を `atomaton/issue-1974` に取り込み、衝突を解いて push してください。プルリクエストは開かず、終わったら `/atomaton` で返してください。\n\n<details><summary>衝突するファイル、解き方の方針、確認してほしいこと</summary>\n\n`merge_base_into_branch` で衝突が出るのは次の 7 ファイルです。\n\n- `src/adapters/github/issue-links.ts`\n- `src/adapters/github/node-lock.ts`\n- `src/adapters/github/run-status.ts`\n- `src/entrypoints/machinery/lib/post-result/comment-body.ts`\n- `src/entrypoints/machinery/patrol-turns.ts`\n- `src/entrypoints/machinery/post-result-comment.test.ts`\n- `src/entrypoints/machinery/reconcile-run-ending.ts`\n\n解き方は次のとおりです。\n\n- 番の判定は、このブランチの `standNode` を使う形を残します。\n- `main` が後から足した挙動は、`standNode` の規則か、その呼び手に組み込みます。読む側に独自の判定を戻さないでください。\n- どちらの形にするか決められない衝突があれば、推測で解かずに、何が食い違うかを書いて返してください。\n- #2461 の本文にある「残した判定」と「API 呼び出し回数」は、段 2 で認めた例外です。取り込みで回数が増える場面が出たら報告してください。\n- 解いたあとに lint と全テストを実行し、結果を書いてください。\n\n</details>\n\nこのあと段 3（書き手の側）を子 Issue にします。段 3 の中身は、書き込み直前の組み立て直し、起動する場所の一本化、`legacyTarget` の削除です。\n\n段 2 の子の報告では、次の 2 点が未確認のまま残っています。\n\n- 子のスレッドをまとめて読む GraphQL は、本番の API で実行されていません。\n- API の呼び出し回数は、偽の `gh` で測った値です。\n\n---\n_Tokens: 639185 total (631763 prompt + 7422 completion, 391526 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/52787319442) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8226934251,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T16:12:41Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "1af10bf4aeb66f6704a5373765b72eb79ad052adcd7cfafc0935dc87ab402680",
+      "event_count": 24,
+      "agent": "engineer"
+    }
+  }
+}
