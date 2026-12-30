@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T13:40:29.097Z",
+  "generatedAt": "2026-12-30T13:55:19.187Z",
   "fullReadAt": "2026-12-30T13:12:20.702Z",
-  "runNumber": "4797",
+  "runNumber": "4798",
   "truncated": [],
   "issues": [
     {
@@ -1202,7 +1202,8 @@
           "state": "open",
           "subtreeState": "open",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -1216,7 +1217,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T13:39:49Z",
+          "updatedAt": "2026-12-30T13:52:52Z",
           "prs": []
         },
         {
@@ -1226,7 +1227,8 @@
           "state": "open",
           "subtreeState": "open",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -1240,7 +1242,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T13:39:44Z",
+          "updatedAt": "2026-12-30T13:52:41Z",
           "prs": []
         },
         {
@@ -1392,7 +1394,7 @@
         "done": 3,
         "total": 5
       },
-      "updatedAt": "2026-12-30T13:40:02Z",
+      "updatedAt": "2026-12-30T13:52:53Z",
       "prs": []
     },
     {
@@ -1438,14 +1440,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2217,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T13:40:01Z",
-          "prs": []
+          "updatedAt": "2026-12-30T13:54:48Z",
+          "prs": [
+            {
+              "number": 2467,
+              "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2467",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T13:54:44Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2448
+              ]
+            }
+          ]
         },
         {
           "number": 2449,
