@@ -73,6 +73,7 @@ import {
   searchCode,
 } from "./lib/github/pr-read.ts";
 import { mergePr } from "./lib/github/merge.ts";
+import { RETURN_TO_PARENT_SCHEMA, returnToParentTool } from "./lib/github/return.ts";
 
 const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
@@ -89,7 +90,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   }),
   defineMcpTool({
     name: "close_sub_issue",
-    description: "Close a sub-issue of the issue THIS RUN is working on as not planned, before any agent has been started on it, with `reason` posted as a comment on it. A closed child is not launched and no longer holds this issue open. Refused, and nothing changed, in the same cases as `edit_sub_issue_body`: not a child of this run's issue (or a pull request run), already closed, already launched, or a thread that cannot be read. The check and the close are two calls: a person who launches the child between them has it closed under a running agent. This mutates GitHub and records the operation in Atomaton's audit log.",
+    description: "Close a sub-issue of the issue THIS RUN is working on as not planned, before any agent has been started on it, with `reason` posted as a comment on it. A closed child is not launched and no longer holds this issue open. It also withdraws a sub-issue that was returned unfinished (`return_to_parent`): `reason` is posted on it and it no longer holds this issue from being concluded. Otherwise refused, and nothing changed, in the same cases as `edit_sub_issue_body`: not a child of this run's issue (or a pull request run), already closed, already launched, or a thread that cannot be read. The check and the close are two calls: a person who launches the child between them has it closed under a running agent. This mutates GitHub and records the operation in Atomaton's audit log.",
     schema: SUB_ISSUE_CLOSE_SCHEMA,
     handler: closeSubIssue,
   }),
@@ -124,6 +125,21 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
         ? "`reason` is no longer an argument of request_close_issue. Put that sentence at the top " +
           "of `summary` — the comment this call posts — and call it again."
         : undefined,
+  }),
+  defineMcpTool({
+    name: "return_to_parent",
+    description:
+      "Give YOUR CURRENT sub-issue back to its parent unfinished, because another issue (`needs`, a " +
+      "root issue of this repository) has to be completed first, and end your session. The sub-issue " +
+      "is closed as not planned with its branch kept, its open pull request is closed, and the " +
+      "parent is told what it needs; the parent cannot be concluded while an unfinished sub-issue " +
+      "stands. Push your work with commit_and_push first. Refused, with nothing written: on a root " +
+      "issue; on a sub-issue no agent launched; with uncommitted or unpushed changes; while a " +
+      "launched sub-issue of yours is open; and when `needs` is a pull request, is itself a " +
+      "sub-issue, is the root of this tree, or was closed without being completed. Works from a " +
+      "pull request run too, on the issue the pull request delivers.",
+    schema: RETURN_TO_PARENT_SCHEMA,
+    handler: returnToParentTool,
   }),
   defineMcpTool({
     name: "create_root_issue",

@@ -39,6 +39,7 @@ import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
+import { unfinishedNeeds } from "../../adapters/github/unfinished.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -80,6 +81,11 @@ export function settleWaiter(
   if (reason !== "completed") {
     if (!parkedAwaiting(repo, waiting, closed)) {
       console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
+      return "nothing";
+    }
+    // Returned unfinished, not given up: the waiter goes on waiting for it.
+    if (unfinishedNeeds(repo, closed) !== undefined) {
+      console.error(`#${closed} is unfinished. #${waiting} goes on waiting.`);
       return "nothing";
     }
     const notify = resolveNotify(repo, waiting);

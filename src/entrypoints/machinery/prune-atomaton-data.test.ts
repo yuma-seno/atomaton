@@ -135,6 +135,32 @@ describe("prune-atomaton-data.ts", () => {
     expect(printed).not.toContain("workspace/issue-3/scratch.txt");
   });
 
+  test("keeps the files of an unfinished sub-issue, which is picked up again", () => {
+    const abandoned = JSON.stringify({
+      data: {
+        repository: {
+          n1: { __typename: "Issue", state: "OPEN" },
+          n2: { __typename: "Issue", state: "CLOSED", stateReason: "NOT_PLANNED" },
+          n3: { __typename: "Issue", state: "CLOSED" },
+        },
+      },
+    });
+    const lookup = { match: ["api", "graphql"], stdout: abandoned };
+    expect(run([lookup]).stderr).toContain("workspace/issue-2/probe/check.sh");
+
+    const marked = {
+      match: ["api", "issues/2/comments"],
+      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=20 -->", user: { type: "Bot" } }]),
+    };
+    // Ahead of the empty thread `run` answers for #2.
+    const printed = runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
+      rules: [marked, { match: ["api", "comments"], stdout: "[]" }, lookup],
+      cwd: repo,
+      env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
+    }).stderr;
+    expect(printed).not.toContain("workspace/issue-2/probe/check.sh");
+  });
+
   /**
    * End to end, because this is the property that was briefly untrue in production:
    * 102 sessions were deleted before being restored the same day. They are the only

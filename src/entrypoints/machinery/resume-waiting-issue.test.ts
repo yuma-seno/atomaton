@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { commentWrites, linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const issue = (body: string, reason: string | null): FakeGhRule => ({
   match: ["api", "issues/40"],
@@ -88,6 +88,19 @@ describe("resume-waiting-issue.ts", () => {
     const r = run([issue(WAITING, "completed"), ...comments(UNFIXED, took)]);
     expect(r.status).toBe(0);
     expect(r.dispatched).toBe(true);
+  });
+
+  test("an unfinished issue is not handed to a person: its waiter goes on waiting", () => {
+    const unfinished: FakeGhRule = {
+      match: ["api", "issues/40/comments"],
+      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=50 -->", user: { type: "Bot" } }]),
+    };
+    const r = run([unfinished, issue(WAITING, "not_planned"), ...waiter([PARKED])]);
+    expect(r.status).toBe(0);
+    // A handover is a `gh issue comment` and a label, neither of which `posts` counts.
+    expect(commentWrites(r.ghCalls)).toEqual([]);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
+    expect(r.dispatched).toBe(false);
   });
 
   test("not planned leaves a waiter that is no longer parked alone", () => {
