@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T09:01:39.554Z",
+  "generatedAt": "2026-12-30T09:04:15.628Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
   "runNumber": "4735",
   "truncated": [],
@@ -329,7 +329,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-30T09:01:09Z",
           "author": {
@@ -1138,8 +1138,33 @@
             "login": "yuma-seno",
             "at": "2026-12-26T15:21:30Z"
           },
+          "agent": "atomaton",
           "parent": 1974,
           "children": [
+            {
+              "number": 2453,
+              "title": "段 2 子 6: ラベルは番を写すだけにし、使われなくなった古い判定を消す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2453",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-30T09:03:15Z",
+              "prs": []
+            },
             {
               "number": 2397,
               "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
@@ -1671,9 +1696,9 @@
           ],
           "progress": {
             "done": 11,
-            "total": 11
+            "total": 12
           },
-          "updatedAt": "2026-12-30T09:00:28Z",
+          "updatedAt": "2026-12-30T09:03:34Z",
           "prs": []
         },
         {
