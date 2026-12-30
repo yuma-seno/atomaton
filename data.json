@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T14:15:33.539Z",
+  "generatedAt": "2026-12-30T14:16:59.123Z",
   "fullReadAt": "2026-12-30T13:12:20.702Z",
-  "runNumber": "4802",
+  "runNumber": "4800",
   "truncated": [],
   "issues": [
     {
@@ -487,14 +487,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2146,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T13:56:54Z",
-          "prs": []
+          "updatedAt": "2026-12-30T14:16:28Z",
+          "prs": [
+            {
+              "number": 2469,
+              "title": "docs: 未完了で返す・開き直すための指示と文書 (#2437)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2469",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T14:16:25Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2437
+              ]
+            }
+          ]
         },
         {
           "number": 2466,
@@ -737,7 +759,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T14:12:44Z",
+              "updatedAt": "2026-12-30T14:16:28Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
