@@ -22507,7 +22507,10 @@
       "parentReadAt": "2026-12-30T08:14:33.426Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T08:55:14Z"
+      },
       "number": 2397,
       "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
       "labels": [
