@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T23:33:15.330Z",
+  "generatedAt": "2026-12-30T23:51:37.669Z",
   "fullReadAt": "2026-12-30T23:11:42.195Z",
-  "runNumber": "4877",
+  "runNumber": "4878",
   "truncated": [],
   "issues": [
     {
@@ -1141,11 +1141,13 @@
               "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる (#2441)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2484",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T23:29:42Z",
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T23:37:03Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1378,6 +1380,32 @@
           "parent": 1974,
           "children": [
             {
+              "number": 2478,
+              "title": "段 3-2: エージェントの起動の判断と依頼の記録を 1 か所にする（二重起動を含む）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2478",
+              "state": "running",
+              "subtreeState": "running",
+              "labels": [
+                "atomaton/in-progress",
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2475,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-30T23:51:16Z",
+              "prs": []
+            },
+            {
               "number": 2480,
               "title": "段 3-4: 古い判定を消す（handbackStands・ENDED_TAG の外向けの読み手・保留の畳み込み）",
               "url": "https://github.com/yuma-seno/atomaton/issues/2480",
@@ -1423,30 +1451,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-30T17:26:25Z",
-              "prs": []
-            },
-            {
-              "number": 2478,
-              "title": "段 3-2: エージェントの起動の判断と依頼の記録を 1 か所にする（二重起動を含む）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2478",
-              "state": "open",
-              "subtreeState": "open",
-              "labels": [
-                "atomaton/sub-issue"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "parent": 2475,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-30T17:26:19Z",
               "prs": []
             },
             {
@@ -1502,7 +1506,7 @@
             "done": 1,
             "total": 4
           },
-          "updatedAt": "2026-12-30T23:32:41Z",
+          "updatedAt": "2026-12-30T23:47:49Z",
           "prs": []
         },
         {
