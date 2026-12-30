@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2466: summary の閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待つ呼び出しを直す（#2146 の追加）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2146\n\n親 #2146 の追加の直しです。#2434、#2435、#2436 はマージ済みです。#2437（指示と文書）と並行します。\n\n## 直すもの\n\n1. **印が読まれない。** `summary` のコードブロックが閉じられていないと、後ろに付く `awaits` の印が読まれません。タグの読み取り単体では再現済みで、`wait_for_issue` 全体では未再現です。コード上は、#X が完了以外で閉じると人に渡らず、止まったままになります。\n   - 案：`enterWait`（`src/entrypoints/tools/mcp/lib/github/issues.ts`）で、印を `summary` より前に置きます。\n   - `src/entrypoints/tools/lib/return-to-parent.ts` も、本文の後ろに未完了の印を付けています（こちらは未再現）。同じように直します。\n   - 呼び出し側が渡す文章の後ろに印を足す箇所がほかにもないか確かめ、あれば同じ直し方にします。\n2. **祖先を待てる。** `wait_for_issue` は自分の祖先を指定しても断りません。祖先は子が閉じるのを待つので、自動では解けません。何も書かずに断るようにします。互いに待ち合う形はコードで扱わず、指示（#2437）に任せます。\n3. **開き直しのテスト不足。** 次の3つは専用のテストがありません。足してください：CI 待ちの後の判定、起動前の読み直し、#X にマージ済み PR がないときの確認の省略。\n\n## テスト\n- 閉じ忘れたコードブロックを含む `summary` でも、待ちの印と未完了の印が読める\n- 祖先を指定した `wait_for_issue` は断られる\n- 上の 3 の3つ\n\n## 閉じる条件\nこの Issue の PR が `atomaton/issue-2146` にマージされ、その head で上のテストと CI が通っていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2466",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T13:39:44Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "f8b43e6eb8b3b5226a3cc67d59d9622174a7dec7e10ea11e6815b656901bb7ec",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
