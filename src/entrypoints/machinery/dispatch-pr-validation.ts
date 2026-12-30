@@ -40,7 +40,7 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
 import { isTrue } from "./lib/flags.ts";

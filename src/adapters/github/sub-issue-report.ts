@@ -46,7 +46,7 @@
  * and take its marker back.
  */
 import type { IssueLinks } from "../../domain/work/issue-links.ts";
-import { gh } from "./gh.ts";
+import { commentOnDetailed, updateCommentDetailed } from "./ops/comment.ts";
 import { issueLinks } from "./issue-links.ts";
 import { listComments } from "./thread.ts";
 import { LLM_CONTEXT_TAG, withoutTags } from "./tags.ts";
@@ -243,14 +243,7 @@ export function mergeProgressIntoReport(repo: string, parent: number, child: num
   // Already carrying this exact line (the second run over the same completion).
   if (body === found.body) return true;
 
-  const { code, stdout, stderr } = gh(
-    "api",
-    `repos/${repo}/issues/comments/${found.id}`,
-    "--method",
-    "PATCH",
-    "-f",
-    `body=${body}`,
-  );
+  const { code, stdout, stderr } = updateCommentDetailed(repo, found.id, body);
   if (code !== 0) {
     console.error(
       `[atomaton-report] WARN could not add the progress line to #${child}'s report on #${parent}: ${stderr || stdout}`,
@@ -286,7 +279,7 @@ export function reportSubIssueToParent(
   if (parent === 0) return false;
 
   const body = subIssueReportBody({ child, report, pullRequests: links.pullRequests });
-  const { code, stdout, stderr } = gh("issue", "comment", String(parent), "--repo", repo, "--body", body);
+  const { code, stdout, stderr } = commentOnDetailed(repo, parent, body);
   if (code !== 0) {
     console.error(`[atomaton-report] WARN could not post #${child}'s report on #${parent}: ${stderr || stdout}`);
     return false;

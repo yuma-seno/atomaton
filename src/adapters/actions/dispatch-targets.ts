@@ -65,7 +65,7 @@ import {
   RESUMED_BY_TAG,
   withLLMContext,
 } from "../../adapters/github/tags.ts";
-import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
+import { commentOn, commentOnWithId } from "../github/ops/comment.ts";
 import { validationRefusalLines } from "../github/validation-refusal.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";

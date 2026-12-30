@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gh, gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
+import { commentOnWithIdDetailed, updateCommentDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
 import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
@@ -306,11 +307,7 @@ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}):
           "exclude",
           `${pushHold}\nAtomaton: pushed ${head.slice(0, 7)} to this pull request. Running CI; the result routes what happens next.`,
         );
-        const posted = gh(
-          "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
-          "-f", `body=${pushBody}`,
-          "--jq", ".id",
-        );
+        const posted = commentOnWithIdDetailed(REPO, pr.number, pushBody);
         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;
         // gh's own words are the only way to tell a rate limit from a permission gap from
         // a 404 — they fail identically from here — so the warning carries them, the way
@@ -364,10 +361,8 @@ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}):
           // nobody started. The comment itself stays, unmarked: the warning below names
           // it, because while its marker stands readiness reads a validation as on its way.
           // No comment, no hold standing — the POST failed — so nothing to clear.
-          const cleared = pushAsk === undefined || pushHold === undefined || gh(
-            "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
-            "-f", `body=${pushBody.replace(`${pushHold}\n`, "")}`,
-          ).code === 0;
+          const cleared = pushAsk === undefined || pushHold === undefined ||
+            updateCommentDetailed(REPO, pushAsk, pushBody.replace(`${pushHold}\n`, "")).ok;
           report(
             "warning",
             `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +

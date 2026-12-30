@@ -22,7 +22,7 @@ import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
-import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";

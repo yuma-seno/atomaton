@@ -30,7 +30,7 @@
 import { parseArgs } from "node:util";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { doneBody, gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../adapters/github/launch-gate-thread.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCH_TAG, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, withLLMContext } from "../../adapters/github/tags.ts";

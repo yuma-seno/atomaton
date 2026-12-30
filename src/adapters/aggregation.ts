@@ -35,7 +35,7 @@
  * reaches the first path. The `atomaton:aggregated` marker check below makes
  * whichever caller gets here first win and the other a no-op.
  */
-import { gh } from "./github/gh.ts";
+import { commentOn, commentOnWithId, updateCommentDetailed, deleteComment } from "./github/ops/comment.ts";
 import { allStillOpen, openSiblings, type OpenSiblings } from "./github/sibling-check.ts";
 import { heldFromAutoWake } from "./github/awaited-issues.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
@@ -47,7 +47,6 @@ import { lastReopenedAt } from "./github/reopened.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
 import { listComments } from "./github/comment-list.ts";
 import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
-import { commentOn, commentOnWithId } from "./github/comments.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
 import { readThreadStanding } from "../domain/work/thread-standing.ts";
 import type { IdentifiedComment } from "../domain/work/thread.ts";
@@ -571,7 +570,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // it — see the outcomes below. `refused-closed` keeps it too, and edits it rather than
   // deleting: `takeBackDispatchTag`.
   const takeBackMarker = (why: string): boolean => {
-    const removed = gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${markerId}`);
+    const removed = deleteComment(opts.repo, markerId);
     if (removed.code === 0) {
       console.error(`${why}; the aggregation marker was removed so this can be retried`);
       return true;
@@ -592,14 +591,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
    * line in the log and no more.
    */
   const takeBackDispatchTag = (): void => {
-    const { code, stdout, stderr } = gh(
-      "api",
-      `repos/${opts.repo}/issues/comments/${markerId}`,
-      "--method",
-      "PATCH",
-      "-f",
-      `body=${markerLines.join("\n")}`,
-    );
+    const { code, stdout, stderr } = updateCommentDetailed(opts.repo, markerId, markerLines.join("\n"));
     if (code !== 0) {
       console.error(
         `#${opts.parent} is closed, and the dispatch tag could not be taken off its marker ` +

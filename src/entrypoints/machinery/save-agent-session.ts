@@ -33,7 +33,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { commentOnWithId } from "../../adapters/github/comments.ts";
+import { commentOnWithId } from "../../adapters/github/ops/comment.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
 import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";

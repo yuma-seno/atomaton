@@ -4,7 +4,7 @@
  * One block, assembled in one place, because two kinds of comment carry it: the result
  * comment this file posts, and the comment a session-ending tool posted instead.
  */
-import { gh } from "../../../../adapters/github/gh.ts";
+import { updateCommentDetailed, readCommentOnce } from "../../../../adapters/github/ops/comment.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { howItWasCutShort, reachedLimit } from "./ending.ts";
 
@@ -120,12 +120,7 @@ export function appendFooter(args: {
   toolTrouble?: string;
   rescueNote?: string;
 }): void {
-  const current = gh(
-    "api",
-    `repos/${args.repo}/issues/comments/${args.commentId}`,
-    "--jq",
-    ".body",
-  );
+  const current = readCommentOnce(args.repo, args.commentId, ".body");
   if (current.code !== 0 || !current.stdout.trim()) {
     console.error(
       `could not read the ending comment ${args.commentId}: ` +
@@ -141,14 +136,7 @@ export function appendFooter(args: {
     toolTrouble: args.toolTrouble,
     rescueNote: args.rescueNote,
   })}`;
-  const updated = gh(
-    "api",
-    `repos/${args.repo}/issues/comments/${args.commentId}`,
-    "--method",
-    "PATCH",
-    "-f",
-    `body=${body}`,
-  );
+  const updated = updateCommentDetailed(args.repo, args.commentId, body);
   if (updated.code !== 0) {
     console.error(`could not append the footer: ${updated.stderr || updated.stdout}`);
     return;

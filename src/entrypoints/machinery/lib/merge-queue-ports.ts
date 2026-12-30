@@ -1,6 +1,6 @@
 /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
 import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
-import { commentOn } from "../../../adapters/github/comments.ts";
+import { commentOn } from "../../../adapters/github/ops/comment.ts";
 import { gh, ghRead } from "../../../adapters/github/gh.ts";
 import { openPullsOf, queueRecordBody, readQueueThread } from "../../../adapters/github/merge-queue-thread.ts";
 import { executeMerge, readProvenance, writeProvenance } from "../../../adapters/github/merge-execution.ts";

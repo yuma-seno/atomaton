@@ -18,10 +18,9 @@
  * in-process (dispatchSubAgent and whatever it imports);
  * always `console.error()` (stderr) for logging.
  */
-import { gh } from "../../../adapters/github/gh.ts";
+import { commentOn, deleteComment } from "../../../adapters/github/ops/comment.ts";
 import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
-import { commentOn } from "../../../adapters/github/comments.ts";
 import { listComments } from "../../../adapters/github/thread.ts";
 import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
 import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
@@ -433,7 +432,7 @@ const RELOAD_ENVIRONMENT_SCHEMA = z.object({
 function takeBackReloadHandOff(commentId: string | undefined, number: number | string): void {
   // No id: the post itself failed, so there is nothing on the thread to take back.
   if (!commentId) return;
-  const removed = gh("api", "--method", "DELETE", `repos/{owner}/{repo}/issues/comments/${commentId}`);
+  const removed = deleteComment(undefined, commentId);
   if (removed.code !== 0) {
     log(
       `could not take the reload hand-off #${commentId} back from #${number}, so a comment there claims a restart ` +

@@ -17,7 +17,7 @@
  * had to reopen and could not, so no job that needs this one runs over a close nobody
  * checked.
  */
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { gh } from "../../adapters/github/gh.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { remainingIssueBranches } from "../../adapters/github/remaining-branches.ts";
