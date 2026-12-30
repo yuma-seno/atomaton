@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T14:15:01.446Z",
+  "generatedAt": "2026-12-30T14:18:58.614Z",
   "fullReadAt": "2026-12-30T14:15:01.446Z",
+  "runNumber": "4802",
   "truncated": [],
   "issues": [
     {
@@ -502,7 +503,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-30T14:16:25Z",
               "author": {
@@ -765,6 +766,7 @@
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2448
               ]
@@ -1054,11 +1056,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "FAILURE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T14:12:26Z",
+              "updatedAt": "2026-12-30T14:18:04Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1242,17 +1244,15 @@
             "login": "yuma-seno",
             "at": "2026-12-26T15:21:30Z"
           },
-          "agent": "atomaton",
           "parent": 1974,
           "children": [
             {
               "number": 2453,
               "title": "段 2 子 6: ラベルは番を写すだけにし、使われなくなった古い判定を消す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2453",
-              "state": "running",
-              "subtreeState": "running",
+              "state": "done",
+              "subtreeState": "done",
               "labels": [
-                "atomaton/in-progress",
                 "atomaton/sub-issue",
                 "atomaton/launched"
               ],
@@ -1269,7 +1269,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-30T14:15:10Z",
+              "updatedAt": "2026-12-30T14:18:56Z",
               "prs": [
                 {
                   "number": 2461,
@@ -1832,10 +1832,10 @@
             }
           ],
           "progress": {
-            "done": 11,
+            "done": 12,
             "total": 12
           },
-          "updatedAt": "2026-12-30T09:15:23Z",
+          "updatedAt": "2026-12-30T14:17:52Z",
           "prs": []
         },
         {
