@@ -5,12 +5,13 @@
  *
  * `create_root_issue` takes `waiting_issue` and writes `WAITING_ISSUE_TAG` into the new
  * issue's body — or, when the report was added to an issue that already existed, onto the
- * first line of that comment, so one issue can have several waiters. When that issue
+ * first line of that comment, so one issue can have several waiters. `wait_for_issue` writes
+ * the same comment for an issue already filed. When that issue
  * closes, this reads the tags back. Nothing else records the edge: it is not a parent
  * link, so no aggregation sees it.
  *
- * Closed as `completed`, each open waiter is resumed once (`RESUMED_BY_TAG`; a reopen and
- * a second close would otherwise resume it twice).
+ * Closed as `completed`, each open waiter is resumed once per wait (`RESUMED_BY_TAG`; a
+ * reopen and a second close would otherwise resume it twice).
  *
  * Closed any other way, the environment was NOT fixed, and resuming would send the waiter
  * into the same wall: a waiter still parked on it is handed to a person, whatever else it
@@ -35,7 +36,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { workingChildren } from "../../adapters/github/sibling-check.ts";
-import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { AWAITS_TAG, RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
@@ -107,7 +108,12 @@ export function settleWaiter(
     return "nothing";
   }
 
-  if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
+  // Only since the latest park on it: a reopened issue can be waited for, and closed, again.
+  const thread = listComments(repo, waiting);
+  const parked = thread.findLastIndex(
+    (c) => actorOfUserType(c.user?.type) !== "person" && AWAITS_TAG.readProse(c.body ?? "") === closed,
+  );
+  if (thread.slice(parked + 1).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
     console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
     return "nothing";
   }
