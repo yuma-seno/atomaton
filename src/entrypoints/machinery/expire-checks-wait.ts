@@ -180,7 +180,7 @@ import { readRunState, runFinished, type RunStateRead } from "../../adapters/git
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
-import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+import { claimOpenLabels, projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { recordStandingOn } from "./lib/thread-standing.ts";
 
@@ -784,12 +784,12 @@ function main(): void {
  * a person's, so the label follows the caller's own act (`giving-back`). One that could
  * not answer it leaves a thread still reading as an agent's, and stamping
  * `waiting-for-person` over that is the same contradiction the notice is being fixed for:
- * that arm asks the thread instead (`reconciling`), which stands the move down where the
- * run's life is the deciding fact this read does not carry — a label named from nothing is
- * the drift #1122 exists to remove.
+ * that arm asks the claim instead (`claimOpenLabels`), which stands the move down where the
+ * run's life could not be read — a label named from nothing is the drift #1122 exists to
+ * remove.
  */
 function handbackLabels(repo: string, number: string, standing: ThreadStanding, claim: WaitClaim): void {
-  const move = projectTurnLabels(standing, claim.state === "open" ? "reconciling" : "giving-back");
+  const move = claim.state === "open" ? claimOpenLabels(standing) : projectTurnLabels(standing, "giving-back");
   if (!move.write) {
     console.log(`info: the labels on #${number} stay as they are: ${move.why}`);
     return;

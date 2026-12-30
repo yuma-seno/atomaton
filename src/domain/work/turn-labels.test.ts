@@ -1,17 +1,17 @@
 /**
- * turn-labels.test.ts — the labels a node should wear, from the thread alone (#1122
- * group 3).
+ * turn-labels.test.ts — the labels a node should wear (#1122 group 3).
  *
  * The case this file exists for is the one production produced: `palm` #4 ended
  * `ended=done`, the ending closed the ask, and the turn was a person's — while
  * `atomaton/in-progress` stayed on the node for ten hours, because the step that should
- * have moved it fired on a pair of step outputs that did not both arrive. The projection
- * reads the same thread the ending was written to, so the answer does not depend on what
- * a step published about itself.
+ * have moved it fired on a pair of step outputs that did not both arrive. The labels are
+ * read from the thread the ending was written to, so they do not depend on what a step
+ * published about itself.
  */
 import { describe, expect, test } from "bun:test";
 import type { Request } from "./request.ts";
-import { projectTurnLabels } from "./turn-labels.ts";
+import { claimOpenLabels, labelPhase, projectTurnLabels } from "./turn-labels.ts";
+import type { Due, Standing, Turn } from "./node-standing.ts";
 import { PATROL_ATTEMPT_LIMIT, type RestartFacts } from "./patrol-restart.ts";
 import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
@@ -118,12 +118,12 @@ describe("projectTurnLabels", () => {
    * outputs, and a run whose step published neither left `in-progress` behind.
    */
   test("a turn that ended with the ask answered is a person's, whatever a step said", () => {
-    const move = projectTurnLabels(standing([ask, claim, done]), "reconciling");
+    const move = claimOpenLabels(standing([ask, claim, done]));
     expect(move).toMatchObject({ write: true, phase: "with-person" });
   });
 
   test("a claim whose run is still running is work in flight", () => {
-    const move = projectTurnLabels(standing([ask, claim]), "reconciling");
+    const move = claimOpenLabels(standing([ask, claim]));
     expect(move).toMatchObject({ write: true, phase: "running" });
   });
 
@@ -134,13 +134,12 @@ describe("projectTurnLabels", () => {
    * rather than leaving the guard on a node nothing is working.
    */
   test("a claim whose run has finished is a person's turn again", () => {
-    const move = projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling");
+    const move = claimOpenLabels(standing([ask, claim], { finished: true }));
     expect(move).toMatchObject({ write: true, phase: "with-person" });
   });
 
   test("a claim whose run nobody could read decides nothing", () => {
-    const move = projectTurnLabels(
-      readThreadStanding({
+    const move = claimOpenLabels(readThreadStanding({
         readers,
         thread: () => [ask, claim],
         runLiveness: () => ({
@@ -148,60 +147,43 @@ describe("projectTurnLabels", () => {
           claim: { read: false, why: "the run read failed" },
           node: { read: false, why: "the run list could not be read" },
         }),
-      }),
-      "reconciling",
-    );
+      }));
     expect(move.write).toBe(false);
   });
 
   test("a standing that carries no run's liveness decides nothing about a claim", () => {
-    const move = projectTurnLabels(standing([ask, claim], { liveness: "not-asked" }), "reconciling");
+    const move = claimOpenLabels(standing([ask, claim], { liveness: "not-asked" }));
     expect(move.write).toBe(false);
   });
 
   /** A hand-off ending leaves the ball with the machinery — a run is on its way — so a
    * chain that continues keeps the guard without any step naming the ending. */
   test("a hand-off ending is work in flight, not a hand-back", () => {
-    const move = projectTurnLabels(standing([ask, claim, entry(901, "HANDOFF")]), "reconciling");
+    const move = claimOpenLabels(standing([ask, claim, entry(901, "HANDOFF")]));
     expect(move).toMatchObject({ write: true, phase: "running" });
   });
 
   test("a park keeps the turn: the waiting ending leaves the claim open", () => {
-    const move = projectTurnLabels(standing([ask, claim, entry(901, "WAITING ANSWERS 55 RUN 4359")]), "reconciling");
+    const move = claimOpenLabels(standing([ask, claim, entry(901, "WAITING ANSWERS 55 RUN 4359")]));
     expect(move).toMatchObject({ write: true, phase: "running" });
   });
 
   test("an ask nobody has claimed is a run on its way (#965)", () => {
-    const move = projectTurnLabels(standing([ask, entry(901, "DISPATCH engineer")]), "reconciling");
+    const move = claimOpenLabels(standing([ask, entry(901, "DISPATCH engineer")]));
     expect(move).toMatchObject({ write: true, phase: "running" });
   });
 
-  /** Nobody ever asked Atomaton for anything: an empty thread's "person" is not a hand-back. */
-  test("an open node with no turn event and no claim is untouched, whatever its holder", () => {
-    expect(projectTurnLabels(standing([]), "reconciling")).toMatchObject({ write: true, phase: "untouched" });
-    expect(projectTurnLabels(standing([entry(7, "please look", { human: true })]), "reconciling")).toMatchObject({
-      write: true,
-      phase: "untouched",
-    });
-  });
-
   test("a closed node is closed, not untouched", () => {
-    expect(projectTurnLabels(standing([], { nodeClosed: true }), "reconciling")).toMatchObject({ phase: "closed" });
-  });
-
-  test("a dispatch marker alone is a turn event, so the node is not untouched", () => {
-    const move = projectTurnLabels(standing([entry(8, "DISPATCH reviewer")]), "reconciling");
-    expect(move).toMatchObject({ write: true });
-    expect((move as { phase: string }).phase).not.toBe("untouched");
+    expect(claimOpenLabels(standing([], { nodeClosed: true }))).toMatchObject({ phase: "closed" });
   });
 
   test("a closed node wears neither label, whatever the thread says", () => {
-    const move = projectTurnLabels(standing([ask, claim, done], { nodeClosed: true }), "reconciling");
+    const move = claimOpenLabels(standing([ask, claim, done], { nodeClosed: true }));
     expect(move).toMatchObject({ write: true, phase: "closed" });
   });
 
   test("a thread nobody could read is not an answer, so nothing moves", () => {
-    const move = projectTurnLabels(standing(undefined), "reconciling");
+    const move = claimOpenLabels(standing(undefined));
     expect(move.write).toBe(false);
   });
 
@@ -221,7 +203,15 @@ describe("projectTurnLabels", () => {
     });
   });
 
-  describe("a stopped request the patrol will restart", () => {
+  describe("labelPhase: the labels copy standNode's answer", () => {
+    const thread = standing([ask, claim]) as Extract<ThreadStanding, { readonly readable: true }>;
+    const settled = (turn: Turn, due: Due = { kind: "nothing" }): Standing => ({ kind: "settled", turn, due });
+    const phaseOf = (turn: Turn, over: Partial<Parameters<typeof labelPhase>[0]> = {}) =>
+      labelPhase({ open: true, standing: settled(turn), thread, escalated: false, ...over });
+    const run: Turn = { holder: "machine", on: "run" };
+    const start: Turn = { holder: "machine", on: "start" };
+    const child: Turn = { holder: "child", open: [2] };
+    const person: Turn = { holder: "person" };
     const quiet: RestartFacts = {
       nodeClosed: false,
       stopRequested: false,
@@ -232,55 +222,50 @@ describe("projectTurnLabels", () => {
       attempts: 0,
       askAgeMs: 0,
     };
-    const stranded = [ask, entry(901, "DISPATCH engineer")];
 
-    test("waits for the retry, which is not a hand to a person", () => {
-      expect(projectTurnLabels(standing(stranded), "reconciling", quiet)).toMatchObject({
-        write: true,
-        phase: "waiting-for-retry",
-      });
+    test("the machinery's and a child's turn are running, a person's is with-person", () => {
+      for (const turn of [run, start, child]) expect(phaseOf(turn)).toMatchObject({ write: true, phase: "running" });
+      expect(phaseOf(person)).toMatchObject({ write: true, phase: "with-person" });
     });
 
-    test("goes to a person when the budget is spent or the failure will not mend", () => {
+    test("a closed node wears neither, and a node nothing started on is untouched", () => {
+      expect(phaseOf(run, { open: false })).toMatchObject({ phase: "closed" });
+      const empty = standing([]) as typeof thread;
+      expect(phaseOf(person, { thread: empty })).toMatchObject({ phase: "untouched" });
+    });
+
+    test("a turn that could not be read moves nothing", () => {
+      expect(phaseOf(person, { standing: { kind: "unreadable", why: "x" } }).write).toBe(false);
+    });
+
+    test("a stopped request the patrol will restart is waiting-for-retry", () => {
+      expect(phaseOf(person, { retry: () => quiet })).toMatchObject({ phase: "waiting-for-retry" });
+    });
+
+    test("a stopped request the patrol leaves is a person's", () => {
       for (const facts of [
         { ...quiet, attempts: PATROL_ATTEMPT_LIMIT },
         { ...quiet, runOutcome: { kind: "startup-failure" as const, url: "u" } },
+        { ...quiet, stopRequested: true },
       ]) {
-        expect(projectTurnLabels(standing(stranded), "reconciling", facts)).toMatchObject({
-          write: true,
-          phase: "with-person",
-        });
+        expect(phaseOf(person, { retry: () => facts })).toMatchObject({ phase: "with-person" });
       }
     });
 
-    test("a person's decision leaves the turn with the person, not waiting", () => {
-      const move = projectTurnLabels(standing(stranded), "reconciling", { ...quiet, stopRequested: true });
-      expect(move).toMatchObject({ write: true, phase: "with-person" });
+    test("a live run is running, and nothing is asked about a restart", () => {
+      const retry = () => {
+        throw new Error("asked");
+      };
+      expect(phaseOf(run, { retry })).toMatchObject({ phase: "running" });
     });
 
-    test("an untouched or closed node takes neither, whatever the facts say", () => {
-      expect(projectTurnLabels(standing([]), "reconciling", quiet)).toMatchObject({ phase: "untouched" });
-      expect(projectTurnLabels(standing(stranded, { nodeClosed: true }), "reconciling", quiet)).toMatchObject({
-        phase: "closed",
-      });
+    test("a held node is running although the turn reads as a person's", () => {
+      expect(phaseOf(person, { held: true })).toMatchObject({ phase: "running" });
     });
 
-    test("a claimed turn whose run finished waits for the retry the patrol will make", () => {
-      const move = projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", quiet);
-      expect(move).toMatchObject({ write: true, phase: "waiting-for-retry" });
-    });
-
-    test("a claimed turn whose run finished goes to a person once the budget is spent", () => {
-      const spent = { ...quiet, attempts: PATROL_ATTEMPT_LIMIT };
-      expect(projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", spent)).toMatchObject({
-        write: true,
-        phase: "with-person",
-      });
-    });
-
-    test("a claimed turn whose run is still running is running, whatever the retry says", () => {
-      const move = projectTurnLabels(standing([ask, claim], { finished: false }), "reconciling", quiet);
-      expect(move).toMatchObject({ write: true, phase: "running" });
+    test("once a person was told, a run that is only expected does not make it running", () => {
+      expect(phaseOf(start, { escalated: true })).toMatchObject({ phase: "with-person" });
+      expect(phaseOf(run, { escalated: true })).toMatchObject({ phase: "running" });
     });
   });
 
@@ -294,23 +279,23 @@ describe("projectTurnLabels", () => {
 
     test("a request for the subtree (a child or `create_pr`'s pull request working) is running when reconciled", () => {
       const request = waitingOn("subtree");
-      expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, request }), "reconciling")).toMatchObject({
+      expect(claimOpenLabels(standing([ask, claim], { ...finishedRun, request }))).toMatchObject({
         phase: "running",
       });
-      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
+      expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
         phase: "running",
       });
     });
 
     test("a request for an agent that has not taken it yet is running", () => {
       expect(
-        projectTurnLabels(standing([ask, claim, done], { request: waitingOn("agent") }), "reconciling"),
+        claimOpenLabels(standing([ask, claim, done], { request: waitingOn("agent") })),
       ).toMatchObject({ phase: "running" });
     });
 
     test("a request for a person is a person's turn", () => {
       const request = waitingOn("person");
-      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
+      expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
         phase: "with-person",
       });
     });
@@ -323,7 +308,7 @@ describe("projectTurnLabels", () => {
 
     test("no open request is a person's turn: none, handed over, returned and withdrawn", () => {
       for (const request of [undefined, waitingOn("agent", "handed-over"), waitingOn("agent", "returned"), waitingOn("subtree", "withdrawn")]) {
-        expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
+        expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
           phase: "with-person",
         });
       }
@@ -342,21 +327,21 @@ describe("projectTurnLabels", () => {
       test(`an open ${kind} keeps the turn running, at the run's end and at the patrol's pass`, () => {
         const work = { [key]: [open, closed] };
         expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "running" });
-        expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, ...work }), "reconciling")).toMatchObject({ phase: "running" });
-        expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "running" });
+        expect(claimOpenLabels(standing([ask, claim], { ...finishedRun, ...work }))).toMatchObject({ phase: "running" });
+        expect(claimOpenLabels(standing([ask, claim, done], work))).toMatchObject({ phase: "running" });
       });
 
       test(`a closed ${kind} hands the turn to a person`, () => {
         const work = { [key]: [closed] };
         expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "with-person" });
-        expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "with-person" });
+        expect(claimOpenLabels(standing([ask, claim, done], work))).toMatchObject({ phase: "with-person" });
       });
     }
 
     test("an open environment issue it waits for keeps the turn running, with nothing open under it", () => {
       const work = { children: [closed], awaited: [13] };
       expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "running" });
-      expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "running" });
+      expect(claimOpenLabels(standing([ask, claim, done], work))).toMatchObject({ phase: "running" });
     });
   });
 
@@ -364,7 +349,7 @@ describe("projectTurnLabels", () => {
     const work = { children: [open] };
 
     test("a waiting request for a person is a person's turn even with an open child", () => {
-      const move = projectTurnLabels(standing([ask, claim, done], { ...work, request: waitingOn("person") }), "reconciling");
+      const move = claimOpenLabels(standing([ask, claim, done], { ...work, request: waitingOn("person") }));
       expect(move).toMatchObject({ phase: "with-person" });
     });
 

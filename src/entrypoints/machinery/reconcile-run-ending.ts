@@ -177,9 +177,10 @@ import { askStanding } from "../../domain/work/thread.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { restartDecision } from "../../domain/work/patrol-restart.ts";
+import { patrolRecords } from "./lib/restart-facts.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { strandedRetryFacts } from "./lib/stranded-retry.ts";
-import { projectTurnLabels, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
+import { labelPhase, projectTurnLabels, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
 import {
   askAwaitingRun,
   askUnanswered,
@@ -677,11 +678,7 @@ function main(): void {
   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 }
 
-/**
- * The labels for a watch that wrote nothing. Whether a claimed turn's run is still there is
- * `turn`'s answer (`standNode`, where the watched run counts as over). The children are read
- * only when the answer is a hand-back to a person, the one move an open child changes (#1850).
- */
+/** The labels for a watch that wrote nothing: `standNode`'s answer, the watched run counting as over. */
 function reconciledMove(
   repo: string,
   number: number,
@@ -690,17 +687,15 @@ function reconciledMove(
   turn: () => Standing,
   runs: () => LiveRunListing,
 ): TurnLabelMove {
-  const claimed = standing.holder === "agent" && !standing.nodeClosed;
-  if (claimed) {
-    const judged = turn();
-    if (judged.kind === "unreadable") return { write: false, why: `whose turn it is could not be read (${judged.why})` };
-    if (judged.turn.holder === "machine") return { write: true, phase: "running", why: "a run holds the turn or is coming" };
-  }
-  const act = claimed ? "claim-over" : "reconciling";
-  const retry = strandedRetryFacts(repo, number, watchRunId, standing, turn, runs);
-  const move = projectTurnLabels(standing, act, retry);
+  const move = labelPhase({
+    open: !standing.nodeClosed,
+    standing: turn(),
+    thread: standing,
+    escalated: patrolRecords(standing.comments).escalated,
+    retry: () => strandedRetryFacts(repo, number, watchRunId, standing, turn, runs),
+  });
   if (!move.write || move.phase !== "with-person") return move;
-  return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), act, retry);
+  return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), "giving-back");
 }
 
 if (import.meta.main) main();
