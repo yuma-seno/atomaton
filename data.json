@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:30:27.435Z",
+  "generatedAt": "2026-12-30T11:33:20.029Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
-  "runNumber": "4769",
+  "runNumber": "4771",
   "truncated": [],
   "issues": [
     {
@@ -386,7 +386,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -732,11 +732,13 @@
               "title": "launch_sub_agent の reopen_note で未完了の子を開き直す (#2435)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2460",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "FAILURE",
-              "labels": [],
-              "updatedAt": "2026-12-30T11:29:23Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T11:32:59Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1137,7 +1139,7 @@
                   "state": "OPEN",
                   "turnState": "open",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "SUCCESS",
                   "labels": [],
                   "updatedAt": "2026-12-30T11:14:28Z",
                   "author": {
