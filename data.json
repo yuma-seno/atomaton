@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T21:48:44.320Z",
+  "generatedAt": "2026-12-30T22:10:55.998Z",
   "fullReadAt": "2026-12-30T21:10:32.293Z",
-  "runNumber": "4870",
+  "runNumber": "4871",
   "truncated": [],
   "issues": [
     {
@@ -1114,10 +1114,12 @@
           "number": 2441,
           "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる（#2148 の 4/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2441",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -1131,7 +1133,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T21:47:59Z",
+          "updatedAt": "2026-12-30T22:10:30Z",
           "prs": []
         },
         {
@@ -1304,7 +1306,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-30T21:48:14Z",
+      "updatedAt": "2026-12-30T22:06:47Z",
       "prs": []
     },
     {
