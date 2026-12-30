@@ -74,6 +74,7 @@ import {
 } from "./lib/github/pr-read.ts";
 import { mergePr } from "./lib/github/merge.ts";
 import { RETURN_TO_PARENT_SCHEMA, returnToParentTool } from "./lib/github/return.ts";
+import { WAIT_FOR_ISSUE_SCHEMA, waitForIssueTool } from "./lib/github/wait.ts";
 
 const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
@@ -140,6 +141,19 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
       "pull request run too, on the issue the pull request delivers.",
     schema: RETURN_TO_PARENT_SCHEMA,
     handler: returnToParentTool,
+  }),
+  defineMcpTool({
+    name: "wait_for_issue",
+    description:
+      "Park YOUR CURRENT issue until another issue that already exists (`issue`) is closed, and end " +
+      "your session. Closed as completed, an agent is started on your issue again; closed any other " +
+      "way, it is handed to a person. Use it instead of create_root_issue when the issue to wait for " +
+      "is already filed. Push anything worth keeping with commit_and_push first. Refused, with " +
+      "nothing written: when `issue` is your own, is a pull request, or is already closed -- if it " +
+      "was completed, take the change in with merge_base_into_branch and carry on. Works from a pull " +
+      "request run too, on the issue the pull request delivers.",
+    schema: WAIT_FOR_ISSUE_SCHEMA,
+    handler: waitForIssueTool,
   }),
   defineMcpTool({
     name: "create_root_issue",

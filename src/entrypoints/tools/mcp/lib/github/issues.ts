@@ -532,10 +532,11 @@ function refuseForeignWaiter(waiting: number): void {
  * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
  * `waiting` ending on the thread, the in-progress label kept, and the run over.
  */
-function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
+export function enterWait(waiting: number, on: number, report?: string): { entered: boolean; error?: string } {
   const text =
     `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
-    "and handed to a person when it is closed any other way.";
+    "and handed to a person when it is closed any other way." +
+    (report === undefined ? "" : `\n\n${report}`);
   const pr = isPrRun() ? nodeNumber() : undefined;
   const posted = postTurnCommentDetailed({
     number: String(waiting),
