@@ -39,6 +39,7 @@
  */
 import { gh, ghRead } from "./gh.ts";
 import { commentOn, commentOnVerified } from "./ops/comment.ts";
+import { closeIssue } from "./ops/issue.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
 import { listComments, runInFlight, shapeComment } from "./thread.ts";
@@ -592,7 +593,7 @@ function across(args: {
       // A pull request is closed through its own command; `gh issue close` refuses one.
       const closeIt = node.kind === "pr"
         ? gh("pr", "close", String(node.number), "--repo", repo)
-        : gh("issue", "close", String(node.number), "--repo", repo);
+        : closeIssue(repo, node.number);
       if (closeIt.code === 0) propagation.closed.push(node.number);
       else {
         propagation.unclosed.push(node.number);

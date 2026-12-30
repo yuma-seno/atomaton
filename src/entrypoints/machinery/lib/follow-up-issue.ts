@@ -29,6 +29,7 @@
  * somebody's closed issue is not this machinery's to do.
  */
 import { gh, ghRead } from "../../../adapters/github/gh.ts";
+import { closeIssue } from "../../../adapters/github/ops/issue.ts";
 
 function log(message: string): void {
   console.error(`[follow-up-issue] ${message}`);
@@ -123,9 +124,7 @@ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutc
 export function closeStandingFollowUp(request: Pick<FollowUpIssueRequest, "repo" | "query" | "marker">, comment: string): number {
   const found = findStanding(request);
   if ("why" in found || found.number === 0) return 0;
-  const closed = gh(
-    "issue", "close", String(found.number), "--repo", request.repo, "--comment", comment,
-  );
+  const closed = closeIssue(request.repo, found.number, { comment });
   if (closed.code !== 0) {
     log(`WARN could not close #${found.number} in ${request.repo}: ${closed.stderr.trim() || `gh exited ${closed.code}`}`);
     return 0;

@@ -1,4 +1,5 @@
-import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
+import { mustSucceed } from "../../../adapters/github/gh.ts";
+import { closeIssue, readIssueAuthorOnce } from "../../../adapters/github/ops/issue.ts";
 import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
@@ -104,7 +105,7 @@ export async function concludeIssue(
   // opened directly by a human" are different acts, and picking either one on a
   // failed lookup asserts something this did not determine. The same question is
   // asked fail-loud in `mcp/github.ts` via `ghJsonOrThrow`.
-  const { code, stdout } = gh("issue", "view", String(issue), "--repo", repo, "--json", "author");
+  const { code, stdout } = readIssueAuthorOnce(repo, issue);
   if (code !== 0) {
     throw new Error(
       `Could not read the author of issue #${issue}, so this cannot tell whether closing it is yours to do.`,
@@ -247,7 +248,7 @@ export async function concludeIssue(
     // turn's ending has to be written down rather than inferred from one.
     const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
-    mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
+    mustSucceed(closeIssue(repo, issue), `close issue #${issue}`);
     resumeWaiters(repo, issue);
     commentId = commentIdFromUrl(posted.stdout);
     console.error(`closed: issue=#${issue} (bot-authored)`);
