@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:36:41.359Z",
+  "generatedAt": "2026-12-30T11:38:49.217Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
-  "runNumber": "4772",
+  "runNumber": "4773",
   "truncated": [],
   "issues": [
     {
@@ -482,11 +482,13 @@
               "title": "GitHub 部品化 3/6：ラベルの付け外しを部品に寄せる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2462",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T11:27:26Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T11:38:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -789,7 +791,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T11:34:17Z",
+              "updatedAt": "2026-12-30T11:38:14Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
