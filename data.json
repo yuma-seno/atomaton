@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T09:12:48.682Z",
+  "generatedAt": "2026-12-30T09:15:44.319Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
-  "runNumber": "4734",
+  "runNumber": "4736",
   "truncated": [],
   "issues": [
     {
@@ -448,11 +448,13 @@
               "title": "コメントの書き込みを ops/comment.ts に寄せ、書き込み関数の import を一覧で固定する（部品化 1/6）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2451",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T08:54:12Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T09:15:41Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -846,13 +848,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T09:11:11Z",
+              "updatedAt": "2026-12-30T09:15:10Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2438
               ]
@@ -998,11 +1001,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T09:12:09Z",
+              "updatedAt": "2026-12-30T09:13:00Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1152,7 +1155,8 @@
               "state": "open",
               "subtreeState": "open",
               "labels": [
-                "atomaton/sub-issue"
+                "atomaton/sub-issue",
+                "atomaton/launched"
               ],
               "author": {
                 "login": "github-actions",
@@ -1166,7 +1170,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-30T09:03:15Z",
+              "updatedAt": "2026-12-30T09:15:22Z",
               "prs": []
             },
             {
@@ -1702,7 +1706,7 @@
             "done": 11,
             "total": 12
           },
-          "updatedAt": "2026-12-30T09:03:34Z",
+          "updatedAt": "2026-12-30T09:15:23Z",
           "prs": []
         },
         {
