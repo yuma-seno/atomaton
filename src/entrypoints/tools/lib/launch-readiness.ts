@@ -37,7 +37,6 @@
  * nobody started. Between them, a parent cannot be accepted while a child of it has
  * never run, and cannot start one after it was accepted.
  */
-import { readThreadStanding } from "../../../domain/work/thread-standing.ts";
 import { AGGREGATED_TAG, ENDED_TAG } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
@@ -74,18 +73,18 @@ export function launchRefusal(repo: string, parent: number): string | undefined 
     );
   }
 
-  const standing = readThreadStanding({
-    readers,
-    thread: () => threadOrUnreadable(repo, parent),
-  });
-  if (!standing.readable) {
+  // As written, not as the guard shapes it: a claim nothing closed (#2350: a release that
+  // answered the waiting ending rather than the claim's ask) reads a person's later command
+  // as an interruption and drops it, which is the very request this has to see.
+  const comments = threadOrUnreadable(repo, parent);
+  if (comments === undefined) {
     return (
       `Could not read the thread on #${parent}, so nothing was dispatched: this cannot tell whether the ` +
       "issue has already concluded, and a child started behind its parent's conclusion runs out of order " +
       "(#1283). Retry once GitHub answers."
     );
   }
-  if (!concluded(standing.comments)) return undefined;
+  if (!concluded(comments)) return undefined;
 
   return (
     `#${parent}'s last turn ended with its work complete, and nothing has asked for a new round since — ` +

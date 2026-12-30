@@ -333,6 +333,7 @@ describe("manage-turn-labels.ts", () => {
               env: { GITHUB_REPOSITORY: "owner/repo" },
               rules: [
                 { match: ["run", "list"], stdout: "[]" },
+                { match: ["actions/runs?created="], stdout: JSON.stringify({ workflow_runs: [] }) },
                 thread(comments),
                 inProgressOnly,
                 ...labelRulesOnly,

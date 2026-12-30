@@ -43,7 +43,6 @@ import {
   verdictHold,
   type IdentifiedComment,
 } from "../../src/domain/work/thread.ts";
-import { shouldReleaseGuard } from "../../src/domain/work/turn.ts";
 import { endingFromStanding } from "../../src/domain/work/turn-standing.ts";
 import type { ThreadStanding } from "../../src/domain/work/thread-standing.ts";
 import {
@@ -145,9 +144,6 @@ describe("the ending itself (#937)", () => {
   test("a readiness answer of not-yet, and no judgement delivered, is the ending", () => {
     expect(waiting.ended).toBe("awaiting-checks");
     expect(waiting.next).toBeUndefined();
-    // Not the person's: the machinery armed the wait, and the label write is gated on
-    // this one boolean.
-    expect(shouldReleaseGuard(waiting)).toBe(false);
   });
 
   /** Criterion 4, in one place: an ending with a judgement in it is never this one. */
@@ -168,10 +164,6 @@ describe("the ending itself (#937)", () => {
       const ending = endingOn2(standing, directive);
       const label = what;
       expect(["finished", "handed-off"], label).toContain(ending.ended);
-      // Held for the hand-off, released for every ending that delivered a merge or a
-      // blocker that is a decision: those hand the node back, so nothing may keep its
-      // label on the "somebody is working here" claim.
-      expect(shouldReleaseGuard(ending), label).toBe(ending.ended !== "handed-off");
     }
   });
 });

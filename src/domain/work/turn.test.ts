@@ -6,7 +6,6 @@ import {
   endingOf,
   nextToDispatch,
   refusedByChainLimit,
-  shouldReleaseGuard,
   type TurnSignals,
 } from "./turn.ts";
 
@@ -67,7 +66,6 @@ describe("endingOf", () => {
   test("work still under way under the node parks the turn", () => {
     expect(endingFor({ openUnder: 1, reported: false }).ended).toBe("parked");
     expect(endingFor({ openUnder: 2 }).ended).toBe("parked");
-    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
     // Nothing under way is the ordinary ending: the node handed back.
     expect(endingFor({ openUnder: 0 }).ended).toBe("finished");
   });
@@ -103,25 +101,23 @@ describe("endingOf", () => {
    * both: a turn reported as `handed-off` would dispatch past the limit, and the
    * notice naming who would have run is a sentence a person reads.
    *
-   * It wins the WORD and not the node. Work open under it is still running, so the
-   * label stays where a park would leave it — `openUnder` rides on the ending, and
-   * `shouldReleaseGuard` reads it first — and the limit's notice withholds its
+   * It wins the WORD and not the node. Work open under it is still running, and
+   * `openUnder` rides on the ending to say so; the limit's notice withholds its
    * "post /X to resume" while it is set (#1118).
    */
   test("the chain limit outranks a park's word but not the work open under the node", () => {
     const refused = endingFor({ openUnder: 1, loopLimitReached: true });
     expect(refused.ended).toBe("chain-over");
     expect(refused.openUnder).toBe(true);
-    expect(shouldReleaseGuard(refused), "the node is not a person's while a child is working").toBe(false);
 
     const named = endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") });
     expect(named.ended).toBe("chain-over");
     expect(named.next).toEqual({ agent: addressed("reviewer") });
     expect(refusedByChainLimit(named)).toEqual({ agent: addressed("reviewer") });
-    expect(shouldReleaseGuard(named)).toBe(false);
+    expect(named.openUnder).toBe(true);
 
-    // Nothing open under it: the refusal is the whole ending, and the label is moved.
-    expect(shouldReleaseGuard(endingFor({ openUnder: 0, loopLimitReached: true }))).toBe(true);
+    // Nothing open under it: the refusal is the whole ending.
+    expect(endingFor({ openUnder: 0, loopLimitReached: true }).openUnder).toBeUndefined();
   });
 
   /**
@@ -153,7 +149,6 @@ describe("endingOf", () => {
   test("a readiness read that failed holds the turn for the validation that reads it again", () => {
     const unread = endingFor({ checksUnread: true, reported: false });
     expect(unread.ended, "the silence is the wait's, not `no-report`'s").toBe("awaiting-checks");
-    expect(shouldReleaseGuard(unread)).toBe(false);
     expect(armsChecksWait(unread)).toBe(true);
 
     // A judgement delivered still outranks it: a run that merged or handed off has
@@ -246,7 +241,6 @@ describe("endingOf", () => {
     const ending = endingFor({ chainContinuesUnread: true });
     expect(ending.ended).toBe("finished");
     expect(ending.continues).toBe(true);
-    expect(shouldReleaseGuard(ending)).toBe(false);
     // And a hand-off written beside it is still the hand-off.
     expect(endingFor({ chainContinuesUnread: true, directive: addressed("reviewer") }).ended).toBe("handed-off");
   });
@@ -302,76 +296,17 @@ describe("endingOf", () => {
   });
 });
 
-/**
- * One ending holds the guard. Every case below was a separate rule in
- * `serialization-guard.ts`, and each is now the same sentence asked of a name.
- */
-describe("shouldReleaseGuard", () => {
-  test("releases on every ending that handed back", () => {
-    for (const overrides of [
-      { succeeded: false },
-      { succeeded: false, directive: addressed("engineer") },
-      { endedBecause: "stopped" },
-      { endedBecause: "runtime" },
-      { endedBecause: "loop" },
-      { endedBecause: "context_limit" },
-      { loopLimitReached: true },
-      // Nothing is working on a node whose agent went quiet, so the node must not
-      // stay locked against the person the mention is about to fetch.
-      { reported: false },
-      {},
-    ]) {
-      expect(shouldReleaseGuard(endingFor(overrides)), JSON.stringify(overrides)).toBe(true);
-    }
-  });
-
-  test("stays held only while work is still going", () => {
-    expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);
-    expect(shouldReleaseGuard(endingFor({ directive: addressed("reviewer") }))).toBe(false);
-    expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
-    // A park is the second holder (#208): work is open under this node, and the
-    // aggregation re-invocation is the collection of the turn, not a new one.
-    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
-    // And it holds whatever the word says (#1118): the endings decided above a park
-    // are about what stopped THIS run or refused its hand-off, not about the subtree
-    // that is still working.
-    for (const overrides of [
-      { loopLimitReached: true },
-      { succeeded: false },
-      { endedBecause: "runtime" },
-      { endedBecause: "stopped" },
-      { reported: false },
-    ]) {
-      expect(shouldReleaseGuard(endingFor({ openUnder: 1, ...overrides })), JSON.stringify(overrides)).toBe(false);
-    }
-    // The third (#937): the machinery armed a validation for this head and calls the
-    // agent back when it lands. Releasing here would write `waiting-for-person` while
-    // a run is on its way, which is the outcome the ending exists to prevent.
-    expect(shouldReleaseGuard(endingFor({ checksNotLanded: true }))).toBe(false);
-  });
-
-  /**
-   * The arm #449 added, and the reason it is an arm rather than a consequence: the
-   * ending became `finished` so the THREAD stops promising a successor, while the
-   * label behaviour every existing consumer relies on is deliberately unchanged.
-   * Removing this would make a merged pull request release a guard the aggregation
-   * and the release rule were written against.
-   */
-  test("a run started elsewhere still holds the guard, though the ending handed back", () => {
+describe("endings with a run already going elsewhere", () => {
+  /** The ending still hands the node back; the run going elsewhere is the second fact. */
+  test("a run started elsewhere, though the ending handed back, is still finished", () => {
     const ending = endingFor({ chainContinues: true });
     expect(ending.ended).toBe("finished");
-    expect(shouldReleaseGuard(ending)).toBe(false);
+    expect(ending.continues).toBe(true);
   });
 
   /** And `nextToDispatch` reads the ending, so nothing is started twice. */
   test("nothing to dispatch for a run that is already going elsewhere", () => {
     expect(nextToDispatch(endingFor({ chainContinues: true }))).toBeUndefined();
-  });
-
-  /** A ceiling reached mid-chain ends the turn even though something was in flight. */
-  test("a ceiling beats work in flight", () => {
-    expect(shouldReleaseGuard(endingFor({ endedBecause: "runtime", chainContinues: true }))).toBe(true);
-    expect(shouldReleaseGuard(endingFor({ loopLimitReached: true, directive: addressed("reviewer") }))).toBe(true);
   });
 });
 

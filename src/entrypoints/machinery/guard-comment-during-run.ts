@@ -1,15 +1,12 @@
 #!/usr/bin/env bun
 /**
- * guard-comment-during-run.ts — While the ball is with an agent on this node, a new
- * human comment would otherwise sit unseen until the current run finishes (or worse,
- * race a slash-command dispatch against the in-flight run). Instead: delete the
- * comment immediately and notify its author via mention so they know to wait and
- * re-comment once the run concludes. The comment's text is read back BEFORE the
- * delete and folded into the notice inside a `<details>` block, so what somebody
- * spent time writing survives on the page instead of vanishing with the comment --
- * tagged `atomaton:quotes`, so the machinery reads the notice as a quotation rather
- * than as its own speech. No-ops quietly (leaves the comment alone) when the ball is
- * with a person.
+ * guard-comment-during-run.ts — While the machinery holds the turn on this node, a new
+ * human comment would sit unseen until the run finishes (or race a slash-command dispatch
+ * against it). Instead: delete the comment immediately and notify its author via mention so
+ * they know to wait and re-comment. The comment's text is read back BEFORE the delete and
+ * folded into the notice inside a `<details>` block, so what somebody spent time writing
+ * survives on the page -- tagged `atomaton:quotes`, so the machinery reads the notice as a
+ * quotation rather than as its own speech.
  *
  * The notice is the only account of a comment that is already gone, so a post that fails
  * fails the step (#1126). It used to be a fire-and-forget write whose result was dropped:
@@ -45,36 +42,13 @@
  * agent. That comment's other commands are the stop path's to report: `request-stop.ts`
  * names them in its receipt and says they were not acted on (#297).
  *
- * ## Why the thread rather than the label
+ * ## The turn
  *
- * This used to read the `atomaton/in-progress` label, which the runner sets — and
- * before that, the thread's last event, where an unclaimed command read as the
- * agent's. What it reads now is the turn, in both of the shapes it takes: a run that
- * has claimed it (`atomaton:took`), and — since #965 — a request the machinery has put
- * down that no run has claimed yet (a dispatch on its way, a validation's own hold). Both
- * are a turn a person's comment would race, and #965 is the second window being read as
- * one: before it, that window read as a person's, so a comment posted during validation
- * stayed up with no run to reach (measured on PR #964). See `domain/work/thread.ts`'s
- * `ShapedThread.holder` and `commentWouldBeRemoved`, which is the one rule this and every
- * other reader of the shaping share.
- *
- * The notice below names WHO holds the turn — a run that claimed it, the machinery's own
- * hold on a request nobody has taken up yet, or a park on the subtree — and never "the
- * label is active" (#965). Naming the label told a person to remove it and re-comment,
- * which does nothing: the decision never read the label, and `commentWouldBeRemoved` still
- * finds the last turn event "asked" and deletes the comment anyway. Observed on #17.
- * Naming whose turn it is has the same duty in each of its three shapes: say which wait
- * the person is in.
- *
- * ## The claim is not the whole question (#462)
- *
- * A claim outlives its run when the run dies without reporting, and the claim alone then
- * says "an agent is working" on a node where nothing is running and nothing is coming —
- * so this guard deleted every comment a person wrote, on a node nobody could reach. The
- * run the claim names is asked about directly, and a `stale` lock keeps the comment:
- * `domain/work/stale-lock.ts` is that judgement, shared with the claim path and the
- * dispatch hold so none of them can disagree about who is working. An unreadable run
- * status is not stale — the delete stays the conservative answer when nobody can tell.
+ * `standNode` answers whose turn it is (`domain/work/node-standing.ts`), judged on the
+ * comments written before this one, so a command posted after it cannot take it down
+ * (#206). The comment is removed when the turn is the machinery's and it is waiting for
+ * something other than checks: a command given while only CI is awaited is taken up.
+ * Labels are not read. A turn that cannot be read removes nothing and fails the step.
  *
  * Usage:
  *   guard-comment-during-run.ts --number N --comment-id ID --commenter LOGIN
@@ -84,9 +58,8 @@ import { parseArgs } from "node:util";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
-import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
-import type { ThreadHolder } from "../../domain/work/handover.ts";
-import { lockAbandoned, runLivenessOn } from "../../adapters/github/node-lock.ts";
+import { restand, type SnapshotOptions } from "../../adapters/github/node-snapshot.ts";
+import type { Turn } from "../../domain/work/node-standing.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
@@ -107,102 +80,22 @@ export interface GuardCommentDuringRunArgs {
 
 export const ref = defineScript<GuardCommentDuringRunArgs>(import.meta.url);
 
-/**
- * The turn a thread read answers, and whether a run is still behind it.
- *
- * Read TWICE on the notice path — once when the comment arrives, once immediately before
- * the notice is written — because the two answers are different questions asked at
- * different moments (#1050): `removed` is about the comment's own place in the thread (the
- * arrival decision), `holder` is the thread's own answer about the turn, with no comment
- * placed in it (what the notice's present tense says).
- */
-interface Standing {
-  /** Whether a comment at the judged position would be removed — the arrival decision. */
-  removed: boolean;
-  /** Who holds the turn, from the thread as it stands. */
-  holder: ThreadHolder;
-  /** The `waiting` hold's two waits: a park on the subtree, or a validation's checks. */
-  parked: boolean;
-  awaitingChecks: boolean;
-  /** The claim or park has no live run behind it, so it holds nothing (#462, #986). */
-  abandoned: boolean;
+function turnOn(repo: string, number: string | number, options: SnapshotOptions): Turn {
+  const standing = restand(repo, Number(number), options);
+  if (standing.kind === "unreadable") throw new Error(standing.why);
+  return standing.turn;
 }
 
-/**
- * The whole question, asked now: the thread's fold, and whether the run behind it is there.
- *
- * ## The third question: is the run that claimed the turn still there? (#462)
- *
- * The claim alone says an agent TOOK the turn, and every reader here has treated it as
- * "an agent is working" until an ending answers the same ask. A run that dies without
- * reporting leaves the claim standing, and then this guard removes every comment a
- * person writes — on a node where nothing is running and nothing is coming. The run the
- * claim names is asked about directly (`actions/runs/{id}`), and a finished one keeps
- * the comment AND lets the dispatch go: the node has no live turn, so the comment is an
- * ordinary turn starter rather than an interruption.
- *
- * ## The same question with no claim at all (#986)
- *
- * The other way a node holds a turn nobody is coming for is a REQUEST — the hand-off's
- * result comment, a dispatch marker, a person's command — that no run took up, because
- * the dispatch that would have started one never fired (#984). `lockAbandoned` asks
- * `#985`'s standing-ask judgement for that shape too, with this run excluded from the
- * run listing that answers it, so the comment is kept there as well: the person's next
- * command is the very thing the guard was removing, and it is the only way the node gets
- * unstuck.
- *
- * Deliberately only the ANSWERED `release` counts. A run status that could not be read is
- * not "finished" — removing a live run's comments is the harm this guard exists to
- * prevent — and a park whose collection may still be coming, or with work still open
- * under it, is not released either: the aggregation resumes a live park and reads what
- * was written during the wait. A request whose run listing could not be answered, or
- * that is younger than the grace, keeps the current answer too: `unknown` is not `dead`.
- * `domain/work/stale-lock.ts` is the one judgement, shared with the dispatch hold
- * (`latestRequestOn`) and the claim path.
- *
- * The liveness read is the canonical fact (`runLivenessOn`, #1146), so this guard asks the
- * run question the way every other reader does. The run this guard is a step of is excluded
- * from the listing that answers it — counting it would answer "a run is coming" with the
- * read that is asking (#985).
- */
-function standingOn(repo: string, number: string | number, commentId: string | number): Standing {
-  const hold = commentWouldBeRemoved(repo, number, commentId);
-  let abandoned = false;
-  // Asked only where a hold exists to release. `lockAbandoned` answers false for a failed
-  // run read, which is the conservative side: `unknown` is not `dead`.
-  if ((hold.removed || hold.holder !== "person") && hold.lock !== undefined) {
-    try {
-      abandoned = lockAbandoned(
-        repo,
-        number,
-        hold.lock,
-        runLivenessOn(repo, Number(number), hold.lock.claim),
-        Date.now(),
-      );
-    } catch (e) {
-      // `lockAbandoned` answers false for a failed run read; this catches anything
-      // unexpected, and it keeps the comment: the conservative side is the one that does
-      // not delete.
-      console.error(`Could not check whether the run holding #${number} is still going: ${e}`);
-    }
-  }
-  return {
-    removed: hold.removed && !abandoned,
-    holder: hold.holder,
-    parked: hold.parked,
-    awaitingChecks: hold.awaitingChecks,
-    abandoned,
-  };
+/** The one rule: whether a person's comment arriving on this turn is taken down. */
+function removes(turn: Turn): boolean {
+  return turn.holder === "machine" && turn.on !== "checks";
 }
 
 /** The turn as it reads when the notice is written, or why that read failed. */
-type AtPosting =
-  | { readonly known: true; readonly standing: Standing }
-  | { readonly known: false; readonly why: string };
+type AtPosting = { readonly known: true; readonly turn: Turn } | { readonly known: false; readonly why: string };
 
-/** Whether the turn is held now: somebody's, with a run still behind it. */
 function heldNow(now: AtPosting): boolean {
-  return now.known && now.standing.holder !== "person" && !now.standing.abandoned;
+  return now.known && removes(now.turn);
 }
 
 /**
@@ -211,8 +104,7 @@ function heldNow(now: AtPosting): boolean {
  *
  * Three shapes, each saying what actually happened (#1050):
  *
- *   - the turn is held now: the reason is the hold, named as `#965` distinguishes its four
- *     waits. This is the only shape that speaks of a run in the present tense, and the read
+ *   - the turn is held now: the reason is the wait it actually is. This is the only shape that speaks of a run in the present tense, and the read
  *     behind it is the one taken moments ago.
  *   - the turn is nobody's now: the admission is that it WAS held when the comment arrived,
  *     and the read says so. A run that finished during the DELETE handed the turn back, and
@@ -246,37 +138,14 @@ function opening(opts: {
     );
   if (!heldNow(opts.now))
     return `${opts.mention}${what} a run was still working here when it arrived. That run has ended and the turn is free, so please comment again.`;
-  return `${opts.mention}${what} ${holdReason(opts.now.standing)}`;
+  return `${opts.mention}${what} ${holdWait(opts.now.turn)} ${STOP_HINT}`;
 }
 
-/**
- * The hold, in the words the wait it actually is needs (#965).
- *
- * A park ends when what is under the node closes, an agent hands back when its run ends, the
- * machinery hands back when the run it asked for takes the turn, and a validation hands
- * back when its checks conclude. One sentence for all of them would tell somebody to wait
- * for something that is not what they are waiting for.
- */
-function holdReason(standing: Standing): string {
-  return `${holdWait(standing)} ${STOP_HINT}`;
-}
-
-/** The one way out a person has; `!stop` ends a park, a validation wait and a run alike. */
+/** The one way out a person has; `!stop` ends a run that is going or has been asked for. */
 const STOP_HINT = "To take the turn back yourself, comment `!stop`.";
 
-function holdWait(standing: Standing): string {
-  if (standing.parked)
-    return (
-      "this issue's run is waiting for the sub-issues and pull requests under it to close. Nothing here reaches " +
-      "anyone while it waits, and it may not start again by itself: a sub-issue nobody has started has to be " +
-      "started on its own thread."
-    );
-  if (standing.awaitingChecks)
-    return (
-      "the turn is on hold while the required checks run, and what happens next depends on their result. " +
-      "Please comment again once they have finished."
-    );
-  return standing.holder === "machine"
+function holdWait(turn: Turn): string {
+  return turn.holder === "machine" && turn.on === "start"
     ? "a run has been requested here and has not started yet. Please wait until it has finished, " +
         "then comment again."
     : "an agent is running here. Please wait for it to finish, then comment again.";
@@ -396,55 +265,23 @@ function main(): void {
   // No count — a parse step that did not run, or a caller that passes none — is none.
   const several = parsed && !closed && Number(values.commands ?? "0") > 1;
 
-  // The second rule is `shapedThread`'s, applied to the whole thread in order: a person's
-  // comment is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open,
-  // or an event rule naming a run working or coming, the machinery's own hold included
-  // (#965). The comment is judged at its own position in that walk, not by removing it
-  // and asking whose turn the rest leaves — judged by exclusion, a `/agent` command
-  // posted seconds AFTER the comment being judged moved the turn first, and an ordinary
-  // comment written on a person's turn was deleted for racing a run that started
-  // after it was written (#206). See `commentWouldBeRemoved`.
-  //
-  // Comments alone, not the body: a pull request body naming a reviewer is a request
-  // the validation dispatch is already handling, and deleting a person's comment on
-  // the strength of it would tell them to wait for a run their comment was not racing.
-  //
-  // Asked even when the commands rule already decides, because a person about to split
-  // the comment in two needs to know the ball is with an agent as well — otherwise they
-  // post the first half, it is refused by this same guard, and they are told the other
-  // reason a comment later.
-  // The arrival read: it decides whether the comment is removed at all, judged at the
-  // comment's own position in the thread (#206). The sentence the person reads about the
-  // turn is a different question and is read again below, after the DELETE.
-  let arrived: Standing | undefined;
+  // The second rule is the turn's, judged on the thread before this comment. Asked even
+  // when the commands rule already decides, because a person about to split the comment in
+  // two needs to know a run holds the turn as well.
+  let arrived: Turn | undefined;
   try {
-    arrived = standingOn(repo, values.number, values["comment-id"]);
+    arrived = turnOn(repo, values.number, { before: Number(values["comment-id"]) });
   } catch (e) {
-    // A failed read is not "the ball is with a person" when this is the only rule in
-    // play. This script exists to keep a comment out of a race with a running agent, so
-    // the answer it could not determine must not be the one that lets the comment
-    // through. When the commands rule already removes it, the turn does not have to be
-    // known to answer, so the comment is not left alone over a failed read.
+    // "Could not tell" is not "nothing is running": the step fails, so the comment stays
+    // and no agent is started. When the commands rule already removes the comment, the turn
+    // does not have to be known.
     if (!several) {
-      console.error(`Could not read the thread on #${values.number}, so this cannot tell whose turn it is: ${e}`);
+      console.error(`Could not tell whose turn #${values.number} is: ${(e as Error).message}`);
       process.exit(1);
     }
-    console.error(`Could not read the thread on #${values.number} (${e}); removing the comment for its commands`);
+    console.error(`Could not tell whose turn #${values.number} is (${(e as Error).message}); removing the comment for its commands`);
   }
-  const removed = arrived?.removed === true;
-  // Said only when the comment is really kept. A comment carrying more than one command is
-  // deleted for that reason whatever the lock is doing — a separate refusal, and a line
-  // claiming "this comment is kept" beside a deletion would be wrong.
-  if (arrived?.abandoned === true && !several) {
-    const stale =
-      arrived.holder === "machine"
-        ? "the run that was requested never started"
-        : "the run that held it has already finished";
-    console.error(
-      `Ignoring the in-progress mark on #${values.number}: ${stale}, so no live run is working there. ` +
-        "The comment is kept. Nothing to do.",
-    );
-  }
+  const removed = arrived !== undefined && removes(arrived);
 
   if (!removed && !several) {
     writeStepOutput({ blocked: false });
@@ -469,22 +306,15 @@ function main(): void {
 
   // ## The turn, read again (#1050)
   //
-  // Everything above judged the thread as it stood when the comment ARRIVED. The DELETE
-  // between that judgement and this notice is real time, and a run can finish inside it
-  // and hand the turn back — at which point "a run has claimed the turn and has not handed
-  // it back yet" is false in the one sentence the person reads about their own comment. So
-  // the turn is read HERE, between the DELETE and the post, and the notice is built from
-  // this answer.
-  //
-  // A failed read is carried as a failure and said as one. Neither answer is what a read
-  // that did not come back found: "still held" leaves the author of a deleted comment
-  // waiting for nothing, and "handed back" says a run ended that nobody saw end.
+  // Everything above judged the thread as it stood when the comment ARRIVED. A run can
+  // finish while the comment is being deleted, so the notice's present tense is read here,
+  // over the whole thread but for the comment itself. A failed read is said as one.
   let now: AtPosting;
   try {
-    now = { known: true, standing: standingOn(repo, values.number, values["comment-id"]) };
+    now = { known: true, turn: turnOn(repo, values.number, { without: Number(values["comment-id"]) }) };
   } catch (e) {
     console.error(`Could not read the thread on #${values.number} again before writing the notice: ${e}`);
-    now = { known: false, why: e instanceof Error ? e.message : String(e) };
+    now = { known: false, why: (e as Error).message };
   }
 
   // Says which of the two actually happened. Telling someone their comment was

@@ -76,7 +76,6 @@ import {
   type TurnEvent,
   type TurnReaders,
 } from "../../domain/work/thread.ts";
-import type { ThreadHolder } from "../../domain/work/handover.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
 
@@ -361,21 +360,30 @@ export function commentBodies(repo: string, number: string | number): string[] {
 /**
  * A node's shaped comments, read from GitHub.
  *
- * The comments alone, without the body. `runInFlight` needs only these, and it is
- * called once per node in a tree walk — so reading the body too would double the
- * requests for an answer the body cannot change. The body is not a comment and cannot
+ * The comments alone, without the body: reading it too would double the requests for
+ * an answer the body cannot change. The body is not a comment and cannot
  * move the turn; see `domain/work/thread.ts`.
  *
  * Throws when the read fails, for the same reason `readThread` does.
  */
-function readComments(repo: string, number: string | number, excludeCommentId?: string | number): ShapedThread<DatedEntry> {
-  return shapedThread(listEntries(repo, number, excludeCommentId), readers);
+function readComments(
+  repo: string,
+  number: string | number,
+  excludeCommentId?: string | number,
+  list = listComments,
+): ShapedThread<DatedEntry> {
+  return shapedThread(listEntries(repo, number, excludeCommentId, list), readers);
 }
 
 /** The node's comments as the walk reads them, before any is shaped away. */
-function listEntries(repo: string, number: string | number, excludeCommentId?: string | number): DatedEntry[] {
+function listEntries(
+  repo: string,
+  number: string | number,
+  excludeCommentId?: string | number,
+  list = listComments,
+): DatedEntry[] {
   const excluded = String(excludeCommentId ?? "").trim();
-  return listComments(repo, number)
+  return list(repo, number)
     .filter((comment) => String(comment.id) !== excluded)
     .map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
 }
@@ -401,74 +409,6 @@ function readThread(
 
   const entries = listEntries(repo, number, excludeCommentId);
   return { body: issue.stdout ?? "", entries, shaped: shapedThread(entries, readers) };
-}
-
-/**
- * Whether the guard's shaping removes a comment — the question the guard itself asks.
- *
- * The rule is `shapedThread`'s, applied to the whole thread in order: a person's comment
- * is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open, or the
- * event rule naming a run working or coming (#965). The comment is judged at its own
- * position in that walk, not by removing it and asking whose turn the
- * rest leaves. Judged by exclusion, a `/agent` command posted seconds AFTER the comment
- * being judged moved the turn first, and an ordinary comment written on a person's turn
- * was deleted for racing a run that started after it was written (#206).
- *
- * When the comment is in the listing, the answer is whether the shaping keeps it — the
- * same walk `keptCommentIds` gives the context builder, so the guard and the run's own
- * context cannot disagree about a comment that is on the page.
- *
- * When it is NOT, GitHub's read has not caught up with the write: the comment being
- * judged is newer than everything the listing shows (read-after-write is not
- * guaranteed; `MarkerCheck` has the same fact from the dispatch side). Taking "absent"
- * as "kept" would open the very window this guard exists to close, so the fallback
- * judges it as the latest arrival — whose turn the whole listed thread leaves.
- *
- * COMMENTS ONLY, never the body. A pull request body naming a reviewer is a request the
- * validation dispatch is already handling, and counting it would delete a person's
- * comment on the strength of a request their comment was not racing.
- */
-export interface WouldBeRemoved {
-  removed: boolean;
-  /**
-   * Whether the hold this comment hit is a PARK — the newest turn event is a
-   * `waiting` ending from a session-ending tool, so the node's agent is not running but is
-   * parked on the agents working under it (#208). The guard's notice says so: "wait for the
-   * subtree" reads differently from "a run is going right now", and the person who wrote
-   * during a park needs the resume moment, not the run, named.
-   *
-   * False for the same `waiting` shape written by `post-result-comment` — the node is held
-   * for a validation's checks, not for a subtree, and `awaitingChecks` is that one.
-   */
-  parked: boolean;
-  /**
-   * Whether the hold is a validation waiting on its checks (#937, #965).
-   *
-   * The same shape as a park and a different wait: nothing is running under the node, and
-   * the verdict that ends the wait is a check's. Telling a person "the parent resumes when
-   * the children finish" would name a resume that is not coming.
-   */
-  awaitingChecks: boolean;
-  /**
-   * Who holds the turn, so the notice can name it (#965).
-   *
-   * The guard's notice says whose ball the comment hit. `agent` and `machine` are
-   * different waits — a run that has claimed the turn, and a run that has been asked for
-   * and has not taken it up — and telling a person to wait for the second as though it
-   * were the first is the message this field exists to correct.
-   */
-  holder: ThreadHolder;
-  /**
-   * The lock this answer rests on: which run took the turn, and whether a park holds it.
-   *
-   * Carried rather than folded away (#462) because "the ball is with an agent" and "an
-   * agent is still there" are different facts, and this read has only ever answered the
-   * first. The claim names the run; whether that run has FINISHED is a second read, and
-   * the caller makes it — `stale-lock.ts` decides what the pair means. Handing the
-   * identity over here rather than re-reading the thread there keeps one listing per
-   * question.
-   */
-  lock: ThreadLock;
 }
 
 /**
@@ -565,43 +505,6 @@ function newestWaiting<T extends DatedEntry>(
   return undefined;
 }
 
-/** The lock a node's thread holds. Throws when the thread cannot be read. */
-export function threadLockOn(repo: string, number: string | number): ThreadLock {
-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-  return lockOf(entries, shapedThread(entries, readers));
-}
-
-/**
- * The lock a node's thread holds, and whether a comment on it would be removed.
- *
- * Both fold the SAME listing once and answer from the walk already made; the lock's
- * own shape is `lockOf`'s.
- *
- * `commentWouldBeRemoved` throws when the thread cannot be read, like every other
- * reader here: a caller deciding whether to remove a person's comment must not read a
- * failed read as "keep everything".
- */
-export function commentWouldBeRemoved(repo: string, number: string | number, commentId: string | number): WouldBeRemoved {
-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-  const shaped = shapedThread(entries, readers);
-  const lock = lockOf(entries, shaped);
-  const listed = entries.find((entry) => String(entry.id) === String(commentId));
-  // The `waiting` ending's two shapes are two different waits (#965): a park on the agents
-  // working under this node, and a validation holding the node for its checks. The notice
-  // names the resume the person is actually waiting for, so they are answered separately.
-  const awaitingChecks = lock.park?.awaitingChecks === true;
-  const parked = lock.park !== undefined && !awaitingChecks;
-  // The guard's rule is `agentTurn`: a claim is open, or `requestOf` says the newest request
-  // waits for an agent inside the stale-ask grace. The notice's `holder` is only what it names.
-  //
-  // Read-after-write lag: the comment being judged is newer than the listing, so it has no
-  // position of its own. Judge it as the latest arrival — whose turn the whole listed
-  // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
-  if (listed === undefined)
-    return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
-  return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
-}
-
 /**
  * The park a node's thread leaves standing, and the claim that took it back up — read by
  * POSITION, not by what happens to be newest.
@@ -610,7 +513,7 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
  * (`turn.ts`), and it is collected by the aggregation that runs when the last child
  * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
  * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
- * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`
+ * a child — the two are told apart by the writer, as `parkedOn`
  * tells them apart.
  *
  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
@@ -707,122 +610,36 @@ export function parkedOn(repo: string, number: string | number): boolean {
 export function openClaimOn(
   repo: string,
   number: string | number,
+  list = listComments,
 ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
-  const shaped = readComments(repo, number);
+  const shaped = readComments(repo, number, undefined, list);
   if (shaped.openClaim === undefined) return undefined;
   const { parked, claimed } = parkReading(shaped);
   return { ...shaped.openClaim, parked, claimed };
 }
 
 /**
- * What a stop aimed at an in-flight run on this node has to know before writing: whether
- * a run holds the turn, and whether a stop is already on the thread that this run would
- * see.
- *
- * ## Why the claim, and not `runInFlight`
- *
- * `runInFlight` answers "should you expect a run here", and for a merged pull request it
- * deliberately drops half the answer (#449): nothing can be started on one, so "a request
- * is the newest word" stops being evidence of anything. This asks the other question —
- * "is a run watching this thread right now" — and a merge says nothing about it. The run
- * that merges a pull request is the ordinary reviewer case: it holds the claim it wrote
- * at start and keeps watching until it ends. Asked through `runInFlight(..., { merged:
- * true })` that run answers "no run", which is exactly the run a merge-derived stop
- * exists to reach.
- *
- * So the answer is the open claim alone: an `atomaton:took` with no ending answering it.
- *
- * ## Why a stop older than the claim does not count
+ * Whether a stop is already on the thread that the run now holding the node would see.
  *
  * The watcher honours only a stop written after the run began watching
  * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff
  * is `created_at`), so a stop left by an earlier run on this node is invisible to this
  * one. Counting it would suppress the request and leave a run nobody can stop. The
- * comparison is positional — the listing arrives oldest first — so it needs no timestamps
+ * comparison is positional -- the listing arrives oldest first -- so it needs no timestamps
  * and cannot disagree with the order the readers fold.
  *
  * A quotation is skipped: it carries the removed author's words, so a stop tag inside one
  * is not the machinery asking.
- *
- * Throws when the thread cannot be read, like every other reader here: a caller deciding
- * whether to post a stop must not read a failed read as "nobody is running".
  */
-export function openClaimStopState(
-  repo: string,
-  number: string | number,
-): { claimed: boolean; requested: boolean } {
-  const entries = listComments(repo, number).map(shapeComment);
-  if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };
-
+export function stopAskedSinceClaim(comments: readonly Comment[]): boolean {
   let claimAt = -1;
   let stopAt = -1;
-  entries.forEach((entry, index) => {
+  comments.map(shapeComment).forEach((entry, index) => {
     if (entry.quoted === true) return;
     if (readers.claim(entry.body) !== undefined) claimAt = index;
     if (STOP_TAG.hasProse(entry.body)) stopAt = index;
   });
-  return { claimed: true, requested: stopAt > claimAt };
-}
-
-/**
- * Whether a run is in flight on a node, read from its thread.
- *
- * The `atomaton/in-progress` label is a cache of this answer, written late: the runner
- * sets it after the job starts and clears it when the job ends, so between a person's
- * command and the runner starting it is absent, and a run that died leaves it set. The
- * thread is the answer itself, written when the turn changes -- the same argument
- * `guard-comment-during-run.ts` makes for reading the thread rather than the label.
- *
- * Two facts answer it, and either is enough (#285): an open claim — `atomaton:took`,
- * a run saying it took the turn and has not answered yet — or the event rule's "a
- * request or a hand-off is the newest word". The second is what keeps a request
- * nobody has claimed yet counting as in flight: a run is coming (the dispatch went
- * out, the runner is starting), and a stop should reach it and a resume should not
- * start a second one. The guard's answer reaches the same two facts through one field
- * since #965 (`ShapedThread.holder`, which is a run's whenever either clause says so),
- * so its rule and this one cannot drift apart; the two clauses are spelled out here
- * because the `merged` narrowing below drops one of them, and it drops exactly the
- * event rule's.
- *
- * Throws when the thread cannot be read. A caller deciding whether to stop or resume
- * work must not read a failed read as "nothing is running".
- *
- * ## A merged pull request cannot have a run coming (#449)
- *
- * `merged` says the node is a pull request that landed. Nothing can be started on one —
- * a merge is final, and a hand-off aimed at it is refused — so the event rule's "a
- * request or a hand-off is the newest word" stops being evidence of anything there: it
- * is a promise nobody can keep. And one was made, systematically: a merged pull request
- * re-invokes the issue it delivers, and until #449 that dispatch was written onto the
- * pull request as `ended=handoff`. Every such pull request has read as "a run is working
- * or coming" ever since, which is what made a close report stopping runs that did not
- * exist (#443).
- *
- * The claim still answers, and only the claim: `atomaton:took` is written by a run that
- * has actually started, so the run that performs the merge — the ordinary reviewer case,
- * which merges its own pull request and then reports — is still in flight while it
- * finishes, and a stop still reaches it. What is dropped is exactly the "coming" half,
- * which is the half a merged pull request cannot have.
- *
- * Deliberately NOT `closed`. An issue closed by the run working it is still holding that
- * run (closing is how a run finishes), and a pull request closed unmerged can in
- * principle be reopened and dispatched. Only the merge is final enough to say "no run
- * will ever start here" — and only the merge is what #449's bad data is made of.
- */
-export function runInFlight(
-  repo: string,
-  number: string | number,
-  options: {
-    /**
-     * The node is a merged pull request. Default false: a caller that does not know the
-     * node's outcome keeps the wider answer, which is the safe direction for a stop.
-     */
-    merged?: boolean;
-  } = {},
-): boolean {
-  const shaped = readComments(repo, number);
-  if (options.merged === true) return shaped.holder === "agent";
-  return shaped.holder !== "person";
+  return stopAt > claimAt;
 }
 
 /**
@@ -899,8 +716,15 @@ export interface MarkerCheck {
    * write that happened before it is very likely visible too.
    */
   markerVisible: boolean;
-  /** Whether a request for an agent was outstanding BEFORE that marker. */
-  outstanding: boolean;
+  /** The request for an agent outstanding BEFORE that marker, other than the one being served. */
+  outstanding?: {
+    readonly ask: number;
+    readonly agent: string;
+    /** Whether a person's command carries it. */
+    readonly human: boolean;
+  };
+  /** Whether a validation's hold is the newest turn event before that marker (#965). */
+  held: boolean;
   /**
    * How this dispatch's marker stands against a PEER's — another caller's marker for
    * the same event, written within seconds of this one (#1196).
@@ -978,16 +802,17 @@ export function checkDispatchMarker(
     .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...shapeComment(comment) }));
 
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
+  const shaped = shapedThread(entries, readers);
+  const waiting = entries.find((entry) => entry.id === shaped.waitingAsk && entry.id !== servedAsk);
+  const newestEvent = newestEventEntry(shaped.comments, readers);
   return {
     markerVisible,
-    outstanding: waitingOther(shapedThread(entries, readers).waitingAsk, servedAsk),
+    ...(waiting === undefined
+      ? {}
+      : { outstanding: { ask: waiting.id, agent: readers.requestedAgent(waiting.body), human: waiting.isHuman } }),
+    held: newestEvent !== undefined && readers.isMachineryHold(newestEvent.body),
     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
   };
-}
-
-/** Whether a request other than the one being served is waiting. */
-function waitingOther(waiting: number | undefined, served: number | undefined): boolean {
-  return waiting !== undefined && waiting !== served;
 }
 
 /** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
@@ -1074,8 +899,9 @@ export function readAskState(
    * lock's presence of it rather than listing the runs again; absent, the read lists them.
    */
   runListing?: LiveRunListing,
+  list = listComments,
 ): AskStateRead {
-  const comments = listComments(repo, number);
+  const comments = list(repo, number);
   const probe = probeId === undefined ? undefined : String(probeId);
   const entries = comments.map((comment) => ({
     id: comment.id,
@@ -1231,14 +1057,14 @@ function healedThread<T extends DatedEntry>(
  * truth about who TOOK the turn and nothing about who is still there. A run killed
  * by its job — cancelled, the runner lost, a timeout — leaves the claim standing,
  * and the claim then reads as "in flight" forever: the guard heals itself (it asks
- * the same run question, `lockAbandoned`) but a validation's verdict landed here and
+ * the same run question, `runLivenessOn`) but a validation's verdict landed here and
  * refused to dispatch, so a person's next command went nowhere and nothing was ever
  * coming. The outside sweep that released exactly this state is gone; what replaced
  * it is the read healing itself, at the moment somebody asks.
  *
  * So a hold that would start nothing is judged by the lock it stands on — the ONE
- * judgement `domain/work/stale-lock.ts` makes, the same `lockVerdict` the guard
- * reads and the claim path (claim-turn's dead-claim exception) applies:
+ * judgement `domain/work/stale-lock.ts` makes, the same `lockVerdict` the claim
+ * path (claim-turn's dead-claim exception) applies:
  *
  *   - `in-flight` asks about the claim's RUN: finished and unanswered is dead, and
  *     the hold becomes `free` — the dispatch a person's command was waiting for

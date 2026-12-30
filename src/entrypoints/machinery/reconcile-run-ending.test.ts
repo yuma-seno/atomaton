@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes, withNodeThread, nodeThreadRule } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 /**
@@ -151,7 +151,7 @@ function rulesFor(
 function run(args: string[], rules: ReturnType<typeof rulesFor>): ReturnType<typeof runWithFakeGh> {
   const dir = configDir();
   try {
-    return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), args, { rules, env: { GITHUB_REPOSITORY: REPO }, cwd: dir });
+    return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), args, { rules: withNodeThread(NUMBER, rules ?? []), env: { GITHUB_REPOSITORY: REPO }, cwd: dir });
   } finally {
     removeTemp(dir);
   }
@@ -162,6 +162,21 @@ function postedNotice(result: ReturnType<typeof runWithFakeGh>): string | undefi
   const at = call?.indexOf("--body");
   return at !== undefined && at >= 0 ? call?.[at + 1] : undefined;
 }
+
+/** GitHub's links of a node with no parent, no sub-issue and no pull request. */
+const links = JSON.stringify({
+  data: {
+    repository: {
+      issueOrPullRequest: {
+        __typename: "Issue",
+        parent: null,
+        subIssues: { nodes: [] },
+        closedByPullRequestsReferences: { nodes: [] },
+        timelineItems: { nodes: [] },
+      },
+    },
+  },
+});
 
 describe("reconcile-run-ending.ts", () => {
   test("a run that posted its ending leaves the thread alone", () => {
@@ -349,8 +364,9 @@ describe("reconcile-run-ending.ts", () => {
     // took the ask over, and the handover the watch would write names a run that
     // no longer holds the turn.
     const supersede = "<!-- atomaton:quotes -->\n```\n/engineer\n```\n<!-- atomaton:supersede=55 by=600 run=99 -->";
-    const comments = [command("/engineer\ndo the thing", ASK), apiComment(claim()), apiComment(supersede, 90, LATER)];
-    const r = run(argv(), rulesFor({ comments }));
+    const comments = [command("/engineer\ndo the thing", ASK), apiComment(claim()), apiComment(supersede, 90, LATER), apiComment(claim(600, 99), 600, LATER)];
+    const newer = { match: ["api", "actions/runs/99"], stdout: JSON.stringify({ status: "in_progress" }) };
+    const r = run(argv(), [newer, ...(rulesFor({ comments }) ?? [])]);
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeUndefined();
     expect([...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)]).toEqual([]);
@@ -372,7 +388,7 @@ describe("reconcile-run-ending.ts", () => {
     // Read → judge → write (#1066): ONE canonical read, and the notice after it (#1067 —
     // the gates and the judgment answer from the same reading, so no word can land between
     // them). A second read would be the path's own snapshot back by another door.
-    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
     expect(threadReads).toHaveLength(1);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     const body = postedNotice(r);
@@ -393,7 +409,7 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeDefined();
-    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
     expect(threadReads).toHaveLength(1);
   });
 
@@ -508,7 +524,8 @@ describe("reconcile-run-ending.ts", () => {
       const comments = [apiComment(claim(), 900), apiComment(ending("waiting", ASK, RUN_ID, AGENT), 901)];
       // A `waiting` leaves the claim open, so the run's life decides: it is finished.
       const finishedRun = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "completed" }) };
-      const r = run(argv(), [finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? [])]);
+      const openChild = links.replace(`"subIssues":{"nodes":[]}`, `"subIssues":{"nodes":[{"number":8,"title":"#8","state":"OPEN","labels":{"nodes":[]}}]}`);
+      const r = run(argv(), [linkHistoryRule(NUMBER, null), linkHistoryRule(8, NUMBER), finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? []), { match: ["graphql"], stdout: openChild }]);
       expect(r.status).toBe(0);
       expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
       expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
@@ -548,7 +565,8 @@ describe("reconcile-run-ending.ts", () => {
       apiComment(claim()),
       apiComment(ending("done", ASK, RUN_ID)),
     ]);
-    const r = run(argv(), rulesFor({ commentsStdout: stdout }));
+    const pages = [apiComment("early remark"), apiComment("later remark"), apiComment(claim()), apiComment(ending("done", ASK, RUN_ID))];
+    const r = run(argv(), [nodeThreadRule(NUMBER, pages as unknown as Parameters<typeof nodeThreadRule>[1]), ...(rulesFor({ commentsStdout: stdout }) ?? [])]);
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
   });
@@ -642,11 +660,11 @@ describe("reconcile-run-ending.ts", () => {
     const COMMENT_RUN = { "display-title": `#${NUMBER} [manual-comment]`, conclusion: "success" };
     const joined = (r: ReturnType<typeof run>) => r.ghCalls.map((call) => call.join(" "));
     const threadReads = (r: ReturnType<typeof run>) =>
-      joined(r).filter((call) => call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate"));
+      joined(r).filter((call) => call.includes("query NodeThread") || (call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate")));
     const nodeReads = (r: ReturnType<typeof run>) =>
       joined(r).filter((call) => call.includes(`repos/${REPO}/issues/${NUMBER}`) && !call.includes("/comments") && !call.includes("/labels"));
     const runListings = (r: ReturnType<typeof run>) => r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
-    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql"));
+    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql") && !call.includes("query NodeThread"));
     const labelWrites = (r: ReturnType<typeof run>) =>
       joined(r).filter((call) => call.includes("--method POST") || call.includes("--method DELETE") || call.startsWith("label "));
 
@@ -657,8 +675,8 @@ describe("reconcile-run-ending.ts", () => {
       expect(runListings(r)).toEqual([]);
       expect(linkReads(r)).toEqual([]);
       expect(labelWrites(r)).toEqual([]);
-      // The closure the judgment reads and the state the label step reads at its write.
-      expect(nodeReads(r)).toHaveLength(2);
+      // The closure comes with the thread; this is the state the label step reads at its write.
+      expect(nodeReads(r)).toHaveLength(1);
     });
 
     test("a node handed back to a person: the children are read for the hand-back, the runs are not", () => {
@@ -669,7 +687,14 @@ describe("reconcile-run-ending.ts", () => {
       expect(runListings(r)).toEqual([]);
       expect(linkReads(r)).not.toEqual([]);
       expect(labelWrites(r)).toEqual([]);
-      expect(nodeReads(r)).toHaveLength(2);
+      expect(nodeReads(r)).toHaveLength(1);
+    });
+
+    test("a command nobody will act on leaves the labels to the patrol: no link reads, no write", () => {
+      const r = run(argv(COMMENT_RUN), rulesFor({ comments: [command("/reviewer", ASK)], wearing: ["atomaton/waiting-for-person"] }));
+      expect(r.status).toBe(0);
+      expect(linkReads(r)).toEqual([]);
+      expect(labelWrites(r)).toEqual([]);
     });
 
     test("a node wearing the wrong label is still moved, and the move read back", () => {
@@ -897,10 +922,12 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
   });
 
-  test("a comment GitHub refuses fails the watch: the red run is the signal", () => {
-    const r = run(argv(), rulesFor({ comments: [apiComment(claim())], postCode: 1 }));
+  test("the watched run is not counted as live, even while GitHub still reports it in progress", () => {
+    // The comment is refused so that the labels are projected over a claim nothing closed.
+    const unfinished = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "in_progress" }) };
+    const r = run(argv(), [unfinished, ...(rulesFor({ comments: [apiComment(claim())], postCode: 1 }) ?? [])]);
     expect(r.status).toBe(1);
-    expect(removedLabels(r.ghCalls)).toEqual([]);
+    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
   });
 });
 
@@ -925,20 +952,6 @@ describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
     user: { type: "Bot" },
     created_at: hoursAgo(2.9),
   };
-  const links = JSON.stringify({
-    data: {
-      repository: {
-        issueOrPullRequest: {
-          __typename: "Issue",
-          parent: null,
-          subIssues: { nodes: [] },
-          closedByPullRequestsReferences: { nodes: [] },
-          timelineItems: { nodes: [] },
-        },
-      },
-    },
-  });
-
   function watch(comments: Record<string, unknown>[]) {
     const dir = makeConfigDir({
       patrol: { mode: "on" },

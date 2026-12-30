@@ -23,10 +23,9 @@
  * guard would undo. The order also makes a retry safe — a second command finds what is
  * left.
  *
- * Refused, with a comment saying why and nothing touched: on a pull request, and while a
- * run is working anywhere in the tree (a branch deleted under a running agent comes back
- * with its next push). A closed node counts only while the run holding its claim has not
- * finished (`closedNodeRun`). Who may type the command is the parse step's: it reads nothing from
+ * Refused, with a comment saying why and nothing touched: on a pull request, and while any
+ * node in the tree is on the machine's turn or cannot be read (`standNode`): a branch
+ * deleted under a running agent comes back with its next push. Who may type the command is the parse step's: it reads nothing from
  * a person who cannot write to the repository.
  *
  * Env: GITHUB_REPOSITORY, GH_TOKEN
@@ -37,7 +36,6 @@ import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts"
 import { commentOn } from "../../adapters/github/comments.ts";
 import { gh } from "../../adapters/github/gh.ts";
 import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
-import { closedNodeRun } from "../../adapters/github/node-lock.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { readWorkTree } from "../../adapters/github/work-tree.ts";
 import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
@@ -85,15 +83,7 @@ function main(): void {
   }
   const tree = subtree(nodes, number);
 
-  const running: number[] = [];
-  for (const node of tree.filter((candidate) => candidate.running)) {
-    if (node.state !== "open") {
-      const run = closedNodeRun(repo, node.number);
-      if (run.kind === "unreadable") refuse({ kind: "unreadable", detail: run.why }, true);
-      if (run.kind === "idle") continue;
-    }
-    running.push(node.number);
-  }
+  const running = tree.filter((node) => node.running).map((node) => node.number);
   if (running.length > 0) refuse({ kind: "running", nodes: running }, false);
 
   const branches: string[] = [];

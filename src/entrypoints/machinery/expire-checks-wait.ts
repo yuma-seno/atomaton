@@ -180,9 +180,9 @@ import { readRunState, runFinished, type RunStateRead } from "../../adapters/git
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
-import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+import { claimOpenLabels, projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 
 /** What the wait was for, and why it will never finish. */
 export type ExpiryReason = "not-armed" | "no-conclusion";
@@ -670,7 +670,7 @@ function main(): void {
   // rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
   // machinery-side stands behind whatever CI wrote) — and the node's run liveness, which
   // the thread cannot carry (#1270).
-  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
+  const standing = recordStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
 
   // The run the validation was waiting on, read HERE rather than carried from the verdict:
   // the verdict's read is seconds old by now, and this write is the one that says what the
@@ -784,12 +784,12 @@ function main(): void {
  * a person's, so the label follows the caller's own act (`giving-back`). One that could
  * not answer it leaves a thread still reading as an agent's, and stamping
  * `waiting-for-person` over that is the same contradiction the notice is being fixed for:
- * that arm asks the thread instead (`reconciling`), which stands the move down where the
- * run's life is the deciding fact this read does not carry — a label named from nothing is
- * the drift #1122 exists to remove.
+ * that arm asks the claim instead (`claimOpenLabels`), which stands the move down where the
+ * run's life could not be read — a label named from nothing is the drift #1122 exists to
+ * remove.
  */
 function handbackLabels(repo: string, number: string, standing: ThreadStanding, claim: WaitClaim): void {
-  const move = projectTurnLabels(standing, claim.state === "open" ? "reconciling" : "giving-back");
+  const move = claim.state === "open" ? claimOpenLabels(standing) : projectTurnLabels(standing, "giving-back");
   if (!move.write) {
     console.log(`info: the labels on #${number} stay as they are: ${move.why}`);
     return;

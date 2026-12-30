@@ -728,8 +728,8 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
 /**
  * The refused hand-off (#194): a hand-off is a promise the dispatch either keeps or
  * withdraws. With `refusalEnding` the withdrawal is written on the thread, so the
- * thread's newest word stops being "a hand-off", which `runInFlight` reads as a run
- * working or coming, forever. Without it the notices stay the plain escalations they
+ * thread's newest word stops being "a hand-off", which reads as a run
+ * coming. Without it the notices stay the plain escalations they
  * always were.
  *
  * The record the withdrawal is written IN changed with #938: it was `ended=refused`, and
@@ -799,7 +799,7 @@ console.log(outcome);
         opts.target,
         opts.markerNeverVisible
           ? []
-          : [...(opts.thread ?? []), { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }],
+          : [...(opts.thread ?? []), { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }],
       ),
       {
         match: ["api", `repos/owner/repo/issues/${opts.target}`],
@@ -1227,6 +1227,32 @@ console.log(outcome);
       .map((call) => call[call.indexOf("--body") + 1] ?? "");
     expect(bodies.join("\n")).not.toContain("will never be run");
     expect(bodies.join("\n")).not.toContain("never taken up");
+  });
+
+  // Read with its own marker, the dispatch would find a run on its way to the node, the one
+  // it is about to start, and be refused behind a command whose run has already ended.
+  test("the dispatch's own start mark is not counted as a request", () => {
+    const earlier = { id: 300, body: "/engineer", user: { type: "User", login: "alice" }, created_at: ago(5) };
+    const ended = {
+      id: 800,
+      path: ".github/workflows/atomaton-runner.yml",
+      display_title: "engineer on #400",
+      status: "completed",
+      conclusion: "failure",
+      created_at: ago(4),
+    };
+    const { outcome } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [earlier],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: [
+        WRITER,
+        { match: ["actions/runs?created="], stdout: JSON.stringify({ workflow_runs: [ended] }) },
+        askRead(300, earlier.body, "User"),
+      ],
+    });
+    expect(outcome).toBe("dispatched");
   });
 
   /**

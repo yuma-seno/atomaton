@@ -30,7 +30,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
-import { runInFlight } from "../../adapters/github/thread.ts";
+import { readThreads, rememberingRuns, standFound } from "../../adapters/github/node-snapshot.ts";
 import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -95,31 +95,13 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
 }
 
 /**
- * Whether this issue's stored files are dead.
- *
- * Three ways to answer no, and the two cautious ones matter more than the obvious one:
- * an issue that cannot be read is not evidence of anything, and an issue a run is
- * working on right now can be closed and still be live -- an agent closes the issue and
- * the job keeps going, so deleting under it would make its next save resurrect what
- * this just removed.
- *
- * "Still running" comes from the thread, not the `atomaton/in-progress` label. The
- * label is a cache written late: a run that died leaves it set, and a run that has been
- * asked for but not yet started has none -- so the label would keep a dead issue's files
- * forever and delete a live one's. `runInFlight` is the answer itself.
+ * Whether this issue is closed, which makes its files candidates for deletion. An issue
+ * that cannot be read is not evidence of anything.
  */
-function isOver(states: Map<number, IssueState>, isRunning: (issue: number) => boolean, issue: number): boolean {
+function isClosed(states: Map<number, IssueState>, issue: number): boolean {
   const found = states.get(issue);
-  if (found === undefined) {
-    log(`#${issue} could not be read; leaving its files alone`);
-    return false;
-  }
-  if (found.state !== "closed") return false;
-  if (isRunning(issue)) {
-    log(`#${issue} is closed but a run is still in flight on it; leaving its files alone`);
-    return false;
-  }
-  return true;
+  if (found === undefined) log(`#${issue} could not be read; leaving its files alone`);
+  return found?.state === "closed";
 }
 
 function storedPaths(): string[] {
@@ -150,24 +132,40 @@ function main(): void {
   const paths = storedPaths();
   const stored = [...new Set(paths.map(issueNumberOf).filter((n): n is number => n !== undefined))];
   const states = issueStates(repo, stored);
-  // A failed thread read is not "nothing is running": the cautious answer is to leave
-  // the files alone, which is what `true` here means to `isOver`.
-  const isRunning = (issue: number): boolean => {
-    try {
-      return runInFlight(repo, issue);
-    } catch (e) {
-      log(`could not read the thread on #${issue}; leaving its files alone: ${(e as Error).message}`);
-      return true;
-    }
-  };
-  const decision = prunablePaths(paths, (issue) => isOver(states, isRunning, issue));
+  // Closed is not yet dead: an agent can close its issue and keep going, and its next
+  // save would resurrect what was removed. Whether a run is still going is asked once,
+  // just before the delete -- asked any earlier, the answer could be stale by then.
+  const closed = prunablePaths(paths, (issue) => isClosed(states, issue));
 
-  log(`${paths.length} stored files, ${decision.paths.length} belong to closed issues`);
-  if (decision.paths.length === 0) return;
-  log(`issues: ${decision.issues.map((n) => `#${n}`).join(", ")}`);
+  log(`${paths.length} stored files, ${closed.paths.length} belong to closed issues`);
+  if (closed.paths.length === 0) return;
+
+  // Kept across push retries: a finished run stays finished.
+  const liveRun = rememberingRuns(repo, "finished");
+  /**
+   * The part of `candidates` that no run is working on. "Working on" is the machine's turn
+   * (`standNode`), not the `atomaton/in-progress` label: the label is written late, so a
+   * run that died leaves it set and one that has just started has none. A turn nobody
+   * could read is not "nothing is running", so those files stay too.
+   */
+  const dead = (candidates: readonly string[]) => {
+    const { issues } = prunablePaths(candidates, () => true);
+    const threads = readThreads(repo, issues);
+    const kept = new Set(issues.filter((issue) => {
+      const standing = standFound(repo, threads.get(issue)!, { liveRun });
+      if (standing.kind === "unreadable") {
+        log(`could not read the thread on #${issue}; leaving its files alone: ${standing.why}`);
+        return true;
+      }
+      if (standing.turn.holder !== "machine") return false;
+      log(`#${issue} is closed but a run is still in flight on it; leaving its files alone`);
+      return true;
+    }));
+    return prunablePaths(candidates, (issue) => !kept.has(issue));
+  };
 
   if (values["dry-run"]) {
-    for (const path of decision.paths) console.error(`  would delete ${path}`);
+    for (const path of dead(closed.paths).paths) console.error(`  would delete ${path}`);
     return;
   }
 
@@ -185,39 +183,26 @@ function main(): void {
       git("fetch", "origin", BRANCH);
       git("reset", "--hard", `origin/${BRANCH}`);
 
-      // Re-checked against the freshly fetched tree: a run that finished since the
-      // listing above may have written a file this decision does not know about, and
-      // `git rm` on a path that is no longer there fails the whole batch.
-      const present = decision.paths.filter((path) => existsSync(join(worktree, path)));
+      // Re-checked against the freshly fetched tree: a path removed since the listing
+      // above would fail the whole `git rm`.
+      const present = closed.paths.filter((path) => existsSync(join(worktree, path)));
       if (present.length === 0) {
         log("nothing left to delete after the refetch");
         return;
       }
 
-      // The decision was made from a read taken before this loop, and a run can start
-      // on a closed issue in between -- an agent closes the issue and the job keeps
-      // going, which is the case `isOver` exists for. So the thread is read again here,
-      // immediately before the delete, and any issue that has come back to life is
-      // dropped. Without this, the files a live run is about to write are the ones this
-      // removes, and its next save resurrects what was just deleted.
-      const stillDead = present.filter((path) => {
-        const issue = issueNumberOf(path);
-        if (issue === undefined) return true;
-        if (!decision.issues.includes(issue)) return true;
-        if (!isRunning(issue)) return true;
-        log(`#${issue} has a run in flight again; leaving its files alone`);
-        return false;
-      });
-      if (stillDead.length === 0) {
-        log("every issue came back to life before the delete; nothing to do");
+      const decision = dead(present);
+      if (decision.paths.length === 0) {
+        log("every closed issue still has a run on it; nothing to do");
         return;
       }
 
-      git("rm", "-q", "--", ...stillDead);
-      git("commit", "-m", pruneCommitMessage({ ...decision, paths: stillDead }));
+      log(`issues: ${decision.issues.map((n) => `#${n}`).join(", ")}`);
+      git("rm", "-q", "--", ...decision.paths);
+      git("commit", "-m", pruneCommitMessage(decision));
 
       if ((git("push", "origin", `HEAD:${BRANCH}`).exitCode ?? 1) === 0) {
-        log(`deleted ${stillDead.length} files`);
+        log(`deleted ${decision.paths.length} files`);
         return;
       }
       log(`push attempt ${attempt} lost a race; refetching`);

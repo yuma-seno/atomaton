@@ -101,7 +101,7 @@ export interface DispatchAgentArgs {
    *
    * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends the
    * chain releases the node, so the thread's newest word stops being "a hand-off", which
-   * `runInFlight` reads as a run working or coming, forever, and the labels move to a
+   * reads as a run coming, and the labels move to a
    * person. Which record that is depends on the refusal: a closed target and an
    * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the
    * notice, and GitHub rejecting the call settles a handover that never completed —

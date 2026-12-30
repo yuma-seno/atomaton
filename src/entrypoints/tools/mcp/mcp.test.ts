@@ -16,7 +16,11 @@ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env
 import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { turnEvents, runComing } from "../../../domain/work/thread.ts";
+import { runComing, shapedThread } from "../../../domain/work/thread.ts";
+
+/** The turn events a thread folds to, from its comment bodies oldest first (a `/` command is a person's). */
+const eventsOf = (bodies: string[]) =>
+  shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
 import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
@@ -7166,7 +7170,7 @@ describe("mcp/github.ts", () => {
       // The ask comes before the report, because it is the sentence the reader acts on.
       expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
-      expect(runComing(turnEvents(["/engineer", body], readers))).toBe(false);
+      expect(runComing(eventsOf(["/engineer", body]))).toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -8071,6 +8075,53 @@ describe("mcp/atomaton.ts", () => {
     }
   });
 
+  test("launch_sub_agent still launches when a person's command landed during a turn the thread never closed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-interrupting-command-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 63, method: "tools/call",
+          params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
+            // The thread of #2350: a parked turn released by a `done` that answers the
+            // waiting ending rather than the claim's ask, then a person's command. The
+            // claim never closes, so the command reads as an interruption of that turn.
+            { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
+              { id: 920, body: "<!-- atomaton:took=919 run=30 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+              { id: 921, body: "<!-- atomaton:ended=waiting answers=919 run=30 -->", user: { type: "Bot" }, created_at: "2026-01-01T01:00:00Z" },
+              { id: 922, body: "<!-- atomaton:ended=done answers=921 run=0 -->", user: { type: "Bot" }, created_at: "2026-01-01T02:00:00Z" },
+              { id: 923, body: "/atomaton", user: { login: "owner", type: "User" }, created_at: "2026-01-02T00:00:00Z" },
+              { id: 924, body: "<!-- atomaton:took=923 run=31 -->", user: { type: "Bot" }, created_at: "2026-01-02T00:01:00Z" },
+            ]) },
+            { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["api", "git/ref/heads/atomaton/issue-3"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
+            ...parentChain(7, 3),
+            { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
+            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
+            { match: ["api", "issues/7", "--jq"], stdout: "" },
+            { match: ["issue", "edit"] },
+            { match: ["workflow", "run"] },
+            // The child's own state, read by the dispatch itself.
+            { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(true);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
   test("launch_sub_agent refuses when its own issue's thread cannot be read", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-unread-thread-"));
     const log = join(dir, "gh.log");
@@ -8345,7 +8396,7 @@ describe("mcp/atomaton.ts", () => {
       // The parked turn stays with the machinery (#208, 案1): a person's comment made
       // while the children run is an interruption the guard removes, not a turn the
       // person holds.
-      expect(runComing(turnEvents(["/atomaton", body], readers))).toBe(true);
+      expect(runComing(eventsOf(["/atomaton", body]))).toBe(true);
     } finally {
       removeTemp(dir);
     }

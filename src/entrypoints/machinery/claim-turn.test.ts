@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
-import { patrolRecords } from "./patrol-turns.ts";
+import { patrolRecords } from "./lib/restart-facts.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**

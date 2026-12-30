@@ -287,7 +287,8 @@ process.stdout.write(JSON.stringify(result));
       );
       const r = runWithFakeGh(script, [], {
         env: { GITHUB_REPOSITORY: "o/r" },
-        rules: [...COMMENT_READBACK_RULES, ...rules, POST],
+        // No run has started for a request yet, so a thread that only asks is still waiting.
+        rules: [...COMMENT_READBACK_RULES, ...rules, { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) }, POST],
       });
       if (r.status !== 0) throw new Error(`the adapter failed: ${r.stderr || r.stdout}`);
       return {

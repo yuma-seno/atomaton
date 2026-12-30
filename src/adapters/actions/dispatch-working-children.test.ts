@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importable, linkHistoryRule, parentChain, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { importable, linkHistoryRule, nodeThreadRule, parentChain, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 import { DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, TOOK_TAG } from "../github/tags.ts";
+import { queueRecordBody } from "../github/merge-queue-thread.ts";
 import { turnCommentBody } from "../github/turn-comment.ts";
 
 /**
@@ -38,6 +39,8 @@ const LAUNCHED = {
   id: 700,
   user: { type: "Bot" },
   body: `${DISPATCH_TAG.write("engineer")}\n${DISPATCHED_BY_TAG.write("atomaton")}`,
+  // Past the ask grace: with no run behind it, nothing is coming for it any more.
+  created_at: "2026-01-01T00:00:00Z",
 };
 
 interface Opts {
@@ -88,6 +91,7 @@ console.log(dispatchRunner({
     // What the running-descendants gate (#2083) reads once this one lets a start through:
     // no live run, and the run that claimed a child's turn has ended.
     { match: ["run", "list"], stdout: "[]" },
+    { match: ["api", "actions/runs?created="], stdout: JSON.stringify({ workflow_runs: [] }) },
     { match: ["api", "actions/runs/2"], stdout: JSON.stringify({ status: "completed", created_at: "2026-01-01T00:00:00Z" }) },
     { match: ["api", `repos/owner/repo/issues/${number}/comments`, "POST"], stdout: "555" },
     // A child's body, which reading its outstanding requests asks for.
@@ -197,6 +201,23 @@ describe("dispatchRunner while sub-issues are still working", () => {
     expect(r.outcome, r.stderr).toBe("refused-working-children");
   });
 
+  // `standNode` answers that the machinery holds a queued pull request, though no run is going.
+  test("a pull request waiting in the merge queue is working, whoever asks", () => {
+    const head = "a".repeat(40);
+    const entered = queueRecordBody({ kind: "entered", head, base: "main", approvedAt: 1_800_000_000 }, "LGTM");
+    const comments = [{ id: 760, body: entered, user: { login: "github-actions[bot]", type: "Bot" } }];
+    const r = dispatch({
+      resumedByPerson: true,
+      extra: [
+        links(300, [301], [{ number: 400, state: "OPEN" }]),
+        nodeThreadRule(400, comments, { pullRequest: { head, base: "main" } }),
+        { match: ["api", "repos/owner/repo/issues/400/comments"], stdout: JSON.stringify(comments) },
+      ],
+    });
+    expect(r.outcome, r.stderr).toBe("refused-busy");
+    expect(started(r.ghCalls)).toBe(false);
+  });
+
   test("children that could not be read are not taken for none", () => {
     const r = dispatch({ childrenUnreadable: true });
     expect(r.outcome, r.stderr).not.toBe("dispatched");
@@ -225,8 +246,8 @@ test("a merged child a person started holds the parent while its run is going", 
 test("a start that names no repository reads the tree and the child's runs under the real one", () => {
   const r = dispatch({ noRepo: true, resumedByPerson: true, env: { GITHUB_REPOSITORY: "owner/repo" } });
   expectDispatched(r);
-  const listings = r.ghCalls.filter((c) => c[0] === "run" && c[1] === "list");
-  expect(listings.length).toBeGreaterThan(0);
-  for (const call of listings) expect(call[call.indexOf("--repo") + 1]).toBe("owner/repo");
+  const runReads = r.ghCalls.flatMap((c) => c.filter((a) => a.includes("actions/runs")));
+  expect(runReads.length).toBeGreaterThan(0);
+  for (const path of runReads) expect(path.startsWith("repos/owner/repo/")).toBe(true);
   expect(r.ghCalls.filter((c) => c.some((a) => a.startsWith("repos/{owner}")))).toEqual([]);
 });

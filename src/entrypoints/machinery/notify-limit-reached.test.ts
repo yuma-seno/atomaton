@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { postedBody, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { postedBody, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule, withNodeThread } from "./testing/harness.ts";
 
 /**
  * The notice's POST, through the comments API the verified write uses.
@@ -16,9 +16,13 @@ function posted(r: { ghCalls: string[][] }): string[][] {
   return r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
 }
 
+/** `runWithFakeGh`, with the one-query read of #7 answered from the same rules. */
+const runOnThread = (script: string, args: string[], opts: Parameters<typeof runWithFakeGh>[2] = {}) =>
+  runWithFakeGh(script, args, { ...opts, rules: withNodeThread(7, opts.rules ?? []) });
+
 describe("notify-limit-reached.ts", () => {
   test("mentions the notify login when given", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
       { rules: [noticePost()] },
@@ -31,7 +35,7 @@ describe("notify-limit-reached.ts", () => {
   });
 
   test("omits the mention when notify is not given", () => {
-    const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), ["--number", "7", "--agent", "engineer"], {
+    const r = runOnThread(scriptPath("notify-limit-reached.ts"), ["--number", "7", "--agent", "engineer"], {
       rules: [noticePost()],
     });
     expect(r.status).toBe(0);
@@ -46,7 +50,7 @@ describe("notify-limit-reached.ts", () => {
    * likely to work, and "ran out of time" would send them to re-scope instead.
    */
   test("names the repetition loop rather than saying it ran out of time", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "loop"],
       { rules: [noticePost()] },
@@ -59,7 +63,7 @@ describe("notify-limit-reached.ts", () => {
 
   test("a full context window points at recover; the other limits do not", () => {
     const body = (because: string) => {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("notify-limit-reached.ts"),
         ["--number", "7", "--agent", "engineer", "--ended-because", because],
         { rules: [noticePost()] },
@@ -79,7 +83,7 @@ describe("notify-limit-reached.ts", () => {
    * it here is a test failure rather than a quiet second carrier on the thread.
    */
   test("carries the sentence a person acts on, and no tally", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "iterations"],
       { rules: [noticePost()] },
@@ -94,7 +98,7 @@ describe("notify-limit-reached.ts", () => {
   });
 
   test("still says ran out of time for the clock", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--ended-because", "runtime"],
       { rules: [noticePost()] },
@@ -110,7 +114,7 @@ describe("notify-limit-reached.ts", () => {
    * larger one or a smaller task.
    */
   test("says the run ran out of context when it did, not that it ran out of time", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "context_limit"],
       { rules: [noticePost()] },
@@ -128,7 +132,7 @@ describe("notify-limit-reached.ts", () => {
    * thread got nothing, so the log is the only place the reason can be.
    */
   test("turns red when the notice cannot be posted", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
       {
@@ -145,7 +149,7 @@ describe("notify-limit-reached.ts", () => {
    * status is a claim about the command; the comment is what the person reads.
    */
   test("turns red when the notice does not read back as written", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
       {
@@ -201,7 +205,7 @@ describe("notify-limit-reached.ts", () => {
     };
 
     test("posts the notice behind the claim when nothing newer stands on the thread", () => {
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
         env,
         rules: [endingPost(), standingThread, openNode],
       });
@@ -210,16 +214,16 @@ describe("notify-limit-reached.ts", () => {
       // makes no call before the judgment, so this records the shape — it cannot tell a
       // read at the judgment from one hoisted to the top.
       expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
-      // The judgment's two reads (the thread, the node state), then the write and the
+      // The judgment's one read of the node, then the write and the
       // read-back that confirms it (`lib/posted-comment.ts`) — and nothing else: the
-      // checks are not read on this path. Four calls is the whole of the traffic.
-      expect(r.ghCalls).toHaveLength(4);
+      // checks are not read on this path. Three calls is the whole of the traffic.
+      expect(r.ghCalls).toHaveLength(3);
       expect(posted(r)).toHaveLength(1);
       expect(postedBody(posted(r)[0])).toContain("@octocat");
     });
 
     test("the ending the result step wrote anchors the notice when it is the newest word", () => {
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
         env,
         rules: [endingPost(), endingThread, openNode],
       });
@@ -241,7 +245,7 @@ describe("notify-limit-reached.ts", () => {
           { id: 950, body: "/engineer", created_at: "2024-01-01T00:02:00Z", user: { type: "User" } },
         ]),
       };
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
         env,
         rules: [endingPost(), overtaken, openNode],
       });
@@ -252,7 +256,7 @@ describe("notify-limit-reached.ts", () => {
 
     /** Read lag: an ending named but not yet in the listing is the read behind, not the thread moved. */
     test("an ending named but absent from the listing still stands", () => {
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
         env,
         rules: [endingPost(), standingThread, openNode],
       });
@@ -269,7 +273,7 @@ describe("notify-limit-reached.ts", () => {
           { id: 56, body: "<!-- atomaton:took=55 run=99 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
         ]),
       };
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
         env,
         rules: [endingPost(), claimed, openNode],
       });
@@ -296,7 +300,7 @@ describe("notify-limit-reached.ts", () => {
           },
         ]),
       };
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
         env,
         rules: [endingPost(), takeover, openNode],
       });
@@ -318,7 +322,7 @@ describe("notify-limit-reached.ts", () => {
           },
         ]),
       };
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
         env,
         rules: [endingPost(), dispatched, openNode],
       });
@@ -328,7 +332,7 @@ describe("notify-limit-reached.ts", () => {
 
     /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
     test("a node that closed stands the notice down", () => {
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
         env,
         rules: [endingPost(), standingThread, { match: ["api", "repos/owner/repo/issues/7"], stdout: '{"state":"closed"}' }],
       });
@@ -338,7 +342,7 @@ describe("notify-limit-reached.ts", () => {
 
     /** An unreadable thread stands the notice down: the step exits clean either way. */
     test("a thread nobody could read stands the notice down, and the step exits clean", () => {
-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
+      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
         env,
         rules: [endingPost(), { ...standingThread, code: 1 }, openNode],
       });
@@ -353,7 +357,7 @@ describe("notify-limit-reached.ts", () => {
      * claimless shape (#636).
      */
     test("a run that claimed no ask posts the notice without reading the thread", () => {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("notify-limit-reached.ts"),
         ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
         { rules: [endingPost()] },

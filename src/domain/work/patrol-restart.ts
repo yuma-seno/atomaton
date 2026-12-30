@@ -14,6 +14,8 @@
  *
  *   - the node is closed;
  *   - a person asked for a stop, or a run ended `stopped`, after the request;
+ *   - a later ending gave the turn back to a person, even one that answers another request;
+ *   - the newest run for the request succeeded without claiming it or ending it;
  *   - the newest run for the request was cancelled (a queued run cancelled counts, because
  *     GitHub concludes it `cancelled` too);
  *   - a person commented after the request.
@@ -40,6 +42,7 @@ export const PATROL_STALL_MS = 6 * 3_600_000;
 
 /** One finished run of a turn workflow, as the run listing reports it. */
 export interface EndedRun {
+  readonly id?: number;
   /** The workflow's file name. */
   readonly workflow: string;
   /** The node the run's title names; `undefined` when the title is not one this machinery wrote. */
@@ -52,7 +55,7 @@ export interface EndedRun {
 
 /** How the newest run for a request ended, when that is a reason not to restart or to tell a person. */
 export interface RunOutcome {
-  readonly kind: "cancelled" | "startup-failure";
+  readonly kind: "cancelled" | "startup-failure" | "succeeded";
   readonly url: string;
 }
 
@@ -78,6 +81,7 @@ export function runOutcomeSince(
     if (newest === undefined || at > newest.at) newest = { run, at };
   }
   if (newest === undefined) return undefined;
+  if (newest.run.conclusion === "success") return { kind: "succeeded", url: newest.run.url };
   if (newest.run.conclusion === "cancelled") return { kind: "cancelled", url: newest.run.url };
   if (newest.run.conclusion === "startup_failure" && newest.run.workflow === runnerWorkflow) {
     return { kind: "startup-failure", url: newest.run.url };
@@ -92,6 +96,8 @@ export interface RestartFacts {
   readonly stopRequested: boolean;
   /** A run ended `stopped` after the request. */
   readonly endedStopped: boolean;
+  /** A `done` or `refused` ending after the request (#1872). */
+  readonly handedBackSince: boolean;
   /** A person commented after the request. */
   readonly humanSpokeSince: boolean;
   readonly runOutcome: RunOutcome | undefined;
@@ -101,7 +107,7 @@ export interface RestartFacts {
   readonly askAgeMs: number;
 }
 
-export type LeaveReason = "closed" | "stop-requested" | "stopped" | "human-commented" | "cancelled";
+export type LeaveReason = "closed" | "stop-requested" | "stopped" | "handed-back" | "human-commented" | "cancelled" | "succeeded";
 export type PersonReason = "startup-failure" | "attempts" | "stalled";
 
 export type RestartDecision =
@@ -114,8 +120,10 @@ export function restartDecision(facts: RestartFacts): RestartDecision {
   if (facts.nodeClosed) return { action: "leave", why: "closed" };
   if (facts.stopRequested) return { action: "leave", why: "stop-requested" };
   if (facts.endedStopped) return { action: "leave", why: "stopped" };
+  if (facts.handedBackSince) return { action: "leave", why: "handed-back" };
   if (facts.humanSpokeSince) return { action: "leave", why: "human-commented" };
   if (facts.runOutcome?.kind === "cancelled") return { action: "leave", why: "cancelled" };
+  if (facts.runOutcome?.kind === "succeeded") return { action: "leave", why: "succeeded" };
   if (facts.runOutcome?.kind === "startup-failure") {
     return { action: "person", why: "startup-failure", runUrl: facts.runOutcome.url };
   }

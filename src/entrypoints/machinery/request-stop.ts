@@ -106,6 +106,8 @@ import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
+import type { Comment } from "../../adapters/github/comment-list.ts";
+import { rememberingRuns, type LiveRun } from "../../adapters/github/node-snapshot.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
@@ -310,6 +312,23 @@ export function strandedAskNotice(record: WrappedUpHandover): string {
 }
 
 /**
+ * The comment that ends a claim whose run is over, on a node this stop told nothing else.
+ *
+ * No run is there to hear a stop, and `standNode` answers that the node is a person's, so
+ * the stop posts nothing on it. Without a record the patrol reads a run that died and
+ * starts the work again, and `!resume` does not count the node as one a stop held.
+ */
+function deadClaimNotice(claim: { ask: number; run: number }, agent: string): string {
+  return [
+    LLM_CONTEXT_TAG.write("exclude"),
+    ENDED_TAG.write({ verb: "stopped", answers: claim.ask, run: claim.run }),
+    agent === ""
+      ? "Atomaton: stopped. Nothing is running here now."
+      : `Atomaton: stopped. Nothing is running here now. Comment \`/${agent}\` to start it again.`,
+  ].join("\n");
+}
+
+/**
  * The receipt, as the person who typed `/stop` will read it.
  *
  * A receipt, and deliberately not a record. The run posts its own result comment
@@ -471,6 +490,8 @@ interface Waits {
   parkedAgent: string;
   stranded: WrappedUpHandover | undefined;
   waiting: Request | undefined;
+  /** An open claim that is no park's. Whether its run is over is asked at the release. */
+  claim: { ask: number; run: number; agent: string } | undefined;
 }
 
 function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing): Waits {
@@ -479,10 +500,13 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // it is long gone, and nothing else writes an ending there. Best-effort, because a
   // failed read must not lose the rest of the stop. `parkExit` decides whether an ending
   // applies at all.
+  // One listing answers every question below, all asked before anything is written.
+  let listed: Comment[] | undefined;
+  const list = () => (listed ??= listComments(repo, number));
   let park: { ask: number; run: number } | undefined;
   let claim: ReturnType<typeof openClaimOn> = undefined;
   try {
-    claim = openClaimOn(repo, number);
+    claim = openClaimOn(repo, number, list);
     park = parkExit(claim);
   } catch (e) {
     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
@@ -496,7 +520,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // the stop and its receipt stand either way.
   let waiting: Request | undefined;
   try {
-    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
+    const request = claim === undefined || park !== undefined ? readRequest(repo, number, list) : undefined;
     waiting = request?.state === "waiting" ? request : undefined;
   } catch (e) {
     console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
@@ -505,7 +529,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
   // name a person left out, and `""` — nothing named one, or the thread could not be read
   // — is the wording that names no command.
-  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number);
+  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number, list);
 
   // And the other shape: a request no run ever took up (#987), read through #985's
   // device so this is not a second judgement about the same thread. Read only when the
@@ -515,7 +539,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   let stranded: WrappedUpHandover | undefined;
   if (park === undefined) {
     try {
-      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns())));
+      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns()), undefined, undefined, list));
     } catch (e) {
       console.error(
         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
@@ -524,7 +548,12 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
     }
   }
 
-  return { park, parkedAgent, stranded, waiting };
+  const dead =
+    claim === undefined || park !== undefined
+      ? undefined
+      : { ask: claim.ask, run: claim.run, agent: mostRecentAgentOn(repo, number, list) };
+
+  return { park, parkedAgent, stranded, waiting, claim: dead };
 }
 
 /**
@@ -535,8 +564,17 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
  *
  * False when a write that had to land did not.
  */
-function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () => LiveRunListing): boolean {
-  const { park, parkedAgent, stranded, waiting } = waits;
+function releaseNode(
+  repo: string,
+  number: number,
+  waits: Waits,
+  liveRuns: () => LiveRunListing,
+  /** The reading of runs the tree was judged with, so a claim's run is not asked about twice. */
+  liveRun: LiveRun,
+  /** Whether this stop has already left its tag on the node. */
+  told: boolean,
+): boolean {
+  const { park, parkedAgent, stranded, waiting, claim } = waits;
   let ok = true;
 
   // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
@@ -655,6 +693,19 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
     }
   }
 
+  // A run that is still going ends its own turn, and needs no stop written for it.
+  if (claim !== undefined && !told) {
+    try {
+      if (liveRun([claim.run]) === undefined && !commentOn(repo, number, deadClaimNotice(claim, claim.agent))) {
+        console.error(`::error::could not leave the stop on #${number}, so the patrol may start its work again`);
+        ok = false;
+      }
+    } catch (e) {
+      console.error(`::error::could not read run ${claim.run}, so whether the stop has to be left on #${number} is unknown: ${e}`);
+      ok = false;
+    }
+  }
+
   // The park and the stranded ask carry their own ending comment, which is their receipt.
   if (released.length > 0) commentOn(repo, number, stopReleasedNotice(released));
 
@@ -707,7 +758,10 @@ function main(): void {
   const rootWaits = readWaits(repo, root, liveRuns);
 
   const commenter = values.commenter ?? "";
+  // Shared with the receipt's read of the root, so a run's status is asked once.
+  const liveRun = rememberingRuns(repo, "every-answer");
   const result = requestStopAcross(repo, root, {
+    liveRun,
     receipt: (facts) => stopRequestedNotice(commenter, facts.reached, facts.unreached, facts.holding, extra),
     actor: commenter,
     // A receipt that also says what became of a deleted comment's other commands is
@@ -716,7 +770,7 @@ function main(): void {
     // Whether a run holds the root is read by the adapter at the write, not from the
     // tree it walks: the walk read the thread seconds earlier, and the receipt's
     // sentence about a run is about now (#1051).
-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
+    runHoldingRoot: () => runHoldingOn({ repo, number: root, liveRun }),
   });
   // Fatal when the root got nothing, and it is also what decides the delete below.
   // That comment IS the request: without it the run polls, finds nothing, and keeps
@@ -738,7 +792,8 @@ function main(): void {
     // Caught per node: a label move that did not land throws, and one node's must not
     // cost the others, or the named node, their release.
     try {
-      if (!releaseNode(repo, node, readWaits(repo, node, liveRuns), liveRuns)) failed = true;
+      const waits = readWaits(repo, node, liveRuns);
+      if (!releaseNode(repo, node, waits, liveRuns, liveRun, result.stopped.includes(node))) failed = true;
     } catch (e) {
       console.error(`::error::could not release #${node}: ${e}`);
       failed = true;
@@ -790,7 +845,9 @@ function main(): void {
     }
   }
 
-  if (!releaseNode(repo, root, rootWaits, liveRuns)) failed = true;
+  // The receipt carries the tag, and so does the bare request a quiet one leaves.
+  const rootTold = result.root === "posted" || result.stopped.includes(root);
+  if (!releaseNode(repo, root, rootWaits, liveRuns, liveRun, rootTold)) failed = true;
 
   console.error(
     `Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run, park, wait, hold or pending launch was found to release"}` +

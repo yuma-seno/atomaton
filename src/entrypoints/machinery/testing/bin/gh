@@ -91,10 +91,32 @@ function argvMatches(rule: Rule, argv: string[]): boolean {
   return (rule.notMatch ?? []).every((needle) => !argv.some((a) => a.includes(needle)));
 }
 
-function matches(rule: Rule): boolean {
-  if (!argvMatches(rule, args)) return false;
+/** The node numbers a thread's GraphQL read (`NodeThread`, `NodeThreads`) asks for. */
+function threadsAsked(argv: string[]): string[] {
+  const query = argv.find((a) => a.startsWith("query=") && a.includes("query NodeThread"));
+  if (query === undefined) return [];
+  const aliased = [...query.matchAll(/\bn(\d+): issueOrPullRequest/g)].map((found) => found[1]!);
+  return aliased.length > 0 ? aliased : argv.filter((a) => a.startsWith("number=")).map((a) => a.slice("number=".length));
+}
+
+const fieldOf = (argv: string[], name: string) => argv.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
+const issuePath = (number: string) => `repos/${fieldOf(args, "owner")}/${fieldOf(args, "name")}/issues/${number}`;
+
+/** Whether `argv` is a read the rule answers, a thread's GraphQL read standing for its comment list. */
+function reads(rule: Rule, argv: string[]): boolean {
+  return (
+    argvMatches(rule, argv) ||
+    threadsAsked(argv).some((number) =>
+      argvMatches(rule, ["api", `repos/${fieldOf(argv, "owner")}/${fieldOf(argv, "name")}/issues/${number}/comments`, "--paginate"]),
+    )
+  );
+}
+
+/** Whether `rule` answers this invocation, asked as `argv`. */
+function matches(rule: Rule, argv: string[] = args): boolean {
+  if (!argvMatches(rule, argv)) return false;
   if (rule.attempt === undefined) return true;
-  return rule.attempt === history.filter((argv) => argvMatches(rule, argv)).length;
+  return rule.attempt === history.filter((past) => reads(rule, past)).length;
 }
 
 /**
@@ -230,7 +252,78 @@ function withLabelEdits(argv: string[], history: string[][], body: string): stri
   return JSON.stringify(parsed);
 }
 
-const found = rules.find(matches);
+/**
+ * GitHub answers a thread's GraphQL read (`NodeThread`, `NodeThreads`) and its REST reads
+ * from one state, so a fixture that describes a thread once is answered both ways: from a
+ * `NodeThread` rule when there is one, and otherwise from the rules for the REST comment
+ * list and the issue. Undefined when a thread asked for is described neither way, which
+ * leaves the call to the ordinary rules.
+ */
+function threadRead(argv: string[]): { stdout: string; code: number; stderr?: string } | undefined {
+  const asked = threadsAsked(argv);
+  if (asked.length === 0) return undefined;
+  const aliased = argv.some((a) => a.includes("query NodeThreads"));
+  const nodes: Record<string, unknown> = {};
+  for (const number of asked) {
+    const own = ["api", "graphql", "query=query NodeThread(", `number=${number}`];
+    const explicit = rules.find((rule) => rule.match.some((m) => m.includes("NodeThread")) && matches(rule, own));
+    if (explicit) {
+      if (explicit.code) return { stdout: explicit.stdout ?? "", code: explicit.code, stderr: explicit.stderr };
+      if (!aliased) return { stdout: explicit.stdout ?? "", code: 0 };
+      nodes[`n${number}`] = JSON.parse(explicit.stdout!).data.repository.issueOrPullRequest;
+      continue;
+    }
+    const path = issuePath(number);
+    const listing = rules.find((rule) => matches(rule, ["api", `${path}/comments`, "--paginate"]));
+    if (listing === undefined) return undefined;
+    if (listing.code) return { stdout: listing.stdout ?? "", code: listing.code, stderr: listing.stderr };
+    let comments: { id: number; body?: string; created_at?: string; user?: { login?: string; type?: string } }[];
+    try {
+      comments = JSON.parse(listing.stdout || "[]");
+    } catch {
+      return { stdout: listing.stdout ?? "", code: 0 };
+    }
+    let issue: { state?: string; state_reason?: string; body?: string; pull_request?: { merged_at?: string | null } } = {};
+    try {
+      issue = JSON.parse(rules.find((rule) => argvMatches(rule, ["api", path]))?.stdout ?? "{}");
+    } catch {
+      // Not an issue body: the node reads as an open issue.
+    }
+    const state = (issue.state ?? "open").toUpperCase();
+    const merged = Boolean(issue.pull_request?.merged_at);
+    nodes[`n${number}`] = {
+      ...(issue.pull_request === undefined
+        ? { __typename: "Issue", issueState: state, stateReason: issue.state_reason?.toUpperCase() }
+        : { __typename: "PullRequest", prState: merged ? "MERGED" : state, merged, headRefOid: "", baseRefName: "" }),
+      body: issue.body,
+      comments: {
+        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: comments.map((comment) => ({
+          fullDatabaseId: String(comment.id),
+          body: comment.body ?? "",
+          createdAt: comment.created_at ?? new Date(Date.now() - 5 * 60_000).toISOString(),
+          author: comment.user === undefined
+            ? null
+            : {
+                __typename: comment.user.type === "Bot" ? "Bot" : "User",
+                login: (comment.user.login ?? "").replace(/\[bot\]$/, ""),
+              },
+        })),
+      },
+    };
+  }
+  const repository = aliased ? nodes : { issueOrPullRequest: nodes[`n${asked[0]}`] };
+  return { stdout: JSON.stringify({ data: { repository } }), code: 0 };
+}
+
+const thread = threadRead(args);
+if (thread) {
+  console.log(thread.stdout);
+  if (thread.stderr !== undefined) console.error(thread.stderr);
+  process.exit(thread.code);
+}
+
+const found = rules.find((rule) => matches(rule));
 if (found) {
   if (found.writes?.length) {
     const { copyFileSync, mkdirSync } = await import("node:fs");

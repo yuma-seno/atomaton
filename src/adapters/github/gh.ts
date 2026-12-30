@@ -451,7 +451,7 @@ export function ghJson<T = unknown>(...args: string[]): T | null {
 }
 
 /** The argv both GraphQL entry points build, so the two cannot drift. */
-function graphqlArgs(query: string, variables: Record<string, string | number>): string[] {
+export function graphqlArgs(query: string, variables: Record<string, string | number>): string[] {
   const args = ["api", "graphql", "-f", `query=${query}`];
   for (const [key, value] of Object.entries(variables)) {
     args.push("-F", `${key}=${value}`);

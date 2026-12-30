@@ -493,8 +493,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     }
     // The turn is PARKED: this session ends inside this call, the work it started runs
     // on the pull request, and the node keeps its `atomaton/in-progress` label — the
-    // same treatment `launch_sub_agent`'s children get, and the reason
-    // `shouldReleaseGuard` holds for a parked turn (`domain/work/turn.ts`). The runner
+    // same treatment `launch_sub_agent`'s children get. The runner
     // reads it back out of this run's own ops log by grepping for the op name
     // `logDispatch` writes with `elsewhere`; without the entry, this run's ending was
     // read as `finished` and the node went to `atomaton/waiting-for-person` while a

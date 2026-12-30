@@ -17,6 +17,15 @@ export interface RequestAuthor {
   readonly login?: string | undefined;
 }
 
+/** The agent a person's `/<agent>` line names, whether or not they may start it. */
+export function commandNamedBy(body: string): string | undefined {
+  const named = parseCommentCommand(proseOnly(body)).agent;
+  // An unreadable roster turns nothing away: recording a request starts nothing, and
+  // whoever starts one resolves the name again.
+  const agent = acceptedAddressee(agentResolver()(named));
+  return agent === undefined ? undefined : addresseeName(agent);
+}
+
 /**
  * What one comment says about a request: the fields of a `RequestEntry` but its id.
  *
@@ -30,11 +39,8 @@ export function requestFieldsOf(
   repo: string = process.env.GITHUB_REPOSITORY ?? "",
 ): Omit<RequestEntry, "id"> {
   if (author.isHuman) {
-    const named = parseCommentCommand(proseOnly(body)).agent;
-    // An unreadable roster turns nothing away: recording a request starts nothing, and
-    // whoever starts one resolves the name again.
-    const agent = acceptedAddressee(agentResolver()(named));
-    return agent !== undefined && authorCanWrite(repo, author.login) ? { command: addresseeName(agent) } : {};
+    const command = commandNamedBy(body);
+    return command !== undefined && authorCanWrite(repo, author.login) ? { command } : {};
   }
   const agent = AGENT_TAG.readProse(body);
   const next = NEXT_TAG.readProse(body);

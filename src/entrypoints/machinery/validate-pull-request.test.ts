@@ -14,6 +14,8 @@ import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HE
 import {
   hermeticEnv,
   makeConfigDir,
+  nodeThreadRule,
+  type NodeThreadComment,
   parseGithubOutput,
   removeTemp,
   runWithFakeGh,
@@ -64,37 +66,6 @@ function ciRun(overrides: Partial<CiRun> = {}): CiRun {
     path: ".github/workflows/atomaton-check.yml",
     ...overrides,
   };
-}
-
-/**
- * What the guard would do with a person's comment on this thread, through the real reader.
- *
- * In a child process for the reason `adapters/github/thread.test.ts` gives: the `gh` seam
- * is an environment variable and a running process does not see one set after it started.
- * The answer a test here asks for is `removed` — whose turn the thread's shaping leaves —
- * so no test has to re-derive the guard's rule beside the rule itself.
- */
-function judgedByGuard(thread: unknown[], commentId: number): { removed: boolean; holder: string } {
-  const script = `
-    const { commentWouldBeRemoved } = await import(${JSON.stringify(join(import.meta.dir, "../../adapters/github/thread.ts"))});
-    const answer = commentWouldBeRemoved("o/r", 7, ${commentId});
-    process.stdout.write(JSON.stringify({ removed: answer.removed, holder: answer.holder }));
-  `;
-  const proc = Bun.spawnSync({
-    cmd: [process.execPath, "-e", script],
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      ...process.env,
-      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
-      FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) }]),
-      GH_TOKEN: "fake-gh-must-be-used",
-      GITHUB_TOKEN: "fake-gh-must-be-used",
-    },
-  });
-  const out = proc.stdout.toString();
-  if (proc.exitCode !== 0) throw new Error(`the guard's read failed: ${proc.stderr.toString() || out}`);
-  return JSON.parse(out);
 }
 
 // `gh workflow run` returns nothing identifying the run it started, so it has to
@@ -546,6 +517,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       // a conclusion overrides this rule ahead of it.
       { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
+      nodeThreadRule(7, thread as NodeThreadComment[], { pullRequest: { head: HEAD, base: "main" } }),
       { match: ["repos/o/r/issues/7"], stdout: "just a body" },
       // Two projections of one pull request, so two rules: the commit and base branch
       // this validation works against, and the body the origin agent is read out of.
@@ -914,6 +886,36 @@ describe("notifyCiWaiting, through the whole script", () => {
     },
     30_000,
   );
+
+  // The command restarts CI (the validation's concurrency group cancels the one before it), so
+  // the start after CI is the one place either request is answered (#2227).
+  test("a command given while CI is awaited starts its agent once, and not the one the wait named", () => {
+    const command = { id: 11, body: "/engineer", user: { type: "User", login: "alice" } };
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: true,
+      ask: 11,
+      agents: ["reviewer", "engineer"],
+      // The comment `create_pr` writes: the hold and the request for the reviewer in one.
+      thread: [
+        {
+          id: 10,
+          body: [
+            `<!-- atomaton:hold=validation head=${HEAD} -->`,
+            AGENT_TAG.write("engineer"),
+            NEXT_TAG.write("reviewer"),
+            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: HEAD }),
+          ].join("\n"),
+          user: { type: "Bot" },
+        },
+        command,
+      ],
+      extraRules: [{ match: ["collaborators/alice/permission"], stdout: "write" }],
+    });
+    expect(v.out.next_agent).toBe("engineer");
+    // The workflow starts `next_agent`; the script starting one too would make it two.
+    expect(v.ghCalls.filter((c) => c[0] === "workflow" && c.includes("atomaton-runner.yml"))).toEqual([]);
+  });
 
   test("a head with no approval starts the named agent and no queue", () => {
     const v = runValidation({
@@ -2411,8 +2413,6 @@ jobs:
       expect(body).toContain(RATE_LIMITED);
       expect(body).toContain("atomaton:validation-refused=");
       expect(body).toContain("atomaton:ended=done");
-      const after = [...thread, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")];
-      expect(judgedByGuard(after, 701).removed).toBe(false);
     });
 
     test("a permission refusal is reported without waiting", () => {
@@ -2433,7 +2433,6 @@ jobs:
       expect(body).toContain("the required check could not be written");
       expect(body).toContain(RATE_LIMITED);
       expect(body).toContain("atomaton:ended=done");
-      expect(judgedByGuard([waiting, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")], 701).removed).toBe(false);
     }, WAIT);
 
     test("a report that cannot be posted is an error, and the workflow's step is left to try", () => {
