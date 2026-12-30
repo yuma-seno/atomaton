@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T17:52:43.589Z",
+  "generatedAt": "2026-12-30T17:58:14.233Z",
   "fullReadAt": "2026-12-30T17:10:50.986Z",
-  "runNumber": "4849",
+  "runNumber": "4851",
   "truncated": [],
   "issues": [
     {
@@ -1068,7 +1068,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-30T17:52:08Z",
           "author": {
@@ -1146,15 +1146,36 @@
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "atomaton",
+              "agent": "engineer",
               "parent": 2475,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-30T17:41:38Z",
-              "prs": []
+              "updatedAt": "2026-12-30T17:57:40Z",
+              "prs": [
+                {
+                  "number": 2482,
+                  "title": "終わりの印は起きたことだけにする（ended=waiting と to=subtree をやめ、legacyTarget を消す）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2482",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-30T17:57:36Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2477
+                  ]
+                }
+              ]
             },
             {
               "number": 2480,
@@ -2015,11 +2036,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "FAILURE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T17:48:01Z",
+              "updatedAt": "2026-12-30T17:58:09Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
