@@ -288,7 +288,7 @@ index ff9e945c73..aaedc94467 100644
  
    /**
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index 5cc31bc067..2e00037101 100644
+index 5cc31bc067..ce700356c1 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
 @@ -233,18 +233,19 @@ export const ENDED_TAG = makeCompoundTag<{
@@ -315,7 +315,16 @@ index 5cc31bc067..2e00037101 100644
      const checksSha = match[5];
      return {
        verb,
-@@ -986,26 +987,34 @@ export function isQuotation(body: string): boolean {
+@@ -976,7 +977,7 @@ export function isQuotation(body: string): boolean {
+  *
+  *   - a RESULT comment — the run ended and reported, which `post-result-comment` writes
+  *     with `atomaton:changed` beside the tag, and which the tallies count
+- *   - a `waiting` ending — the run ended inside a child-starting tool, so the node's
++ *   - a `launched` ending — the run ended inside a child-starting tool, so the node's
+  *     turn is PARKED and its work is under it, not handed to the next agent on it
+  *     (`domain/work/thread.ts`)
+  *
+@@ -986,26 +987,35 @@ export function isQuotation(body: string): boolean {
   *
   * A quotation is not a result comment either, for the reason `isQuotation` gives.
   *
@@ -328,7 +337,8 @@ index 5cc31bc067..2e00037101 100644
 - * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
 - * tag and the park's turn comment does not.
 + * A `launched` ending (and an old `waiting` one) is a run handing the node to the work under
-+ * it, unless `post-result-comment` wrote it: that writer also writes `atomaton:changed`.
++ * it. An old `waiting` one with `atomaton:changed` beside it is the exception:
++ * `post-result-comment` wrote it, as the report of a turn waiting for checks.
 + * `create_pr`'s request for a reviewer is no run's report either, and names a successor, so
 + * counting it would read as a hand-off.
   */
@@ -434,7 +444,7 @@ index fd3805c778..e8d36fbd31 100644
          ].join("\n"),
        ),
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
-index f0622a76c1..c7ea761719 100644
+index f0622a76c1..fd2545709a 100644
 --- a/src/adapters/github/thread.ts
 +++ b/src/adapters/github/thread.ts
 @@ -46,6 +46,7 @@ import {
@@ -456,7 +466,37 @@ index f0622a76c1..c7ea761719 100644
      return "";
    },
    requestedAgent: (body) => parseCommentCommand(proseOnly(body)).agent,
-@@ -498,15 +499,6 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
+@@ -440,7 +441,7 @@ export interface ThreadLock {
+   /** The claim the walk leaves open, with when its comment was written. */
+   claim?: ClaimLock;
+   /**
+-   * The park holding the turn (#208), when the newest event is a `waiting` ending.
++   * The park holding the turn (#208), when the newest event is an ending that parks (`parksTurn`).
+    *
+    * Absent is the ordinary case: a live run's thread has an `asked` or nothing newest, and
+    * a returned ending hands the turn to a person. Present with `at` unreadable is the one
+@@ -451,9 +452,8 @@ export interface ThreadLock {
+    * still names what an ending that finishes it has to answer.
+    *
+    * `awaitingChecks` says the wait is a VALIDATION's rather than an aggregation's (#937,
+-   * #965): the ending is the result comment `post-result-comment` writes for a turn that
+-   * ended holding the node for its merge's checks, told apart from a park by
+-   * `atomaton:changed` (`isResultComment`). The two waits have different lengths, so
++   * #965): the ending names the commit whose checks it waits for (`when=checks@`). The two
++   * waits have different lengths, so
+    * `stale-lock.ts` gives this one a grace of its own.
+    */
+   park?: { readonly at: string; readonly answers: number; readonly awaitingChecks: boolean };
+@@ -464,7 +464,7 @@ export interface ThreadLock {
+  *
+  * The entries must be the ones handed to `shapedThread`, in order: the claim is matched
+  * back to the entry that carries it so the time comes from the same read, and the newest
+- * `waiting` ending is what says a park holds the turn. Walking backwards and skipping
++ * ending that parks is what says a park holds the turn. Walking backwards and skipping
+  * quotations, the rule every walk in this file applies — a quotation carries the removed
+  * author's tags verbatim.
+  *
+@@ -498,24 +498,16 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
    return "";
  }
  
@@ -469,10 +509,11 @@ index f0622a76c1..c7ea761719 100644
 -  return isResultComment(body) || ENDED_TAG.readProse(body)?.checksSha !== undefined;
 -}
 -
- /** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
+-/** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
++/** The newest parking ending's time and the ask it holds open — a park's own record. */
  function newestWaiting<T extends DatedEntry>(
    entries: readonly T[],
-@@ -514,8 +506,9 @@ function newestWaiting<T extends DatedEntry>(
+ ): { at: string; answers: number; awaitingChecks: boolean } | undefined {
    for (let index = entries.length - 1; index >= 0; index -= 1) {
      const entry = entries[index]!;
      if (entry.quoted) continue;
@@ -484,7 +525,40 @@ index f0622a76c1..c7ea761719 100644
    }
    return undefined;
  }
-@@ -565,11 +558,11 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
+@@ -524,15 +516,13 @@ function newestWaiting<T extends DatedEntry>(
+  * The park a node's thread leaves standing, and the claim that took it back up — read by
+  * POSITION, not by what happens to be newest.
+  *
+- * A park is the `waiting` ending a child-starting tool writes when it ends its run
+- * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+- * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
+- * a child — the two are told apart by the writer, as `parkedOn`
+- * tells them apart.
++ * A park is an ending `parksTurn` accepts. The one a child-starting tool writes
++ * (`launched`) is collected by the aggregation that runs when the last child closes. One
++ * naming a commit (`when=checks@`) is a validation's hold on its checks
++ * (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for a child.
+  *
+  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
+- * without writing a turn event, so the `waiting` ending stays the newest EVENT while its
++ * without writing a turn event, so the parking ending stays the newest EVENT while its
+  * run works under it. And a claim is not an event, so the machinery's notices that
+  * follow the claim are not events either: the take-down of a command the parent wrote
+  * while parked (#1210) lands as the newest COMMENT, and "the newest comment is a claim"
+@@ -543,9 +533,9 @@ function newestWaiting<T extends DatedEntry>(
+  * differently — and the one fact they DO read differently is carried here rather than
+  * decided:
+  *
+- *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.
++ *   - `parked` — the newest event is a parking ending and no claim was written after it.
+  *   - `claimed` — a claim written after that ending: the claim that took the park up.
+- *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a
++ *   - `awaitingChecks` — that ending is a hold on a commit's checks, not a
+  *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
+  *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.
+  */
+@@ -565,11 +555,11 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
    for (; ending >= 0; ending -= 1) {
      const entry = comments[ending]!;
      if (entry.quoted) continue;
@@ -498,6 +572,22 @@ index f0622a76c1..c7ea761719 100644
    for (let index = ending + 1; index < comments.length; index += 1) {
      const entry = comments[index]!;
      if (entry.quoted) continue;
+@@ -583,12 +573,12 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
+  * no run of its own on top of it.
+  *
+  * The question a child's death notice asks of its parent (`adapters/github/parked-
+- * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same
+- * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.
++ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks parks the
++ * turn too and is a different wait, so `awaitingChecks` is excluded here.
+  *
+  * What it must not say "yes" to either is the ordinary shape where the park's turn has
+  * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,
+- * so the `waiting` ending stays newest while its run works. `parkReading` answers that by
++ * so the parking ending stays newest while its run works. `parkReading` answers that by
+  * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one
+  * — does not read the node as parked again.
+  *
 diff --git a/src/adapters/github/turn-comment.test.ts b/src/adapters/github/turn-comment.test.ts
 index 86c88eab70..01c49681d6 100644
 --- a/src/adapters/github/turn-comment.test.ts
@@ -1287,6 +1377,23 @@ index 075c15f3c0..25bfc9b9e8 100644
    try {
      const awaited = fromAwaited(repo, number);
      if (awaited !== "nothing") return awaited === "open" ? undefined : awaited;
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index d3f9e63549..4f9e2f6cbf 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -458,11 +458,7 @@ export function buildCommentBody(args: {
+   // what it has in common with them and nothing else.
+   const lines = [
+     AGENT_TAG.write(args.agent),
+-    // Not on a park (#1701): `waiting` beside `changed` is how the thread tells a
+-    // validation's hold from a park (`isResultComment`), so a park carrying it would
+-    // be read as "on hold for the required checks" and remove a person's comment with
+-    // that wrong reason.
+-    ...(ending.ended === "parked" ? [] : [CHANGED_TAG.write(args.changed === true ? "yes" : "no")]),
++    CHANGED_TAG.write(args.changed === true ? "yes" : "no"),
+     // How this run ended, so the thread can be asked later. `/resume` over a work tree
+     // needs to know which nodes under the one it was given were interrupted, and the
+     // alternative -- "has a saved session" -- is true of every node that ever ran.
 diff --git a/src/entrypoints/machinery/lib/post-result/ending.test.ts b/src/entrypoints/machinery/lib/post-result/ending.test.ts
 new file mode 100644
 index 0000000000..a94d8c03a5
@@ -1576,19 +1683,32 @@ index 5522d0064a..d383380a74 100644
      if (woken === "nothing" && due.kind === "resume" && !records.escalated) {
        const ask = thread.newestTurnEvent?.id ?? number;
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index 80c22956b3..4ee08b3a0d 100644
+index 80c22956b3..6d4dd625b1 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
-@@ -65,7 +65,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -57,7 +57,7 @@ const makesCompletionMention = (
+ };
+ 
+ describe("post-result-comment.ts buildCommentBody", () => {
+-  test("a park carries no `changed` tag, so it is never read as a check wait (#1701)", () => {
++  test("a park names no checks, so it is never read as a check wait (#1701)", () => {
+     const parked = buildCommentBody({
+       agent: "engineer",
+       isPullRequest: false,
+@@ -65,10 +65,8 @@ describe("post-result-comment.ts buildCommentBody", () => {
        runUrl: "http://example.com/run/1",
        output: "Merged.",
      });
 -    expect(parked).toContain("atomaton:ended=waiting");
+-    expect(parked).not.toContain("atomaton:changed");
+-    const finished = buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." });
+-    expect(finished).toContain("atomaton:changed=");
 +    expect(parked).toContain("atomaton:ended=done");
-     expect(parked).not.toContain("atomaton:changed");
-     const finished = buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." });
-     expect(finished).toContain("atomaton:changed=");
-@@ -85,16 +85,16 @@ describe("post-result-comment.ts buildCommentBody", () => {
++    expect(parked).not.toContain("when=checks@");
+   });
+ 
+   test("mentions notify when there is no directive and the chain does not continue", () => {
+@@ -85,16 +83,16 @@ describe("post-result-comment.ts buildCommentBody", () => {
    });
  
    /**
@@ -1608,7 +1728,7 @@ index 80c22956b3..4ee08b3a0d 100644
      const args = {
        agent: "reviewer",
        notify: "octocat",
-@@ -103,7 +103,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -103,7 +101,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
        output: "The required check `test` has not finished, so this merge cannot be decided.",
      };
      const body = buildCommentBody(args);
@@ -1617,7 +1737,7 @@ index 80c22956b3..4ee08b3a0d 100644
      expect(body).not.toContain("handoff");
      expect(body).not.toContain("@octocat");
      expect(makesCompletionMention(args)).toBe(false);
-@@ -160,7 +160,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -160,7 +158,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
      expect(body).toContain("\n/reviewer");
    });
  
@@ -1626,7 +1746,7 @@ index 80c22956b3..4ee08b3a0d 100644
      expect(
        buildCommentBody({
          agent: "engineer",
-@@ -169,7 +169,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -169,7 +167,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
          runUrl: "http://example.com/run/1",
          output: "Started.",
        }),
@@ -1635,7 +1755,7 @@ index 80c22956b3..4ee08b3a0d 100644
      expect(buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." })).not.toContain(
        " to=",
      );
-@@ -206,13 +206,10 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -206,13 +204,10 @@ describe("post-result-comment.ts buildCommentBody", () => {
     * The run behind #1105 dispatched another node mid-work and then handed off: the
     * runner's own ops-log read called that a park while this tag said `handoff`, so the
     * thread promised a dispatch that had been dropped. Work open under the node is the
@@ -1652,7 +1772,7 @@ index 80c22956b3..4ee08b3a0d 100644
      const parked = buildCommentBody({
        agent: "engineer",
        notify: "octocat",
-@@ -220,7 +217,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -220,7 +215,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
        runUrl: "http://example.com/run/1",
        output: "Opened PR #9. Running CI.",
      });
@@ -1661,7 +1781,7 @@ index 80c22956b3..4ee08b3a0d 100644
      expect(parked).not.toContain("handoff");
      // A park beats the directive beside it (`endingOf`): the child is already running,
      // so the thread's ball is the machinery's and not a successor agent's.
-@@ -242,12 +239,11 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -242,12 +237,11 @@ describe("post-result-comment.ts buildCommentBody", () => {
  
    /**
     * And the park is the PULL REQUEST too, which is the shape a leaf issue is in (#1145
@@ -1678,7 +1798,7 @@ index 80c22956b3..4ee08b3a0d 100644
      const body = buildCommentBody({
        agent: "engineer",
        notify: "octocat",
-@@ -255,7 +251,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+@@ -255,7 +249,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
        runUrl: "http://example.com/run/1",
        output: "Opened PR #9. Running CI.",
      });
@@ -1687,7 +1807,7 @@ index 80c22956b3..4ee08b3a0d 100644
      expect(body).not.toContain("@octocat");
    });
  
-@@ -1247,7 +1243,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1247,7 +1241,7 @@ describe("post-result-comment.ts main", () => {
          {
            cwd: dir,
            env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -1696,7 +1816,7 @@ index 80c22956b3..4ee08b3a0d 100644
          },
        );
        expect(r.status).toBe(0);
-@@ -1488,7 +1484,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1488,7 +1482,7 @@ describe("post-result-comment.ts main", () => {
              {
                match: ["api", "repos/owner/repo/issues/4/comments"],
                stdout: JSON.stringify([
@@ -1705,7 +1825,7 @@ index 80c22956b3..4ee08b3a0d 100644
                ]),
              },
              { match: ["api", "repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open", labels: [] }) },
-@@ -2777,7 +2773,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2777,7 +2771,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     * comment is written. It used to be `--open-under` from a step of its own, read before
     * this one and therefore before the comment existed.
     */
@@ -1714,7 +1834,7 @@ index 80c22956b3..4ee08b3a0d 100644
      const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
      try {
        writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
-@@ -2832,11 +2828,10 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2832,11 +2826,10 @@ describe("post-result-comment.ts on a hard crash", () => {
        expect(r.status, r.stderr).toBe(0);
        const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
        const body = postedBody(posted);
@@ -1730,7 +1850,7 @@ index 80c22956b3..4ee08b3a0d 100644
        expect(body).not.toContain("@octocat");
        expect(body).not.toContain("No agent runs next");
      } finally {
-@@ -3287,7 +3282,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+@@ -3287,7 +3280,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
      const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
      expect(r.status, r.stderr).toBe(0);
      expect(r.post, "the park is written").toHaveLength(1);
@@ -2244,3 +2364,51 @@ index 330a10e8af..bc4b3328b0 100644
      expect(endingOn(standing).ended).toBe("awaiting-checks");
      expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
    });
+diff --git a/tests/e2e/parked-issue-result.e2e.test.ts b/tests/e2e/parked-issue-result.e2e.test.ts
+index 305c900e84..c95dbe5ebe 100644
+--- a/tests/e2e/parked-issue-result.e2e.test.ts
++++ b/tests/e2e/parked-issue-result.e2e.test.ts
+@@ -1,17 +1,16 @@
+ /**
+  * parked-issue-result.e2e.test.ts — the result comment of an issue parked on its open,
+- * launched child is a park, not a hold on the required checks (#1701).
++ * launched child is not a hold on the required checks (#1701).
+  *
+- * The real `post-result-comment.ts` runs against the fake `gh`. A `waiting` ending beside
+- * `atomaton:changed` is what the thread reads as a validation's hold
+- * (`isResultComment`), and it removed a person's `!resume` with "the required checks
+- * run" on an issue that has no checks.
++ * The real `post-result-comment.ts` runs against the fake `gh`. A park read as a check
++ * wait removed a person's `!resume` with "the required checks run" on an issue that has
++ * no checks.
+  */
+ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { isResultComment } from "../../src/adapters/github/tags.ts";
++import { ENDED_TAG, parksTurn } from "../../src/adapters/github/tags.ts";
+ import { postedBody, runWithFakeGh, scriptPath, linkHistoryRule, type FakeGhRule } from "../../src/entrypoints/machinery/testing/harness.ts";
+ 
+ /** One open child, started by an agent: the work a parent parks on. */
+@@ -50,7 +49,7 @@ const OPEN_LAUNCHED_CHILD: FakeGhRule[] = [
+ ];
+ 
+ describe("E2E: result comment of an issue parked on an open child", () => {
+-  test("says `waiting`, and is not a result comment a check wait is read from", () => {
++  test("says `done`, and nothing in it is read as a check wait", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-result-"));
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "Merged the parent branch in.");
+@@ -68,8 +67,9 @@ describe("E2E: result comment of an issue parked on an open child", () => {
+       );
+       expect(r.status).toBe(0);
+       const body = postedBody(r.ghCalls.find((call) => postedBody(call).includes("_run by")));
+-      expect(body).toContain("atomaton:ended=waiting");
+-      expect(isResultComment(body), "a park is not a validation's hold").toBe(false);
++      expect(body).toContain("atomaton:ended=done");
++      expect(ENDED_TAG.readProse(body)?.checksSha, "a park is not a validation's hold").toBeUndefined();
++      expect(parksTurn(body)).toBe(false);
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+     }
