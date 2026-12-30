@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T14:54:29.556Z",
+  "generatedAt": "2026-12-30T14:55:53.262Z",
   "fullReadAt": "2026-12-30T14:15:01.446Z",
-  "runNumber": "4811",
+  "runNumber": "4814",
   "truncated": [],
   "issues": [
     {
@@ -445,11 +445,794 @@
       ]
     },
     {
+      "number": 2146,
+      "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2146",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T07:09:13Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2466,
+          "title": "summary の閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待つ呼び出しを直す（#2146 の追加）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2466",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T14:29:40Z",
+          "prs": [
+            {
+              "number": 2470,
+              "title": "閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待てる不具合を直す (#2466)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2470",
+              "state": "OPEN",
+              "turnState": "running",
+              "draft": false,
+              "checks": "FAILURE",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:54:39Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2466
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2437,
+          "title": "未完了で返す・開き直すための、エージェントへの指示と文書（#2146 の 4/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2437",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T14:16:28Z",
+          "prs": [
+            {
+              "number": 2469,
+              "title": "docs: 未完了で返す・開き直すための指示と文書 (#2437)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2469",
+              "state": "OPEN",
+              "turnState": "running",
+              "draft": false,
+              "checks": "PENDING",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:55:34Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "issues": [
+                2437
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2435,
+          "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2435",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T13:35:30Z",
+          "prs": [
+            {
+              "number": 2460,
+              "title": "launch_sub_agent の reopen_note で未完了の子を開き直す (#2435)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2460",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T13:38:55Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2435
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2436,
+          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T12:23:08Z",
+          "prs": [
+            {
+              "number": 2458,
+              "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2458",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T12:17:25Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2436
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2434,
+          "title": "未完了の記録と return_to_parent、親の読み取りと関門、後片付けの除外（#2146 の 1/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2434",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T10:18:20Z",
+          "prs": [
+            {
+              "number": 2443,
+              "title": "未完了の子を親へ返す return_to_parent と、親の読み取り・関門・後片付けの除外（#2146 の 1/4）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2443",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:12:35Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2434
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 5
+      },
+      "updatedAt": "2026-12-30T13:52:53Z",
+      "prs": []
+    },
+    {
+      "number": 2217,
+      "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2217",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T08:26:11Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2448,
+          "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2448",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T13:54:48Z",
+          "prs": [
+            {
+              "number": 2467,
+              "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2467",
+              "state": "OPEN",
+              "turnState": "running",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:43:36Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2448
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2449,
+          "title": "GitHub 部品化 6/6：残りの書き込みを部品に寄せ、書き込み関数の import を部品だけにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2449",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T08:32:22Z",
+          "prs": []
+        },
+        {
+          "number": 2447,
+          "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2447",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T13:18:36Z",
+          "prs": [
+            {
+              "number": 2465,
+              "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2465",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T13:13:40Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2447
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2446,
+          "title": "GitHub 部品化 3/6：ラベルの付け外しを部品に寄せる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2446",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T11:57:11Z",
+          "prs": [
+            {
+              "number": 2462,
+              "title": "GitHub 部品化 3/6：ラベルの付け外しを部品に寄せる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2462",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T11:52:02Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2446
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2445,
+          "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2445",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T10:32:00Z",
+          "prs": [
+            {
+              "number": 2454,
+              "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2454",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:26:52Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2445
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2444,
+          "title": "GitHub 部品化 1/6：コメント投稿を部品に寄せ、書き込み関数の import を縛る土台を作る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2444",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T09:26:14Z",
+          "prs": [
+            {
+              "number": 2451,
+              "title": "コメントの書き込みを ops/comment.ts に寄せ、書き込み関数の import を一覧で固定する（部品化 1/6）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2451",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T09:20:31Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2444
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 4,
+        "total": 6
+      },
+      "updatedAt": "2026-12-30T13:36:38Z",
+      "prs": []
+    },
+    {
+      "number": 2148,
+      "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2148",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T07:09:12Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2439,
+          "title": "凍結中は仕組みが何も書かないように、すべての入口に関門を置く（#2148 の 2/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2439",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T14:02:01Z",
+          "prs": [
+            {
+              "number": 2468,
+              "title": "凍結中は仕組みが何も書かないように、すべての入口に関門を置く (#2439)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2468",
+              "state": "OPEN",
+              "turnState": "running",
+              "draft": false,
+              "checks": "PENDING",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:53:21Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "issues": [
+                2439
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2441,
+          "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる（#2148 の 4/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2441",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T11:51:42Z",
+          "prs": []
+        },
+        {
+          "number": 2440,
+          "title": "!freeze と !unfreeze を足し、凍結時に動いていた葉だけを戻す（#2148 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2440",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T11:51:34Z",
+          "prs": []
+        },
+        {
+          "number": 2438,
+          "title": "止めの判定を 1 つの関数 treeHold にまとめ、!stop の停止が run の終わりで解けないようにする（#2148 の 1/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2438",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T11:46:57Z",
+          "prs": [
+            {
+              "number": 2457,
+              "title": "停止の解け方の 2 つの規則をテストで固定する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2457",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T11:27:02Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2438
+              ]
+            },
+            {
+              "number": 2450,
+              "title": "`!stop` の停止が run の終わりで解けないようにし、止めの判定を `treeHold` にまとめる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2450",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:15:07Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2438
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 4
+      },
+      "updatedAt": "2026-12-30T12:05:01Z",
+      "prs": []
+    },
+    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
       "state": "running",
-      "subtreeState": "needs",
+      "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -475,7 +1258,7 @@
           "title": "段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2350",
           "state": "running",
-          "subtreeState": "needs",
+          "subtreeState": "running",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -1089,13 +1872,13 @@
               "title": "段 2: 番の読み手を standNode に移す (#2350)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2471",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T14:49:13Z",
+              "updatedAt": "2026-12-30T14:55:29Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1195,789 +1978,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
-      "prs": []
-    },
-    {
-      "number": 2146,
-      "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2146",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T07:09:13Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2466,
-          "title": "summary の閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待つ呼び出しを直す（#2146 の追加）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2466",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T14:29:40Z",
-          "prs": [
-            {
-              "number": 2470,
-              "title": "閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待てる不具合を直す (#2466)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2470",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "FAILURE",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T14:53:57Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2466
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2437,
-          "title": "未完了で返す・開き直すための、エージェントへの指示と文書（#2146 の 4/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2437",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T14:16:28Z",
-          "prs": [
-            {
-              "number": 2469,
-              "title": "docs: 未完了で返す・開き直すための指示と文書 (#2437)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2469",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "PENDING",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T14:50:52Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "issues": [
-                2437
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2435,
-          "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2435",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T13:35:30Z",
-          "prs": [
-            {
-              "number": 2460,
-              "title": "launch_sub_agent の reopen_note で未完了の子を開き直す (#2435)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2460",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T13:38:55Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2435
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2436,
-          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T12:23:08Z",
-          "prs": [
-            {
-              "number": 2458,
-              "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2458",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T12:17:25Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2436
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2434,
-          "title": "未完了の記録と return_to_parent、親の読み取りと関門、後片付けの除外（#2146 の 1/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2434",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:18:20Z",
-          "prs": [
-            {
-              "number": 2443,
-              "title": "未完了の子を親へ返す return_to_parent と、親の読み取り・関門・後片付けの除外（#2146 の 1/4）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2443",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T10:12:35Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2434
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 5
-      },
-      "updatedAt": "2026-12-30T13:52:53Z",
-      "prs": []
-    },
-    {
-      "number": 2217,
-      "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2217",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T08:26:11Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2448,
-          "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2448",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T13:54:48Z",
-          "prs": [
-            {
-              "number": 2467,
-              "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2467",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "PENDING",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T14:43:36Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2448
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2449,
-          "title": "GitHub 部品化 6/6：残りの書き込みを部品に寄せ、書き込み関数の import を部品だけにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2449",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T08:32:22Z",
-          "prs": []
-        },
-        {
-          "number": 2447,
-          "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2447",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T13:18:36Z",
-          "prs": [
-            {
-              "number": 2465,
-              "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2465",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T13:13:40Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2447
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2446,
-          "title": "GitHub 部品化 3/6：ラベルの付け外しを部品に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2446",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T11:57:11Z",
-          "prs": [
-            {
-              "number": 2462,
-              "title": "GitHub 部品化 3/6：ラベルの付け外しを部品に寄せる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2462",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T11:52:02Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2446
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2445,
-          "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2445",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:32:00Z",
-          "prs": [
-            {
-              "number": 2454,
-              "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2454",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T10:26:52Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2445
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2444,
-          "title": "GitHub 部品化 1/6：コメント投稿を部品に寄せ、書き込み関数の import を縛る土台を作る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2444",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T09:26:14Z",
-          "prs": [
-            {
-              "number": 2451,
-              "title": "コメントの書き込みを ops/comment.ts に寄せ、書き込み関数の import を一覧で固定する（部品化 1/6）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2451",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T09:20:31Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2444
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 4,
-        "total": 6
-      },
-      "updatedAt": "2026-12-30T13:36:38Z",
-      "prs": []
-    },
-    {
-      "number": 2148,
-      "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2148",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T07:09:12Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2439,
-          "title": "凍結中は仕組みが何も書かないように、すべての入口に関門を置く（#2148 の 2/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2439",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2148,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T14:02:01Z",
-          "prs": [
-            {
-              "number": 2468,
-              "title": "凍結中は仕組みが何も書かないように、すべての入口に関門を置く (#2439)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2468",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "PENDING",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T14:53:21Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "issues": [
-                2439
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2441,
-          "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる（#2148 の 4/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2441",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2148,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T11:51:42Z",
-          "prs": []
-        },
-        {
-          "number": 2440,
-          "title": "!freeze と !unfreeze を足し、凍結時に動いていた葉だけを戻す（#2148 の 3/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2440",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2148,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T11:51:34Z",
-          "prs": []
-        },
-        {
-          "number": 2438,
-          "title": "止めの判定を 1 つの関数 treeHold にまとめ、!stop の停止が run の終わりで解けないようにする（#2148 の 1/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2438",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2148,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T11:46:57Z",
-          "prs": [
-            {
-              "number": 2457,
-              "title": "停止の解け方の 2 つの規則をテストで固定する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2457",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T11:27:02Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2438
-              ]
-            },
-            {
-              "number": 2450,
-              "title": "`!stop` の停止が run の終わりで解けないようにし、止めの判定を `treeHold` にまとめる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2450",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T10:15:07Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2438
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 4
-      },
-      "updatedAt": "2026-12-30T12:05:01Z",
       "prs": []
     },
     {
