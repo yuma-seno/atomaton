@@ -124,12 +124,18 @@ export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
 
 /**
  * `recordStandingOn`, and whose turn the node is by `standNode`, from the one query. For a
- * run writing its own ending: `endingRun` counts as over, not as a run that is coming.
+ * run writing or watching an ending: `endingRun` counts as over, not as a run that is coming.
+ * `turn` is judged when first read, because judging may read runs and children.
  */
 export function recordAndTurnOn(source: ThreadStandingSource, endingRun: number): { standing: ThreadStanding; turn: Standing } {
   const read = readNodeSnapshot(source.repo, Number(source.number));
-  const turn = standFound(source.repo, read.read ? read.found : { why: read.why }, { endingRun });
-  return { standing: recordFrom(source, read), turn };
+  let turn: Standing | undefined;
+  return {
+    standing: recordFrom(source, read),
+    get turn() {
+      return (turn ??= standFound(source.repo, read.read ? read.found : { why: read.why }, { endingRun }));
+    },
+  };
 }
 
 function recordFrom(source: ThreadStandingSource, read: NodeSnapshotRead): ThreadStanding {

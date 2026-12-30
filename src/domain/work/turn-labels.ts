@@ -65,6 +65,8 @@ export type TurnLabelPhase = "running" | "with-person" | "waiting-for-retry" | "
 export type TurnLabelAct =
   /** A run took the turn: its claim may be newer than anything a read has seen yet. */
   | "taking"
+  /** The thread names a claim, and the caller has established that its run is over. */
+  | "claim-over"
   /** The caller is handing the turn back: the word it just wrote may not be read yet. */
   | "giving-back"
   /** Nothing but the thread speaks: the labels should say what it says. */
@@ -127,6 +129,9 @@ export function projectTurnLabels(
       );
     case "reconciling":
       return reconciled(standing, retry);
+    case "claim-over":
+      // The caller's word that the claim's run is over.
+      return stopped(standing, retry) ?? handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working");
   }
 }
 

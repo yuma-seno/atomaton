@@ -159,6 +159,7 @@
  *
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
+import type { Standing } from "../../domain/work/node-standing.ts";
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
@@ -189,7 +190,7 @@ import {
 import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { runUrlOf } from "./lib/run-url.ts";
-import { standingBeside, recordStandingOn } from "./lib/thread-standing.ts";
+import { standingBeside, recordAndTurnOn } from "./lib/thread-standing.ts";
 
 export interface ReconcileRunEndingArgs {
   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
@@ -487,10 +488,11 @@ function watchEnding(args: {
   kind: RunKind;
   values: { conclusion?: string; "started-at"?: string };
   standing: ReadableStanding;
+  turn: () => Standing;
   /** The run listing, read once for this watch whichever judgment asks first. */
   runs: () => LiveRunListing;
 }): boolean {
-  const { repo, number, watchRunId, titledAgent, kind, values, standing, runs } = args;
+  const { repo, number, watchRunId, titledAgent, kind, values, standing, turn, runs } = args;
 
   // The gate, one rule for every watched run (#285): the thread says who took the
   // turn and who reported, both by run id. Claimed and unreported is the whole
@@ -542,7 +544,7 @@ function watchEnding(args: {
   // here: no notice, no mention, and the labels follow the projection. Anything else — the
   // budget spent, a person's decision, a run that did not end `failure` — is told as before.
   if ((values.conclusion ?? "").trim() === "failure") {
-    const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, runs);
+    const facts = strandedRetryFacts(repo, number, watchRunId, standing, turn, runs);
     if (facts !== undefined && restartDecision(facts).action === "restart") {
       console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
       return false;
@@ -641,7 +643,9 @@ function main(): void {
   // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
   // failed read is the one thing this script refuses to guess past — "no ending" drawn
   // from an unreadable thread would post a notice beside a run that may have reported fine.
-  const standing = recordStandingOn({ repo, number });
+  const judged = recordAndTurnOn({ repo, number }, watchRunId);
+  const { standing } = judged;
+  const turn = () => judged.turn;
   if (!standing.readable) {
     console.error(
       `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,
@@ -654,7 +658,7 @@ function main(): void {
   let listing: LiveRunListing | undefined;
   const runs = (): LiveRunListing => (listing ??= listLiveRuns(repo));
 
-  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, runs });
+  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, turn, runs });
 
   // The one exit that moves the labels, whatever the watch did above — a path that stops
   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
@@ -668,40 +672,35 @@ function main(): void {
     applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, repo, String(number));
     return;
   }
-  const move = reconciledMove(repo, number, standing, runs);
+  const move = reconciledMove(repo, number, watchRunId, standing, turn, runs);
   if (move.write) applyTurnLabels(move.phase, repo, String(number));
   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 }
 
 /**
- * The labels the thread asks for once the watch wrote nothing, over the read the watch
- * judged on.
- *
- * Nothing was written between that read and this one, so reading the thread, the node's
- * closure and its children again would answer the same question twice. The facts beside
- * the thread are read where the projection consults them, and nowhere else:
- *
- *   - a run's life only for a turn an agent claimed — the one holder whose labels depend
- *     on whether the run is still there (`claimed` in `domain/work/turn-labels.ts`);
- *   - the children only when the answer is a hand-back to a person, the one move a child
- *     still working changes (#1850). Every other phase is decided without them, so the
- *     projection is asked first without and, on a hand-back, again with them.
- *
- * A comment that only routes a person's words, or a thread nothing ever started on, is
- * judged on the thread alone — no run listing and no link reads.
+ * The labels for a watch that wrote nothing. Whether a claimed turn's run is still there is
+ * `turn`'s answer (`standNode`, where the watched run counts as over). The children are read
+ * only when the answer is a hand-back to a person, the one move an open child changes (#1850).
  */
 function reconciledMove(
   repo: string,
   number: number,
+  watchRunId: number,
   standing: ReadableStanding,
+  turn: () => Standing,
   runs: () => LiveRunListing,
 ): TurnLabelMove {
-  const read =
-    standing.holder === "agent" ? standingBeside(standing, { repo, number, runLiveness: true, runListing: runs() }) : standing;
-  const retry = strandedRetryFacts(repo, { number, state: "open" }, read, runs);
-  const move = projectTurnLabels(read, "reconciling", retry);
+  const claimed = standing.holder === "agent" && !standing.nodeClosed;
+  if (claimed) {
+    const judged = turn();
+    if (judged.kind === "unreadable") return { write: false, why: `whose turn it is could not be read (${judged.why})` };
+    if (judged.turn.holder === "machine") return { write: true, phase: "running", why: "a run holds the turn or is coming" };
+  }
+  const act = claimed ? "claim-over" : "reconciling";
+  const retry = strandedRetryFacts(repo, number, watchRunId, standing, turn, runs);
+  const move = projectTurnLabels(standing, act, retry);
   if (!move.write || move.phase !== "with-person") return move;
-  return projectTurnLabels(standingBeside(read, { repo, number, siblings: true }), "reconciling", retry);
+  return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), act, retry);
 }
 
 if (import.meta.main) main();
