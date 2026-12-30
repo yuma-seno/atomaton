@@ -695,6 +695,13 @@ function reconciledMove(
     retry: () => strandedRetryFacts(repo, number, watchRunId, standing, turn, runs),
   });
   if (!move.write || move.phase !== "with-person") return move;
+  // A request the record reads as open and `standNode` drops (a command from somebody who
+  // cannot write): copying it needs the children read, two calls this watch did not make
+  // before. The patrol, which reads them anyway, sets the labels.
+  const judged = turn();
+  if (standing.holder === "machine" && judged.kind === "settled" && judged.turn.holder === "person" && judged.due.kind === "nothing") {
+    return { write: false, why: "nobody will act on the open request; the patrol copies that onto the labels" };
+  }
   return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), "giving-back");
 }
 

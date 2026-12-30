@@ -17,15 +17,6 @@ import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
 import { patrolRecords, restartFacts, workingUnderOf } from "./restart-facts.ts";
 
 /**
- * One comment as the walks read it, shaped away or not: the standing thread drops a
- * person's command written under a wait, and the judgement can name one once the wait is dead.
- */
-function commentEntry(repo: string, number: number, id: number) {
-  const comment = listComments(repo, number).find((entry) => entry.id === id);
-  return comment === undefined ? undefined : shapeComment(comment);
-}
-
-/**
  * What the patrol would judge about the request `standNode` found stranded, for a caller that
  * is deciding the labels or whether to tell a person. `undefined` where the patrol would not
  * restart it at all. `endingRun` is not counted as a live run.
@@ -77,12 +68,17 @@ export function restartFactsForAsk(
   cancelled = false,
 ): RestartFacts | undefined {
   if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
-  const entry = commentEntry(repo, number, ask);
-  if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
+  // Not from `standing.comments`: it drops a person's command written under a wait, and the
+  // judgement can name one once the wait is dead.
+  const raw = listComments(repo, number);
+  const comment = raw.find((candidate) => candidate.id === ask);
+  if (comment === undefined) return undefined;
+  const entry = shapeComment(comment);
+  if (!readers.requestedAgent(entry.body)) return undefined;
   if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
   const records = patrolRecords(standing.comments);
   if (records.escalated) return undefined;
   let listing: LiveRunListing | undefined;
-  const facts = restartFacts(listComments(repo, number), false, number, ask, records, () => (listing ??= listLiveRuns(repo)));
+  const facts = restartFacts(raw, false, number, ask, records, () => (listing ??= listLiveRuns(repo)));
   return cancelled ? { ...facts, runOutcome: { kind: "cancelled", url: "" } } : facts;
 }

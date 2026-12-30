@@ -690,6 +690,13 @@ describe("reconcile-run-ending.ts", () => {
       expect(nodeReads(r)).toHaveLength(1);
     });
 
+    test("a command nobody will act on leaves the labels to the patrol: no link reads, no write", () => {
+      const r = run(argv(COMMENT_RUN), rulesFor({ comments: [command("/reviewer", ASK)], wearing: ["atomaton/waiting-for-person"] }));
+      expect(r.status).toBe(0);
+      expect(linkReads(r)).toEqual([]);
+      expect(labelWrites(r)).toEqual([]);
+    });
+
     test("a node wearing the wrong label is still moved, and the move read back", () => {
       const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT)), command("thanks", 70)];
       const r = run(argv(COMMENT_RUN), rulesFor({ comments, wearing: ["atomaton/in-progress"] }));
