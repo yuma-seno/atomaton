@@ -130150,6 +130150,59 @@
       ]
     },
     {
+      "path": "sessions/issue-2286/reviewer.json",
+      "agent": "reviewer",
+      "messages": 86,
+      "calls": 35,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "testing",
+        "object-design",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "load_skill": 4,
+        "get_pr_reviews": 1,
+        "grep": 4,
+        "read": 21,
+        "delegate_readonly_large": 2,
+        "check_merge_readiness": 1,
+        "merge_pr": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-30T10:50:37Z",
+          "ended": "2026-12-30T10:53:42Z",
+          "seconds": 185,
+          "ended_because": "completed",
+          "messages": 86,
+          "compactions": 0,
+          "iterations": 14,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 2
+            },
+            "files_readonly": {
+              "grep": 4,
+              "read": 21
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1,
+              "merge_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2293/atomaton.json",
       "agent": "atomaton",
       "messages": 66,
@@ -145025,6 +145078,32 @@
       ]
     },
     {
+      "path": "sessions/issue-2435/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2435/archive/engineer-2.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-2438/archive/engineer-1.json",
       "agent": "engineer",
       "messages": 3,
@@ -145701,6 +145780,19 @@
     },
     {
       "path": "sessions/issue-2453/archive/engineer-3.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2453/archive/engineer-4.json",
       "agent": "engineer",
       "messages": 3,
       "calls": 0,
