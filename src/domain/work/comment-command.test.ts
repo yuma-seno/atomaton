@@ -123,16 +123,16 @@ describe("parseCommentCommand", () => {
   });
 });
 
-/**
- * The spellings a model's markdown gives a bare command. The reader of an agent's
- * output tolerates them, so the refusal has to see the same lines.
- */
 describe("the freeze commands", () => {
   test("!freeze and !unfreeze are control commands", () => {
     expect([parseCommentCommand("!freeze").control, parseCommentCommand("!unfreeze").control] as string[]).toEqual(["freeze", "unfreeze"]);
   });
 });
 
+/**
+ * The spellings a model's markdown gives a bare command. The reader of an agent's
+ * output tolerates them, so the refusal has to see the same lines.
+ */
 describe("lineForms", () => {
   test("a bare line is itself", () => {
     expect(lineForms("/engineer")).toEqual(["/engineer"]);

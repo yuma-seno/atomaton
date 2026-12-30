@@ -35,6 +35,7 @@ describe("agentAfterUnfreeze", () => {
     expect(
       after({
         handoffNeverStarted: [marker, claim, handoff],
+        handedOffWithoutNoticingTheStop: [marker, claim, frozen, handoff],
         handoffAlreadyTaken: [marker, claim, handoff, { id: 12, tookAsk: 11 }],
         waitingForChildren: [marker, claim, { id: 11, ended: { verb: "waiting", answers: 1, to: "subtree" } }],
         backWithAPerson: [marker, claim, { id: 11, ended: { verb: "done", answers: 1, to: "person" } }],
@@ -42,6 +43,7 @@ describe("agentAfterUnfreeze", () => {
       }),
     ).toEqual({
       handoffNeverStarted: "reviewer",
+      handedOffWithoutNoticingTheStop: "reviewer",
       handoffAlreadyTaken: "nobody",
       waitingForChildren: "nobody",
       backWithAPerson: "nobody",

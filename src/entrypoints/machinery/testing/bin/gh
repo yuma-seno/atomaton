@@ -43,6 +43,7 @@
  * process and the log is the only state they share.
  */
 import { labelWrites, type LabelWrite } from "../label-writes.ts";
+import { commentWrites } from "../harness.ts";
 
 const args = process.argv.slice(2);
 
@@ -69,6 +70,7 @@ interface Rule {
   static?: boolean;
   writes?: { name: string; from: string }[];
   echoLastBody?: boolean;
+  appendPosted?: number;
 }
 
 /** The body of the most recent write in the log — what a read-back rule answers with. */
@@ -230,6 +232,19 @@ function withLabelEdits(argv: string[], history: string[][], body: string): stri
   return JSON.stringify(parsed);
 }
 
+/** A thread's listing with what the run has posted on `number` so far after it. */
+function withPosted(number: number, listing: string): string {
+  const posted = commentWrites(history.slice(0, -1))
+    .filter((write) => Number(write.number) === number)
+    .map((write, i) => ({
+      id: 555 + i,
+      body: write.body,
+      created_at: new Date().toISOString(),
+      user: { type: "Bot", login: "github-actions[bot]" },
+    }));
+  return JSON.stringify([...(JSON.parse(listing) as unknown[]), ...posted]);
+}
+
 const found = rules.find(matches);
 if (found) {
   if (found.writes?.length) {
@@ -240,7 +255,8 @@ if (found) {
     mkdirSync(into, { recursive: true });
     for (const file of found.writes) copyFileSync(file.from, join(into, file.name));
   }
-  const body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
+  let body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
+  if (found.appendPosted !== undefined) body = withPosted(found.appendPosted, body);
   // A read-back is a `--jq` read, which `withLabelEdits` leaves alone; the two answers
   // compose rather than competing.
   const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);

@@ -63,7 +63,7 @@ export function treeRules({ threads, children }: FakeTree): FakeGhRule[] {
     })),
     ...numbers.flatMap((n) => [
       { match: ["api", `issues/${n}/comments`, "POST"], stdout: "555" },
-      { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify(threads[n]) },
+      { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify(threads[n]), appendPosted: n },
       { match: ["api", `repos/o/r/issues/${n}`], stdout: '{"state":"open","body":"","labels":[]}' },
     ]),
     { match: ["pr", "list"], stdout: "[]" },
