@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T07:40:08.042Z",
+  "generatedAt": "2026-12-30T07:43:26.545Z",
   "fullReadAt": "2026-12-30T07:12:50.932Z",
   "runNumber": "4719",
   "truncated": [],
@@ -425,14 +425,112 @@
         "login": "yuma-seno",
         "at": "2026-12-30T07:09:12Z"
       },
-      "agent": "architect",
+      "agent": "atomaton",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 2438,
+          "title": "止めの判定を 1 つの関数 treeHold にまとめ、!stop の停止が run の終わりで解けないようにする（#2148 の 1/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2438",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T07:42:47Z",
+          "prs": []
+        },
+        {
+          "number": 2441,
+          "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる（#2148 の 4/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2441",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T07:42:27Z",
+          "prs": []
+        },
+        {
+          "number": 2440,
+          "title": "!freeze と !unfreeze を足し、凍結時に動いていた葉だけを戻す（#2148 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2440",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T07:42:19Z",
+          "prs": []
+        },
+        {
+          "number": 2439,
+          "title": "凍結中は仕組みが何も書かないように、すべての入口に関門を置く（#2148 の 2/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2439",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T07:42:12Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 4
       },
-      "updatedAt": "2026-12-30T07:39:41Z",
+      "updatedAt": "2026-12-30T07:42:52Z",
       "prs": []
     },
     {
