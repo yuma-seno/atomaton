@@ -241,7 +241,7 @@ export type WrapUp =
  * come to a different conclusion about a thread than the readers that will act on it.
  */
 export function wrapUpHandover(args: {
-  /** The thread's comment bodies, oldest first — the same list `turnEvents` folds. */
+  /** The thread's comment bodies, oldest first — the same list `shapedThread`'s events fold. */
   readonly bodies: readonly string[];
   readonly readers: HandoverReaders;
   /** The ask the run was dispatched for, or `0` when it had no comment to name. */

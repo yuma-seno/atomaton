@@ -5,7 +5,6 @@ import {
   latestRequest,
   shapedThread,
   verdictHold,
-  turnEvents,
   runComing,
   type IdentifiedComment,
   type ThreadEntry,
@@ -71,7 +70,8 @@ const readersStubs: Omit<TurnReaders, "request" | "now"> = {
 };
 const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
-const events = (bodies: string[]) => turnEvents(bodies, readers);
+/** The turn events a thread folds to, read off the shaping of its comments. */
+const events = (bodies: string[]) => shapedThread(bodies.map((body) => machine(body)), readers).events;
 
 /** A person's comment, or the machinery's, as the shaping needs them. */
 const human = (body: string): ThreadEntry => ({ body, isHuman: true });
@@ -86,7 +86,7 @@ const at = (entry: ThreadEntry): IdentifiedComment => ({ id: nextCommentId++, ..
 const humanAt = (body: string): IdentifiedComment => at(human(body));
 const machineAt = (body: string): IdentifiedComment => at(machine(body));
 
-describe("turnEvents", () => {
+describe("the turn events a thread folds to", () => {
   test("a person's command is the node being handed to an agent", () => {
     expect(events(["/engineer"])).toEqual(["asked"]);
   });

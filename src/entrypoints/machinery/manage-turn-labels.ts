@@ -42,17 +42,12 @@
  * no labels and logs the why: the newer flow that took the turn left the state it wants,
  * and that state is what stays.
  *
- * What the `reconciling` act reads that the others do not:
+ * `reconciling` does not project: it copies `standNode`'s answer (`labelPhase`), read with
+ * the run of `--run-id` counted as over. A stopped request is put to the patrol's own
+ * `restartDecision`, and the children are read only where the answer is a person's.
  *
- *   - The node's closure, because a closed node's turn is nobody's and the projection
- *     answers `closed` itself (#352).
- *   - The run liveness of the claim the thread leaves open, because "is the run that
- *     holds the turn still there" is the run infrastructure's fact and never the
- *     thread's — the boundary #1122 drew. A read that could not be made decides nothing,
- *     which is how a label is not moved over a state nobody measured.
- *
- * The two acts that name a side do not read either: a closed node is `applyTurnLabels`'
- * own bend at the write (#352), and the run holding the turn is the caller's own claim.
+ * The two acts that name a side leave closure to `applyTurnLabels`' bend at the write
+ * (#352), and the run holding the turn is the caller's own claim.
  *
  * Usage:
  *   manage-turn-labels.ts --act taking|giving-back|reconciling|closing --number N
@@ -60,9 +55,10 @@
  */
 import { parseArgs } from "node:util";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordAndTurnOn, standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
+import { patrolRecords } from "./lib/restart-facts.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { projectTurnLabels, type TurnLabelAct } from "../../domain/work/turn-labels.ts";
+import { labelPhase, projectTurnLabels, type TurnLabelAct, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { restartFactsForAsk } from "./lib/stranded-retry.ts";
 
@@ -97,8 +93,31 @@ export interface ManageTurnLabelsArgs {
 
 export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
 
-/** The acts a workflow step may name. `claim-over` rests on a read only its caller has made. */
+/** The acts a workflow step may name. */
 const ACTS = ["taking", "giving-back", "reconciling", "closing"] as const;
+
+/**
+ * `standNode`'s answer for the node, as labels. A caller that names the request it was
+ * started for (`ask`) may be a run still inside its failing job: the patrol will restart
+ * that request unless a person decided otherwise, so it is judged by the same
+ * `restartDecision`.
+ */
+function copiedFromStanding(repo: string, number: number, ask: number, runId: number, cancelled: boolean): TurnLabelMove {
+  const { standing, turn } = recordAndTurnOn({ repo, number }, runId);
+  if (!standing.readable) return { write: false, why: "the thread could not be read, so nobody can say whose turn this is" };
+  const move = labelPhase({
+    open: !standing.nodeClosed,
+    standing: turn,
+    thread: standing,
+    escalated: patrolRecords(standing.comments).escalated,
+    retry: (_, due) => {
+      const stopped = ask > 0 ? ask : due.kind === "redispatch" ? due.ask : 0;
+      return restartFactsForAsk(repo, number, standing, stopped, cancelled);
+    },
+  });
+  if (!move.write || move.phase !== "with-person") return move;
+  return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), "giving-back");
+}
 
 function main(): void {
   const { values } = parseArgs({
@@ -135,37 +154,27 @@ function main(): void {
     return;
   }
 
-  // The read, once, at the call (#1066): the projection's input and — for a hand-back —
-  // the judgment's, so the two cannot answer about two different moments.
-  const reconciled = act === "reconciling";
-  const standing = reconciled || act === "giving-back"
+  if (act === "reconciling") {
+    const move = copiedFromStanding(repo, Number(number), askId, Number(values["run-id"] ?? 0) || 0, values.cancelled === "true");
+    if (move.write) applyTurnLabels(move.phase, values.repo ?? "", number);
+    else console.error(`the label move on #${number} stands down: ${move.why}`);
+    return;
+  }
+
+  // The read, once, at the call (#1066): the hand-back's labels and its judgment answer
+  // about the same moment.
+  const standing =
+    act === "giving-back"
       ? threadStandingOn({
           repo,
           number,
-          // Only the reconciling act answers closure itself; for the acts that name a
-          // side, closure is `applyTurnLabels`' bend at the write (#352).
-          nodeClosed: reconciled,
-          // Only the reconciling act decides about a claim, and "the run that claimed it
-          // is gone" is the run infrastructure's answer.
-          runLiveness: reconciled,
+          // Closure is `applyTurnLabels`' bend at the write (#352).
+          nodeClosed: false,
           // Open work under the node keeps it running (#1850, #2060).
           siblings: true,
         })
       : undefined;
-
-  // A `reconciling` caller that names the request it was started for is a run still inside
-  // its failing job: the patrol will restart that request unless a person decided otherwise,
-  // and the listing cannot call it stranded while this job lives, so the facts come from the
-  // ask and go through the same `restartDecision` the patrol acts on.
-  const retry =
-    reconciled && askId > 0 && standing?.readable === true
-      ? restartFactsForAsk(repo, Number(number), standing, askId, values.cancelled === "true")
-      : undefined;
-  const move = projectTurnLabels(standing, act, retry);
-  if (!move.write) {
-    console.error(`the label move on #${number} stands down: ${move.why}`);
-    return;
-  }
+  const move = projectTurnLabels(standing, act);
 
   if (act === "giving-back" && askId > 0 && standing !== undefined) {
     const runId = Number(values["run-id"] ?? 0) || 0;

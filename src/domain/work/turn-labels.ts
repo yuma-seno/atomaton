@@ -14,24 +14,17 @@
  * `palm` #4 ended `ended=done` with the turn a person's and `atomaton/in-progress` still
  * on, and `atoma` #25 kept it after the run was over.
  *
- * So the answer is one function over one read. `projectTurnLabels` takes the thread's
- * standing — the canonical read (#1066, extended by #1144) — and says which label the
- * node should be wearing. The labels the node is wearing now are deliberately NOT an
- * input: a projection that read them would be describing the state it is supposed to
- * correct.
+ * So the labels copy one answer: `standNode`'s (`labelPhase`). The labels the node is wearing
+ * now are deliberately NOT an input: a projection that read them would be describing the
+ * state it is supposed to correct.
  *
  * ## The act, and why it is the caller's
  *
- * `reconciling` is the projection proper: nothing in it comes from the caller but the
- * node, and the thread decides — the holder, and for a claimed turn the run
- * infrastructure's word on whether that run is still there (#1122's boundary: the thread
- * cannot answer it). The two acts that name a side are there for the moment a caller has
- * just written its own word and the thread may not show it yet: a run that has just
- * claimed reads a thread that may still say the ask is unclaimed, and an expiry that has
- * just posted its notice reads a thread whose newest word is still the run it is
- * answering. Waiting for the write to become visible would mean moving the label on a
- * later run's schedule; the act is the caller's identity in #1066's sense — who is
- * asking, and on which side of the turn — not a state it read.
+ * `reconciling` is the copy proper: nothing in it comes from the caller but the node. The
+ * acts that name a side are there for the moment a caller has just written its own word and
+ * a read may not show it yet: a run that has just claimed reads a thread that may still say
+ * the ask is unclaimed, and an expiry that has just posted its notice reads a thread whose
+ * newest word is still the run it is answering.
  *
  * `closing` is the close-event strip: the caller's event IS the closure, and
  * `applyTurnLabels` still reads the node open-or-closed itself at the write (#352),
@@ -46,6 +39,7 @@
  */
 import { restartDecision, type RestartFacts } from "./patrol-restart.ts";
 import { openUnder, type ThreadStanding } from "./thread-standing.ts";
+import type { Due, Standing, Turn } from "./node-standing.ts";
 
 /**
  * Which of the five states the node's labels should show. `untouched` is an open node no
@@ -59,17 +53,15 @@ export type TurnLabelPhase = "running" | "with-person" | "waiting-for-retry" | "
  * What the caller is doing at the moment it asks.
  *
  * The identity half: the thread says whose the ball has been, and this says which side of
- * the turn the caller stands on. See the header for why the two acts besides
- * `reconciling` cannot be dropped.
+ * the turn the caller stands on. See the header for why the acts besides `reconciling`
+ * cannot be dropped.
  */
 export type TurnLabelAct =
   /** A run took the turn: its claim may be newer than anything a read has seen yet. */
   | "taking"
-  /** The thread names a claim, and the caller has established that its run is over. */
-  | "claim-over"
   /** The caller is handing the turn back: the word it just wrote may not be read yet. */
   | "giving-back"
-  /** Nothing but the thread speaks: the labels should say what it says. */
+  /** Nothing but the thread speaks: the labels copy `standNode`'s answer (`labelPhase`). */
   | "reconciling"
   /** The caller's own event is the node's close (#352). */
   | "closing";
@@ -87,30 +79,13 @@ export type TurnLabelMove =
     };
 
 /**
- * What labels the node should wear, from the thread as it stands and the caller's act.
- *
- * Pure: the standing is the whole of the node's read, and nothing here makes a read of
- * its own. `undefined` is a path that made no read — the acts that bring their own side
- * do not need one, and the reconciling act cannot answer without it.
- *
- * The three acts that name their side always have a phase to move to, which is what the
- * first overload says: a caller handing the turn back or stripping a closed node applies
- * the phase without a stand-down branch of its own.
+ * The labels for a caller that names its side of the turn. Pure: `standing` is what says
+ * whether work is open under the node, and `undefined` is a path that made no read.
  */
 export function projectTurnLabels(
   standing: ThreadStanding | undefined,
-  act: "taking" | "giving-back" | "closing",
-): Extract<TurnLabelMove, { readonly write: true }>;
-export function projectTurnLabels(
-  standing: ThreadStanding | undefined,
-  act: TurnLabelAct,
-  retry?: RestartFacts,
-): TurnLabelMove;
-export function projectTurnLabels(
-  standing: ThreadStanding | undefined,
-  act: TurnLabelAct,
-  retry?: RestartFacts,
-): TurnLabelMove {
+  act: Exclude<TurnLabelAct, "reconciling">,
+): Extract<TurnLabelMove, { readonly write: true }> {
   switch (act) {
     case "closing":
       // The caller's event is the closure. Whether the node is still open at the write is
@@ -127,113 +102,87 @@ export function projectTurnLabels(
       return (
         heldByOpenWork(standing) ?? { write: true, phase: "with-person", why: "the caller is handing the turn to a person" }
       );
-    case "reconciling":
-      return reconciled(standing, retry);
-    case "claim-over":
-      // The caller's word that the claim's run is over.
-      return stopped(standing, retry) ?? handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working");
   }
 }
 
 /**
- * The labels the thread alone asks for.
+ * `standNode`'s answer, as labels.
  *
- * `closed` first, because a closed node's turn is nobody's and the labels come off
- * whatever the rest of the thread says (#352). Then the holder, which is the one field
- * that answers whose the ball is: a person's is the release, the machinery's and an
- * agent's are work in flight.
+ * A `with-person` out of here is still to be passed through `projectTurnLabels(…,
+ * "giving-back")` with the children read: work open under a node keeps it running (#1850,
+ * #2060), and the caller reads them only then.
  */
-function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove {
-  if (standing === undefined) {
-    return { write: false, why: "no read of the thread stands behind this move" };
-  }
-  if (standing.nodeClosed) {
-    return { write: true, phase: "closed", why: "the node closed (#352), so neither turn label belongs on it" };
-  }
-  if (!standing.readable) {
-    return { write: false, why: "the thread could not be read, so nobody can say whose turn this is" };
-  }
+export function labelPhase(args: {
+  readonly open: boolean;
+  readonly standing: Standing;
+  /** The record of the same thread. */
+  readonly thread: Extract<ThreadStanding, { readonly readable: true }>;
+  /** A person was already told that nothing is coming. */
+  readonly escalated: boolean;
+  /** The caller knows the node is held (the patrol's waits). */
+  readonly held?: boolean;
+  /**
+   * What `restartDecision` is asked about, when a request of this node is stopped. Not
+   * called while a run is alive.
+   */
+  readonly retry?: (turn: Turn, due: Due) => RestartFacts | undefined;
+}): TurnLabelMove {
+  const { open, standing, thread, escalated } = args;
+  const to = (phase: TurnLabelPhase, why: string): TurnLabelMove => ({ write: true, phase, why });
+  if (!open) return to("closed", "the node closed (#352), so neither turn label belongs on it");
+  if (standing.kind === "unreadable") return { write: false, why: `whose turn it is could not be read (${standing.why})` };
   // No turn event and no open claim: nothing ever started on this node, so its empty
-  // thread's "person" holder is not a hand-back. Decided here, before the holder, so no
-  // caller carries a condition of its own.
-  if (standing.newestTurnEvent === undefined && standing.openClaim === undefined) {
-    return { write: true, phase: "untouched", why: "the thread holds no turn event, so Atomaton never started on this node" };
+  // thread's "person" is not a hand-back.
+  if (thread.newestTurnEvent === undefined && thread.openClaim === undefined) {
+    return to("untouched", "the thread holds no turn event, so Atomaton never started on this node");
   }
-  switch (standing.holder) {
-    case "machine":
-      // An ask nobody has claimed is a run on its way (#965), so the work is still in
-      // flight: this is also the state a hand-off ending leaves, which is why a chain
-      // that continues keeps the guard without a step naming the ending to it.
-      return (
-        stopped(standing, retry) ?? {
-          write: true,
-          phase: "running",
-          why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
-        }
-      );
-    case "person":
-      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
-    case "agent":
-      return claimed(standing, retry);
+  const { turn, due } = standing;
+  if (turn.holder === "person" && args.held === true) return to("running", "the turn is held, not handed to a person");
+  const facts = turn.holder === "machine" && turn.on === "run" ? undefined : args.retry?.(turn, due);
+  if (facts !== undefined) {
+    const decision = restartDecision(facts);
+    return decision.action === "restart"
+      ? to("waiting-for-retry", "the turn is stopped and the patrol will restart it")
+      : to("with-person", `the patrol leaves it (${decision.why}), so the turn is a person's`);
   }
+  if (turn.holder === "person") return to("with-person", "the turn is a person's");
+  // A person was told nothing is coming, and no run says otherwise.
+  if (escalated && turn.holder === "machine" && turn.on !== "run") return to("with-person", "a person was already told");
+  return to("running", turn.holder === "child" ? "work is open under this node" : "the machinery holds the turn");
 }
 
 /**
- * Work in flight while the run that took the turn is there; otherwise the one rule.
+ * The labels for a checks-wait expiry that could not answer the claim the park left open.
  *
- * The claim is the thread's word and the run's life is the infrastructure's, which is the
- * one fact #1122 bounded: a run killed by its budget, a lost runner or a timeout leaves
- * its claim standing and no comment inside the run says so. `runLiveness` carries that
- * answer, and a read that was not asked for, or could not be made, decides nothing —
- * standing down is how a label is not moved over a state nobody measured.
+ * Not `labelPhase`, though the question is the same: the expiry has already read the claim's
+ * run, and `standNode` would read for itself on top of that. A run that could not be read
+ * decides nothing.
  */
-function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>, retry: RestartFacts | undefined): TurnLabelMove {
-  const liveness = standing.runLiveness;
-  if (liveness === undefined) {
-    return { write: false, why: "the standing carries no word on the run holding the turn, so nothing can be decided" };
+export function claimOpenLabels(standing: ThreadStanding): TurnLabelMove {
+  if (standing.nodeClosed) return { write: true, phase: "closed", why: "the node closed (#352), so neither turn label belongs on it" };
+  if (!standing.readable) return { write: false, why: "the thread could not be read, so nobody can say whose turn this is" };
+  if (standing.holder === "machine") return { write: true, phase: "running", why: "a request stands that no run has claimed yet (#965)" };
+  if (standing.holder === "agent") {
+    const claim = standing.runLiveness?.claim;
+    if (claim === undefined) return { write: false, why: "the standing carries no word on the run holding the turn" };
+    if (!claim.read) return { write: false, why: `the run holding the turn could not be read (${claim.why})` };
+    if (!claim.finished) return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
   }
-  const claim = liveness.claim;
-  if (claim === undefined) {
-    return { write: false, why: "the thread holds a claim this read could not name a run for" };
+  const read = standing.request;
+  const request = read?.read === true ? read.request : undefined;
+  if (request?.state === "waiting" && request.to === "person") {
+    return { write: true, phase: "with-person", why: "the open request is for a person" };
   }
-  if (!claim.read) {
-    return { write: false, why: `the run holding the turn could not be read (${claim.why})` };
+  const held = heldByOpenWork(standing);
+  if (held !== undefined) return held;
+  // A hand-back written after the request outranks it: one that answers no ask (`answers=0`)
+  // leaves the request reading as open, and the turn it gave away is a person's (#1872).
+  const newest = standing.newestTurnEvent;
+  const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
+  if (request?.state === "waiting" && !handedBackSince) {
+    return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
   }
-  if (!claim.finished) {
-    return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
-  }
-  // A run that ended `failure` without an ending is one the patrol restarts: the caller passes
-  // `retry` for exactly that state, and `stopped` answers what the next pass will do.
-  return (
-    stopped(standing, retry) ??
-    handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's")
-  );
-}
-
-/**
- * Whether a request nobody has claimed is waiting for the patrol's restart.
- *
- * `retry` is the caller's word that the request is stranded (no run can take it up, or the
- * run that claimed it ended `failure` with no ending) and carries what the patrol judges that
- * on. A claimed turn whose run is still running is not here. It is
- * judged by `restartDecision`, the function the patrol acts on, so the label says exactly
- * what the next pass will do: a restart is `waiting-for-retry`, and everything else is left
- * to the caller's own reading, because `waiting-for-person` belongs only where a person is
- * really asked (the budget spent, a failure a restart cannot fix) or has already decided.
- * `undefined` when the caller made no such judgement.
- */
-function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove | undefined {
-  if (retry === undefined) return undefined;
-  const decision = restartDecision(retry);
-  if (decision.action === "restart") {
-    return { write: true, phase: "waiting-for-retry", why: "the turn is stopped and the patrol will restart it" };
-  }
-  return handedToPerson(
-    standing,
-    decision.action === "person"
-      ? `the patrol will not restart it (${decision.why}), so a person is asked`
-      : `the patrol leaves it (${decision.why}), so the turn is a person's`,
-  );
+  return { write: true, phase: "with-person", why: "nothing is working on the node, so the turn is a person's" };
 }
 
 /**
@@ -250,35 +199,4 @@ function heldByOpenWork(standing: ThreadStanding | undefined): Extract<TurnLabel
   }
   if (openUnder(standing.siblings) === 0) return undefined;
   return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
-}
-
-/**
- * The one rule for the person's label. An open request for a person puts it on. Otherwise a
- * sub-issue or pull request still open under the node is work in flight (#1850, #2060), and
- * so is a request still waiting for somebody else — a pull request's checks, the agent a
- * hand-off named (#1868) — so both keep `running`. Anything else is a person's. A standing
- * with no read (or none readable) of one of the two decides nothing by it.
- */
-function handedToPerson(
-  standing: ThreadStanding | undefined,
-  why: string,
-): Extract<TurnLabelMove, { readonly write: true }> {
-  const read = standing?.readable === true ? standing.request : undefined;
-  const request = read?.read === true ? read.request : undefined;
-  // `handed-over` is not waiting: the addressee took it, so whether work is in flight is
-  // the claim's liveness, decided before this is reached.
-  if (request?.state === "waiting" && request.to === "person") {
-    return { write: true, phase: "with-person", why };
-  }
-  const held = heldByOpenWork(standing);
-  if (held !== undefined) return held;
-  // A hand-back to a person written after the request outranks it: a checks-wait expiry or a
-  // validation failure that answers no ask (`answers=0`) leaves the request reading as open,
-  // and the turn it gave away is still a person's (#1872).
-  const newest = standing?.readable === true ? standing.newestTurnEvent : undefined;
-  const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
-  if (request?.state === "waiting" && !handedBackSince) {
-    return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
-  }
-  return { write: true, phase: "with-person", why };
 }

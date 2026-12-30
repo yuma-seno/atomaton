@@ -210,7 +210,7 @@ import { entryOfComment } from "../../adapters/github/request-thread.ts";
 import { patrolRecords, REFUSAL_FENCE, restartFacts, workingUnderOf, type PatrolRecords } from "./lib/restart-facts.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { stopRequested } from "./watch-for-stop.ts";
-import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+import { labelPhase, projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -1304,7 +1304,7 @@ function recordAttempt(args: {
 function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): void {
   const worn = turnLabelsWorn(node);
   try {
-    let phase = labelPhase(patrolled, verdict, runs);
+    let phase = patrolPhase(patrolled, verdict, runs);
     // Work still open under the node holds it as running (#1850, #2060), as the other label
     // writers have it. Asked only where the person's label would be newly written.
     if (phase === "with-person" && !sameLabels(worn, turnLabelsFor(phase))) {
@@ -1320,24 +1320,21 @@ function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, ver
 }
 
 /** The labels a standing asks for; `undefined` when it says nothing. */
-function labelPhase(patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): TurnLabelPhase | undefined {
+function patrolPhase(patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): TurnLabelPhase | undefined {
   const { standing, found, thread } = patrolled;
-  if (!found.open) return "closed";
-  if (standing.kind === "unreadable") return undefined;
-  // Nothing ever started here, so the empty thread's "person" is not a hand-back.
-  if (thread.newestTurnEvent === undefined && thread.openClaim === undefined) return "untouched";
-  const { turn, due } = standing;
   const records = patrolRecords(thread.comments);
-  if (turn.holder !== "person") {
-    // A person was told nothing is coming, and no run says otherwise.
-    return records.escalated && turn.holder === "machine" && turn.on !== "run" ? "with-person" : "running";
-  }
-  if (verdict === "waiting-on-children" || holdInForce(patrolled)) return "running";
-  if (due.kind === "redispatch" && !records.escalated) {
-    const facts = restartFacts(found.thread, false, found.number, due.ask, records, runs);
-    if (restartDecision(facts).action === "restart") return "waiting-for-retry";
-  }
-  return "with-person";
+  const move = labelPhase({
+    open: found.open,
+    standing,
+    thread,
+    escalated: records.escalated,
+    held: verdict === "waiting-on-children" || holdInForce(patrolled),
+    retry: (turn, due) =>
+      turn.holder === "person" && due.kind === "redispatch" && !records.escalated
+        ? restartFacts(found.thread, false, found.number, due.ask, records, runs)
+        : undefined,
+  });
+  return move.write ? move.phase : undefined;
 }
 
 /** The turn labels the listing says the node wears. */

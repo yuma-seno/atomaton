@@ -1114,7 +1114,7 @@ describe("guard-comment-during-run.ts", () => {
 
   /**
    * A park past its grace with NOTHING open under it is released by the verdict the
-   * guard now asks (`lockAbandoned` is `lockVerdict(...) === "release"` — the whole
+   * guard now asks (the verdict is `lockVerdict(...) === "release"` — the whole
    * verdict, not the narrower park-exempting reading it replaced): no aggregation is
    * coming, so the person's comment is kept, and it reaches a node whose turn nothing
    * holds. The fixture supplies what the verdict actually reads, because without them

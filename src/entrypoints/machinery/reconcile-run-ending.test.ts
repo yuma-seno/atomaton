@@ -524,7 +524,8 @@ describe("reconcile-run-ending.ts", () => {
       const comments = [apiComment(claim(), 900), apiComment(ending("waiting", ASK, RUN_ID, AGENT), 901)];
       // A `waiting` leaves the claim open, so the run's life decides: it is finished.
       const finishedRun = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "completed" }) };
-      const r = run(argv(), [linkHistoryRule(NUMBER, null), finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? []), { match: ["graphql"], stdout: links }]);
+      const openChild = links.replace(`"subIssues":{"nodes":[]}`, `"subIssues":{"nodes":[{"number":8,"title":"#8","state":"OPEN","labels":{"nodes":[]}}]}`);
+      const r = run(argv(), [linkHistoryRule(NUMBER, null), linkHistoryRule(8, NUMBER), finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? []), { match: ["graphql"], stdout: openChild }]);
       expect(r.status).toBe(0);
       expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
       expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
@@ -687,6 +688,13 @@ describe("reconcile-run-ending.ts", () => {
       expect(linkReads(r)).not.toEqual([]);
       expect(labelWrites(r)).toEqual([]);
       expect(nodeReads(r)).toHaveLength(1);
+    });
+
+    test("a command nobody will act on leaves the labels to the patrol: no link reads, no write", () => {
+      const r = run(argv(COMMENT_RUN), rulesFor({ comments: [command("/reviewer", ASK)], wearing: ["atomaton/waiting-for-person"] }));
+      expect(r.status).toBe(0);
+      expect(linkReads(r)).toEqual([]);
+      expect(labelWrites(r)).toEqual([]);
     });
 
     test("a node wearing the wrong label is still moved, and the move read back", () => {

@@ -31,7 +31,7 @@ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
 import { requestReaderOf } from "./test-request-reader.ts";
 import type { NodeState } from "./work-tree.ts";
 import { shouldMentionOnCompletion } from "./completion-mention.ts";
-import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
+import { armsChecksWait, type TurnEnding } from "./turn.ts";
 import type { Standing } from "./node-standing.ts";
 import { endingFromStanding, type RunWord } from "./turn-standing.ts";
 
@@ -178,13 +178,11 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing(), word({ turn: COMING }));
       expect(ended.chainContinues).toBe(true);
       expect(ended.ending.ended, "a run on another node is not a hand-off here (#449)").toBe("finished");
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("a person's turn is nothing coming, whatever a run listing would say", () => {
       const ended = endingFromStanding(standing({ thread: ASKING, runLiveness: LIVE }), word({ turn: PERSONS }));
       expect(ended.chainContinues).toBe(false);
-      expect(shouldReleaseGuard(ended.ending)).toBe(true);
     });
 
     /** "Nobody could tell" is not "nothing is coming" (#1105): the node stays held. */
@@ -192,13 +190,11 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing(), word({ turn: NO_TURN }));
       expect(ended.chainContinues).toBe(true);
       expect(ended.ending.continues).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("and a thread nobody could read holds too", () => {
       const ended = endingFromStanding(standing({ thread: undefined }), word({ turn: NO_TURN }));
       expect(ended.chainContinues).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("a thread nobody could read parks an issue, and is never a wait for its checks (#1701)", () => {
@@ -212,7 +208,6 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ siblings: children({ state: "open" }, { state: "done" }) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("nothing open under it is a finish", () => {
@@ -232,7 +227,6 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ siblings: children({}, { state: "done" }) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
       expect(mentioned(ended.ending, ended.chainContinues)).toBe(false);
     });
 
@@ -249,7 +243,6 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ siblings: pullRequests(["open"]) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("and a pull request that landed is not", () => {
@@ -261,7 +254,6 @@ describe("endingFromStanding", () => {
     test("an open environment issue the turn waits for is a park too", () => {
       const ended = endingFromStanding(standing({ siblings: { ...pullRequests([]), awaited: [40] } as SiblingsRead }), word());
       expect(ended.ending.ended).toBe("parked");
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("a path that did not ask the tree holds nothing", () => {
@@ -277,7 +269,6 @@ describe("endingFromStanding", () => {
       );
       expect(ended.ending.ended).toBe("awaiting-checks");
       expect(armsChecksWait(ended.ending)).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     /** A required context the commit carries nothing of is the same wait, for the same reason. */

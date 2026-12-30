@@ -314,8 +314,7 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
 });
 
 describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
-  // `lockAbandoned` in adapters/github/node-lock.ts IS this comparison by name — the
-  // guard keeps a person's comment exactly when the verdict below says release. The
+  // The guard keeps a person's comment exactly when the verdict below says release. The
   // park cases here are the guard's too, since the outside sweep that used to be the
   // only park releaser is gone and the read is where a missed park recovers. The
   // detailed park matrix lives in the describes above; these pin the shapes the guard

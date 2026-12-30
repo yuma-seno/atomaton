@@ -76,7 +76,6 @@ import {
   type TurnEvent,
   type TurnReaders,
 } from "../../domain/work/thread.ts";
-import type { ThreadHolder } from "../../domain/work/handover.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
 
@@ -413,74 +412,6 @@ function readThread(
 }
 
 /**
- * Whether the guard's shaping removes a comment — the question the guard itself asks.
- *
- * The rule is `shapedThread`'s, applied to the whole thread in order: a person's comment
- * is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open, or the
- * event rule naming a run working or coming (#965). The comment is judged at its own
- * position in that walk, not by removing it and asking whose turn the
- * rest leaves. Judged by exclusion, a `/agent` command posted seconds AFTER the comment
- * being judged moved the turn first, and an ordinary comment written on a person's turn
- * was deleted for racing a run that started after it was written (#206).
- *
- * When the comment is in the listing, the answer is whether the shaping keeps it — the
- * same walk `keptCommentIds` gives the context builder, so the guard and the run's own
- * context cannot disagree about a comment that is on the page.
- *
- * When it is NOT, GitHub's read has not caught up with the write: the comment being
- * judged is newer than everything the listing shows (read-after-write is not
- * guaranteed; `MarkerCheck` has the same fact from the dispatch side). Taking "absent"
- * as "kept" would open the very window this guard exists to close, so the fallback
- * judges it as the latest arrival — whose turn the whole listed thread leaves.
- *
- * COMMENTS ONLY, never the body. A pull request body naming a reviewer is a request the
- * validation dispatch is already handling, and counting it would delete a person's
- * comment on the strength of a request their comment was not racing.
- */
-export interface WouldBeRemoved {
-  removed: boolean;
-  /**
-   * Whether the hold this comment hit is a PARK — the newest turn event is a
-   * `waiting` ending from a session-ending tool, so the node's agent is not running but is
-   * parked on the agents working under it (#208). The guard's notice says so: "wait for the
-   * subtree" reads differently from "a run is going right now", and the person who wrote
-   * during a park needs the resume moment, not the run, named.
-   *
-   * False for the same `waiting` shape written by `post-result-comment` — the node is held
-   * for a validation's checks, not for a subtree, and `awaitingChecks` is that one.
-   */
-  parked: boolean;
-  /**
-   * Whether the hold is a validation waiting on its checks (#937, #965).
-   *
-   * The same shape as a park and a different wait: nothing is running under the node, and
-   * the verdict that ends the wait is a check's. Telling a person "the parent resumes when
-   * the children finish" would name a resume that is not coming.
-   */
-  awaitingChecks: boolean;
-  /**
-   * Who holds the turn, so the notice can name it (#965).
-   *
-   * The guard's notice says whose ball the comment hit. `agent` and `machine` are
-   * different waits — a run that has claimed the turn, and a run that has been asked for
-   * and has not taken it up — and telling a person to wait for the second as though it
-   * were the first is the message this field exists to correct.
-   */
-  holder: ThreadHolder;
-  /**
-   * The lock this answer rests on: which run took the turn, and whether a park holds it.
-   *
-   * Carried rather than folded away (#462) because "the ball is with an agent" and "an
-   * agent is still there" are different facts, and this read has only ever answered the
-   * first. The claim names the run; whether that run has FINISHED is a second read, and
-   * the caller makes it — `stale-lock.ts` decides what the pair means. Handing the
-   * identity over here rather than re-reading the thread there keeps one listing per
-   * question.
-   */
-  lock: ThreadLock;
-}
-
-/**
  * The lock a node's thread holds — the claim, and whether a park is holding it.
  *
  * `claim.at` is the claim COMMENT's `created_at`, which is the marker's creation time when
@@ -574,43 +505,6 @@ function newestWaiting<T extends DatedEntry>(
   return undefined;
 }
 
-/** The lock a node's thread holds. Throws when the thread cannot be read. */
-export function threadLockOn(repo: string, number: string | number): ThreadLock {
-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-  return lockOf(entries, shapedThread(entries, readers));
-}
-
-/**
- * The lock a node's thread holds, and whether a comment on it would be removed.
- *
- * Both fold the SAME listing once and answer from the walk already made; the lock's
- * own shape is `lockOf`'s.
- *
- * `commentWouldBeRemoved` throws when the thread cannot be read, like every other
- * reader here: a caller deciding whether to remove a person's comment must not read a
- * failed read as "keep everything".
- */
-export function commentWouldBeRemoved(repo: string, number: string | number, commentId: string | number): WouldBeRemoved {
-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-  const shaped = shapedThread(entries, readers);
-  const lock = lockOf(entries, shaped);
-  const listed = entries.find((entry) => String(entry.id) === String(commentId));
-  // The `waiting` ending's two shapes are two different waits (#965): a park on the agents
-  // working under this node, and a validation holding the node for its checks. The notice
-  // names the resume the person is actually waiting for, so they are answered separately.
-  const awaitingChecks = lock.park?.awaitingChecks === true;
-  const parked = lock.park !== undefined && !awaitingChecks;
-  // The guard's rule is `agentTurn`: a claim is open, or `requestOf` says the newest request
-  // waits for an agent inside the stale-ask grace. The notice's `holder` is only what it names.
-  //
-  // Read-after-write lag: the comment being judged is newer than the listing, so it has no
-  // position of its own. Judge it as the latest arrival — whose turn the whole listed
-  // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
-  if (listed === undefined)
-    return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
-  return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
-}
-
 /**
  * The park a node's thread leaves standing, and the claim that took it back up — read by
  * POSITION, not by what happens to be newest.
@@ -619,7 +513,7 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
  * (`turn.ts`), and it is collected by the aggregation that runs when the last child
  * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
  * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
- * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`
+ * a child — the two are told apart by the writer, as `parkedOn`
  * tells them apart.
  *
  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
@@ -1163,7 +1057,7 @@ function healedThread<T extends DatedEntry>(
  * truth about who TOOK the turn and nothing about who is still there. A run killed
  * by its job — cancelled, the runner lost, a timeout — leaves the claim standing,
  * and the claim then reads as "in flight" forever: the guard heals itself (it asks
- * the same run question, `lockAbandoned`) but a validation's verdict landed here and
+ * the same run question, `runLivenessOn`) but a validation's verdict landed here and
  * refused to dispatch, so a person's next command went nowhere and nothing was ever
  * coming. The outside sweep that released exactly this state is gone; what replaced
  * it is the read healing itself, at the moment somebody asks.
