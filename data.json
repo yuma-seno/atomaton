@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:01:59.789Z",
+  "generatedAt": "2026-12-30T11:05:33.273Z",
   "fullReadAt": "2026-12-30T10:13:34.269Z",
+  "runNumber": "4757",
   "truncated": [],
   "issues": [
     {
@@ -189,7 +190,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-30T10:59:58Z",
+      "updatedAt": "2026-12-30T11:05:18Z",
       "prs": [
         {
           "number": 2455,
@@ -837,8 +838,28 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T10:17:00Z",
+          "updatedAt": "2026-12-30T11:05:05Z",
           "prs": [
+            {
+              "number": 2457,
+              "title": "停止の解け方の 2 つの規則をテストで固定する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2457",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T11:05:02Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2438
+              ]
+            },
             {
               "number": 2450,
               "title": "`!stop` の停止が run の終わりで解けないようにし、止めの判定を `treeHold` にまとめる",
@@ -29376,6 +29397,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2456,
+      "title": "release: v0.45.52",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2456",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-30T11:03:21Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2432,
       "title": "Take Atomaton v0.45.51 onto this tree",
