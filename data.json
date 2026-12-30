@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T09:11:36.668Z",
+  "generatedAt": "2026-12-30T09:12:48.682Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
-  "runNumber": "4736",
+  "runNumber": "4734",
   "truncated": [],
   "issues": [
     {
@@ -327,11 +327,13 @@
           "title": "このリポジトリの config から fonts-noto-cjk の導入を外す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2452",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-30T09:01:09Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-30T09:12:49Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -448,7 +450,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [],
               "updatedAt": "2026-12-30T08:54:12Z",
               "author": {
@@ -1000,14 +1002,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T09:11:35Z",
+              "updatedAt": "2026-12-30T09:12:09Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2434
               ]
