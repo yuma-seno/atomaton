@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T18:11:02.166Z",
+  "generatedAt": "2026-12-30T18:15:16.467Z",
   "fullReadAt": "2026-12-30T17:10:50.986Z",
-  "runNumber": "4854",
+  "runNumber": "4855",
   "truncated": [],
   "issues": [
     {
@@ -1066,11 +1066,13 @@
           "title": "GitHub の書き込みを概念ごとの部品にまとめ、部品の外からの書き込みを契約テストで止める (#2217)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2481",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-30T17:52:08Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-30T18:14:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1160,11 +1162,13 @@
                   "title": "終わりの印は起きたことだけにする（ended=waiting と to=subtree をやめ、legacyTarget を消す）",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2482",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
-                  "checks": "PENDING",
-                  "labels": [],
-                  "updatedAt": "2026-12-30T17:57:36Z",
+                  "checks": "FAILURE",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-30T18:14:21Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -29220,6 +29224,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2483,
+      "title": "Take Atomaton v0.45.53 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2483",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-30T18:11:17Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2476,
       "title": "release: v0.45.53",
