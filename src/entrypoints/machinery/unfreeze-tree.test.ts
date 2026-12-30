@@ -108,4 +108,32 @@ describe("unfreeze-tree.ts", () => {
 
     expect(r.dispatched).toEqual([900]);
   });
+
+  test("a command typed during the freeze on a pull request waiting for CI does not hide the wait", () => {
+    const body = "<!-- atomaton:parent-issue=900 -->";
+    const held = bot(558, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=555 run=1 to=agent when=checks@abc1234 -->\n<!-- atomaton:next=reviewer -->");
+    const command = person(7500, "/engineer", "2026-01-02T01:00:00Z");
+    const r = unfreeze({ threads: { 900: [...waiting, freezeMark] }, children: {} }, [
+      { match: ["pr", "view", "905"], stdout: JSON.stringify({ body, headRefName: "atomaton/issue-900", baseRefName: "main" }) },
+      { match: ["pr", "list"], stdout: JSON.stringify([{ number: 905, body, state: "OPEN", title: "#905" }]) },
+      { match: ["collaborators/someone/permission"], stdout: "write" },
+      { match: ["api", "issues/905/comments", "POST"], stdout: "7800" },
+      { match: ["api", "repos/o/r/issues/905/comments"], stdout: JSON.stringify([...running, held, command]), appendPosted: 905 },
+      { match: ["api", "repos/o/r/issues/905"], stdout: JSON.stringify({ state: "open", body, labels: [] }) },
+    ]);
+
+    expect(r.ghCalls.filter((call) => call[0] === "workflow" && call.join(" ").includes("905")).map((call) => call.join(" "))).toEqual([
+      expect.stringContaining("validate"),
+    ]);
+  });
+
+  test("says on the frozen issue what it could not start, and to type it again", () => {
+    // The stopped run has not ended: the fake `gh` cannot answer for it.
+    const stillRunning = [...running, bot(7001, "<!-- atomaton:freeze-stop=7000 agent=engineer -->")];
+    const r = unfreeze({ threads: { 900: [...waiting, freezeMark], 901: stillRunning }, children: { 900: [901] } });
+
+    expect(r.dispatched).toEqual([]);
+    const report = r.written.find((write) => write.body.includes("again to finish"));
+    expect([Number(report?.number), report?.body.includes("#901"), report?.body.includes("`!unfreeze` on #900")]).toEqual([900, true, true]);
+  });
 });

@@ -18,7 +18,7 @@ import { freezeMarkOn, freezeOnThread } from "../../adapters/github/freeze-gate.
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { requestEntryOf } from "../../adapters/github/request-thread.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
-import { ENDED_TAG, FREEZE_STOP_TAG, UNFREEZE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, FREEZE_STOP_TAG, FROZEN_COMMAND_TAG, UNFREEZE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
 import { readWorkTree } from "../../adapters/github/work-tree.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
@@ -53,6 +53,7 @@ function refuseFrozenCommands(repo: string, number: number, freeze: number, lift
     if (entries.some((entry) => entry.ended?.answers === comment.id || entry.tookAsk === comment.id)) continue;
     const body = [
       ENDED_TAG.write({ verb: "refused", answers: comment.id, run: 0 }),
+      FROZEN_COMMAND_TAG.write(comment.id),
       "Atomaton: the command in the comment above was typed while this work was frozen, so it is not accepted. Comment it again to run it.",
     ].join("\n");
     refused = commentOn(repo, number, withLLMContext("exclude", body)) && refused;
@@ -99,6 +100,12 @@ function restart(repo: string, root: number, node: WorkNode, freeze: number): bo
   return outcome === "dispatched";
 }
 
+/** Say on the frozen issue what a lift left undone; the log alone tells nobody to retry. */
+function reportUnfinished(repo: string, root: number, what: string): void {
+  const body = `Atomaton: ${what}. Comment \`!unfreeze\` on #${root} again to finish.`;
+  if (!commentOn(repo, root, withLLMContext("exclude", body))) console.error(`::error::could not report on #${root}: ${what}`);
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -132,23 +139,36 @@ async function main(): Promise<void> {
 
   for (const node of reached) {
     if (!refuseFrozenCommands(repo, node.number, freeze, lifted ?? Number.POSITIVE_INFINITY)) {
-      console.error(`::error::could not record the commands typed on #${node.number}, so the freeze on #${root} is not lifted.`);
+      reportUnfinished(repo, root, `the freeze on #${root} is not lifted, because the commands typed on #${node.number} could not be recorded`);
       process.exit(1);
     }
   }
   if (lifted === undefined) {
     const body = [UNFREEZE_TAG.write("requested"), `Atomaton: #${root} and the work under it is no longer frozen.`];
     if (!commentOn(repo, root, withLLMContext("exclude", body.join("\n")))) {
-      console.error(`::error::could not lift the freeze on #${root}.`);
+      reportUnfinished(repo, root, `the freeze on #${root} could not be lifted`);
       process.exit(1);
     }
   }
 
   // Merges and closes first: what they start is then seen by the restarts.
-  let done = await judgeAfterThaw(repo, root, reached, freeze);
+  const unfinished = new Set(await judgeAfterThaw(repo, root, reached, freeze));
   // Deepest first, so that a node above finds the ones under it already asked for.
-  for (const node of [...reached].reverse()) done = restart(repo, root, node, freeze) && done;
-  if (!done) process.exitCode = 1;
+  for (const node of [...reached].reverse()) {
+    try {
+      if (!restart(repo, root, node, freeze)) unfinished.add(node.number);
+    } catch (error) {
+      console.error(`::warning::#${node.number}: ${(error as Error).message}`);
+      unfinished.add(node.number);
+    }
+  }
+  if (unfinished.size === 0 && problems.length === 0) return;
+  const left = [
+    ...(unfinished.size > 0 ? [`not everything on ${[...unfinished].map((n) => `#${n}`).join(", ")} could be started again`] : []),
+    ...(problems.length > 0 ? [`part of the tree under #${root} could not be read`] : []),
+  ];
+  reportUnfinished(repo, root, `the freeze on #${root} is lifted, but ${left.join(" and ")}`);
+  process.exitCode = 1;
 }
 
 if (import.meta.main) await main();

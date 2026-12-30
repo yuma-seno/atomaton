@@ -202,6 +202,12 @@ export const FREEZE_STOP_TAG = makeCompoundTag<{ freeze: number; agent: string }
 );
 
 /**
+ * The `/<agent>` comment with this id was typed during a freeze, so it is no request: the
+ * one the thread held before it still stands (`requestOf`).
+ */
+export const FROZEN_COMMAND_TAG = numericTag("frozen-command");
+
+/**
  * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
  * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
  * outside fences like every other, and a release script quoted in a body is not a marker.

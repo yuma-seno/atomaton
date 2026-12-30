@@ -9,7 +9,7 @@ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import type { RequestEntry } from "../../domain/work/request.ts";
 import { agentResolver } from "../runner/agent-definitions.ts";
 import { authorCanWrite } from "./author-can-write.ts";
-import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, FROZEN_COMMAND_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
 
 /** Who wrote a comment: what decides which half of it can make a request. */
 export interface RequestAuthor {
@@ -41,6 +41,7 @@ export function requestFieldsOf(
   const ended = ENDED_TAG.readProse(body);
   const dispatches = DISPATCHES_TAG.readProse(body);
   const took = TOOK_TAG.readProse(body);
+  const frozenCommand = FROZEN_COMMAND_TAG.readProse(body);
   const hold = HOLD_TAG.readProse(body);
   const handover = HANDOVER_TAG.readProse(body);
   // Kept because `create_pr` used to write its request inside the hold (`next=`, `from=`): a
@@ -70,6 +71,7 @@ export function requestFieldsOf(
     ...(DISPATCH_TAG.readProse(body) === undefined ? {} : { dispatches: true as const }),
     ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
     ...(took === undefined ? {} : { tookAsk: took.ask }),
+    ...(frozenCommand === undefined ? {} : { frozenCommand }),
     ...(handover === undefined ? {} : { wrappedAsk: handover.ask }),
   };
 }

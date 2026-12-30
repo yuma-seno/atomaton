@@ -941,4 +941,34 @@ describe("claim-turn.ts on a frozen tree", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("a freeze that lands between the claim and its second look still leaves the record", () => {
+    const marker = { id: 55, body: MARKER, user: { type: "Bot" } };
+    const claimed = { id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } };
+    const freeze = [{ id: 60, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }];
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-frozen-"));
+    try {
+      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7", "--agent", "engineer"], {
+        rules: [
+          { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([marker]) },
+          { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([marker]) },
+          { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([claimed]) },
+          { match: ["api", "issues/4/comments", "--paginate"], attempt: 1, stdout: "[]" },
+          { match: ["api", "issues/4/comments", "--paginate"], stdout: JSON.stringify(freeze) },
+          ...parentChain(5, 4),
+          ...[5, 4].map((n) => ({ match: ["api", `repos/owner/repo/issues/${n}`], notMatch: ["comments", "PATCH", "--jq"], stdout: JSON.stringify({ state: "open", labels: [] }) })),
+          { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+          { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "77" },
+          { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+        ],
+        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: join(dir, "github_output") },
+      });
+      expect(r.status).toBe(0);
+      expect(commentWrites(r.ghCalls).flatMap((write) => FREEZE_STOP_TAG.readProse(write.body) ?? [])).toEqual([
+        { freeze: 60, agent: "engineer" },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

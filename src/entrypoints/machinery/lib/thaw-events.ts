@@ -64,11 +64,11 @@ function rejudgePullRequest(repo: string, number: number, bases: Set<string>): v
   if (!dispatchMergeQueue(repo, pr.value.baseRefName, number)) throw new Error(`the merge queue of ${pr.value.baseRefName} was not walked`);
 }
 
-/** False when something could not be judged, which typing `!unfreeze` again retries. */
-export async function judgeAfterThaw(repo: string, root: number, nodes: readonly WorkNode[], freeze: number): Promise<boolean> {
+/** The nodes that could not be judged, which typing `!unfreeze` again retries. */
+export async function judgeAfterThaw(repo: string, root: number, nodes: readonly WorkNode[], freeze: number): Promise<number[]> {
   const frozenAt = listComments(repo, root).find((comment) => comment.id === freeze)?.created_at ?? "";
   const bases = new Set<string>();
-  let done = true;
+  const failed: number[] = [];
   for (const node of nodes) {
     try {
       if (node.state === "open") {
@@ -81,8 +81,8 @@ export async function judgeAfterThaw(repo: string, root: number, nodes: readonly
       await judgeClosing(repo, node, parent, closing);
     } catch (error) {
       console.error(`::warning::#${node.number}: ${(error as Error).message}`);
-      done = false;
+      failed.push(node.number);
     }
   }
-  return done;
+  return failed;
 }

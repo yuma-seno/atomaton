@@ -50,4 +50,8 @@ describe("agentAfterUnfreeze", () => {
       commandNeverRun: "nobody",
     });
   });
+
+  test("a run the freeze recorded twice is started as one", () => {
+    expect(agentAfterUnfreeze([marker, claim, frozen, { ...frozen, id: 11 }, ended("stopped", 12)], 9)).toBe("engineer");
+  });
 });

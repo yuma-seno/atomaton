@@ -478,6 +478,8 @@ async function main(): Promise<void> {
       console.error(
         `claim-turn: #${verdict.node} is ${verdict.reason}; releasing the claim on #${number} without starting the agent`,
       );
+      // The freeze may have read the tree before this claim was on it (`freeze-tree.ts`).
+      if (verdict.reason === "frozen") recordStoppedByFreeze(repo, number, verdict.node, values.agent ?? "");
       release();
       record(false, ask);
       return;
