@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parentChain, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 /** #2 is under #1; the freeze mark is on whichever `frozen` names. */
-function guard(number: number, frozen: number | "unreadable", control?: string): string | undefined {
+function guard(number: number, frozen: number | number[] | "unreadable", control?: string): string | undefined {
   const dir = mkdtempSync(join(tmpdir(), "freeze-guard-"));
   const output = join(dir, "output");
   writeFileSync(output, "");
@@ -13,7 +13,7 @@ function guard(number: number, frozen: number | "unreadable", control?: string):
     {
       match: ["api", `repos/o/r/issues/${n}/comments`],
       stdout: JSON.stringify(
-        frozen === n ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : [],
+        [frozen].flat().includes(n) ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : [],
       ),
     },
     { match: ["api", `repos/o/r/issues/${n}`], notMatch: ["comments"], stdout: '{"state":"open"}' },
@@ -50,6 +50,10 @@ describe("freeze-guard.ts", () => {
     expect(guard(1, 1, "unfreeze")).toBe("false");
     expect(guard(2, 1, "unfreeze")).toBe("true");
     expect(guard(1, 1, "resume")).toBe("true");
+  });
+
+  test("an inner freeze cannot be lifted while an outer one holds", () => {
+    expect(guard(2, [1, 2], "unfreeze")).toBe("true");
   });
 
   test("a chain that cannot be read is not called frozen", () => {

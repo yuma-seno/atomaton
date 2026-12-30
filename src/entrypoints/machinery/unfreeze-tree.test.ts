@@ -1,0 +1,89 @@
+/**
+ * unfreeze-tree.test.ts — `!unfreeze` records the commands typed during the freeze as not
+ * accepted, writes its mark, and only then starts again what the freeze stopped.
+ */
+import { describe, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { ENDED_TAG, UNFREEZE_TAG } from "../../adapters/github/tags.ts";
+import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { bot, person, treeRules, type FakeTree } from "./testing/work-tree-rules.ts";
+
+const freezeMark = bot(7000, "<!-- atomaton:freeze=requested -->", "2026-01-02T00:00:00Z");
+const running = [
+  bot(555, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->"),
+  bot(556, "<!-- atomaton:took=555 run=1 -->"),
+];
+const stoppedByFreeze = [
+  ...running,
+  bot(7001, "<!-- atomaton:freeze-stop=7000 agent=engineer -->", "2026-01-02T00:00:01Z"),
+  bot(7002, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=stopped answers=555 run=1 -->", "2026-01-02T00:00:02Z"),
+];
+const waiting = [
+  ...running,
+  bot(557, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=555 run=1 to=subtree -->"),
+];
+
+function unfreeze(tree: FakeTree) {
+  const dir = makeConfigDir({});
+  try {
+    const r = runWithFakeGh(scriptPath("unfreeze-tree.ts"), ["--number", "900", "--comment-id", "8000"], {
+      cwd: dir,
+      env: { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "42" },
+      rules: treeRules(tree),
+    });
+    const dispatched = r.ghCalls
+      .filter((call) => call[0] === "workflow" && call[1] === "run")
+      .map((call) => Number(call.find((arg) => arg.startsWith("number="))?.slice("number=".length)));
+    return { ...r, written: commentWrites(r.ghCalls), dispatched };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("unfreeze-tree.ts", () => {
+  test("starts only the leaf the freeze stopped", () => {
+    const r = unfreeze({ threads: { 900: [...waiting, freezeMark], 901: stoppedByFreeze }, children: { 900: [901] } });
+
+    expect(r.dispatched).toEqual([901]);
+    expect(r.written.some((write) => Number(write.number) === 900 && UNFREEZE_TAG.hasProse(write.body))).toBe(true);
+  });
+
+  test("records a person's command typed during the freeze before lifting it", () => {
+    const command = person(7500, "/engineer", "2026-01-02T01:00:00Z");
+    const r = unfreeze({ threads: { 900: [freezeMark, command] }, children: {} });
+
+    const order = r.written.map((write) =>
+      UNFREEZE_TAG.hasProse(write.body) ? "unfreeze" : ENDED_TAG.readProse(write.body)?.answers === 7500 ? "not accepted" : "other",
+    );
+    expect(order.slice(0, 2)).toEqual(["not accepted", "unfreeze"]);
+    expect(r.dispatched).toEqual([]);
+  });
+
+  test("typed again after failing partway, starts what is left and nothing twice", () => {
+    const lifted = [...waiting, freezeMark, bot(7600, "<!-- atomaton:unfreeze=requested -->", "2026-01-02T02:00:00Z")];
+    const startedAgain = [...stoppedByFreeze, bot(7700, "<!-- atomaton:dispatch=engineer -->", "2026-01-02T03:00:00Z")];
+    const r = unfreeze({ threads: { 900: lifted, 901: startedAgain, 902: stoppedByFreeze }, children: { 900: [901, 902] } });
+
+    expect(r.dispatched).toEqual([902]);
+  });
+
+  test("a node stopped with `!stop` before the freeze stays stopped", () => {
+    const stop = bot(600, "<!-- atomaton:stop=requested -->", "2026-01-01T12:00:00Z");
+    const r = unfreeze({ threads: { 900: [stop, freezeMark], 901: stoppedByFreeze }, children: { 900: [901] } });
+
+    // The mark is written; nothing under a stopped node starts.
+    expect(r.written.some((write) => UNFREEZE_TAG.hasProse(write.body))).toBe(true);
+    expect(r.dispatched).toEqual([]);
+  });
+
+  test("an inner freeze stays when the outer one is lifted", () => {
+    const inner = bot(6000, "<!-- atomaton:freeze=requested -->", "2026-01-01T12:00:00Z");
+    const stoppedByInner = [...running, bot(6001, "<!-- atomaton:freeze-stop=6000 agent=engineer -->")];
+    const r = unfreeze({
+      threads: { 900: [freezeMark], 901: [inner, ...stoppedByInner], 902: stoppedByFreeze },
+      children: { 900: [901, 902] },
+    });
+
+    expect(r.dispatched).toEqual([902]);
+  });
+});

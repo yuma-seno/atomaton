@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
 import { patrolRecords } from "./patrol-turns.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
-import { githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { FREEZE_STOP_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { commentWrites, githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The claim's race check (#285): two runs reaching for one ask are separated by
@@ -911,7 +911,7 @@ describe("claim-turn.ts on a frozen tree", () => {
     "Atomaton: `engineer` starting on this issue.",
   ].join("\n");
 
-  test("a claim on a node under a frozen ancestor posts no claim and writes nothing", () => {
+  test("a claim under a frozen ancestor posts no claim, only the record `!unfreeze` starts it from", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-frozen-"));
     const outputFile = join(dir, "github_output");
     const threadOf = (n: number) =>
@@ -919,7 +919,7 @@ describe("claim-turn.ts on a frozen tree", () => {
         n === 4 ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : n === 5 ? [{ id: 55, body: MARKER, user: { type: "Bot" } }] : [],
       );
     try {
-      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
+      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7", "--agent", "engineer"], {
         rules: [
           { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
           { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
@@ -932,7 +932,10 @@ describe("claim-turn.ts on a frozen tree", () => {
         ],
         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
       });
-      expect(githubWrites(r.ghCalls)).toEqual([]);
+      expect(commentWrites(r.ghCalls).map((write) => [write.number, FREEZE_STOP_TAG.readProse(write.body)])).toEqual([
+        ["5", { freeze: 1, agent: "engineer" }],
+      ]);
+      expect(githubWrites(r.ghCalls)).toHaveLength(1);
       expect(r.status).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

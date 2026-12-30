@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pollUntilStopped, stopRequested, type StopComment, type StopReading } from "./watch-for-stop.ts";
-import { STOP_TAG, LLM_CONTEXT_TAG, QUOTES_TAG } from "../../adapters/github/tags.ts";
+import { FREEZE_STOP_TAG, STOP_TAG, LLM_CONTEXT_TAG, QUOTES_TAG } from "../../adapters/github/tags.ts";
 import { hermeticEnv } from "./testing/harness.ts";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 
@@ -15,6 +15,11 @@ describe("watch-for-stop.ts", () => {
   test("finds a stop request posted after the run started", () => {
     const comments: StopComment[] = [{ body: REQUEST, created_at: "2026-09-06T12:00:30Z" }];
     expect(stopRequested(comments, since)).toBe(true);
+  });
+
+  test("finds a freeze that stops the run", () => {
+    const body = FREEZE_STOP_TAG.write({ freeze: 9, agent: "engineer" });
+    expect(stopRequested([{ body, created_at: "2026-09-06T12:00:30Z" }], since)).toBe(true);
   });
 
   // Without the cutoff an issue that was ever stopped could never be worked on
