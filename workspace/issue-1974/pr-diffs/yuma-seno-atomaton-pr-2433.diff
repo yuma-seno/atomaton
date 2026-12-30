@@ -1,0 +1,84 @@
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 42caf88ff5..ac94c1725a 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -163,6 +163,21 @@ function postedNotice(result: ReturnType<typeof runWithFakeGh>): string | undefi
+   return at !== undefined && at >= 0 ? call?.[at + 1] : undefined;
+ }
+ 
++/** GitHub's links of a node with no parent, no sub-issue and no pull request. */
++const links = JSON.stringify({
++  data: {
++    repository: {
++      issueOrPullRequest: {
++        __typename: "Issue",
++        parent: null,
++        subIssues: { nodes: [] },
++        closedByPullRequestsReferences: { nodes: [] },
++        timelineItems: { nodes: [] },
++      },
++    },
++  },
++});
++
+ describe("reconcile-run-ending.ts", () => {
+   test("a run that posted its ending leaves the thread alone", () => {
+     const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT))];
+@@ -349,8 +364,9 @@ describe("reconcile-run-ending.ts", () => {
+     // took the ask over, and the handover the watch would write names a run that
+     // no longer holds the turn.
+     const supersede = "<!-- atomaton:quotes -->\n```\n/engineer\n```\n<!-- atomaton:supersede=55 by=600 run=99 -->";
+-    const comments = [command("/engineer\ndo the thing", ASK), apiComment(claim()), apiComment(supersede, 90, LATER)];
+-    const r = run(argv(), rulesFor({ comments }));
++    const comments = [command("/engineer\ndo the thing", ASK), apiComment(claim()), apiComment(supersede, 90, LATER), apiComment(claim(600, 99), 600, LATER)];
++    const newer = { match: ["api", "actions/runs/99"], stdout: JSON.stringify({ status: "in_progress" }) };
++    const r = run(argv(), [newer, ...(rulesFor({ comments }) ?? [])]);
+     expect(r.status).toBe(0);
+     expect(postedNotice(r)).toBeUndefined();
+     expect([...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)]).toEqual([]);
+@@ -508,7 +524,7 @@ describe("reconcile-run-ending.ts", () => {
+       const comments = [apiComment(claim(), 900), apiComment(ending("waiting", ASK, RUN_ID, AGENT), 901)];
+       // A `waiting` leaves the claim open, so the run's life decides: it is finished.
+       const finishedRun = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "completed" }) };
+-      const r = run(argv(), [finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? [])]);
++      const r = run(argv(), [linkHistoryRule(NUMBER, null), finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? []), { match: ["graphql"], stdout: links }]);
+       expect(r.status).toBe(0);
+       expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
+       expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+@@ -898,10 +914,12 @@ describe("reconcile-run-ending.ts", () => {
+     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
+   });
+ 
+-  test("a comment GitHub refuses fails the watch: the red run is the signal", () => {
+-    const r = run(argv(), rulesFor({ comments: [apiComment(claim())], postCode: 1 }));
++  test("the watched run is not counted as live, even while GitHub still reports it in progress", () => {
++    // The comment is refused so that the labels are projected over a claim nothing closed.
++    const unfinished = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "in_progress" }) };
++    const r = run(argv(), [unfinished, ...(rulesFor({ comments: [apiComment(claim())], postCode: 1 }) ?? [])]);
+     expect(r.status).toBe(1);
+-    expect(removedLabels(r.ghCalls)).toEqual([]);
++    expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+   });
+ });
+ 
+@@ -926,20 +944,6 @@ describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
+     user: { type: "Bot" },
+     created_at: hoursAgo(2.9),
+   };
+-  const links = JSON.stringify({
+-    data: {
+-      repository: {
+-        issueOrPullRequest: {
+-          __typename: "Issue",
+-          parent: null,
+-          subIssues: { nodes: [] },
+-          closedByPullRequestsReferences: { nodes: [] },
+-          timelineItems: { nodes: [] },
+-        },
+-      },
+-    },
+-  });
+-
+   function watch(comments: Record<string, unknown>[]) {
+     const dir = makeConfigDir({
+       patrol: { mode: "on" },
