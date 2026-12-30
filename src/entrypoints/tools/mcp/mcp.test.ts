@@ -12393,6 +12393,7 @@ describe("wait_for_issue", () => {
     try {
       const closed = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "20"], {
         cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: [
           issueState(20, COMPLETED),
           thread(20, [bot(on20, 1)]),

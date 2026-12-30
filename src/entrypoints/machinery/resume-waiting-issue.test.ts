@@ -51,7 +51,8 @@ describe("resume-waiting-issue.ts", () => {
   });
 
   test("a waiter already resumed for this issue is not resumed again", () => {
-    const r = run([issue(WAITING, "completed"), ...waiter([{ id: 5, body: "<!-- atomaton:resumed-by=40 -->" }])]);
+    const parked = { id: 4, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "completed"), ...waiter([parked, { id: 5, body: "<!-- atomaton:resumed-by=40 -->" }])]);
     expect(r.status).toBe(0);
     expect(r.posts).toHaveLength(0);
     expect(r.dispatched).toBe(false);
