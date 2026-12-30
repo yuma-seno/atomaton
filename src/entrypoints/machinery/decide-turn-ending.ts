@@ -27,8 +27,7 @@
  * ## The thread, read here, at the moment of the decision (#1122)
  *
  * Every fact about the NODE comes from one canonical read (`lib/thread-standing.ts`)
- * made in this process: whether a run this turn started is still coming, how much work
- * is open under the node, whether the head still owes a required check, and whether the
+ * made in this process: how much work is open under the node, whether the head still owes a required check, and whether the
  * node's own state says the judgement landed. They used to arrive as step outputs from
  * steps of their own, read seconds earlier — and the runs where those readings
  * disagreed wrote one ending onto the thread and moved the label for another (#1105).
@@ -147,15 +146,14 @@ function main(): void {
 
   const isPullRequest = values.type === "pr";
   const runId = Number(values["run-id"] ?? 0) || 0;
-  // One read, at the decision (#1066): the thread, the run listing it is judged against,
-  // the node's closure, the head's checks on a pull request, and the issue tree under
-  // anything else. A node whose number was not passed cannot be judged, and the read is
+  // One read, at the decision (#1066): the thread, the node's closure, the head's checks
+  // on a pull request, and the issue tree under anything else. Whose turn the node is
+  // stays unread: none of the outputs depends on it. A node whose number was not passed cannot be judged, and the read is
   // then the empty thread — which decides nothing, and leaves the labels to
   // what the thread already says (the projection, not this step).
   const standing = recordStandingOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number ?? "",
-    runLiveness: true,
     siblings: !isPullRequest,
     mergeSignals: isPullRequest,
   });

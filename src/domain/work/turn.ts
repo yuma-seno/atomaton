@@ -246,19 +246,13 @@ export interface TurnSignals {
   /** The cross-run chain reached its own limit. */
   loopLimitReached: boolean;
   /**
-   * A run this turn started is still on its way, as the thread says.
-   *
-   * Read from the canonical standing (#1122): the thread asks and nobody has taken it up
-   * — the machinery's turn — and the run infrastructure lists a run for the node that has
-   * not finished. It used to be the ops log's `"op":"dispatch"`, then a step of its own
-   * reading the node's newest unclaimed ask; both are facts beside the thread rather than
-   * in it, and `domain/work/turn-standing.ts` is where the standing becomes this
-   * signal now.
+   * A run this turn started is still on its way: `standNode` says the machine holds the
+   * node, with the ending run counted as over. `domain/work/turn-standing.ts` is where
+   * that answer becomes this signal.
    */
   chainContinues: boolean;
   /**
-   * The dispatch check could not be made: the thread, or the run listing behind it,
-   * could not be read.
+   * The dispatch check could not be made: whose turn the node is could not be read.
    *
    * Its own signal for the reason `checksUnread` is one — "a run is coming" and
    * "nobody could tell" must not arrive as the same `false` — and it holds: the

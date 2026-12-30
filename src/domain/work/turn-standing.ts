@@ -22,7 +22,7 @@
  *
  * | signal | read from |
  * | --- | --- |
- * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
+ * | `chainContinues` / `…Unread` | whose turn `standNode` says the node is (`RunWord.turn`) |
  * | `openUnder` / `…Unread` | the standing's read of the issue tree, counting what is still open |
  * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
  * | `merged` | the node's closure — the record a merge leaves |
@@ -33,17 +33,17 @@
  * that boundary is `domain/work/turn.ts`'s and stays there. Everything a judgment about
  * the NODE needs comes from the standing beside it.
  *
- * ## Why the dispatch is read off the run infrastructure
+ * ## Why the dispatch is read off `standNode`
  *
- * "A run this turn started is still on its way" is a claim about a run, so the thread
- * can only say half of it: an ask standing with no claim is a request nothing has taken
- * up. Whether anything is coming is the run listing's answer (`RunLiveness.node`), and
- * `source: "run-infrastructure"` is on the type so this cannot be read as the thread's
- * own word. A listing nobody could read is `unknown`, which holds — the direction that
- * costs a label, where releasing the node a dispatch is about to take costs the work.
+ * "A run this turn started is still on its way" is the machine holding the node, once the
+ * ending run is counted as over. `standNode` answers that for every reader, so it is not
+ * judged a second time here. A turn nobody could read is `unknown`, which holds — the
+ * direction that costs a label, where releasing the node a dispatch is about to take costs
+ * the work.
  */
 
 import type { Addressee } from "./addressee.ts";
+import type { Standing } from "./node-standing.ts";
 import { openUnder, type CheckStanding, type MergeStanding, type ThreadStanding } from "./thread-standing.ts";
 import { endingOf, workOpenUnder, type TurnEnding } from "./turn.ts";
 
@@ -84,6 +84,12 @@ export interface RunWord {
    * issue has nothing for `arm_checks` to validate (#1701).
    */
   readonly isPullRequest: boolean;
+  /**
+   * Whose turn the node is (`standNode`), read with the run that is ending counted as over.
+   * Only whether a mention is owed and whether the guard stays held depend on it, so a
+   * caller that writes neither passes none, and nothing reads as coming.
+   */
+  readonly turn?: Standing;
 }
 
 /** What a turn came to, and the facts beside the ending its writers read. */
@@ -113,26 +119,11 @@ export interface StandingEnding {
 /** Whether a run this turn started is still on its way, and whether that could be read. */
 type DispatchComing = "coming" | "gone" | "unknown";
 
-/**
- * Whether the thread asks for a run that has not taken it up yet (#1105, #1122).
- *
- * The thread half is `holder`: `machine` means the newest word is a request nothing has
- * claimed — the machinery's own ask, or a person's command, and in either case a run is
- * what answers it. What decides whether one is really coming is the run listing: a live
- * run for the node is the dispatch arriving. Neither "not yet registered" nor "died
- * before it started" is readable from the thread, so an unreadable listing holds.
- */
-function dispatchComing(standing: ThreadStanding): DispatchComing {
-  // A thread nobody could read names no request and no absence of one.
-  if (!standing.readable) return "unknown";
-  // Somebody has taken it up (a claim is open), or nothing asks at all.
-  if (standing.holder !== "machine") return "gone";
-  const liveness = standing.runLiveness;
-  // A path that did not ask: "nothing is coming" is the documented answer for it, and it
-  // is the direction that hands the node back rather than holding it on a read nobody made.
-  if (liveness === undefined) return "gone";
-  if (!liveness.node.read) return "unknown";
-  return liveness.node.live ? "coming" : "gone";
+/** The machine holding the node is what a run this turn started reads as (#1105). */
+function dispatchComing(turn: Standing | undefined): DispatchComing {
+  if (turn === undefined) return "gone";
+  if (turn.kind === "unreadable") return "unknown";
+  return turn.turn.holder === "machine" ? "coming" : "gone";
 }
 
 /**
@@ -205,7 +196,7 @@ function standingFor(checks: readonly CheckStanding[], context: string): CheckSt
  * what the two step-output readings could not guarantee (#1105).
  */
 export function endingFromStanding(standing: ThreadStanding, word: RunWord): StandingEnding {
-  const dispatch = dispatchComing(standing);
+  const dispatch = dispatchComing(word.turn);
   const openUnder = openUnderOf(standing);
   const checks = checksStanding(standing, word.isPullRequest);
   return {

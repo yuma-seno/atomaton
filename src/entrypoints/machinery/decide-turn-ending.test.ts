@@ -31,6 +31,7 @@ interface Result {
   status: number;
   out: Record<string, string>;
   stderr: string;
+  ghCalls: string[][];
 }
 
 function run(args: string[], rules: FakeGhRule[] = [], type = "issue"): Result {
@@ -46,7 +47,7 @@ function run(args: string[], rules: FakeGhRule[] = [], type = "issue"): Result {
       // that does not exist reads as no hand-off — which would make every case below pass.
       { env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile }, rules },
     );
-    return { status: r.status ?? -1, out: parseGithubOutput(readFileSync(outputFile, "utf8")), stderr: r.stderr };
+    return { status: r.status ?? -1, out: parseGithubOutput(readFileSync(outputFile, "utf8")), stderr: r.stderr, ghCalls: r.ghCalls };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -78,14 +79,6 @@ const asking = {
   created_at: "2024-01-01T00:00:00Z",
   user: { type: "Bot" },
 };
-
-/** The run listing, as `--json` prints it. */
-const liveRun = (status: string) => ({
-  match: ["run", "list", "atomaton-runner.yml"],
-  stdout: JSON.stringify([{ databaseId: 77, displayTitle: `reviewer on #${NODE}`, status }]),
-});
-
-const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code: 1, stdout: "boom" };
 
 /**
  * An issue with `count` open children. `launched` writes an agent's dispatch marker on
@@ -202,7 +195,7 @@ describe("decide-turn-ending.ts", () => {
 
     /** A person's stop outranks a run on its way: the ending is the stop. */
     test("a stopped run is `stopped`, even with a run on its way", () => {
-      const r = run(["--outcome", "success", "--ended-because", "stopped"], [thread(asking), liveRun("in_progress")]);
+      const r = run(["--outcome", "success", "--ended-because", "stopped"], [thread(asking)]);
       expect(r.out.ended).toBe("stopped");
     });
   });
@@ -250,16 +243,11 @@ describe("decide-turn-ending.ts", () => {
   });
 
   describe("the dispatch still on its way, off the thread", () => {
-    test("an unclaimed ask and a live run hold the node, and hand nobody anything", () => {
-      const r = run(["--outcome", "success", "--reported", "true"], [thread(asking), liveRun("in_progress")]);
+    test("an unclaimed ask hands nobody anything, and no run is listed to judge it", () => {
+      const r = run(["--outcome", "success", "--reported", "true"], [thread(asking)]);
       expect(r.out.ended, "a run on another node is not a hand-off here (#449)").toBe("finished");
       expect(r.out.dispatch_to).toBe("");
-    });
-
-    /** "Nobody could tell" is not "nothing is coming" (#1105): the ending is still the run's own. */
-    test("a listing that could not be read does not change the ending", () => {
-      const r = run(["--outcome", "success", "--reported", "true"], [thread(asking), runListingRefused]);
-      expect(r.out.ended).toBe("finished");
+      expect(r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list")).toHaveLength(0);
     });
   });
 
@@ -339,7 +327,7 @@ describe("decide-turn-ending.ts", () => {
    * all hang off the outputs it writes, so nothing here may throw.
    */
   test("a node nobody could read still decides an ending rather than failing", () => {
-    const r = run(["--outcome", "success"], [threadRefused(), runListingRefused, treeRefused]);
+    const r = run(["--outcome", "success"], [threadRefused(), treeRefused]);
     expect(r.status).toBe(0);
     // The park, not a finish: a tree nobody could read may hold work, and handing a node
     // back whose subtree is working is the error nothing collects (#1118).

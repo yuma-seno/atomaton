@@ -91,20 +91,19 @@ export interface RunWithFakeGhResult {
   ghCalls: string[][];
 }
 
+const readsThread = (call: readonly string[]): boolean =>
+  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
+
 /**
  * Whether the thread was read before `write` was made — the one order a handover's
  * judgment depends on (#1066).
  *
- * The read the canonical read makes is `readRunWatchThread`'s: the paginated comments
- * call, and the only `--paginate` in a machinery script. `write` picks the write the
- * test is about (a comment post, a label edit). Both are compared at their LAST
- * occurrence: a path that polled earlier (the dispatch's record poll) or wrote a receipt
+ * A thread read is the `NodeThread` query or the paginated comments call. `write` picks
+ * the write the test is about (a comment post, a label edit). Both are compared at their
+ * LAST occurrence: a path that polled earlier (the dispatch's record poll) or wrote a receipt
  * earlier (the stop's) cannot pass on a call that came before the judgment's own read or
  * after the handover's own write.
  */
-const readsThread = (call: readonly string[]): boolean =>
-  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
-
 export function threadReadPrecedes(
   ghCalls: readonly (readonly string[])[],
   write: (call: readonly string[]) => boolean,
