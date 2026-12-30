@@ -1,5 +1,216 @@
+diff --git a/src/adapters/github/turn-comment.ts b/src/adapters/github/turn-comment.ts
+index 939fa0ee3c..41a11933a0 100644
+--- a/src/adapters/github/turn-comment.ts
++++ b/src/adapters/github/turn-comment.ts
+@@ -124,7 +124,10 @@ export function turnHeader(h: TurnCommentHeader): string[] {
+  * marker on the thread in prose, where the guard reads it as a claim and the node reads
+  * as an agent's forever. A fenced sample survives, so a report that shows the format in
+  * a fence still shows it.
++ *
++ * A marker goes in `mark`, ahead of that text: one appended after it is not read when the
++ * text leaves a code block open.
+  */
+-export function turnCommentBody(h: TurnCommentHeader & { body: string }): string {
+-  return [...turnHeader(h), withoutTags(h.body)].join("\n");
++export function turnCommentBody(h: TurnCommentHeader & { body: string; mark?: string }): string {
++  return [...turnHeader(h), ...(h.mark === undefined ? [] : [h.mark]), withoutTags(h.body)].join("\n");
+ }
+diff --git a/src/domain/machinery/base-edit.ts b/src/domain/machinery/base-edit.ts
+index 94d5a630f3..d271644add 100644
+--- a/src/domain/machinery/base-edit.ts
++++ b/src/domain/machinery/base-edit.ts
+@@ -177,6 +177,8 @@ export interface BaseEditPrBody {
+   readonly reviewer: string;
+   /** Every path the commit holds. */
+   readonly files: readonly string[];
++  /** A hidden marker, ahead of `note`: a note can leave a code block open over what follows it. */
++  readonly mark?: string;
+   /** The caller's own words, appended below the machinery's part. */
+   readonly note?: string;
+ }
+@@ -208,6 +210,7 @@ export function baseEditPrBody(body: BaseEditPrBody): string {
+   const where = body.observing === "" ? "the run that made this change" : `the run working on ${body.observing}`;
+   const lines = [
+     ...(body.reviewer === "" ? [] : [`/${body.reviewer}`, ""]),
++    ...(body.mark === undefined ? [] : [body.mark]),
+     `Atomaton: ${where} amended this project's own machinery on \`${body.base}\`. That run's checkout is untouched, ` +
+       "and its work continues — this pull request is separate from it on purpose, so review it as a change to how " +
+       "agents behave rather than as part of a feature.",
+diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
+index 5781b1f577..7d294e9dfe 100755
+--- a/src/entrypoints/machinery/testing/bin/gh
++++ b/src/entrypoints/machinery/testing/bin/gh
+@@ -43,7 +43,8 @@
+  * process and the log is the only state they share.
+  *
+  * A rule may also carry `after: string[]`, meaning it applies only once an earlier call has
+- * matched those substrings: what a read answers once a write has been made.
++ * matched those substrings: what a read answers once a write has been made. With `attempt`, only
++ * the calls after that first match are counted.
+  */
+ import { labelWrites, type LabelWrite } from "../label-writes.ts";
+ 
+@@ -98,9 +99,14 @@ function argvMatches(rule: Rule, argv: string[]): boolean {
+ function matches(rule: Rule): boolean {
+   if (!argvMatches(rule, args)) return false;
+   const { after } = rule;
+-  if (after && !history.slice(0, -1).some((argv) => argvMatches({ match: after }, argv))) return false;
++  let counted = history;
++  if (after) {
++    const at = history.slice(0, -1).findIndex((argv) => argvMatches({ match: after }, argv));
++    if (at === -1) return false;
++    counted = history.slice(at + 1);
++  }
+   if (rule.attempt === undefined) return true;
+-  return rule.attempt === history.filter((argv) => argvMatches(rule, argv)).length;
++  return rule.attempt === counted.filter((argv) => argvMatches(rule, argv)).length;
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index b600b0fd2d..a69268aa6f 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -54,6 +54,7 @@ export interface FakeGhRule {
+   /**
+    * Match only once an earlier call has matched these substrings — how a read answers
+    * differently after a write. Needs `FAKE_GH_LOG`, as `attempt` does.
++   * With `attempt`, only the calls after that first match are counted.
+    */
+   after?: string[];
+   /**
+diff --git a/src/entrypoints/tools/lib/return-to-parent.ts b/src/entrypoints/tools/lib/return-to-parent.ts
+index aec62cf3bf..03a7e9b850 100644
+--- a/src/entrypoints/tools/lib/return-to-parent.ts
++++ b/src/entrypoints/tools/lib/return-to-parent.ts
+@@ -101,12 +101,13 @@ export async function returnToParent(request: ReturnRequest): Promise<ReturnResu
+     agent: runAgent(),
+     // A pull request run holds no claim on the issue it delivers.
+     ...(pr === undefined ? endingIdentity() : {}),
++    mark: UNFINISHED_TAG.write(needs),
+     body: `${said}\n\n${summary}`,
+   });
+   const posted = postTurnCommentDetailed({
+     number: String(issue),
+     repo,
+-    body: `${ending}\n${UNFINISHED_TAG.write(needs)}`,
++    body: ending,
+     sessionEnds: pr === undefined,
+   });
+   if (!posted.ok) throw new Error(`could not comment on #${issue}: ${posted.error}`);
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index fa5356fdb0..6c524af93e 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -357,7 +357,7 @@ function checkCloseReason(issue: number, reason: string): void {
+ /** Stop counting an unfinished child against its parent. It is already closed; only the record changes. */
+ function withdrawUnfinished(issue: number, reason: string): string {
+   checkCloseReason(issue, reason);
+-  const body = `${withoutTags(withCheckedMentions(reason))}\n\n${UNFINISHED_LIFTED_TAG.write("withdrawn")}`;
++  const body = `${UNFINISHED_LIFTED_TAG.write("withdrawn")}\n\n${withoutTags(withCheckedMentions(reason))}`;
+   const { code, stdout, stderr } = gh("issue", "comment", String(issue), "--repo", REPO, "--body", body);
+   if (code) mcpFail(stderr || stdout);
+   logOp("close_sub_issue", { number: issue, withdrawn: true });
+@@ -473,9 +473,13 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+ 
+   // The tag is how the close of this issue finds the one waiting for it
+   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
+-  // argument files a body byte-identical to before.
+-  const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
+-  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
++  // argument files a body byte-identical to before. Both tags go ahead of the body, which
++  // may leave a code block open.
++  const filedBody = [
++    ...(defectKey === undefined ? [] : [DEFECT_TAG.write(defectKey)]),
++    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting)]),
++    body,
++  ].join("\n");
+   const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
+   for (const l of labels) cmd.push("--label", l);
+ 
+@@ -541,14 +545,15 @@ export function enterWait(waiting: number, on: number, report?: string): { enter
+   const posted = postTurnCommentDetailed({
+     number: String(waiting),
+     repo: REPO,
+-    body: `${turnCommentBody({
++    body: turnCommentBody({
+       ended: "waiting",
+       audience: "model",
+       agent: runAgent(),
+       // A pull request run holds no claim on the issue it delivers.
+       ...(pr === undefined ? endingIdentity() : {}),
++      mark: AWAITS_TAG.write(on),
+       body: text,
+-    })}\n${AWAITS_TAG.write(on)}`,
++    }),
+     sessionEnds: pr === undefined,
+   });
+   if (!posted.ok) return { entered: false, error: posted.error };
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 595ac3d3e7..41750969de 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -778,11 +778,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
+ 
+   const staged: StagedFile[] = [...rewritten];
+ 
++  const originAgent = (process.env.AGENT ?? "").trim();
+   const body = baseEditPrBody({
+     observing: nodeNumber() === undefined ? "" : `#${nodeNumber()}`,
+     base: tip.base,
+     reviewer,
+     files: staged.map((file) => file.path),
++    ...(originAgent ? { mark: ORIGIN_AGENT_TAG.write(originAgent) } : {}),
+     // The caller's own words, with the same mention check every other body an agent
+     // writes gets: an `@login` this run cannot confirm as a participant is escaped, so a
+     // pull request does not notify a stranger.
+@@ -800,12 +802,11 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
+   const commit = buildCommitOnBase(tip.sha, staged, a.message);
+   const branch = amendBranchName(Date.now());
+   pushCommit(commit, branch);
+-  // Who opened it, in both spellings `create_pr` writes: the hidden tag is the name a red
+-  // CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
++  // Who opened it, in both spellings `create_pr` writes: the hidden tag above is the name a
++  // red CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
+   // line is the same fact where a person reads the body. Neither is a link to the issue:
+   // the parent-issue tag is what this pull request deliberately does not carry.
+-  const originAgent = (process.env.AGENT ?? "").trim();
+-  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
++  const fullBody = originAgent ? `${body}${footnote(openedBy())}` : body;
+ 
+   const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
+   if (created.code) {
+diff --git a/src/entrypoints/tools/mcp/lib/github/wait.ts b/src/entrypoints/tools/mcp/lib/github/wait.ts
+index 4ba7c81865..e72552f344 100644
+--- a/src/entrypoints/tools/mcp/lib/github/wait.ts
++++ b/src/entrypoints/tools/mcp/lib/github/wait.ts
+@@ -1,5 +1,6 @@
+ /** wait.ts — `wait_for_issue`: parking the run's issue on an issue that already exists. */
+ import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
++import { parentChain, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
+ import { WAITING_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
+ import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+ import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+@@ -30,6 +31,17 @@ function refusal(own: number, awaited: number): string | undefined {
+     );
+   }
+   if (state.state === "abandoned") return `#${awaited} was closed without being completed, so nothing will deliver it.`;
++  return refusalForAncestor(own, awaited);
++}
++
++/** An ancestor waits for its children to close, so neither side would ever go on. */
++function refusalForAncestor(own: number, awaited: number): string | undefined {
++  for (const { parent } of parentChain(own, (n) => ({ data: null, parent: parentIssueOf(REPO, n) }))) {
++    if (!parent.known) return `${parent.why}.`;
++    if (parent.parent === awaited) {
++      return `#${awaited} is above #${own} in its tree and waits for #${own} to close, so this wait would never end.`;
++    }
++  }
+   return undefined;
+ }
+ 
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index a9d57019f0..e4d9f2ec92 100644
+index a9d57019f0..b4d3e7321c 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -1,5 +1,5 @@
@@ -78,8 +289,8 @@ index a9d57019f0..e4d9f2ec92 100644
        closeFails?: boolean;
 +      /** The needed issue was completed with no pull request. */
 +      noPr?: boolean;
-+      /** The child's state still reads closed on this read, though it was reopened. */
-+      staleRead?: number;
++      /** The child's state still reads closed on the first read after the reopen. */
++      staleRead?: boolean;
 +      /** Launch from the record held for CI, once CI is green, instead of from the tool call. */
 +      afterCi?: boolean;
      }) {
@@ -97,7 +308,7 @@ index a9d57019f0..e4d9f2ec92 100644
 +        ...launchableParent(3),
 +        ...parentChain(7, 3),
 +        // Unless it is open to begin with, the child reads closed until it is reopened.
-+        ...(opts.staleRead ? [{ ...stateOf(7, "closed", "not_planned"), attempt: opts.staleRead }] : []),
++        ...(opts.staleRead ? [{ ...stateOf(7, "closed", "not_planned"), after: ["issue", "reopen"], attempt: 1 }] : []),
 +        ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
 +        stateOf(20, needs.state, needs.reason),
 +        { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
@@ -209,7 +420,7 @@ index a9d57019f0..e4d9f2ec92 100644
            reopened: at("issue", "reopen"),
            started: at("workflow", "run"),
            closed: calls.find((c) => c[0] === "issue" && c[1] === "close"),
-@@ -8091,6 +8162,32 @@ describe("mcp/atomaton.ts", () => {
+@@ -8091,6 +8162,30 @@ describe("mcp/atomaton.ts", () => {
        expect(r.started).toBe(-1);
      }, 30_000);
  
@@ -221,11 +432,9 @@ index a9d57019f0..e4d9f2ec92 100644
 +    }, 30_000);
 +
 +    test("a read that still says closed right after the reopen is read again before the start", async () => {
-+      // The third read of its state is the first one after the reopen.
-+      const r = await launch({ note: "go on", staleRead: 3 });
++      const r = await launch({ note: "go on", staleRead: true });
 +      expect(r.failed, r.text).toBe(false);
 +      expect(r.started).toBeGreaterThan(r.reopened);
-+      expect(r.calls.slice(0, r.reopened).filter((c) => c[1] === "repos/owner/repo/issues/7")).toHaveLength(2);
 +    }, 30_000);
 +
 +    test.each([
@@ -242,7 +451,7 @@ index a9d57019f0..e4d9f2ec92 100644
      test("it can go another way when the needed issue was closed without being completed", async () => {
        const r = await launch({ note: "Do it without #20.", needs: { state: "closed", reason: "not_planned" } });
        expect(r.failed).toBe(false);
-@@ -12347,6 +12444,12 @@ describe("return_to_parent", () => {
+@@ -12347,6 +12442,12 @@ describe("return_to_parent", () => {
      }, 30_000);
    }
  
@@ -255,7 +464,7 @@ index a9d57019f0..e4d9f2ec92 100644
    test("from a pull request's run it returns the issue the pull request delivers", async () => {
      const prBody: FakeGhRule = {
        match: ["pr", "view", "8"],
-@@ -12458,6 +12561,17 @@ describe("return_to_parent", () => {
+@@ -12458,6 +12559,17 @@ describe("return_to_parent", () => {
      expect(r.writes[0]!.body).toContain("<!-- atomaton:unfinished-lifted=withdrawn -->");
    });
  
@@ -273,7 +482,7 @@ index a9d57019f0..e4d9f2ec92 100644
    test("a sub-issue holds its parent while unfinished, and not once withdrawn", async () => {
      const withdrawn = { id: 3, user: { type: "Bot" }, body: "Not wanted.\n\n<!-- atomaton:unfinished-lifted=withdrawn -->" };
      const held = await call("request_close_issue", { summary: "Done." }, parentRules([launched, unfinishedMark]), onParent);
-@@ -12493,14 +12607,14 @@ describe("wait_for_issue", () => {
+@@ -12493,14 +12605,14 @@ describe("wait_for_issue", () => {
    const ON_20 = "<!-- atomaton:waiting-issue=5 -->";
    const PARK = "<!-- atomaton:ended=waiting answers=0 run=0 -->\nWaiting.\n<!-- atomaton:awaits=20 -->";
  
@@ -290,7 +499,7 @@ index a9d57019f0..e4d9f2ec92 100644
          {
            TYPE: "issue",
            NUMBER: "5",
-@@ -12557,6 +12671,20 @@ describe("wait_for_issue", () => {
+@@ -12557,6 +12669,20 @@ describe("wait_for_issue", () => {
      }
    }, 30_000);
  
