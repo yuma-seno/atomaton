@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T11:07:51.216Z",
+  "generatedAt": "2026-12-31T11:12:29.979Z",
   "fullReadAt": "2026-12-31T10:14:39.466Z",
-  "runNumber": "4942",
+  "runNumber": "4954",
   "truncated": [],
   "issues": [
     {
@@ -203,14 +203,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2262,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T10:48:54Z",
-          "prs": []
+          "updatedAt": "2026-12-31T11:11:57Z",
+          "prs": [
+            {
+              "number": 2522,
+              "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない（テスト先行）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2522",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-31T11:11:52Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2501
+              ]
+            }
+          ]
         },
         {
           "number": 2504,
@@ -564,11 +586,13 @@
                           "title": "段 3-3b-1: 起動と claim の書き込みを、直前に読んだビューから決める (#2517)",
                           "url": "https://github.com/yuma-seno/atomaton/pull/2521",
                           "state": "OPEN",
-                          "turnState": "open",
+                          "turnState": "running",
                           "draft": false,
-                          "checks": "NONE",
-                          "labels": [],
-                          "updatedAt": "2026-12-31T11:07:21Z",
+                          "checks": "PENDING",
+                          "labels": [
+                            "atomaton/in-progress"
+                          ],
+                          "updatedAt": "2026-12-31T11:10:09Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
