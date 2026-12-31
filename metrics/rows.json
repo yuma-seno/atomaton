@@ -139970,12 +139970,12 @@
     {
       "path": "sessions/issue-2380/atomaton.json",
       "agent": "atomaton",
-      "messages": 36,
+      "messages": 46,
       "calls": 12,
       "failed": 0,
       "refused": 0,
       "skills": [],
-      "reported": false,
+      "reported": true,
       "tools": {
         "get_issue_family": 1,
         "bash": 5,
@@ -140032,6 +140032,21 @@
             }
           },
           "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T12:48:58Z",
+          "ended": "2026-12-31T12:49:00Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 46,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
+          "loop_recoveries": 0,
+          "inference_failure": {
+            "kind": "quota",
+            "type": "rate_limit"
+          }
         }
       ]
     },
