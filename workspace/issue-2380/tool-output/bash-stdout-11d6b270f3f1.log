@@ -1,0 +1,112 @@
+2913:error: expect(received).toBe(expected)
+2914-
+2915-Expected: 1
+2916-Received: 0
+2917-
+2918-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:165:29)
+2919-
+2920-##[error]Expected: 1
+2921-Received: 0
+2922-
+2923-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:165:29)
+2924-(fail) the branch a `pr` run pushes to > a branch that cannot be fetched fails the step and records why [80.28ms]
+2925-To /tmp/atomaton-checkout-0KgGzi/remote.git
+--
+2939:error: expect(received).toBe(expected)
+2940-
+2941-Expected: 1
+2942-Received: 0
+2943-
+2944-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:180:29)
+2945-
+2946-##[error]Expected: 1
+2947-Received: 0
+2948-
+2949-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:180:29)
+2950-(fail) the branch a `pr` run pushes to > a branch that cannot be checked out fails the step [94.09ms]
+2951-To /tmp/atomaton-checkout-oMN0P7/remote.git
+--
+2965:error: expect(received).toBe(expected)
+2966-
+2967-Expected: "main"
+2968-Received: undefined
+2969-
+2970-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:193:33)
+2971-
+2972-##[error]Expected: "main"
+2973-Received: undefined
+2974-
+2975-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:193:33)
+2976-(fail) the branch a `pr` run pushes to > a fetch that fails transiently twice is retried [86.18ms]
+2977-To /tmp/atomaton-checkout-5EN7PY/remote.git
+--
+3063:error: expect(received).toBe(expected)
+3064-
+3065-Expected: 0
+3066-Received: 1
+3067-
+3068-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:325:29)
+3069-
+3070-##[error]Expected: 0
+3071-Received: 1
+3072-
+3073-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:325:29)
+3074-(fail) the branch an `issue` run starts from > a fetch that fails transiently is retried [98.17ms]
+3075-
+2882:##[group]src/entrypoints/machinery/checkout-branch.test.ts:
+2918:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:165:29)
+2923:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:165:29)
+2944:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:180:29)
+2949:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:180:29)
+2970:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:193:33)
+2975:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:193:33)
+3068:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:325:29)
+3073:      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/checkout-branch.test.ts:325:29)
+----- f4
+829:(fail) report-pre-claim-failure.ts > repeats the reason a setup step recorded, as code so it mentions nobody [110.73ms]
+1069:error: expect(received).toBe(expected)
+1080:(fail) resolve-pr-branch.ts > a head branch of HEAD is refused rather than passed on [87.14ms]
+1099:error: expect(received).toBe(expected)
+1110:(fail) resolve-pr-branch.ts > a head branch this repository does not have is refused [106.20ms]
+1118:error: expect(received).toBe(expected)
+1129:(fail) resolve-pr-branch.ts > an unreadable origin is not reported as a branch this repository lacks [48.90ms]
+1137:error: expect(received).toBe(expected)
+1148:(fail) resolve-pr-branch.ts > a failed read fails the run [36.89ms]
+1156:error: expect(received).toBe(expected)
+1167:(fail) resolve-pr-branch.ts > output that is not the JSON asked for is no branch either [35.98ms]
+1175:error: expect(received).toBe(expected)
+1186:(fail) resolve-pr-branch.ts > missing arguments fail the run [24.99ms]
+1198:error: expect(received).toContain(expected)
+1209:(fail) resolve-pr-branch.ts > a merged pull request whose branch is gone goes on detached, and says why [88.21ms]
+1223:error: expect(received).toBe(expected)
+1234:(fail) resolve-pr-branch.ts > an origin read that fails transiently twice is retried [110.71ms]
+1283:(fail) report-pre-claim-failure.ts > repeats the reason a setup step recorded, as code so it mentions nobody [110.73ms]
+1284:(fail) resolve-pr-branch.ts > a head branch of HEAD is refused rather than passed on [87.14ms]
+1285:(fail) resolve-pr-branch.ts > a head branch this repository does not have is refused [106.20ms]
+1286:(fail) resolve-pr-branch.ts > an unreadable origin is not reported as a branch this repository lacks [48.90ms]
+1287:(fail) resolve-pr-branch.ts > a failed read fails the run [36.89ms]
+1288:(fail) resolve-pr-branch.ts > output that is not the JSON asked for is no branch either [35.98ms]
+1289:(fail) resolve-pr-branch.ts > missing arguments fail the run [24.99ms]
+1290:(fail) resolve-pr-branch.ts > a merged pull request whose branch is gone goes on detached, and says why [88.21ms]
+1291:(fail) resolve-pr-branch.ts > an origin read that fails transiently twice is retried [110.71ms]
+1293: 556 pass
+1294: 9 fail
+1296:Ran 565 tests across 34 files. [82.66s]
+1297:error: script "test" exited with code 1
+---- slow
+85.3 src/entrypoints/tools/mcp/mcp.test.ts
+73.3 src/entrypoints/machinery/validate-pull-request.test.ts
+72.4 src/entrypoints/machinery/patrol-turns.test.ts
+28.9 src/entrypoints/machinery/dispatch-agent.test.ts
+17.9 src/adapters/aggregation.test.ts
+14.9 tests/contract/design-scripts.test.ts
+##[group]Run bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/plan-environment-extras.ts"
+##[group]Run bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts"
+  "bun run test --timings=tests/test-timings.json --shard=7/8"
+##[group]bun run test --timings=tests/test-timings.json --shard=7/8
+$ ATOMATON_GH_CALLS_FILE= bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./src/entrypoints/local ./tests/contract ./src/entrypoints/tools/lib ./src/entry
+--shard=7/8: running 49/391 test files
+ 1539 pass
+ 0 fail
+Ran 1539 tests across 49 files. [309.55s]
+##[group]Run bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --index "7"

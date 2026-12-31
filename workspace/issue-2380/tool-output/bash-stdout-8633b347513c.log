@@ -1,0 +1,101 @@
+
+ 53014817699 total 209 jobs 23 23
+   atomaton-tools success start+ 5 wait 5 job 19 co [2] cmd None
+   plan-checks success start+ 5 wait 5 job 9 co [] cmd None
+   checks-w1 (test-5) success start+ 33 wait 19 job 140 co [1] cmd 125
+   checks-w1 (test-4) success start+ 20 wait 6 job 138 co [1] cmd 128
+   checks-w1 (test-1) success start+ 17 wait 3 job 71 co [2] cmd 56
+   checks-w1 (verify) success start+ 22 wait 8 job 42 co [2] cmd 30
+   checks-w1 (test-8) success start+ 17 wait 3 job 92 co [2] cmd 78
+   checks-w1 (test-7) success start+ 16 wait 2 job 151 co [1] cmd 138
+   checks-w1 (test-6) success start+ 16 wait 2 job 178 co [1] cmd 165
+   checks-w1 (test-2) success start+ 16 wait 2 job 72 co [2] cmd 61
+   checks-w1 (test-3) success start+ 17 wait 3 job 108 co [1] cmd 95
+   credentialled-checks-w1 (${{ matrix.name }}) skipped start+ 15 wait 0 job -1 co [] cmd None
+   checks-w2 (${{ matrix.name }}) skipped start+ 195 wait 0 job -1 co [] cmd None
+   credentialled-checks-w2 (${{ matrix.name }}) skipped start+ 195 wait 0 job -1 co [] cmd None
+   credentialled-checks-w3 (${{ matrix.name }}) skipped start+ 195 wait 0 job -1 co [] cmd None
+   checks-w3 (${{ matrix.name }}) skipped start+ 195 wait 0 job -1 co [] cmd None
+   atomaton-check success start+ 197 wait 2 job 12 co [] cmd None
+   credentialled-checks-w4 (${{ matrix.name }}) skipped start+ 195 wait 0 job -1 co [] cmd None
+   checks-w4 (${{ matrix.name }}) skipped start+ 195 wait 0 job 0 co [] cmd None
+   checks-w5 (${{ matrix.name }}) skipped start+ 195 wait 0 job 0 co [] cmd None
+   credentialled-checks-w5 (${{ matrix.name }}) skipped start+ 195 wait 0 job 0 co [] cmd None
+   signal-validation success start+ 211 wait 2 job 35 co [] cmd None
+   launch-gate skipped start+ 210 wait 0 job -1 co [] cmd None
+
+ 53015414357 total 372 jobs 23 23
+   atomaton-tools success start+ 1 wait 1 job 16 co [1] cmd None
+   plan-checks success start+ 20 wait 20 job 8 co [] cmd None
+   checks-w1 (test-6) success start+ 44 wait 16 job 55 co [1] cmd 48
+   checks-w1 (test-4) success start+ 31 wait 3 job 96 co [1] cmd 84
+   checks-w1 (test-5) success start+ 34 wait 6 job 58 co [1] cmd 49
+   checks-w1 (test-3) success start+ 34 wait 6 job 83 co [1] cmd 75
+   checks-w1 (test-7) success start+ 34 wait 6 job 323 co [1] cmd 310
+   checks-w1 (test-8) success start+ 42 wait 14 job 76 co [2] cmd 61
+   checks-w1 (test-1) success start+ 30 wait 2 job 28 co [1] cmd 18
+   checks-w1 (test-2) success start+ 30 wait 2 job 48 co [1] cmd 38
+   checks-w1 (verify) success start+ 35 wait 7 job 38 co [1] cmd 31
+   credentialled-checks-w1 (${{ matrix.name }}) skipped start+ 29 wait 0 job -1 co [] cmd None
+   checks-w2 (${{ matrix.name }}) skipped start+ 357 wait 0 job 0 co [] cmd None
+   credentialled-checks-w2 (${{ matrix.name }}) skipped start+ 357 wait 0 job 0 co [] cmd None
+   checks-w3 (${{ matrix.name }}) skipped start+ 357 wait 0 job 0 co [] cmd None
+   credentialled-checks-w3 (${{ matrix.name }}) skipped start+ 358 wait 0 job -1 co [] cmd None
+   atomaton-check success start+ 360 wait 2 job 12 co [] cmd None
+   credentialled-checks-w4 (${{ matrix.name }}) skipped start+ 358 wait 0 job -1 co [] cmd None
+   checks-w4 (${{ matrix.name }}) skipped start+ 358 wait 0 job -1 co [] cmd None
+   checks-w5 (${{ matrix.name }}) skipped start+ 358 wait 0 job -1 co [] cmd None
+   credentialled-checks-w5 (${{ matrix.name }}) skipped start+ 358 wait 0 job -1 co [] cmd None
+   signal-validation success start+ 378 wait 6 job 30 co [] cmd None
+   launch-gate skipped start+ 372 wait 0 job 0 co [] cmd None
+
+ 53018627804 total 147 jobs 23 23
+   atomaton-tools success start+ 6 wait 6 job 16 co [1] cmd None
+   plan-checks success start+ 6 wait 6 job 7 co [] cmd None
+   checks-w1 (test-4) failure start+ 15 wait 2 job 94 co [2] cmd 84
+   checks-w1 (test-6) success start+ 18 wait 5 job 59 co [1] cmd 50
+   checks-w1 (test-8) success start+ 15 wait 2 job 79 co [1] cmd 65
+   checks-w1 (test-5) success start+ 15 wait 2 job 112 co [2] cmd 101
+   checks-w1 (verify) success start+ 18 wait 5 job 29 co [1] cmd 21
+   checks-w1 (test-1) success start+ 33 wait 20 job 88 co [2] cmd 73
+   checks-w1 (test-3) success start+ 18 wait 5 job 104 co [2] cmd 92
+   checks-w1 (test-7) success start+ 15 wait 2 job 118 co [1] cmd 108
+   checks-w1 (test-2) failure start+ 15 wait 2 job 95 co [1] cmd 83
+   credentialled-checks-w1 (${{ matrix.name }}) skipped start+ 13 wait 0 job 0 co [] cmd None
+   checks-w2 (${{ matrix.name }}) skipped start+ 133 wait 0 job 0 co [] cmd None
+   credentialled-checks-w2 (${{ matrix.name }}) skipped start+ 133 wait 0 job 0 co [] cmd None
+   credentialled-checks-w3 (${{ matrix.name }}) skipped start+ 133 wait 0 job 0 co [] cmd None
+   checks-w3 (${{ matrix.name }}) skipped start+ 133 wait 0 job 0 co [] cmd None
+   checks-w4 (${{ matrix.name }}) skipped start+ 134 wait 0 job -1 co [] cmd None
+   atomaton-check failure start+ 139 wait 5 job 8 co [] cmd None
+   credentialled-checks-w4 (${{ matrix.name }}) skipped start+ 134 wait 0 job -1 co [] cmd None
+   credentialled-checks-w5 (${{ matrix.name }}) skipped start+ 134 wait 0 job -1 co [] cmd None
+   checks-w5 (${{ matrix.name }}) skipped start+ 134 wait 0 job -1 co [] cmd None
+   signal-validation success start+ 152 wait 5 job 23 co [] cmd None
+   launch-gate skipped start+ 147 wait 0 job 0 co [] cmd None
+
+ 53018656686 total 213 jobs 23 23
+   plan-checks success start+ 6 wait 6 job 11 co [] cmd None
+   atomaton-tools success start+ 2 wait 2 job 17 co [1] cmd None
+   checks-w1 (test-5) success start+ 29 wait 12 job 143 co [2] cmd 127
+   checks-w1 (test-1) success start+ 19 wait 2 job 67 co [2] cmd 56
+   checks-w1 (test-3) success start+ 19 wait 2 job 103 co [1] cmd 94
+   checks-w1 (verify) success start+ 31 wait 14 job 36 co [2] cmd 22
+   checks-w1 (test-2) success start+ 34 wait 17 job 62 co [2] cmd 46
+   checks-w1 (test-8) success start+ 35 wait 18 job 79 co [1] cmd 64
+   checks-w1 (test-4) success start+ 24 wait 7 job 155 co [2] cmd 142
+   checks-w1 (test-6) success start+ 19 wait 2 job 172 co [2] cmd 164
+   checks-w1 (test-7) success start+ 23 wait 6 job 176 co [1] cmd 163
+   credentialled-checks-w1 (${{ matrix.name }}) skipped start+ 17 wait 0 job 0 co [] cmd None
+   credentialled-checks-w2 (${{ matrix.name }}) skipped start+ 199 wait 0 job 0 co [] cmd None
+   checks-w2 (${{ matrix.name }}) skipped start+ 199 wait 0 job 0 co [] cmd None
+   checks-w3 (${{ matrix.name }}) skipped start+ 199 wait 0 job 0 co [] cmd None
+   credentialled-checks-w4 (${{ matrix.name }}) skipped start+ 199 wait 0 job 0 co [] cmd None
+   credentialled-checks-w3 (${{ matrix.name }}) skipped start+ 199 wait 0 job 0 co [] cmd None
+   atomaton-check success start+ 201 wait 2 job 12 co [] cmd None
+   credentialled-checks-w5 (${{ matrix.name }}) skipped start+ 199 wait 0 job 0 co [] cmd None
+   checks-w5 (${{ matrix.name }}) skipped start+ 200 wait 0 job -1 co [] cmd None
+   checks-w4 (${{ matrix.name }}) skipped start+ 200 wait 0 job -1 co [] cmd None
+   signal-validation success start+ 221 wait 7 job 6 co [] cmd None
+   launch-gate success start+ 230 wait 16 job 31 co [] cmd None
+checkout n 36 1.4166666666666667 1 2
