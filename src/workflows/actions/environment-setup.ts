@@ -79,8 +79,8 @@
  * slot-renaming shell that exports a check's credentials runs after this step.
  */
 import { Step } from "@github-actions-workflow-ts/lib";
-import { CacheAction, CacheRestoreAction } from "./cache.ts";
-import { TypedOutputsStep } from "./base.ts";
+import { CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+import { Condition, TypedOutputsStep } from "./base.ts";
 import { scriptCommand, scriptCommandWithArgs, type MachineryTree } from "./script-call.ts";
 import { ref as planEnvironmentExtrasRef } from "../../entrypoints/machinery/plan-environment-extras.ts";
 import { ref as runEnvironmentSetupRef } from "../../entrypoints/machinery/run-environment-setup.ts";
@@ -106,9 +106,8 @@ const PLAN_STEP_ID = "environment-extras";
  * Fresh instances per call: a step object belongs to the job it is added to, and the plan
  * step's id is fixed, so a job includes this once.
  *
- * `restoreOnly` is for a job that runs a pull request's code: `actions/cache` saves when
- * the job ends, so what that code left at the path would be stored under the key later
- * runs -- ones holding secrets -- restore from.
+ * The cache is saved as soon as the setup has run, before any code of the job's tree.
+ * `restoreOnly` leaves the save out, for a job that may only read the cache.
  */
 export function systemSetupSteps(
   tree: MachineryTree,
@@ -128,11 +127,12 @@ export function systemSetupSteps(
     },
     ["names", "cache-paths", "cache-key"],
   );
-  const Cache = restoreOnly ? CacheRestoreAction : CacheAction;
-  const cache = new Cache({
+  const cached = { path: plan.outputs["cache-paths"], key: plan.outputs["cache-key"] };
+  const cache = new CacheRestoreAction({
     name: "Restore the environment extras' cache",
+    id: "environment-extras-cache",
     if: `${plan.rawOutputs["cache-key"]} != ''`,
-    with: { path: plan.outputs["cache-paths"], key: plan.outputs["cache-key"] },
+    with: cached,
   });
   const setup = new TypedOutputsStep<"names">({
     name: "Run configured system setup",
@@ -140,7 +140,14 @@ export function systemSetupSteps(
     env: { ATOMATON_EXTRAS: plan.outputs.names },
     run: `${scriptCommandWithArgs(tree, runEnvironmentSetupRef, { stage: "system" })}\n`,
   });
-  return [plan, cache, setup];
+  if (restoreOnly) return [plan, cache, setup];
+  // The key is asked too: a skipped restore leaves `cache-hit` empty, which is not 'true'.
+  const save = new CacheSaveAction({
+    name: "Save the environment extras' cache",
+    if: Condition.isNot(plan.rawOutputs["cache-key"], "").and(Condition.isNot(cache.rawOutputs["cache-hit"], "true")),
+    with: cached,
+  });
+  return [plan, cache, setup, save];
 }
 
 /**

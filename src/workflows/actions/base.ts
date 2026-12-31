@@ -345,6 +345,11 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
 > & {
   outputs?: TOutputsMap;
   /**
+   * The job's access to the cache, enforced by GitHub on its token. `read` for a job that
+   * runs a pull request's code (#2503); the library's type does not know the key yet.
+   */
+  "cache-mode"?: "read";
+  /**
    * The job's condition.
    *
    * A `JobCondition`, and nothing else. It was `string | JobCondition`, and the

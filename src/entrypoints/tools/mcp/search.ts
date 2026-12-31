@@ -34,7 +34,7 @@
  * instructions while this repository's issues are Japanese, so this is a live
  * hazard rather than a theoretical one, and the description says so outright.
  */
-// `@huggingface/transformers` is NOT imported here. See `loadRerankerOnce`.
+// `@huggingface/transformers` is NOT imported here. See `loadRerankerWeights`.
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
 import { nodeNumber } from "../../../adapters/runner/run-node.ts";
 import { report } from "../../../adapters/mcp/mcp-report.ts";
@@ -54,6 +54,7 @@ import {
   type CodePassage,
 } from "../../../shared/code-search.ts";
 import { getRerankerModel } from "../../../adapters/runner/config.ts";
+import { loadRerankerWeights } from "../../../adapters/runner/reranker-weights.ts";
 import { MODEL_CACHE_DIR } from "../../../domain/machinery/model-cache.ts";
 import { readFileSync } from "node:fs";
 import { deferReason } from "../../../adapters/github/quota-gate.ts";
@@ -302,9 +303,6 @@ async function loadRerankerOnce(): Promise<Reranker | undefined> {
   // Nothing above this function uses the package, so nothing above it needs to wait:
   // `tools/list`, the BM25 first stage and the issue index are all reachable before
   // the reranker exists. A search that never reranks never loads it at all.
-  const { AutoTokenizer, AutoModelForSequenceClassification, env: transformersEnv } = await import(
-    "@huggingface/transformers"
-  );
   // Concurrent jobs sharing this directory cannot corrupt each other: transformers.js
   // (checked in 4.3.2, `utils/cache/FileCache.js` `put`) writes each file to a
   // `.tmp.<pid>.<random>` path and renames it into place, so a reader sees a whole
@@ -312,11 +310,10 @@ async function loadRerankerOnce(): Promise<Reranker | undefined> {
   // directory was rejected: it would defeat the `actions/cache` restore this path is
   // shared with the runner for. The package is unpinned, so an upgrade that dropped
   // the rename would need this revisited.
-  transformersEnv.cacheDir = cacheDirectory();
-  log(`model cache: ${transformersEnv.cacheDir}`);
+  const cacheDir = cacheDirectory();
+  log(`model cache: ${cacheDir}`);
   const started = Date.now();
-  const tokenizer = await AutoTokenizer.from_pretrained(model);
-  const cross = await AutoModelForSequenceClassification.from_pretrained(model, { dtype: "q8" });
+  const { tokenizer, cross } = await loadRerankerWeights(model, cacheDir);
   log(`reranker ${model} loaded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 
   return {

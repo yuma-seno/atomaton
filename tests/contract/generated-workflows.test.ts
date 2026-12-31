@@ -200,7 +200,7 @@ describe("generated workflows", () => {
    */
   test("the reranker cache lies inside the cache root the tool servers are given", () => {
     const steps = stepsIn("atomaton-runner.yml", "run");
-    const cachedPath = String(step(steps, "Cache the reranker model").with?.path ?? "");
+    const cachedPath = String(step(steps, "Restore the reranker model").with?.path ?? "");
     expect(cachedPath, "the cached path names the shared directory").toContain(MODEL_CACHE_DIR);
     // An action input is not a shell: `${RUNNER_TEMP}` there is a directory of that
     // literal name, and the cache would keep an empty one.

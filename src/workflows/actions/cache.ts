@@ -1,10 +1,9 @@
 /**
- * cache.ts — Typed wrapper for `actions/cache@v4`.
+ * cache.ts — Typed wrappers for `actions/cache`'s restore and save halves.
  *
- * Caches npm/pip download directories to speed up repeated package
- * installations across workflow runs. The cache key is derived from
- * the package manifest hash; partial-match restore keys allow
- * fallback to an older cache when the manifest changes.
+ * There is no wrapper for `actions/cache@v4` itself: it saves when the job ends, which in
+ * a job that runs a pull request's code stores whatever that code left at the path, under
+ * a key later runs restore from. A save is a step of its own, placed before such code.
  */
 import { CustomAction, type StepBaseProps } from "./base.ts";
 
@@ -12,12 +11,6 @@ export interface CacheActionInputs {
   path: string;
   key: string;
   "restore-keys"?: string;
-}
-
-export class CacheAction extends CustomAction<CacheActionInputs> {
-  constructor(props: StepBaseProps & { with: CacheActionInputs }) {
-    super("actions/cache@v4", props);
-  }
 }
 
 /** `actions/cache/restore@v4`: the restore half alone. Its `cache-hit` is "true" on an exact key match. */
