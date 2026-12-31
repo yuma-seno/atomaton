@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:30:07.625Z",
+  "generatedAt": "2026-12-31T18:31:34.688Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
-  "runNumber": "512",
+  "runNumber": "5012",
   "truncated": [],
   "issues": [
     {
@@ -243,36 +243,6 @@
       "prs": []
     },
     {
-      "number": 2536,
-      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T18:29:39Z",
-      "prs": []
-    },
-    {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
@@ -295,58 +265,8 @@
         "login": "yuma-seno",
         "at": "2026-12-31T07:46:41Z"
       },
-      "agent": "atomaton",
       "parent": null,
       "children": [
-        {
-          "number": 2505,
-          "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2505",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T18:28:38Z",
-          "prs": [
-            {
-              "number": 2534,
-              "title": "PR の木の setup_commands を、sudo のないユーザーで動かす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2534",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-31T18:26:28Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2505
-              ]
-            }
-          ]
-        },
         {
           "number": 2504,
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
@@ -394,6 +314,54 @@
           },
           "updatedAt": "2026-12-31T07:54:35Z",
           "prs": []
+        },
+        {
+          "number": 2505,
+          "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2505",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T18:31:32Z",
+          "prs": [
+            {
+              "number": 2534,
+              "title": "PR の木の setup_commands を、sudo のないユーザーで動かす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2534",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-31T18:26:28Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2505
+              ]
+            }
+          ]
         },
         {
           "number": 2501,
@@ -544,10 +512,40 @@
         }
       ],
       "progress": {
-        "done": 3,
+        "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-31T16:46:23Z",
+      "updatedAt": "2026-12-31T18:30:32Z",
+      "prs": []
+    },
+    {
+      "number": 2536,
+      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T18:30:15Z",
       "prs": []
     },
     {
