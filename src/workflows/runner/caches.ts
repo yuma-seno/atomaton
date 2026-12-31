@@ -7,16 +7,24 @@ import { MODEL_CACHE_DIR } from "../../domain/machinery/model-cache.ts";
 import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_PACKAGES_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { Condition, TypedOutputsStep } from "../actions/base.ts";
 import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
-import { MACHINERY_DIR } from "../actions/machinery-checkout.ts";
 import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
-import { TOOL_CACHE, TOOL_CACHE_INPUT } from "./paths.ts";
+import { MACHINERY, TOOL_CACHE, TOOL_CACHE_INPUT } from "./paths.ts";
 import { rerankerModelStep } from "./prepare.ts";
 
+// Not `hashFiles`: it sees only the work tree, and the machinery has left it by now.
+export const npmCacheKeyStep = new TypedOutputsStep(
+  {
+    name: "Key the MCP server package downloads",
+    id: "npm-cache-key",
+    shell: "bash",
+    // A project without a config.yaml hashes the shipped list alone.
+    run: `echo "cache_key=mcp-npm-$(cat "${MACHINERY}/${TOOL_PACKAGES_FILE}" "${MACHINERY}/${CONFIG_FILE_PATH}" 2>/dev/null | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"\n`,
+  },
+  ["cache_key"] as const,
+);
+
 // npm's download cache, which the global installs of the MCP server packages fill.
-const npm = {
-  path: "~/.npm",
-  key: `mcp-npm-\${{ hashFiles('${MACHINERY_DIR}/${TOOL_PACKAGES_FILE}', '${MACHINERY_DIR}/${CONFIG_FILE_PATH}') }}`,
-};
+const npm = { path: "~/.npm", key: npmCacheKeyStep.outputs.cache_key };
 
 export const restoreNpmCache = new CacheRestoreAction({
   name: "Restore MCP server package downloads",

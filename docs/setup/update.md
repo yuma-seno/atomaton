@@ -31,6 +31,9 @@ Skills you wrote under the old flat layout, `skills/<category>/<name>.md`, are n
 loaded: the runtime loads a directory holding a `SKILL.md`. They stay in your tree until
 you rename them.
 
+A release that needs steps by hand carries them at the top of its release notes. The latest
+such steps are in [upgrade-notes.md](upgrade-notes.md).
+
 ## How an update starts
 
 An hourly workflow, `atomaton-new-release.yml`, compares your recorded version with the

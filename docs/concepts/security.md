@@ -1,6 +1,6 @@
 # Security: who can start a run, and what it can cost
 
-Only a person with write access to the repository can start an agent, so outside contributors can neither inject instructions nor spend your model budget. Secrets are confined: a tool only receives what its own configuration names, and the shell tool runs as a separate OS user that cannot read the run's keys. Cost is bounded by who may start a run, by a stop on runs that change nothing, and by a four-hour job limit; there is no token or spend ceiling, so set a limit with your model provider. A few protections exist only as GitHub settings, listed at the end.
+Only a person with write access to the repository can start an agent, so an outside contributor cannot start one to inject instructions or spend your model budget. People with write access are trusted. Secrets are confined: a tool only receives what its own configuration names, and in an agent run the shell and the pull request's setup run as a separate OS user that is not given the run's keys. That separation has known gaps, listed under [What is not protected](#what-is-not-protected). Cost is bounded by who may start a run, by a stop on runs that change nothing, and by a four-hour job limit; there is no token or spend ceiling, so set a limit with your model provider. A few protections exist only as GitHub settings, listed at the end.
 
 ## Who can start an agent
 
@@ -24,9 +24,41 @@ Credentials are never inherited. A tool server receives only the secrets named i
 
 ## Separate OS users
 
-The `shell` server, and any server you add yourself, run as the `atomaton-untrusted` user. The runner may start commands as that user and as nobody else. The shipped servers that hold credentials run as a different user, and the credentials directory is mode `0700`. A command in `shell` therefore cannot read the keys the run holds.
+In an agent run there are three users:
 
-This protects a key from a tool that was not given it. It does not protect a key you route to a third-party server: assume that server and the other untrusted servers can read it.
+| User | What runs as it | What it has |
+| --- | --- | --- |
+| The runner | The workflow's own steps, `environment.system_commands` and extras | `sudo` |
+| `atomaton-tools` | The agent process, the shipped tool servers and hooks | The model keys and `GH_TOKEN`. It may run commands as `atomaton-untrusted` and as no other user |
+| `atomaton-untrusted` | The `shell` server, servers you add yourself, `environment.setup_commands`, git on the work tree | No `sudo`, no token |
+
+The credentials directory is mode `0700`. A key you route to a third-party server is not protected from that server: assume it and the other untrusted servers can read it.
+
+## A pull request's code
+
+A pull request's code is treated as untrusted, even though only people with write access can start an agent on it.
+
+- **Commands come from the default branch.** `environment`, the check commands and the secret names are read from the default branch's `config.yaml`, so a pull request cannot change them. `system_commands` and extras also run in the default branch's tree. `setup_commands` runs in the tree under work.
+- **The token stays out of the tree.** The agent run and checks that name no secret check out without saving a token in `.git/config`. Git that talks to GitHub gets the token for that one command; git on the work tree runs without it. In a private repository the agent's shell therefore cannot `git fetch`.
+- **Bun does not load the tree's settings.** Everything Atomaton starts with bun gets `--config=/dev/null --no-env-file`, so the tree's `bunfig.toml` and `.env` are not read. A server you start with bun, including in a delegate's `tools.yaml` you wrote, does not get these flags unless you add them.
+- **Caches.** A check job that names no secret may only read the cache. The agent run saves its caches before the pull request's `setup_commands` runs.
+- **Self-hosted runners.** The first step of every job fails on a runner that has already run a job ([details](../how-to/run-on-a-self-hosted-runner.md)). This catches a wrong setup; code that ran there can delete the marker file.
+
+### Checks and deployments
+
+These jobs do not use the separate users.
+
+- **A check that names no secret** runs the pull request's code with `sudo`. It gets no secret, and its job token can only read.
+- **A check that names a secret** runs the default branch's commands in the default branch's tree. The pull request's tree is only data at `$ATOMATON_PR_TREE`. A command that executes a file from it hands that code the secrets.
+- **A deployment** runs the tree being deployed, with the secrets the entry names and a token that can write.
+
+## What is not protected
+
+- **The `claude-code` and `antigravity` providers read the tree's own settings.** With the `atoma` version this release pins, their CLIs load hooks and MCP servers from the work tree (`.claude/`, `.mcp.json`, `.agents/`), and what these start runs as `atomaton-tools`. Read a pull request's changes to those paths before you start an agent on it. `atoma` has a fix that is not in the pinned release yet.
+- **The user separation is not a complete boundary.** Do not rely on it alone to keep a pull request's code away from what `atomaton-tools` holds.
+- **An agent can be talked into things.** Text in a pull request can try to persuade an agent to approve or merge it.
+- **The tree can change under the agent.** Code from the pull request can edit work tree files during a run, and those edits can end up in a commit. Review and checks are what catch them.
+- **A broken boundary of the operating system**, or a self-hosted runner that is reused, is outside what these measures cover.
 
 ## Cost limits
 
