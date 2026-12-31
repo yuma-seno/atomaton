@@ -5,7 +5,7 @@
  * refused stays closed, and one whose start fails is put back as unfinished.
  */
 import { cutPlanOf, startOf } from "../../../adapters/github/branch-placement.ts";
-import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
+import { holdOn } from "../../../adapters/github/hold-gate.ts";
 import { commentOn } from "../../../adapters/github/ops/comment.ts";
 import { closeIssue, reopenIssueByCommand } from "../../../adapters/github/ops/issue.ts";
 import { isContained } from "../../../adapters/github/git-tags.ts";
@@ -82,7 +82,8 @@ function whyStillWaiting(repo: string, issue: number, needs: number): string | u
  */
 export function startReopened(repo: string, issue: number, needs: number, note: string, start: () => void): void {
   // Ahead of the open: a refused start would otherwise be followed by closing it again.
-  if (leftFrozen(repo, issue, "reopening")) throw new Error(`#${issue} is under a freeze, so it was not reopened`);
+  const held = holdOn(repo, issue);
+  if (held !== undefined) throw new Error(`#${issue} was not reopened: ${held}`);
   const opened = reopenIssueByCommand(repo, issue);
   if (opened.code !== 0) throw new Error(`could not reopen #${issue}: ${(opened.stderr || opened.stdout).trim()}`);
   try {
