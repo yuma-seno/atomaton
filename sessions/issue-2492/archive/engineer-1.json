@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2492: 段 3-3a: ラベルは書く直前に組み立て直し、古い姿は型エラーにする（reviewer の呼び直し後のラベルを含む）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2479\n\n#2479 の 3 つの子の 1 番目です。後の 2 つ（3-3b、3-3c）は、ここで決まる型の通し方に合わせます。\n\n## 目的\nラベルの書き込みを、直前に組み立て直した姿（`Fresh`、`src/adapters/github/node-snapshot.ts:45`）で決めるようにします（#1974 の条件 5）。古い姿を渡すと型エラーになる形にします。\n\n## やること\n- `applyTurnLabels`（`src/entrypoints/machinery/lib/turn-labels.ts`）と全部の呼び手を直す。呼び手は機械側のほか、`tools/mcp/lib/github/issues.ts` と `lib/merge-queue-ports.ts` にもある。\n- 型の通し方を決める。どの関数が `Fresh` を受けるか、誰が `restand` するかを決め、PR 本文に書く。兄弟の 2 つはそれに従う。\n- reviewer が自分を呼び直した後のラベル（#1872 からの持ち越し）が直っているかを `patrol-turns.test.ts` の表（`patrol-turns.test.ts:2564` 付近から）で確かめ、残っていれば直す。期待値が実際の番と合っているかは、まだ誰も確かめていない。\n\n## 調査で分かっていること（`47d200751`、読んだだけで未実行）\n- `restand` の呼び手は `dispatch.ts:1093`、`lib/run-holding.ts:24`、`guard-comment-during-run.ts:84` の 3 つ。\n- `applyTurnLabels` は、書く直前に自分で状態とラベルを読み（`readTargetState`）、書いた後に読み返す。回数を増やさないために、まずこの読みを置き換える形を試す。\n- `restand` の GraphQL の問い合わせはラベルを取っていない。子や run は、判定に必要なときだけ追加で読む。\n- 呼び手は 18 か所前後（`request-stop.ts`、`resume-subtree.ts`、`resume-waiting-issue.ts`、`manage-turn-labels.ts`、`dispatch-agent.ts`、`auto-merge.ts`、`patrol-turns.ts`、`reconcile-run-ending.ts`、`validate-pull-request.ts`、`lib/validation-failure.ts` など）。全部とは限らない。\n\n## 守ること\n- 回数の条件は緩めない（2026-12-26 のオーナー決定）。回数が増える箇所は、今の読みを置き換える方法を先に試す。それでも増えるなら例外として残し、理由と API の回数を PR 本文に書く。\n- 回数は #2461 の本文の数え方で、着手時の base との前後を PR 本文に書く。\n- #2461 の「残した判定」の表のうち、書き手を直した結果、回数を増やさず移せる行があれば移す。\n- 読むだけの道具は変えない。\n- #2480（3-4）の範囲（`handbackStands` などの古い判定の削除）には手を広げない。\n\n## 受け入れ条件\n1. ラベルを書く箇所は、直前に組み立て直した姿を使う。古い姿を渡すと型エラーになり、それを示す試験（`@ts-expect-error`）がある。例外は、理由と API の回数が PR 本文にある。\n2. reviewer の自分あての呼び直しで、ラベルが実際の番と一致することを試験で示す（CI 待ちの間と、起動した後の両方）。\n3. run ごとの API の回数が増えていない。\n4. `bun run lint` と `bun run test` が通る。\n\n## 閉じる条件\nこの Issue の PR が `atomaton/issue-2479` にマージされ、その head で 1〜4 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2492",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T06:32:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "この Issue は分割せず、engineer にそのまま渡します。責務が 1 つで、残る設計判断（型の通し方）も実装と一緒に決められる範囲だからです。\n\n/engineer\n#2492 を本文の「やること」「守ること」「受け入れ条件」のとおりに実装し、PR を出してください。\n\n<details><summary>範囲、制約、検証、調査の補足</summary>\n\n**範囲**\n- `applyTurnLabels` とその全呼び手が、直前に組み立て直した姿（`Fresh`）を使うようにします。古い姿を渡すと型エラーになる形にします。\n- 型の通し方（どの関数が `Fresh` を受けるか、誰が `restand` するか）を決め、PR 本文に書いてください。兄弟の #2493 と #2494 がそれに従います。\n- reviewer が自分を呼び直した後のラベルは、`patrol-turns.test.ts` の表の期待値を実際の番と突き合わせ、違っていれば直してください。\n\n**制約**\n- run ごとの API の回数は増やしません。まず、`applyTurnLabels` が今している読み（`readTargetState`）を置き換える形を試してください。\n- 増える箇所が残る場合は、例外の理由と回数を PR 本文に書いてください。\n- 読むだけの道具は変えません。#2480 の範囲（`handbackStands` などの古い判定の削除）にも手を広げないでください。\n\n**検証**\n- `@ts-expect-error` を使う型の試験を置いてください。\n- reviewer の自分あての呼び直しは、CI 待ちの間と起動後の両方を試験で示してください。\n- `bun run lint` と `bun run test` を通してください。\n- #2461 の数え方で、着手時の base との前後を PR 本文に書いてください。\n\n**閉じる条件**\nこの Issue の PR が `atomaton/issue-2479` にマージされ、その head で受け入れ条件 1〜4 が満たされて CI が緑であることです。\n\n**調査の補足**（`47d200751` で grep しただけで、実行はしていません）\n- `applyTurnLabels` の呼び出しは、本文に例として挙がっていないファイルにもあります。`expire-checks-wait.ts:706,797` と `lib/validation-failure.ts:86` です。\n- ほかに `request-stop.ts:630,669`、`dispatch-agent.ts:419,428`、`manage-turn-labels.ts:159,200`、`patrol-turns.ts:265,560,1329` があります。全件は自分で grep して確かめてください。\n</details>\n\n---\n_Tokens: 232411 total (229844 prompt + 2567 completion, 208141 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/52916630186) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8246636482,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T06:38:34Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "529e052e1c1c0180202a86ac9562ae826c2918740f5e2c94d25abd15ab6d5f98",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
