@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T16:54:26.184Z",
+  "generatedAt": "2026-12-31T17:12:18.302Z",
   "fullReadAt": "2026-12-31T16:15:34.288Z",
-  "runNumber": "4991",
+  "runNumber": "5004",
   "truncated": [],
   "issues": [
     {
@@ -615,11 +615,13 @@
                           "title": "段 3-3b-3: 集約・人への返事・patrol の書き込みも、直前に読んだビューから決める (#2519)",
                           "url": "https://github.com/yuma-seno/atomaton/pull/2532",
                           "state": "OPEN",
-                          "turnState": "open",
+                          "turnState": "running",
                           "draft": false,
-                          "checks": "NONE",
-                          "labels": [],
-                          "updatedAt": "2026-12-31T16:53:46Z",
+                          "checks": "SUCCESS",
+                          "labels": [
+                            "atomaton/in-progress"
+                          ],
+                          "updatedAt": "2026-12-31T17:11:48Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -28903,6 +28905,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2533,
+      "title": "Take Atomaton v0.45.55 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2533",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-31T17:08:52Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2531,
       "title": "release: v0.45.55",
