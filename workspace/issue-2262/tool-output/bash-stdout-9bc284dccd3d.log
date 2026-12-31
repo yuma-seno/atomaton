@@ -1,0 +1,430 @@
+/**
+ * script-call.ts — Type-safe(r) invocation of the one-shot TS scripts in
+ * `src/entrypoints/machinery/` (deployed under `.github/atomaton-runtime/scripts/`
+ * by `build-dist.ts`) from inside a workflow step's `run:` bash.
+ *
+ * NOT `.github/atomaton/tools/scripts/`, which this file used to name. That is a
+ * real, different tree -- the MCP servers and the `before_tool` hook, which
+ * `build-dist.ts` deploys separately and chmods executable for the agent's own
+ * process to spawn. These workflow scripts are invoked by workflow steps and
+ * never by the agent. Two trees with two trust stories, and this is the comment
+ * a reader consults to find the file.
+ *
+ * Every call site imports the script's own `ref` (see
+ * `../../entrypoints/machinery/lib/script-ref.ts`) -- a real value, derived from the
+ * script's `import.meta.url`, so there is only ONE thing identifying the
+ * script (the import itself) and the deployed path is never hand-typed at
+ * all. `scriptCommand()`/`scriptCommandWithArgs()` just turn that `ref` (and,
+ * for the latter, a typed `args` object checked directly against the
+ * script's own `Args` interface) into the `bun run ...` command string.
+ *
+ * ## Which tree, as an argument
+ *
+ * Every function here takes a [`MachineryTree`] first, so the call says out loud
+ * whether the script comes from the job's own working tree or from a checkout moved
+ * out of it. It used to be `${ATOMATON_MACHINERY_ROOT:-.}`: a shell default, which
+ * silently meant "the working tree" in any job that had not exported the variable.
+ * A new job added without the export then ran whatever its own checkout carried --
+ * and on a pull request that is the pull request's copy of the machinery, deciding
+ * how the pull request is judged.
+ *
+ * There is no third form, and the type is what enforces it. The union has two
+ * members, no function here has a fallback branch, and a bare `string` does not
+ * fit: a value that resolved one way when the variable was set and another when it
+ * was not can only be added by changing every signature below.
+ */
+import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+import { toArgv } from "../../entrypoints/machinery/lib/cli.ts";
+import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
+import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
+
+/**
+ * Which tree a step's machinery script is read from.
+ *
+ * Exactly two, and both of them are the default branch: what differs is how the job
+ * got it, not which tree it may believe. See `machinery-checkout.ts` for the
+ * checkout that produces each.
+ */
+export type MachineryTree = "worktree" | "exported";
+
+/**
+ * The job's working tree IS the machinery.
+ *
+ * Its checkout is the default branch, so `.` is the deployed tree and no variable
+ * has to be exported for the path to resolve. Use with
+ * `defaultBranchCheckout()`.
+ */
+export const WORKTREE_MACHINERY: MachineryTree = "worktree";
+
+/**
+ * The machinery was checked out beside the work tree and moved out of it, and its
+ * path exported as `ATOMATON_MACHINERY_ROOT`. Use with `machinerySteps()`.
+ *
+ * `:?` rather than `:-`: a step that runs before the export is a wiring mistake, and
+ * a missing export is a failed run that names the variable -- not a silent fallback
+ * to the work tree.
+ */
+export const EXPORTED_MACHINERY: MachineryTree = "exported";
+
+/** What `${ATOMATON_MACHINERY_ROOT:?...}` says when the export never happened. */
+const NOT_EXPORTED = "the machinery checkout step has not run";
+
+/** The root of a tree, as shell that resolves when the step runs. */
+export function machineryRoot(tree: MachineryTree): string {
+  switch (tree) {
+    case "worktree":
+      return ".";
+    case "exported":
+      return `\${${MACHINERY_ROOT_VAR}:?${NOT_EXPORTED}}`;
+  }
+}
+
+/**
+ * A layout-relative path — `AGENT_DEFINITIONS_DIR`, a hook, a script — under the
+ * machinery of `tree`, as shell. Unquoted, for a caller that supplies its own.
+ */
+export function machineryPath(tree: MachineryTree, relative: string): string {
+  return `${machineryRoot(tree)}/${relative}`;
+}
+
+/**
+ * A deployed script's path, as shell that resolves against the machinery root at run
+ * time — the one spelling of "where this script is", for a `run:` that has to test for
+ * the file before running it.
+ */
+export function scriptFile(tree: MachineryTree, ref: { readonly runtimePath: string }): string {
+  return `"${machineryPath(tree, ref.runtimePath)}"`;
+}
+
+/**
+ * Build a `bun run <deployed-path>` command for a script driven by env vars or by
+ * nothing at all.
+ *
+ * There is no positional-argv form, on purpose. The one script that took a dotted
+ * config path and a default as bare argv had every call site spell its own copy of
+ * the key and the fallback, so the typed readers were not the only source of what a
+ * setting meant. Named flags (`scriptCommandWithArgs`) or a script that reads what it
+ * needs itself are the two shapes left.
+ */
+export function scriptCommand(tree: MachineryTree, ref: ScriptRef<void>): string {
+  return `${ISOLATED_BUN} run ${scriptFile(tree, ref)}`;
+}
+
+/**
+ * Build a `bun run <deployed-path> --flag "value" ...` command for a script
+ * whose CLI flags are a flat named-args object. `args` is checked directly
+ * against the script's own exported `Args` interface via `ref`'s type
+ * parameter -- no separate import of that interface needed at the call site.
+ *
+ * `TArgs extends object` (not `extends Record<string, ...>`) because plain
+ * named-property interfaces (e.g. `export interface FooArgs { repo: string }`)
+ * have no index signature and don't structurally satisfy a `Record<...>`
+ * constraint -- same reasoning as `CustomAction`'s `TWith` in `base.ts`.
+ */
+export function scriptCommandWithArgs<TArgs extends object>(
+  tree: MachineryTree,
+  ref: ScriptRef<TArgs>,
+  args: TArgs,
+): string {
+  const argv = toArgv(args as Record<string, string | number | boolean | undefined>);
+  return foldCommand([scriptCommand(tree, { runtimePath: ref.runtimePath }), ...flagValueUnits(argv)]);
+}
+
+/**
+ * `argv` as the units a fold may not break: one `--flag "value"` per named argument.
+ *
+ * `toArgv` writes a flag and its value as two entries of one pair, so a fold between
+ * them is legal shell -- `\` joins the lines before bash reads them -- and still the
+ * wrong break to take: a reader of the generated workflow has to reassemble the
+ * argument, and `atomaton-runner.test.ts` reads `--defaults "<path>"` as one thing
+ * because that is what it is. The fold lands between arguments instead.
+ */
+function flagValueUnits(argv: readonly string[]): string[] {
+  const units: string[] = [];
+  for (let index = 0; index < argv.length; index += 2) units.push(`${argv[index]} ${argv[index + 1]}`);
+  return units;
+}
+
+/**
+ * How much of one command may sit on one line of the generated YAML.
+ *
+ * A `run:` block's text is indented by ten columns in every step these functions serve,
+ * so this keeps the longest generated line under 300 — the bound #1332 sets, and the
+ * whole reason this folding exists. A tool that round-trips a workflow may fold a line
+ * it considers too long, and the fold lands mid-expression: one release's
+ * `atomaton-deploy.yml` came back with a 518-character `if:` split at column 500, which
+ * no YAML parser accepts and which gives a run with zero jobs (#1328).
+ */
+const COMMAND_COLUMNS = 240;
+
+/**
+ * `units` as shell, folded with `\` continuations so that no line exceeds
+ * [`COMMAND_COLUMNS`].
+ *
+ * Only between units: a break inside a quoted value would change what the shell reads,
+ * and a break between a flag and its value is a pair a reader has to reassemble, so a
+ * unit longer than the limit stays long. No unit these functions emit is near it.
+ */
+function foldCommand(units: readonly string[]): string {
+  const lines: string[] = [];
+  let line = "";
+  for (const unit of units) {
+    if (line !== "" && line.length + 1 + unit.length > COMMAND_COLUMNS) {
+      lines.push(`${line} \\`);
+      line = `  ${unit}`;
+    } else {
+      line = line === "" ? unit : `${line} ${unit}`;
+    }
+  }
+  lines.push(line);
+  return lines.join("\n");
+}
+15- * Usage:
+16- *   resolve-reranker.ts
+17- *
+18: * Writes `cache_key=<key>` to $GITHUB_OUTPUT.
+19- */
+20-import { getRerankerModel } from "../../adapters/runner/config.ts";
+21-import { defineScript } from "./lib/script-ref.ts";
+22-import { writeStepOutput } from "./lib/step-output.ts";
+23-
+24-export const ref = defineScript(import.meta.url);
+25-
+26-/**
+27- * The cache key for a model name.
+28- *
+29- * The name carries a `/` — `onnx-community/...` — and a colon is legal in an ONNX
+30- * model name too; a cache key is not a path. Both fold to `-`, which is what the
+--
+38-  // No model downloads nothing, so the key names that rather than a weights file.
+39-  const model = getRerankerModel() ?? "none";
+40-  console.error(`[atomaton-reranker] ${model}`);
+41:  writeStepOutput({ cache_key: rerankerCacheKey(model) });
+42-}
+43-
+44-if (import.meta.main) main();
+ * The install step reads one shape. Doing this in bash would mean a second `jq`
+ * pipeline that has to agree with the first about what an absent key means, and the
+ * cost of disagreeing is a package that is silently not installed — which surfaces
+ * much later, as a tool server that will not start.
+ *
+ * ## Usage
+ *
+ *   merge-tool-packages.ts --shipped packages.json --config config.yaml --out merged.json
+ *
+ * A MISSING config is not an error: a project that declares nothing is the ordinary
+ * case, and the shipped list alone is the right answer for it. A config that is there
+ * and will not parse is an error, because the two used to arrive as the same warning
+ * and the packages it named were then installed by nobody.
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { readConfigFile } from "../../adapters/runner/config.ts";
+import { defineScript } from "./lib/script-ref.ts";
+
+export interface MergeToolPackagesArgs {
+  shipped: string;
+  config: string;
+  out: string;
+}
+
+export const ref = defineScript<MergeToolPackagesArgs>(import.meta.url);
+
+/** The three installers a tools file may ask for. */
+const ECOSYSTEMS = ["npm", "bun", "pip"] as const;
+
+type PackageLists = Partial<Record<(typeof ECOSYSTEMS)[number], string[]>>;
+
+/**
+ * Both lists, per ecosystem, deduplicated and in a stable order.
+ *
+ * Shipped first, because the servers that depend on them are the ones a failed
+ * install breaks most visibly. Deduplicated because a project naming a package Atomaton
+ * already installs is asking for it to be there, not for it to be installed twice.
+ */
+export function mergePackages(shipped: PackageLists, project: PackageLists): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const ecosystem of ECOSYSTEMS) {
+    const names = [...(shipped[ecosystem] ?? []), ...(project[ecosystem] ?? [])]
+      .filter((name) => typeof name === "string" && name.trim().length > 0)
+      .map((name) => name.trim());
+    out[ecosystem] = [...new Set(names)];
+  }
+  return out;
+}
+
+/** `tools.packages` from a config, or nothing when this project declares none. */
+function projectPackages(configPath: string): PackageLists {
+  const config = readConfigFile(configPath);
+  // A project that declares nothing is the ordinary case, and the shipped list alone
+  // is the right answer for it.
+  if (config.status === "missing") return {};
+  if (config.status === "broken") {
+    // A config that will not parse is not an absence. Continuing with `{}` would
+    // install nothing and say nothing about why, and the run then fails much later as
+    // a tool server that will not start.
+    console.error(`::error::${configPath}: could not be read for \`tools.packages\`: ${config.reason}`);
+    process.exit(1);
+  }
+  return (config.config as { tools?: { packages?: PackageLists } } | undefined)?.tools?.packages ?? {};
+}
+
+function main(): void {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: { shipped: { type: "string" }, config: { type: "string" }, out: { type: "string" } },
+  });
+
+  if (!values.shipped || !values.config || !values.out) {
+    console.error("usage: merge-tool-packages.ts --shipped packages.json --config config.yaml --out merged.json");
+    process.exit(2);
+  }
+
+  let shipped: PackageLists;
+  try {
+    shipped = JSON.parse(readFileSync(values.shipped, "utf8")) as PackageLists;
+  } catch (error) {
+    // The other direction from the config: this file is the deliverable's own, so a
+    // failure here is a broken deliverable rather than a project's mistake.
+    console.error(`::error::${values.shipped}: ${(error as Error).message}`);
+    process.exit(1);
+  }
+
+  const merged = mergePackages(shipped, projectPackages(values.config));
+  writeFileSync(values.out, JSON.stringify(merged, null, 2) + "\n");
+
+  const total = Object.values(merged).reduce((n, list) => n + list.length, 0);
+  console.error(`merge-tool-packages: ${total} package(s) -> ${values.out}`);
+}
+
+if (import.meta.main) main();
+  // that already exists. See the comment beside those setfacl lines.
+  restoreWorkspaceStep,
+  buildContextStep,
+  claimTurnStep,
+  readCalleesStep,
+  injectCalleesStep,
+  injectDispatcherStep,
+  new TypedOutputsStep({
+    // Added BEFORE the agent actually runs (not after) so it's visible to a
+    // human for the entire duration of the run, not just flickered on/off
+    // afterwards. Applies to both issues and PRs: GitHub treats every PR as an
+    // issue, and the label write goes through the issues endpoints for exactly
+    // that reason (`lib/turn-labels.ts`, #1154). Gated on the same condition as
+    // "Run agent" so the label isn't
+    // added for no-op runs that will be skipped entirely (`hasTurn` is false
+    // only when there is nothing new AND the run is neither a reload nor one
+    // the machinery dispatched with an ask: #1038 made `hasTurn` open for
+    // `inputs.ask != ''`, which covers nearly every machinery dispatch).
+    name: "Add atomaton/in-progress label (the turn is with a run)",
+    // `always()`, with the answer in the script: it moves the labels for a run that
+    // names a claim and moves nothing for one that does not (#1122 group 3). The claim
+    // step's output is the run's identity here, not the label move's trigger — a run that
+    // took no turn has no turn to label, and that is what an empty `ASK` says.
+    if: "always()",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      NUMBER: "${{ inputs.number }}",
+      ASK: claimTurnStep.outputs.ask,
+    },
+    // One call moves both labels, because they are complements: the
+    // waiting-for-person label comes off (the person's turn ended) and the
+    // in-progress guard goes on (#223).
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "taking", number: "\${NUMBER}", ask: "\${ASK}" })}
+`,
+  }),
+  // The start-of-run half of the dashboard (#1307): the turn is claimed, so the
+  // tree is about to change, and the page shows it before the agent does anything.
+  // Gated like "Run agent" - a no-op run (nothing to do, nothing claimed) has no
+  // start to show, and the end-of-run step covers the only state it moves.
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run start)",
+    if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
+  }),
+  // Everything from here to the tool user is the heavy setup the agent needs but the
+  // claim and the label do not: it runs after them.
+  //
+  // MCP サーバーパッケージのキャッシュ + グローバルインストール
+  // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化
+  restoreNpmCache,
+  new TypedOutputsStep({
+    name: "Install MCP server packages",
+    shell: "bash",
+    run: `# Two lists: what the shipped servers need, and what a project declared
+# for a server of its own in \`tools.packages\`. Installed as one set, because a
+# runner does not care which half asked.
+MCP_PKGS_FILE="${MACHINERY}/${TOOL_PACKAGES_FILE}"
+PROJECT_CONFIG="${MACHINERY}/${CONFIG_FILE_PATH}"
+if [ ! -f "$MCP_PKGS_FILE" ]; then
+  echo "::error::$MCP_PKGS_FILE is missing. The shipped tool servers cannot be installed."
+  exit 1
+fi
+
+# Merged here rather than in a script, so the jq below reads one shape.
+MERGED_PKGS="${RUN_DIR}/packages.json"
+${scriptCommandWithArgs(EXPORTED_MACHINERY, mergeToolPackagesRef, {
+  shipped: "$MCP_PKGS_FILE",
+  config: "$PROJECT_CONFIG",
+  out: "$MERGED_PKGS",
+})}
+MCP_PKGS_FILE="$MERGED_PKGS"
+
+# Executables a tool server is started by name, installed globally.
+NPM_PKGS=$(jq -r '.npm[]? // empty' "$MCP_PKGS_FILE" 2>/dev/null || true)
+if [ -n "$NPM_PKGS" ]; then
+31:import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
+86:import { MACHINERY_DIR, machineryMovedStep, machineryCheckout } from "./actions/machinery-checkout.ts";
+# The shell's own, which \`run_as_untrusted.sh\` points it at.
+sudo install -d -o "${UNTRUSTED_USER}" -m 0700 "${SHELL_CACHE}"
+
+# gh's configuration tree, created here rather than by whichever process gets there
+# first. The agent step points XDG_CONFIG_HOME at "${TOOL_CACHE}/config", and gh
+# reads gh/config.yml under it -- so left alone the tree keeps whatever mode the
+# creating process's umask gives it, and whether a tool server can read it depends
+# on which user happened to create it. Created as the tool user here, the creator is
+# the setup and no longer a race between the two users.
+#
+# One line per directory, not one line with a deeper path: install -d applies its
+# mode to the LAST component only, so "${TOOL_CACHE}/config/gh" alone would leave
+# config at 0755.
+#
+# Before the recursive setfacl below, deliberately: a default ACL on the parent plus
+# a restrictive mode here leaves mask::---, so every named-user entry is present but
+# ineffective. The ACL pass after this is what widens the mask; no setfacl is added
+# here of its own.
+sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config"
+sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config/gh"
+
+# And both ways round, recursively, for the same reason the run directory below
+# needs it.
+#
+# This directory is no longer only the tool user's: actions/cache restored the
+# reranker into it as the RUNNER, moments ago, and will read it back as the runner
+# after the agent has finished. Without these the two users have half of it each --
+# the restored weights unwritable by the server that loads them, which is the
+# exactly, and the downloaded weights unreadable by the save that should keep them.
+#
+# The untrusted user is here as well: the shell's package managers write these
+# caches, and the trusted servers read them when they run the same toolchain.
+#
+# -R as well as -d: a default ACL only reaches files created after it is set, and
+# the restore already wrote several hundred of them.
+sudo setfacl -R -m "u:${TOOL_USER}:rwX" "${TOOL_CACHE}"
+31- * ## The store
+32- *
+33: * One directory per job, `ATOMATON_GH_ETAG_DIR`, made `0700` by the job's first step. A
+34- * body kept here is handed to a decision on the next 304, so whoever can write here can
+35- * choose what a decision reads: the directory must be this uid's, `0700` and not a
+--
+44-import { join } from "node:path";
+45-
+46:/** The env name of the job's store; set by the job's first step, unset everywhere else. */
+47-export const GH_ETAG_DIR_ENV = "ATOMATON_GH_ETAG_DIR";
+48-

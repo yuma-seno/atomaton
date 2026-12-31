@@ -1,0 +1,49 @@
+ src/adapters/github/gh-conditional.ts |  4 ++--
+ src/workflows/atomaton-runner.wac.ts  | 13 ++++++-------
+ src/workflows/runner/caches.ts        | 20 ++++++++++++++------
+ 3 files changed, 22 insertions(+), 15 deletions(-)
+23:  npmCacheKeyStep,
+395:  npmCacheKeyStep,
+src/workflows/actions/base.ts:431:  const store = keptReads ? `${ghEtagStoreCommand()}\n` : "";
+src/workflows/actions/base.ts:443:export function ghEtagStoreCommand(): string {
+src/workflows/atomaton-runner.wac.ts:7:import { ghCallSteps, ghEtagStoreCommand, JobCondition, refuseReusedRunnerStep, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+src/workflows/atomaton-runner.wac.ts:219:${ghEtagStoreCommand()}
+### `environment.extras`
+
+Named additions to the environment, for setup too heavy to run on every job (an Android SDK, say). `system_commands` and `setup_commands` run on every job, so a heavy install there makes every check, deployment and agent run pay for it; an extra is installed only by the jobs and agents that name it.
+
+```yaml
+environment:
+  setup_commands: [bun install --frozen-lockfile]   # every job: keep it light
+  extras:
+    android:
+      commands: [./scripts/install-android-sdk.sh]
+      cache: [~/android-sdk]
+checks:
+  jobs:
+    - name: android-e2e
+      extras: [android]
+      commands: [./scripts/e2e.sh]
+```
+
+- A check chooses extras with `extras` on its entry ([pipeline-entries.md](pipeline-entries.md)). An agent chooses them with `extras` in its definition's frontmatter ([agent-definition.md](agent-definition.md)). Deployments choose none. Nothing is chosen by run state: a check or agent that declares no extras runs no extra's commands.
+- A job runs `system_commands` first, then the commands of each extra it named, in the order named, then `setup_commands`. Extras run like `system_commands`: with `sudo`, in the default branch's tree. An extra cannot use what `setup_commands` installs.
+- `cache` lists paths restored before the setup runs. Agent runs and checks that name a secret also save them after the job. A check that names no secret only restores, because it runs the pull request's code and what that code leaves there must not reach later runs; if no agent or secret-naming check selects the same extras, such a check installs them every time. The cache key is `extras-` plus a hash of the selected extras' `commands`, so editing the commands invalidates it and nothing else does. The commands still run on a cache hit; write them so they find the cached files and do nothing.
+- A name that is not declared here fails the job before anything is installed. A check entry naming one is also reported on the pull request that wrote it.
+
+A check reads `environment.extras` and its own `extras` from the configuration on the default branch, as it reads `system_commands` and `setup_commands`. The pull request that adds an extra therefore does not run it: its checks still see the configuration without it, and the extra takes effect once the change has merged. Changes under `.github/**` are merged by a person.
+
+### `environment.max_reloads`
+
+How many times one piece of work may rebuild its environment (the `atomaton_env` tool's reload). The refusal at the cap goes to the agent, which carries on. `0` means the default of `3`, not "never": to stop reloading, remove `atomaton_env` from the agent's `mcp_servers` ([agent-definition.md](agent-definition.md)).
+
+## `checks`
+
+How a change is verified. Either let Atomaton run your checks (`checks.jobs`) or name `checks.your_workflow`. Declaring both is a configuration error.
+
+### `checks.jobs`
+
+A list of entries, each its own job; they run in parallel unless waves say otherwise. The keys of an entry are in [pipeline-entries.md](pipeline-entries.md). The commands are read from the default branch, so a pull request cannot add a check, rename one or widen what one reaches. The shipped list has one entry: a secret scan of what the branch adds, which fails closed (a scan that could not look fails rather than passing).
+37:Setup has two stages, in this order: `system_commands` and the extras the job named, then `setup_commands`. Both run through `bash -c`, stop on the first failure, and receive no secret.
+39:| | `system_commands`, extras | `setup_commands` |
+46:### `environment.system_commands`
