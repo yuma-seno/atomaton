@@ -347,6 +347,8 @@ function fetchHistoryOfPrivateRepository() {
   return new TypedOutputsStep({
     name: "Fetch the history the secret scan reads",
     if: Condition.of("github.event.repository.private"),
+    // A job that reads no history must not fail on this; the scan fails by itself without it.
+    "continue-on-error": true,
     shell: "bash",
     env: {
       ATOMATON_FETCH_TOKEN: "${{ github.token }}",

@@ -2441,6 +2441,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     const steps = checkSteps("checks-w1");
     const fetch = step(steps, "Fetch the history the secret scan reads");
     expect(fetch.if).toBe("github.event.repository.private");
+    expect((fetch as Record<string, unknown>)["continue-on-error"]).toBe(true);
     expect(fetch.env?.ATOMATON_FETCH_TOKEN).toBe("${{ github.token }}");
     expect(fetch.run).toContain("bun --config=/dev/null --no-env-file run");
     expect(fetch.run).toContain("${ATOMATON_MACHINERY_ROOT:?");
