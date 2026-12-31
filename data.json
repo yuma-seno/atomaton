@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T23:59:23.356Z",
+  "generatedAt": "2026-12-31T00:05:01.359Z",
   "fullReadAt": "2026-12-30T23:11:42.195Z",
-  "runNumber": "4879",
+  "runNumber": "4881",
   "truncated": [],
   "issues": [
     {
@@ -1147,7 +1147,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T23:58:45Z",
+              "updatedAt": "2026-12-31T00:04:33Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -22219,56 +22219,6 @@
           "agent": "reviewer",
           "issues": [
             1539
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1537,
-      "title": "CI 赤の PR に出した /engineer が起動されず消される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1537",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T00:05:00Z",
-      "prs": [
-        {
-          "number": 1538,
-          "title": "fix: a /engineer written under a dead lock is dispatched, not taken down (#1537)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1538",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T00:04:32Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1537
           ]
         }
       ]
