@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T05:31:56.506Z",
+  "generatedAt": "2026-12-31T05:40:13.101Z",
   "fullReadAt": "2026-12-31T05:12:52.952Z",
-  "runNumber": "4902",
+  "runNumber": "4900",
   "truncated": [],
   "issues": [
     {
@@ -1465,8 +1465,28 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-31T05:11:29Z",
+              "updatedAt": "2026-12-31T05:39:38Z",
               "prs": [
+                {
+                  "number": 2490,
+                  "title": "起動の応答が失われたときに、claim の経路のマーカーを残す (#2478)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2490",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-31T05:39:34Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2478
+                  ]
+                },
                 {
                   "number": 2485,
                   "title": "起動の判断と依頼の記録を一か所にし、同じ依頼の二重起動を止める (#2478)",
@@ -28800,6 +28820,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2489,
+      "title": "release: v0.45.54",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2489",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-31T05:34:52Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2483,
       "title": "Take Atomaton v0.45.53 onto this tree",
