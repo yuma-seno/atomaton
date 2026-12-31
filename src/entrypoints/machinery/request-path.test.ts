@@ -143,10 +143,13 @@ function decideEnding(thread: Thread, apiHead: string, head: FakeGhRule[] = []):
 }
 
 /** The hand-off step, run as the runner runs it on the ending's `dispatch_to`. */
-function dispatchNextAgent(thread: Thread, situation: "accepted" | "rate-limited"): RunWithFakeGhResult {
+function dispatchNextAgent(
+  thread: Thread,
+  situation: "accepted" | "rate-limited",
+  served: number | undefined = thread.comments.at(-1)?.id,
+): RunWithFakeGhResult {
   const configDir = makeConfigDir({});
   try {
-    const served = thread.comments.at(-1)?.id;
     const marker = thread.nextId;
     const read = [
       ...thread.comments,
@@ -428,8 +431,8 @@ function dispatchVerdict(thread: Thread, out: Record<string, string>): string | 
         rules: [
           linkHistoryRule(Number(PR), null),
           { match: ["api", "DELETE"] },
-          { match: ["api", `repos/${REPO}/issues/${PR}`, "--jq"], stdout: PR_BODY },
           { match: ["comments", "POST"], stdout: String(thread.nextId) },
+          { match: ["api", `repos/${REPO}/issues/${PR}`, "--jq"], stdout: PR_BODY },
           { match: [`issues/${PR}/comments`], stdout: JSON.stringify(thread.comments) },
           { match: ["api", `repos/${REPO}/issues/${PR}`], stdout: JSON.stringify({ state: "open", labels: [], body: PR_BODY }) },
           ...startedRunRules(),
@@ -522,7 +525,8 @@ describe("one request starts one run, whichever place starts it (#1872)", () => 
         const tally: Starts = { steps: [], starts: 0 };
         const thread = openedPullRequest("reviewer");
         const ask = validateAndDispatch(thread, conclusion, tally, "validation");
-        expect(ask).toBe(String(thread.comments[0]!.id));
+        // The run's ask is the dispatch's marker, which records the hold it served.
+        expect(thread.comments.find((c) => String(c.id) === ask)?.body).toContain(`atomaton:dispatches=${thread.comments[0]!.id} `);
         const id = startedRunClaims(thread, ask!);
         validateAndDispatch(thread, conclusion, tally, "validation while the reviewer works");
         postResultComment(thread, PUSHED, { agent: "reviewer", answer: "Looks good to me.", runId: "43", ask: String(id) });
@@ -539,4 +543,36 @@ describe("one request starts one run, whichever place starts it (#1872)", () => 
     },
     120_000,
   );
+});
+
+/**
+ * The hand-off's marker and Validate PR's claim reaching for one request before any run has
+ * taken it up (#2478): whichever goes first, the other starts nothing.
+ */
+describe("one request dispatched from both places before a run claims it (#2478)", () => {
+  const claimOf = (ask: number) => ({ next_agent: "reviewer", next_claim_kind: "comment", next_claim_id: String(ask), verdict_passed: "true" });
+
+  test("Validate PR dispatches first: the hand-off's marker dispatch starts nobody", () => {
+    const thread = openedPullRequest("reviewer");
+    const served = thread.comments[0]!.id;
+    expect(dispatchVerdict(thread, claimOf(served))).toBeDefined();
+    const second = dispatchNextAgent(thread, "accepted", served);
+    expect(workflowRuns(second)).toEqual([]);
+  }, 60_000);
+
+  test("the hand-off's marker goes first: Validate PR starts nobody and writes nothing over the request", () => {
+    const thread = openedPullRequest("reviewer");
+    const served = thread.comments[0]!.id;
+    thread.absorb(dispatchNextAgent(thread, "accepted", served).ghCalls);
+    const before = thread.comments.map((comment) => comment.body);
+    expect(dispatchVerdict(thread, claimOf(served))).toBeUndefined();
+    expect(thread.comments.map((comment) => comment.body)).toEqual(before);
+  }, 60_000);
+
+  test("Validate PR dispatches twice: the second starts nobody", () => {
+    const thread = openedPullRequest("reviewer");
+    const served = thread.comments[0]!.id;
+    expect(dispatchVerdict(thread, claimOf(served))).toBeDefined();
+    expect(dispatchVerdict(thread, claimOf(served))).toBeUndefined();
+  }, 60_000);
 });

@@ -54,7 +54,7 @@ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT
 import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import type { RequestClaim } from "../../domain/work/thread.ts";
+import type { DispatchedRequest, RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
 import { closeAsk, type Closing } from "../github/removed-comment.ts";
 
@@ -238,7 +238,13 @@ export interface RunnerDispatch {
    * being a bot is what keeps `isHuman` false, so the line is not read as a person's
    * request and does not reset the attempt count.
    */
-  restart?: { ask: number; attempt: number; limit: number };
+  restart?: {
+    ask: number;
+    attempt: number;
+    limit: number;
+    /** The newest comment id in the thread the patrol judged: no run is coming for a marker up to it (#2478). */
+    judgedThrough: number;
+  };
   /**
    * A person's comment started this dispatch, though no comment it names says so:
    * `/resume` restarting the nodes below the one it was typed on. Such a start is the
@@ -775,6 +781,12 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
   });
 }
 
+/** The request a dispatch serves, for its marker to record; undefined when the caller named none. */
+function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
+  if (d.claim !== undefined) return d.claim.kind === "comment" ? { kind: "comment", id: d.claim.id } : { kind: "body" };
+  return d.fulfils === undefined ? undefined : { kind: "comment", id: d.fulfils };
+}
+
 /**
  * Post the marker that says this node has been handed to an agent, and return its id.
  *
@@ -797,6 +809,7 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
  */
 function postDispatchMarker(d: RunnerDispatch): string | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
+  const served = servedBy(d);
   const startedBy = (d.dispatchedBy ?? "").trim();
   const body = withLLMContext(
     "exclude",
@@ -809,7 +822,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
       // The request this dispatch went out for (#1299), so the thread can say it was
       // served. Absent when the caller named none, which spends nothing.
-      ...(d.fulfils === undefined ? [] : [DISPATCHES_TAG.write({ kind: "comment", id: d.fulfils })]),
+      ...(served === undefined ? [] : [DISPATCHES_TAG.write(served)]),
       d.restart === undefined
         ? `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`
         : `Atomaton: nothing was going to start \`${d.agent}\` from [the request above](#issuecomment-${d.restart.ask}), ` +
@@ -979,7 +992,7 @@ function refuseOutstandingRequest(
   let check: MarkerCheck | undefined;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils);
+      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils, d.restart?.judgedThrough);
     } catch (e) {
       removeMarker();
       log(`${d.context}: could not read the thread on #${d.number}, so ${d.agent} was not started: ${e}`);
@@ -1001,12 +1014,17 @@ function refuseOutstandingRequest(
       const reposted = postDispatchMarker(d);
       if (reposted !== undefined) {
         try {
-          if (checkDispatchMarker(repoPath, d.number, reposted).markerVisible) {
+          const again = checkDispatchMarker(repoPath, d.number, reposted, undefined, d.fulfils, d.restart?.judgedThrough);
+          if (again.markerVisible) {
             // The repost is visible, so the thread has caught up. The first marker, if it
             // exists at all, is a duplicate of this one -- remove it so the thread does not
             // say two agents were asked for.
             removeMarker();
-            return undefined;
+            // The first marker carrying the request is this dispatch's own word.
+            if (again.carried === undefined || String(again.carried) === markerId) return undefined;
+            gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${reposted}`);
+            log(`${d.context}: the marker #${again.carried} already dispatched ${d.agent} for this request, so it was not started again`);
+            return "refused-peer";
           }
         } catch (e) {
           log(`${d.context}: could not read the thread on #${d.number} after reposting the marker: ${e}`);
@@ -1023,6 +1041,15 @@ function refuseOutstandingRequest(
       d,
       `the dispatch marker on #${d.number} never became visible, so the ordering check could not be trusted`,
     );
+  }
+
+  if (check.carried !== undefined) {
+    removeMarker();
+    log(
+      `${d.context}: the marker #${check.carried} already dispatched ${d.agent} for this request, ` +
+        "so it was not started again and this dispatch's marker was removed",
+    );
+    return "refused-peer";
   }
 
   // A peer's marker standing at the end of the thread is a TIE, not an ask to defer to
@@ -1529,12 +1556,14 @@ function refuseRejectedDispatch(
   // than an accident: a hand-off's settlement can come back `taken`/`answered`, meaning a
   // run may be working after all, where "failed" would be false (see that check below). No
   // caller passes both today; this is where the two must not meet.
+  // A claim's marker stands for a request recorded elsewhere, so left behind it would hold
+  // that request as taken for a run that is not coming.
+  if (markerId !== undefined && (ending !== undefined || d.claim !== undefined)) {
+    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+  }
   if (ending === undefined) {
     d.onRejected?.(failed);
     return "failed";
-  }
-  if (markerId !== undefined) {
-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
   }
 
   const settlement = settleHandover(d, ending);
@@ -1669,22 +1698,24 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
   }
 
-  // The marker goes out before the check, so the check has something to be ordered
-  // against. A dispatch that answers a request posts no marker — the request it would
-  // find is its own — so instead of the ordering check its claim is verified the
-  // other way: the request it names must still be waiting (#285, #1230). A dispatch
-  // whose caller already wrote the directive comment (`markerCommentId`) uses that
-  // comment as the marker rather than posting a second one. Either way the run starts
-  // with the MARKER as its `ask`: one comment carries the dispatch, the claim and the
-  // ending that answers it, and the caller's own comment stays a request rather than
-  // becoming a second, half-recorded one (#1299). A request the node's body carries
-  // starts with nothing — that run mints its marker at claim time (#636).
+  // Every dispatch records itself in one shape, a marker the run takes as its `ask`: one
+  // comment carries the dispatch, the claim and the ending that answers it (#1299), and
+  // every other dispatcher can see it. They differ in the order of marker and check.
+  //
+  // Without a claim the marker goes out first, so the ordering check has something to be
+  // ordered against. A dispatch that answers a request verifies first that the request is
+  // still waiting (#285, #1230) — its own marker would read as the request having been
+  // served — and then records which request it served. A dispatch whose caller already
+  // wrote the directive comment (`markerCommentId`) uses that comment as the marker.
   let ask: number | string | undefined;
   let markerId: string | undefined;
   if (d.claim !== undefined) {
     const refusal = verifyClaim(d, d.claim);
     if (refusal !== undefined) return refusal;
-    ask = d.claim.kind === "comment" ? d.claim.id : undefined;
+    markerId = postDispatchMarker(d);
+    // A marker that could not be posted still starts the run: the request it claims is on
+    // record, and refusing would leave it with nobody coming.
+    ask = markerId ?? (d.claim.kind === "comment" ? d.claim.id : undefined);
   } else {
     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
     markerId = provided === "" ? postDispatchMarker(d) : provided;

@@ -183,7 +183,7 @@ import { deferReason } from "../../adapters/github/quota-gate.ts";
 import { checksWaitMinutes, getLabel, getPatrolMode, getWorkflowName } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-import { eventOf, newestEventEntry } from "../../domain/work/thread.ts";
+import { dispatchedFor, eventOf, newestEventEntry } from "../../domain/work/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { agentNamedInBody } from "./resolve-entry-agent.ts";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision } from "../../domain/work/patrol-restart.ts";
@@ -1125,7 +1125,13 @@ function redispatch(
       return "waiting-on-children";
     }
   }
-  const checks = request?.when.kind === "checks" ? request.when.sha : undefined;
+  // A marker for this request means the checks were already judged and the run died before
+  // taking it, and a validation would read it as handed over and start nobody (#2478).
+  const judged = found.thread.some((candidate) => {
+    const marker = shapeComment(candidate);
+    return !marker.quoted && dispatchedFor(marker, readers) === ask && readers.requestedAgent(marker.body) === agent;
+  });
+  const checks = request?.when.kind === "checks" && !judged ? request.when.sha : undefined;
   const claimedRun = thread.openClaim?.ask === ask && thread.openClaim.run > 0 ? { claimedRun: thread.openClaim.run } : {};
 
   const decision = restartDecision(restartFacts(found.thread, !found.open, number, ask, records, runs));
@@ -1189,7 +1195,12 @@ function redispatch(
     fulfils: ask,
     // The marker is also the record of this attempt and the request line a person would
     // have written, so one comment per restart is what the next pass counts.
-    restart: { ask, attempt: records.attempts + 1, limit: PATROL_ATTEMPT_LIMIT },
+    restart: {
+      ask,
+      attempt: records.attempts + 1,
+      limit: PATROL_ATTEMPT_LIMIT,
+      judgedThrough: Math.max(...found.thread.map((candidate) => candidate.id)),
+    },
   });
 
   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
