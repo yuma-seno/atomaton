@@ -1,5 +1,5 @@
 /**
- * The writes that stop, close or merge a node, other than comments (those are in
+ * The writes that edit, stop, close or merge a node, other than comments (those are in
  * `comments.ts`). Each takes the view it was decided from and writes to the node that was
  * read, so a node named from an earlier read does not type-check (see `fresh.ts`).
  */
@@ -13,6 +13,18 @@ export function closeIssueFromView(view: Fresh<NodeRef>): RunResult {
 /** `gh issue close` refuses a pull request. */
 export function closePullFromView(view: Fresh<NodeRef>): RunResult {
   return gh("pr", "close", view.number, "--repo", view.repo);
+}
+
+export function closeNotPlannedWithCommentFromView(view: Fresh<NodeRef>, comment: string): RunResult {
+  return gh("issue", "close", view.number, "--repo", view.repo, "--reason", "not planned", "--comment", comment);
+}
+
+export function editIssueBodyFromView(view: Fresh<NodeRef>, body: string): RunResult {
+  return gh("issue", "edit", view.number, "--repo", view.repo, "--body", body);
+}
+
+export function editPullBodyFromView(view: Fresh<NodeRef>, body: string): RunResult {
+  return gh("pr", "edit", view.number, "--repo", view.repo, "--body", body);
 }
 
 export function closeNotPlannedFromView(view: Fresh<NodeRef>): RunResult {
