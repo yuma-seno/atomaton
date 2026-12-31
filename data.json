@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:30:14.901Z",
+  "generatedAt": "2026-12-31T09:30:38.378Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
-  "runNumber": "4941",
   "truncated": [],
   "issues": [
     {
@@ -2122,9 +2121,7 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2496",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
+      "labels": [],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -2146,7 +2143,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T09:29:45Z",
+      "updatedAt": "2026-12-31T09:30:22Z",
       "prs": [
         {
           "number": 2512,
