@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { CONFIG_FILE, MACHINERY_ROOT_VAR, TOOL_PACKAGES_FILE } from "../../src/domain/machinery/machinery-layout.ts";
 
 /**
  * A pull request's code must not write a cache that a later run restores (#2503). CI is
@@ -90,6 +93,36 @@ describe("the agent's job", () => {
       expect(save?.if ?? "").toContain(`steps.${restore?.id}.outputs.cache-hit != 'true'`);
     });
   }
+
+  // `hashFiles` sees only the work tree, and the machinery has left it by now: keyed
+  // that way, the key never changes and the first save is the only one there is.
+  test("keys the npm cache on the package list the run installs from", () => {
+    const key = String(steps[restoreOf("~/.npm")]?.with?.key ?? "");
+    const id = /\$\{\{ steps\.([\w-]+)\.outputs\.cache_key \}\}/.exec(key)?.[1];
+    const script = steps.find((step) => step.id !== undefined && step.id === id)?.run;
+    expect(script, `a step that computes the key, instead of ${key}`).toBeDefined();
+
+    const keyFor = (packages: string): string => {
+      const root = mkdtempSync(join(tmpdir(), "npm-cache-key-"));
+      for (const [file, content] of [
+        [TOOL_PACKAGES_FILE, packages],
+        [CONFIG_FILE, "tools: {}\n"],
+      ] as const) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), content);
+      }
+      const output = join(root, "output");
+      const { status, stderr } = spawnSync("bash", ["-eo", "pipefail", "-c", script ?? ""], {
+        env: { ...process.env, [MACHINERY_ROOT_VAR]: root, GITHUB_OUTPUT: output },
+        encoding: "utf8",
+      });
+      expect(status, stderr).toBe(0);
+      return readFileSync(output, "utf8");
+    };
+
+    expect(keyFor('{"npm":["a"]}')).toBe(keyFor('{"npm":["a"]}'));
+    expect(keyFor('{"npm":["a"]}')).not.toBe(keyFor('{"npm":["b"]}'));
+  });
 
   // The search server loads the model while the agent runs, which is after the save.
   test("downloads the reranker model itself on a miss, and saves it only when that succeeded", () => {
