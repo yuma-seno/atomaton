@@ -1,0 +1,352 @@
+0e5b9a70 test: a pull request's code must not write a cache a later run restores (#2503)
+  // The start-of-run half of the dashboard (#1307): the turn is claimed, so the
+  // tree is about to change, and the page shows it before the agent does anything.
+  // Gated like "Run agent" - a no-op run (nothing to do, nothing claimed) has no
+  // start to show, and the end-of-run step covers the only state it moves.
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run start)",
+    if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
+  }),
+  // Everything from here to the tool user is the heavy setup the agent needs but the
+  // claim and the label do not: it runs after them.
+  //
+  // MCP サーバーパッケージのキャッシュ + グローバルインストール
+  // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化
+  new CacheAction({
+    name: "Cache MCP server package downloads",
+    with: {
+      path: "~/.npm",
+      key:
+        "mcp-npm-${{ hashFiles('" +
+        MACHINERY_DIR +
+        "/" +
+        TOOL_PACKAGES_FILE +
+        "', '" +
+        MACHINERY_DIR +
+        "/" +
+        CONFIG_FILE_PATH +
+        "') }}",
+      "restore-keys": "mcp-npm-",
+    },
+  }),
+  new TypedOutputsStep({
+    name: "Install MCP server packages",
+    shell: "bash",
+    run: `# Two lists: what the shipped servers need, and what a project declared
+# for a server of its own in \`tools.packages\`. Installed as one set, because a
+# runner does not care which half asked.
+MCP_PKGS_FILE="${MACHINERY}/${TOOL_PACKAGES_FILE}"
+PROJECT_CONFIG="${MACHINERY}/${CONFIG_FILE_PATH}"
+if [ ! -f "$MCP_PKGS_FILE" ]; then
+  echo "::error::$MCP_PKGS_FILE is missing. The shipped tool servers cannot be installed."
+  exit 1
+fi
+
+# Merged here rather than in a script, so the jq below reads one shape.
+MERGED_PKGS="${RUN_DIR}/packages.json"
+${scriptCommandWithArgs(EXPORTED_MACHINERY, mergeToolPackagesRef, {
+  shipped: "$MCP_PKGS_FILE",
+  config: "$PROJECT_CONFIG",
+  out: "$MERGED_PKGS",
+})}
+MCP_PKGS_FILE="$MERGED_PKGS"
+
+# Executables a tool server is started by name, installed globally.
+NPM_PKGS=$(jq -r '.npm[]? // empty' "$MCP_PKGS_FILE" 2>/dev/null || true)
+if [ -n "$NPM_PKGS" ]; then
+  echo "Installing npm MCP packages: $NPM_PKGS"
+  for pkg in $NPM_PKGS; do
+    npm install -g "$pkg"
+  done
+fi
+
+# The Claude Code CLI and its ACP adapter (\`claude-agent-acp\`), which atoma's
+# \`claude-code\` provider runs since v0.11.0. Not in \`packages.json\`: that npm list
+# is the executables a tool server is started BY, and atoma runs these itself. A
+# run's own shell is not a route to them -- \`shell-guard\` refuses \`claude\` and
+# \`claude-agent-acp\`.
+#
+# Unconditional, and here rather than in a project's \`environment.system_commands\`:
+# every agent run may pick a CLI provider, and a provider's binary is the
+# machinery's to install.
+npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp
+
+# The Antigravity CLI (\`agy\`), which atoma's antigravity provider runs
+# (\`agy acp --stdio\`), from Google's own installer for the same reason and with
+# the same refusal in \`shell-guard\`.
+#
+# Installed into a directory this step owns and then placed by \`sudo install\`,
+# rather than piped straight into a root shell: the installer is fetched from the
+# network, and what a run needs from it is one binary at the path atoma looks for.
+# Its own default, \`~/.local/bin\`, is the runner user's home -- neither where
+# atoma looks nor readable by the user the agent runs as.
+curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir "\${RUNNER_TEMP}/antigravity-bin"
+sudo install -m 0755 "\${RUNNER_TEMP}/antigravity-bin/agy" /usr/local/bin/agy
+
+# The Codex ACP adapter (\`codex-acp\`), which atoma's \`codex\` provider spawns
+# since v0.11.0 (\`CODEX_API_KEY\`). Distributed directly on npm alongside the two
+# adapters above, and refused in \`shell-guard\` like them; adopters with a custom
+# binary can still override \`ATOMA_CODEX_ACP_BIN\` or \`ATOMA_CODEX_BIN\`.
+npm install -g @agentclientprotocol/codex-acp
+
+# Put the global bin directory on PATH so those names resolve. Outside the block
+# above because the shipped npm list is empty and this install is not.
+NPM_BIN=$(npm prefix -g)/bin
+echo "$NPM_BIN" >> "$GITHUB_PATH"
+echo "Added npm global bin to PATH: $NPM_BIN"
+
+# Packages a bundled script imports rather than spawns.
+#
+# The npm list above installs executables globally, which is right for a server
+# started by name. This list is for libraries a tool server imports; they are
+# excluded from the bundle because they reach native code a JavaScript bundler
+# cannot carry, so they have to be resolvable at run time.
+#
+# Installed NEXT TO THE MACHINERY, not in the work tree. Module resolution walks
+# up from the importing file looking for \`node_modules\`, and the servers now live
+# in \`$RUNNER_TEMP/atomaton-machinery\` -- so the walk goes to \`$RUNNER_TEMP\` and stops
+# at the root, never reaching the workspace. This was measured, not reasoned about:
+# moving the machinery out killed the search server with
+#
+#   Failed to initialize MCP server 'search': MCP server closed connection
+#   error: Unexpected while resolving package 'onnxruntime-common'
+#
+# and atoma treats a server that will not initialise as fatal, so one missing
+# library took the whole run down.
+#
+# Separate from the project's own \`node_modules\` is the better arrangement anyway.
+# A project whose \`environment.setup_commands\` install a conflicting version of one
+# of these would otherwise break a tool server, and nothing would connect the two.
+BUN_PKGS=$(jq -r '.bun[]? // empty' "$MCP_PKGS_FILE" 2>/dev/null || true)
+if [ -n "$BUN_PKGS" ]; then
+  echo "Installing bun MCP libraries: $BUN_PKGS"
+  # A manifest of its own, so \`bun add\` has somewhere to work and does not read a
+  # project's. \`--no-save\` still applies; this only gives it a directory to own.
+  if [ ! -f "\${RUNNER_TEMP}/package.json" ]; then
+    echo '{"name":"atomaton-mcp-libraries","private":true}' > "\${RUNNER_TEMP}/package.json"
+  fi
+  (cd "\${RUNNER_TEMP}" && ${ISOLATED_BUN} add --no-save $BUN_PKGS)
+  echo "MCP libraries installed at \${RUNNER_TEMP}/node_modules, beside the machinery"
+fi
+
+# Python packages, for a tool server that ships as one.
+PIP_PKGS=$(jq -r '.pip[]? // empty' "$MCP_PKGS_FILE" 2>/dev/null || true)
+if [ -n "$PIP_PKGS" ]; then
+  echo "Installing pip MCP packages: $PIP_PKGS"
+  for pkg in $PIP_PKGS; do
+    pip install "$pkg"
+  done
+fi
+`,
+  }),
+  // ── The reranker's weights, kept between runs ──────────────────────────────
+  //
+  // The search server starts loading its reranker the moment it starts, and does
+  // not wait for it: a search that arrives during the load awaits the same
+  // promise, so it costs whatever is left of it. In the run that measured
+  // this there were 47 seconds between the server connecting and the first search,
+  // which absorbed most of a 63.9s load.
+  //
+  // What it did not absorb is bandwidth. The cache lived under `$RUNNER_TEMP`,
+  // which a job does not keep, so **544MB was downloaded on every run** whether or
+  // not anything searched. This keeps it. What remains is the ONNX session
+  // initialisation, which is the part that cannot be cached.
+  //
+  // Keyed on the model name, because that is the only thing that invalidates it.
+  // `hashFiles` would have been the habit and is wrong twice: it resolves relative
+  // to `GITHUB_WORKSPACE` and cannot see this path at all, and keying on
+  // `config.yaml` would throw the model away every time an unrelated setting
+  // changed.
+  rerankerModelStep,
+  new CacheAction({
+    name: "Cache the reranker model",
+    with: {
+      path: `${TOOL_CACHE_INPUT}/${MODEL_CACHE_DIR}`,
+      key: rerankerModelStep.outputs.cache_key,
+      // A model that changed still starts from the last one's directory rather
+      // than an empty one. transformers.js keys its own files by model name, so
+      // the old weights are inert rather than wrong -- and the next save replaces
+      // the entry.
+      "restore-keys": "atomaton-reranker-",
+    },
+  }),
+  // Hooks are the one part of the tool tree that has to be directly executable.
+  // The generated `tools.yaml` names a `before_tool` hook by path and Atoma spawns it as a
+  // program, so it runs via its shebang and needs its exec bit. Everything else
+  // is launched as `bun run <path>`, where the file mode is irrelevant.
+  //
+  // Set here on every run rather than trusted from the checkout, because the mode
+  // is decided wherever the repository was committed from, not where it runs. Git
+  // records new files as non-executable on a filesystem with no POSIX exec bit --
+  // Windows, where `core.filemode` defaults to false -- and the loss is invisible
+  // until a tool call fails. `before_tool` is fail-closed, so a hook that cannot
+  // start denies the tool outright rather than degrading it.
+  //
+  // `find -exec` and not a glob: the directory is allowed to be empty, and a glob
+  // that matches nothing would hand `chmod` a literal `*.ts` and fail the step.
+  new TypedOutputsStep({
+    name: "Make tool hooks executable",
+    shell: "bash",
+    run: `if [ -d "${MACHINERY}/${TOOL_HOOKS_DIR}" ]; then
+  find "${MACHINERY}/${TOOL_HOOKS_DIR}" -name '*.ts' -exec chmod +x {} +
+fi
+`,
+  }),
+  // No separate "install MCP server dependencies" step needed: build-dist.ts
+  // bundles every script (via Bun.build) with all its imports -- including
+  // npm dependencies like @modelcontextprotocol/sdk -- inlined
+  // into a single self-contained file, so the deployed `.github/atomaton/tools/scripts/**`
+  // needs no package.json/node_modules/bun install at all.
+  //
+  // The first of the two setup stages, the one with sudo. The other follows the user
+  // separation below.
+  ...systemSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
+  // After the environment setup, so a font a project installs itself is seen before
+  // the run is told it is missing.
+  ...fontSteps,
+  // The repositories `defaults.yaml` declares, cloned before the agent starts.
+  //
+  // The list is read from the MACHINERY tree and not from this job's checkout --
+  // the same trust rule as `environment.setup_commands`, and here it is what stops a
+  // pull request from pointing the fetch at a repository it chose. The clone root is
+  // outside the work tree (`runner/paths.ts`), so nothing the agent does commits it.
+  //
+  // The step never fails: `::warning::` and exit 0 is the script's contract, because
+  // a repository a run wanted to consult is not worth the run. See
+  // `clone-declared-repositories.ts`.
+  new TypedOutputsStep({
+    name: "Clone declared repositories",
+    shell: "bash",
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, cloneDeclaredRepositoriesRef, {
+      defaults: machineryPath(EXPORTED_MACHINERY, DEFAULTS_PATH),
+      dest: REPOSITORIES_DIR,
+    })}\n`,
+  }),
+  new TypedOutputsStep({
+    name: "Configure git identity",
+    shell: "bash",
+    run: `git config user.name "atomaton-\${{ inputs.agent }}"
+git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
+`,
+  }),
+  // Put every tool server on one OS user that cannot become root.
+  //
+  // AFTER the system setup, because that is what installs the toolchain this
+  // user then has to be able to reach, and BEFORE the setup of the pull request's
+  // tree, which runs as that user.
+  //
+  // The start-of-run half of the dashboard (#1307) sits just above this block,
+  // after the in-progress label step: the turn is claimed, so the tree is about to
+  // change, and the page shows it before the agent does anything. Gated like
+  // "Run agent" — a no-op run (nothing to do, nothing claimed) has no start to
+  // show, and the end-of-run step covers the only state it moves.
+  //
+  // This replaced a rootless podman container and the seventy lines that built it
+  // -- an overlay of $HOME, a generated /etc/passwd, subordinate id ranges, a
+  // newuidmap shim. The decision, in one paragraph:
+  //
+  // Three things cannot all be true -- every tool sees the same environment, a
+  // credential in one tool is hidden from the shell, and any third-party server
+  // works. The container chose the second by giving up the first, and the cost
+  // was silent: a write to $HOME inside it succeeded and then was not there for
+  // any other tool, in 18 of 2,118 measured shell calls. An agent cannot reason
+  // about a write that reports success and does not persist.
+  //
+  // So: one user for all of them, so no tool's environment differs from another's.
+  // Not in sudoers, because with sudo nothing else matters -- `sudo cat
+  // /proc/<pid>/environ` reads anything, whatever else is arranged. That single
+  // fact is why the flag atoma sets on itself, the PATH narrowing in the servers,
+  // and everything else here only mean something for a user without sudo.
+  //
+  // Three mechanics, each measured on this runner before being written here:
+  //
+  //   The user. `-M` no home, nologin: it is never logged into, only `sudo -u`'d
+  //   into. `-U` gives it a group of its own -- `-N` falls back to the shared
+  //   `users` group, and a shared group is a way to inherit permissions nobody
+  //   intended. That is the one flag here not measured as written; every other
+  //   property was.
+  //
+  //   Reaching the work tree. It may sit under a runner HOME that is 750, so the
+  //   user cannot get to it by mode alone. This step grants `x` -- traverse
+  //   without listing -- on each directory down to it (`open_way`), and `rwX` inside
+  //   it including as a DEFAULT so files and directories created later inherit it.
+  //   Measured: the user creates a file, the runner then edits it IN PLACE, which
+  //   is what the `files` server's `edit` does and what a shared group with umask 002
+  //   could not guarantee -- a command can call `umask` and undo that.
+  //
+  //   A writable cache. $HOME stays read-only to this user, uniformly for every
+  //   tool, so a write there fails instead of appearing to work. Package managers
+  //   need somewhere real, so the caches are redirected by the environment the
+  //   agent step passes.
+  new TypedOutputsStep({
+    name: "Put the tool servers on users without sudo",
+    shell: "bash",
+    run: `sudo useradd -M -U -s /usr/sbin/nologin "${TOOL_USER}" 2>/dev/null || true
+id "${TOOL_USER}"
+sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
+id "${UNTRUSTED_USER}"
+sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"
+
+# The tool users have no systemd user session, so podman's default systemd cgroup
+# manager fails a build's RUN step with "sd-bus call: Access denied" -- it warns
+# that it falls back to cgroupfs, and does not for that call. A drop-in rather
+# than containers.conf, which the image may already own.
+sudo install -d /etc/containers/containers.conf.d
+printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf >/dev/null
+
+# The one privilege the tool user has: run a command as the untrusted user.
+#
+# Downward only. It names the target user rather than ALL, so there is no rule
+# that could run anything as root, and the untrusted user is given no sudoers
+# entry at all. Nothing environment-shaped is asked of the grant, so it carries
+# no SETENV tag: run_as_untrusted.sh moves the environment of every server it
+# drops across by spelling each exported entry on the command line of the env
+# that sudo runs, which no env_reset can take away -- measured on this runner
+# (#777), where "sudo -E" answers a warning and drops the whole block. The
+# carry preflight in the Run agent step is what answers for that path.
+SUDOERS_TMP=$(mktemp)
+echo "${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: ALL" > "$SUDOERS_TMP"
+sudo visudo -cf "$SUDOERS_TMP"
+sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/atomaton-untrusted
+rm -f "$SUDOERS_TMP"
+
+# Traversal to the temp directory and the programs the tool users run is granted by
+# the steps that need it (run-environment-setup.ts, grant-tool-traversal.ts), from the
+# paths actually used rather than from a guess about where the runner lives. The way
+# to the workspace cannot wait for them and is opened at the end of this one.
+
+# Full access inside the tree, and as a default so later files inherit it. \`X\`
+# rather than \`x\`: execute on directories, not on every file.
+#
+# Both users: the shell writes the work, and every trusted server reads and
+# changes it at the same paths. The separation is of environment blocks, not of
+# the filesystem -- see docs/concepts/security.md.
+sudo setfacl -R -m "u:${TOOL_USER}:rwX" "$GITHUB_WORKSPACE"
+sudo setfacl -R -m "u:${UNTRUSTED_USER}:rwX" "$GITHUB_WORKSPACE"
+sudo setfacl -R -d -m "u:${TOOL_USER}:rwX" "$GITHUB_WORKSPACE"
+sudo setfacl -R -d -m "u:${UNTRUSTED_USER}:rwX" "$GITHUB_WORKSPACE"
+sudo setfacl -R -d -m "u:$(id -un):rwX" "$GITHUB_WORKSPACE"
+
+# Somewhere real for the caches, since $HOME is not writable by either tool user.
+sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}"
+# The shell's own, which \`run_as_untrusted.sh\` points it at.
+sudo install -d -o "${UNTRUSTED_USER}" -m 0700 "${SHELL_CACHE}"
+
+# gh's configuration tree, created here rather than by whichever process gets there
+# first. The agent step points XDG_CONFIG_HOME at "${TOOL_CACHE}/config", and gh
+# reads gh/config.yml under it -- so left alone the tree keeps whatever mode the
+# creating process's umask gives it, and whether a tool server can read it depends
+# on which user happened to create it. Created as the tool user here, the creator is
+# the setup and no longer a race between the two users.
+#
+# One line per directory, not one line with a deeper path: install -d applies its
+# mode to the LAST component only, so "${TOOL_CACHE}/config/gh" alone would leave
+# config at 0755.
+#
+# Before the recursive setfacl below, deliberately: a default ACL on the parent plus

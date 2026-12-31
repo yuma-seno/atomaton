@@ -1,0 +1,93 @@
+(pass) the stored index > is split every thousand numbers and reads back whole [0.90ms]
+(pass) the stored index > holds nothing that is derived from the issues [0.23ms]
+(pass) the stored index > is not used in part when one file is missing [0.20ms]
+(pass) the stored index > is not used in part when one file is cut short [0.08ms]
+(pass) the stored index > is not used in part when one file is holding no issues [0.06ms]
+
+src/adapters/github/git-network.test.ts:
+(pass) git on the work tree > runs as the untrusted user [66.89ms]
+(pass) git on the work tree > hands no token to the hooks and fsmonitor planted in the tree [133.24ms]
+(pass) git that talks to the remote > pushes to this repository, running nothing planted in the tree [106.62ms]
+(pass) git that talks to the remote > fetches from this repository into the work tree, handing the tree no token [138.88ms]
+(pass) git that talks to the remote > lists this repository's refs, whatever the tree calls origin [77.44ms]
+(pass) git that talks to the remote > authenticates through the environment, never the command line [76.79ms]
+
+src/adapters/github/branch-for-commit.test.ts:
+ 95 |         const name = line.trim();
+ 96 |         if (isLocalBranch(name)) return name;
+ 97 |       }
+ 98 |     }
+ 99 |   }
+100 |   throw new Error(noBranchMessage());
+                                         ^
+error: This run is on a detached checkout with no local branch, so there is no branch to push: commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.
+      at resolveBranch (/home/runner/work/atomaton/atomaton/src/adapters/github/branch-placement.ts:100:36)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/github/branch-for-commit.test.ts:27:12)
+(fail) branchForCommit on an update branch > answers the checked-out update branch and creates no other [20.40ms]
+--
+(pass) prOnHead > the read is made as the update token, not the ambient identity [36.92ms]
+(pass) prOnHead > closed pull requests are asked for, or a declined version is invisible [36.85ms]
+(pass) prOnHead > a fork's pull request on the same branch name is not this repository's [0.34ms]
+(pass) prOnHead > this repository's own pull request is answered beside a fork's [0.04ms]
+(pass) prOnHead > a pull request closed without being merged is answered as closed [0.02ms]
+(pass) prOnHead > a merged pull request is not a decline [0.02ms]
+(pass) prOnHead > an open pull request outranks the closed one on the same branch [0.02ms]
+(pass) prOnHead > a refused read is none and says why, rather than looking like a clean answer [0.04ms]
+(pass) prOnHead > a plain string is not a token this read may be made with [0.02ms]
+
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:
+(pass) lib/pr-head-branch.ts > prHead reads the head branch and the fork flag [0.08ms]
+30 |     expect(prHead(null).branch).toBe("");
+31 |     expect(prHead(null).crossRepository).toBe(false);
+32 |   });
+33 | 
+34 |   test("isBranchName is git's rule, not a pattern of our own", () => {
+35 |     expect(isBranchName("atomaton/issue-9")).toBe(true);
+                                                  ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/lib/pr-head-branch.test.ts:35:46)
+(fail) lib/pr-head-branch.ts > isBranchName is git's rule, not a pattern of our own [2.75ms]
+--
+(pass) shell-guard.ts > routing to the MCP tool that does the job > allows safe commands [8.87ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > no longer inspects interpreters, eval, or obfuscated spellings [62.58ms]
+(pass) shell-guard.ts > raw Git mutations > are routed to the github tools [42.43ms]
+(pass) shell-guard.ts > raw Git mutations > a merge names the tool that brings a base into a branch [8.54ms]
+(pass) shell-guard.ts > raw Git mutations > a read-only spelling of a mutating subcommand is allowed [62.81ms]
+(pass) shell-guard.ts > raw Git mutations > the write spellings of those same subcommands stay refused [66.98ms]
+ src/entrypoints/tools/mcp/search.ts        | 13 ++++-----
+ src/workflows/actions/base.ts              |  5 ++++
+ src/workflows/actions/cache.ts             | 15 +++-------
+ src/workflows/actions/declared-job.ts      |  3 ++
+ src/workflows/actions/environment-setup.ts | 25 +++++++++++------
+ src/workflows/atomaton-check.wac.ts        |  8 ++++--
+ src/workflows/atomaton-runner.wac.ts       | 44 ++++++++++--------------------
+ tests/contract/generated-workflows.test.ts |  2 +-
+ 8 files changed, 54 insertions(+), 61 deletions(-)
+ M src/entrypoints/tools/mcp/search.ts
+ M src/workflows/actions/base.ts
+ M src/workflows/actions/cache.ts
+ M src/workflows/actions/declared-job.ts
+ M src/workflows/actions/environment-setup.ts
+ M src/workflows/atomaton-check.wac.ts
+ M src/workflows/atomaton-runner.wac.ts
+ M tests/contract/generated-workflows.test.ts
+?? src/adapters/runner/reranker-weights.ts
+?? src/entrypoints/machinery/fetch-reranker.ts
+?? src/workflows/runner/caches.ts
+go: downloading github.com/rhysd/actionlint v1.7.12
+go: downloading github.com/bmatcuk/doublestar/v4 v4.10.0
+go: downloading github.com/fatih/color v1.19.0
+go: downloading github.com/mattn/go-colorable v0.1.14
+go: downloading github.com/mattn/go-runewidth v0.0.21
+go: downloading github.com/mattn/go-shellwords v1.0.12
+go: downloading github.com/robfig/cron/v3 v3.0.1
+go: downloading go.yaml.in/yaml/v4 v4.0.0-rc.3
+go: downloading golang.org/x/sync v0.20.0
+go: downloading golang.org/x/sys v0.42.0
+go: downloading github.com/mattn/go-isatty v0.0.20
+go: downloading github.com/clipperhouse/uax29/v2 v2.7.0
+workflow lint: generated workflows pass; broken fixture is rejected

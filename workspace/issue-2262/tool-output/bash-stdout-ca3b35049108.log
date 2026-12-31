@@ -1,0 +1,149 @@
+308:## [Cache access for low-trust workflow triggers](#cache-access-for-low-trust-workflow-triggers)
+309-
+310-Some workflows run in response to events that can be initiated by people who do not have write access to the repository, such as a fork pull request or an issue comment. When these events run in the context of the default branch, they could be used to write a malicious cache that a later, more privileged workflow restores and trusts. This class of attack is known as *cache poisoning*.
+311-
+312-To reduce this risk, only these workflow triggers can create or overwrite caches in the default branch’s scope:
+313-
+314-- `push`
+315-
+316-- `workflow_dispatch`
+317-
+318-- `repository_dispatch`
+319-
+320-- `delete`
+321-
+322-- `registry_package`
+--
+328:Runs triggered by any other event that resolves to the default branch are given read-only access to caches in the default branch's scope. These runs can restore existing caches but cannot create or overwrite them. This includes triggers whose payload or initiating actor can be influenced by someone outside the repository, such as `pull_request_target`, `issue_comment`, and `workflow_run`. A repository can opt out of this restriction for a specific workflow or job by explicitly declaring a write-capable `cache-mode`. See [Bypassing the default untrusted-trigger cache restriction](#bypassing-the-default-untrusted-trigger-cache-restriction).
+329-
+330-The `pull_request` event is not affected. Caches created by a `pull_request` run are already scoped to the merge ref (`refs/pull/.../merge`) and cannot be written to the default branch's scope. For more information, see [Restrictions for accessing a cache](#restrictions-for-accessing-a-cache).
+331-
+332-When a run with read-only cache access tries to save a cache, the save fails but the step and the job do not. The workflow continues, and the failure is reported as a warning in the workflow log. In that case, consider the following:
+333-
+334-- To retain the performance benefits of caching on the default branch scope, ensure there is a trusted workflow that keeps the cache updated, for example a CI build triggered by a `push` to the default branch. Those cache entries can then be restored by workflows triggered by low-trust events such as `pull_request_target`.
+335-
+336-- In low-trust workflows, switch to a restore-only cache operation such as `actions/cache/restore` to make the intended cache usage clear and avoid the warning in the workflow run logs.
+337-
+338:## [Controlling cache access with cache-mode](#controlling-cache-access-with-cache-mode)
+339-
+340:Use the `cache-mode` workflow key to grant jobs the least amount of cache access they need. You can set `cache-mode` at the workflow level, at the job level, or both. A job-level value overrides the workflow-level value for that job. For the syntax, see [Workflow syntax for GitHub Actions](/en/actions/reference/workflows-and-actions/workflow-syntax#cache-mode).
+341-
+342:`cache-mode` controls the cache access granted to the job's token, and it is enforced with scoped cache tokens. The key accepts the following values.
+343-
+344-ValueRestore cachesSave caches
+345-
+346-`read`YesNo
+347-
+348-`write`YesYes
+349-
+350-`write-only`NoYes
+351-
+352-`none`NoNo
+353-
+354:If you omit `cache-mode`, a `read` or `write` default is used based on the trigger type. See [Defaults](#defaults) and [Bypassing the default untrusted-trigger cache restriction](#bypassing-the-default-untrusted-trigger-cache-restriction).
+355-
+356-### [Defaults](#defaults)
+357-
+358-ConfigurationTrigger typeEffective access
+359-
+360:`cache-mode` omittedTrusted`write`
+361-
+362:`cache-mode` omittedLow-trust`read`
+363-
+364:`cache-mode: write`Trusted or low-trust`write`
+365-
+366:`cache-mode: write-only`Trusted or low-trust`write-only`
+367-
+368:`cache-mode: read`Trusted or low-trust`read`
+369-
+370:`cache-mode: none`Trusted or low-trust`none`
+371-
+372:For the trusted-versus-low-trust trigger breakdown, see [Cache access for low-trust workflow triggers](#cache-access-for-low-trust-workflow-triggers).
+373-
+374-The runner exposes the effective mode in the `ACTIONS_CACHE_MODE` environment variable, and the `actions/cache` action and the `@actions/cache` toolkit honor it. Restore is skipped when the mode does not allow reads (`none` or `write-only`), and save is skipped when the mode does not allow writes (`none` or `read`). When a cache operation is skipped because of the mode, the action logs an informational message and the step and run continue without failing. A skipped restore is treated as a cache miss; a skipped save is simply not performed.
+375-
+376-Note
+377-
+378-`ACTIONS_CACHE_MODE` is only set in the environment of JavaScript and Docker container actions. It is not available to `run` steps, including `run` steps in composite actions.
+379-
+380-### [Cache access in reusable workflows](#cache-access-in-reusable-workflows)
+381-
+382:`cache-mode` propagates from a caller workflow to the reusable workflows it calls. An explicit `cache-mode` on the calling job, or inherited from the caller workflow, limits the cache access the called workflow can request.
+383-
+384:If the calling job neither sets nor inherits an explicit `cache-mode`, the called workflow can explicitly request `write` even when the caller's low-trust trigger defaults to `read`. To cap a called workflow at read-only access, set `cache-mode: read` on the job that calls it.
+385-
+386:If a called workflow declares a `cache-mode` that requests access beyond this explicit limit, the run does not start and GitHub reports a validation error. For example, a caller that allows at most `read` cannot call a workflow that declares `write`. Because `read` and `write-only` grant different, non-overlapping capabilities, a mismatch between them is also an over-request. For example, a `write-only` caller cannot call a workflow that declares `read`. For more information about calling reusable workflows, see [Reuse workflows](/en/actions/how-tos/reuse-automations/reuse-workflows#controlling-cache-access-in-reusable-workflows).
+387-
+388-### [Bypassing the default untrusted-trigger cache restriction](#bypassing-the-default-untrusted-trigger-cache-restriction)
+389-
+390:A job or workflow that explicitly declares `cache-mode: write` or `cache-mode: write-only` overrides the secure read-only default that would otherwise apply to a run triggered by a low-trust event. See [Cache access for low-trust workflow triggers](#cache-access-for-low-trust-workflow-triggers).
+391-
+392-Warning
+393-
+394:Explicitly declaring `cache-mode: write` or `cache-mode: write-only` reintroduces the risk of cache-poisoning that the default untrusted-trigger read-only permissions are designed to prevent. If a workflow that runs on an untrusted trigger, such as `pull_request_target`, `issue_comment`, or `workflow_run`, declares a write-capable `cache-mode`, vulnerabilities or untrusted code execution in the workflow could then be used to save a cache. A more privileged workflow that later restores that cache could then execute attacker-controlled content.
+395-
+396:Before declaring a write-capable `cache-mode` on a workflow with a low-trust trigger, consider whether a narrower mitigation meets your needs instead:
+397-
+398:- Keep the secure cache access restriction in effect by explicitly declaring `cache-mode: read` on the job, and have a trusted, `push`-triggered workflow maintain the cache instead. See [Cache access for low-trust workflow triggers](#cache-access-for-low-trust-workflow-triggers).
+399-
+400:- Only declare a write-capable `cache-mode` on low-trust triggers for jobs that don't process untrusted input before writing to the cache. This includes code checked out from untrusted sources such as forks and pull requests.
+401-
+
+const cached = { path: "${{ runner.temp }}/atomaton-fonts", key: agentFontsKey(AGENT_FONTS) };
+const DOWNLOADS = "${RUNNER_TEMP}/atomaton-fonts";
+
+const restore = new CacheRestoreAction({
+  name: "Restore fonts",
+  id: "fonts-restore",
+  "timeout-minutes": 2,
+  "continue-on-error": true,
+  with: cached,
+});
+
+const fetchStep = new TypedOutputsStep<"complete">(
+  {
+    name: "Fetch fonts",
+    id: "fonts-fetch",
+    "timeout-minutes": 3,
+    "continue-on-error": true,
+    shell: "bash",
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, fetchFontsRef, { dir: DOWNLOADS })}\n`,
+  },
+  ["complete"],
+);
+
+// Not after a restore that failed: the save would wait on the same cache service.
+const save = new CacheSaveAction({
+  name: "Save fonts",
+  if: Condition.is(restore.rawOutcome, "success")
+    .and(Condition.isNot(restore.rawOutputs["cache-hit"], "true"))
+    .and(Condition.is(fetchStep.rawOutputs.complete, "true")),
+  "timeout-minutes": 2,
+  "continue-on-error": true,
+  with: cached,
+});
+
+const install = new TypedOutputsStep({
+  name: "Install fonts",
+  "continue-on-error": true,
+  shell: "bash",
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, installFontsRef, { from: DOWNLOADS, session: `${RUN_DIR}/session.json` })}\n`,
+});
+282- * default is a path that is now guaranteed to fail.
+283- */
+284:function cacheDirectory(): string {
+285-  const base = process.env.XDG_CACHE_HOME?.trim() || "/tmp";
+286-  return `${base}/${MODEL_CACHE_DIR}`;
+287-}
+288-
+--
+313-  // shared with the runner for. The package is unpinned, so an upgrade that dropped
+314-  // the rename would need this revisited.
+src/workflows/atomaton-check.wac.ts:21:import { environmentSetupSteps } from "./actions/environment-setup.ts";
+src/workflows/atomaton-check.wac.ts:357:    ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS, { restoreOnly: true }),
+src/workflows/atomaton-check.wac.ts:375:    ...environmentSetupSteps(WORKTREE_MACHINERY, CHECK_EXTRAS),
+src/workflows/atomaton-check.wac.ts:462:    ...environmentSetupSteps(EXPORTED_MACHINERY, {}, { restoreOnly: true }),
+src/workflows/atomaton-deploy.wac.ts:21:import { environmentSetupSteps } from "./actions/environment-setup.ts";
+src/workflows/atomaton-deploy.wac.ts:287:    ...environmentSetupSteps(WORKTREE_MACHINERY),
+src/workflows/atomaton-runner.wac.ts:22:import { projectSetupStep, systemSetupSteps } from "./actions/environment-setup.ts";
+src/workflows/atomaton-runner.wac.ts:577:  ...systemSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
