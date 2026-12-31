@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:38:27.483Z",
+  "generatedAt": "2026-12-31T18:40:15.690Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
-  "runNumber": "5014",
+  "runNumber": "5015",
   "truncated": [],
   "issues": [
     {
@@ -243,57 +243,6 @@
       "prs": []
     },
     {
-      "number": 2536,
-      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T18:37:56Z",
-      "prs": [
-        {
-          "number": 2537,
-          "title": "PR の run が head ブランチを checkout できないときは LLM を起動せず失敗する (#2536)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2537",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-31T18:37:53Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            2536
-          ]
-        }
-      ]
-    },
-    {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
@@ -316,32 +265,9 @@
         "login": "yuma-seno",
         "at": "2026-12-31T07:46:41Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
-        {
-          "number": 2504,
-          "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2504",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T10:26:00Z",
-          "prs": []
-        },
         {
           "number": 2503,
           "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
@@ -363,7 +289,31 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T07:54:35Z",
+          "updatedAt": "2026-12-31T18:39:25Z",
+          "prs": []
+        },
+        {
+          "number": 2504,
+          "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2504",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T18:38:54Z",
           "prs": []
         },
         {
@@ -566,8 +516,59 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-31T18:34:54Z",
+      "updatedAt": "2026-12-31T18:39:40Z",
       "prs": []
+    },
+    {
+      "number": 2536,
+      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T18:37:56Z",
+      "prs": [
+        {
+          "number": 2537,
+          "title": "PR の run が head ブランチを checkout できないときは LLM を起動せず失敗する (#2536)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2537",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2026-12-31T18:37:53Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2536
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
