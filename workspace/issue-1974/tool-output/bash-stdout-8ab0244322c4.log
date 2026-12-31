@@ -1,0 +1,183 @@
+entrypoints/tools/mcp/atomaton.ts:101:      if (!commentOn(repo, parent, recordBody(record, sentence))) {
+entrypoints/tools/mcp/atomaton.ts:105:    startCi: (sha) => startCi(repo, workflow, sha, parentBranch(parent)),
+entrypoints/tools/mcp/atomaton.ts:139:    const resolution = resolveAgent(agent);
+entrypoints/tools/mcp/atomaton.ts:140:    const refusal = unresolvedAddresseeRefusal(resolution);
+entrypoints/tools/mcp/atomaton.ts:167:  postTurnComment({ number: String(parent), body: bodyLines.join("\n"), sessionEnds: true });
+entrypoints/tools/mcp/atomaton.ts:307:      const resolution = resolveAgent(agent);
+entrypoints/tools/mcp/atomaton.ts:308:      const refusal = unresolvedAddresseeRefusal(resolution);
+entrypoints/tools/mcp/atomaton.ts:312:      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify);
+entrypoints/tools/mcp/atomaton.ts:363:      : [LLM_CONTEXT_TAG.write("exclude")];
+entrypoints/tools/mcp/atomaton.ts:370:    postTurnComment({ number: String(parentIssue!), body: bodyLines.join("\n"), sessionEnds: complete });
+entrypoints/tools/mcp/atomaton.ts:462:  const limit = resolveReloadLimit(getReloadLimit());
+entrypoints/tools/mcp/atomaton.ts:489:  const endingCommentId = postTurnComment({
+entrypoints/tools/mcp/atomaton.ts:514:  const outcome = dispatchRunner({
+entrypoints/tools/mcp/atomaton.ts:563:  recordEndingComment(endingCommentId, String(number));
+entrypoints/tools/mcp/shell.ts:84:  environment_variables: z.record(z.string()).optional().describe("Environment variables to add or override for this command."),
+entrypoints/tools/mcp/shell.ts:141:    pids = readdirSync("/proc").filter((name) => /^\d+$/.test(name));
+entrypoints/tools/mcp/shell.ts:177:  return { done, text: () => text, cancel: () => void reader.cancel().catch(() => {}) };
+entrypoints/tools/mcp/shell.ts:280:  const cwd = resolve(args.working_directory ?? process.cwd());
+entrypoints/tools/mcp/shell.ts:297:    child.stdin.write(args.input_data);
+entrypoints/tools/mcp/shell.ts:304:  const timer = setTimeout(() => {
+entrypoints/tools/mcp/shell.ts:312:    killTimer = setTimeout(() => {
+entrypoints/tools/mcp/shell.ts:330:        drainTimer = setTimeout(() => done(false), DRAIN_GRACE_MS);
+entrypoints/tools/mcp/shell.ts:337:      outPipe.cancel();
+entrypoints/tools/mcp/shell.ts:338:      errPipe.cancel();
+entrypoints/tools/mcp/files.ts:110:  const spelled = argv.filter((arg) => arg === "--mode" || arg.startsWith("--mode="));
+entrypoints/tools/mcp/files.ts:184:      return resolve(realpathSync(at), ...tail);
+entrypoints/tools/mcp/files.ts:189:    const link = linkTarget(at);
+entrypoints/tools/mcp/files.ts:194:      const target = isAbsolute(link) ? link : resolve(dirname(at), link);
+entrypoints/tools/mcp/files.ts:195:      return canonize(resolve(target, ...tail), hops + 1);
+entrypoints/tools/mcp/files.ts:198:    if (above === at) return resolve(at, ...tail);
+entrypoints/tools/mcp/files.ts:205:function linkTarget(path: string): string | null {
+entrypoints/tools/mcp/files.ts:207:    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : null;
+entrypoints/tools/mcp/files.ts:224:const ROOTS = [resolve(process.cwd()), WORKSPACE_PATH].map(canonize);
+entrypoints/tools/mcp/files.ts:248:  const full = isAbsolute(path) ? resolve(path) : resolve(process.cwd(), path);
+entrypoints/tools/mcp/files.ts:251:    (root) => real === root || real.startsWith(root.endsWith(sep) ? root : root + sep),
+entrypoints/tools/mcp/files.ts:264:  return rel && !rel.startsWith("..") ? rel.split(sep).join("/") : full;
+entrypoints/tools/mcp/files.ts:453:  if (!text.startsWith("[") || !text.endsWith("]")) return value;
+entrypoints/tools/mcp/files.ts:534:      spelled: rel === "" ? "." : rel.startsWith("..") ? full : rel.split(sep).join("/"),
+entrypoints/tools/mcp/files.ts:598:        const path = shown(resolve(at, hit));
+entrypoints/tools/mcp/files.ts:807:    const full = resolve(root, hit);
+entrypoints/tools/mcp/files.ts:863:function editFile(a: z.infer<typeof EDIT_SCHEMA>): McpToolResult {
+entrypoints/tools/mcp/files.ts:894:function writeWholeFile(a: z.infer<typeof WRITE_SCHEMA>): McpToolResult {
+entrypoints/tools/mcp/files.ts:916:  const entries = readdirSync(full, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name));
+entrypoints/tools/mcp/files.ts:924:      size = ` (${statSync(resolve(full, entry.name)).size}B)`;
+entrypoints/tools/mcp/web.ts:209:  if (declared.startsWith("image/")) {
+entrypoints/tools/mcp/delegate.ts:229:  return requestedServersIn(text);
+entrypoints/tools/mcp/delegate.ts:364:const { defs, problems } = resolveRoster(
+entrypoints/tools/mcp/delegate.ts:627:    child.stdin.write(prompt);
+entrypoints/tools/mcp/delegate.ts:631:    const timer = setTimeout(() => {
+entrypoints/tools/mcp/search.ts:222:  const issues = mergeIssues(swept ?? previous?.issues ?? [], fresh);
+entrypoints/tools/mcp/search.ts:617:  reranking.start().catch((error) => {
+entrypoints/tools/mcp/lib/github-public/read-thread.ts:175:        (range.count === 0 ? `${range.showing}.` : `this read selects comment(s) ${range.from}-${range.to} of ${total}.`) +
+entrypoints/tools/mcp/lib/github-public/read.ts:77:  if (command === "api" && rest.length === 0 && path !== undefined && !path.startsWith("-") && flag === undefined) return;
+entrypoints/tools/mcp/lib/fetch-body.ts:115:    .update(`${request.method} ${request.url}\n${request.body ?? ""}`)
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:177:function labelFor(target: string): string {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:196:  return { raw_url: raw, markdown: `![${labelFor(target)}](${raw})` };
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:219:export function markdownForVideo(repo: string, branch: string, target: string, thumbnail: string): string {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:220:  return `[![${labelFor(target)}](${rawUrlFor(repo, branch, thumbnail)})](${blobUrlFor(repo, branch, target)})`;
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:256:export function resolveDraftFiles(files: { path: string; target: string }[]): DraftFile[] {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:257:  const base = resolve(process.cwd());
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:266:    const source = isAbsolute(file.path) ? resolve(file.path) : resolve(base, file.path);
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:267:    if (!roots.some((root) => source === root || source.startsWith(root + sep))) {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:308:  if (isAbsolute(target) || target.startsWith("/")) {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:311:  if (trimmed.startsWith("-")) {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:391:    installer = createRequire(import.meta.url)(FFMPEG_PACKAGE) as FfmpegInstaller;
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:466:function writeVideoThumbnail(source: string, destination: string, scratch: string): void {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:515:      writeVideoThumbnail(video.source, source, scratch);
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:668:export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Promise<string> {
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:672:  const repo = resolveRepo();
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:712:  const drafts = resolveDraftFiles(a.files);
+entrypoints/tools/mcp/lib/attachments/publish-draft.ts:831:            markdown: markdownForVideo(repo, branch, draft.target, thumbnail.target),
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:55:  if (url.hostname === "github.com") return url.pathname.startsWith("/user-attachments/");
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:91:  const root = resolve(TMP_ROOT);
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:93:  const dir = resolve(requested);
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:94:  if (!(dir === root || dir.startsWith(root + sep))) {
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:155:    await response.body?.cancel().catch(() => {});
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:165:    await response.body?.cancel().catch(() => {});
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:166:    throw new Error(markupRefusal(source, contentType));
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:171:    await response.body?.cancel().catch(() => {});
+entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts:211:function markupRefusal(source: string, contentType: string | null): string {
+entrypoints/tools/mcp/lib/attachments/shared.ts:62:  if (!markdown.startsWith("![")) return false;
+entrypoints/tools/mcp/lib/attachments/shared.ts:78:export function resolveRepo(): string {
+entrypoints/tools/mcp/lib/attachments/shared.ts:79:  const slug = resolveRepoSlug();
+entrypoints/tools/mcp/lib/github/issues.ts:109:export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Promise<McpToolResult> {
+entrypoints/tools/mcp/lib/github/issues.ts:168:    return linkToExisting(duplicate, title, body, { filedBy: "create_sub_issue", start: false });
+entrypoints/tools/mcp/lib/github/issues.ts:206:    const pid = await resolveIssueId(parentNum);
+entrypoints/tools/mcp/lib/github/issues.ts:207:    const sid = await resolveIssueId(num);
+entrypoints/tools/mcp/lib/github/issues.ts:209:      "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:false}){issue{number}}}",
+entrypoints/tools/mcp/lib/github/issues.ts:244:    startedAt = startedAtOf(REPO, existing);
+entrypoints/tools/mcp/lib/github/issues.ts:332:export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>): Promise<string> {
+entrypoints/tools/mcp/lib/github/issues.ts:346:export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
+entrypoints/tools/mcp/lib/github/issues.ts:384:export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>): Promise<McpToolResult> {
+entrypoints/tools/mcp/lib/github/issues.ts:429:    return linkToExisting(sameDefect, title, body, {
+entrypoints/tools/mcp/lib/github/issues.ts:440:    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
+entrypoints/tools/mcp/lib/github/issues.ts:447:  const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
+entrypoints/tools/mcp/lib/github/issues.ts:448:  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
+entrypoints/tools/mcp/lib/github/issues.ts:459:  const autoStart = startAgentOn(num);
+entrypoints/tools/mcp/lib/github/issues.ts:510:  const posted = postTurnCommentDetailed({
+entrypoints/tools/mcp/lib/github/issues.ts:520:    })}\n${AWAITS_TAG.write(on)}`,
+entrypoints/tools/mcp/lib/github/issues.ts:526:    postTurnComment({
+entrypoints/tools/mcp/lib/github/issues.ts:538:    applyTurnLabels("running", restandWear(REPO, waiting));
+entrypoints/tools/mcp/lib/github/issues.ts:575:  const inMachinery = root === undefined ? "" : posix.relative(posix.resolve(root), posix.resolve(bare));
+entrypoints/tools/mcp/lib/github/issues.ts:576:  const base = inMachinery && !inMachinery.startsWith("../") ? posix.resolve(root!) : process.cwd();
+entrypoints/tools/mcp/lib/github/issues.ts:607:  const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
+entrypoints/tools/mcp/lib/github/issues.ts:612:      applyTurnLabels("with-person", restandWear(REPO, node), { handoffCheck: false });
+entrypoints/tools/mcp/lib/github/issues.ts:706:function linkToExisting(
+entrypoints/tools/mcp/lib/github/issues.ts:716:    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting), `#${waiting} is waiting for this issue.`, ""]),
+entrypoints/tools/mcp/lib/github/issues.ts:729:  const posted = commentOnDetailed(REPO, number, comment);
+entrypoints/tools/mcp/lib/github/issues.ts:740:  const autoStart = found.start ? startAgentOn(number) : undefined;
+entrypoints/tools/mcp/lib/github/issues.ts:774:function startAgentOn(
+entrypoints/tools/mcp/lib/github/issues.ts:787:  const outcome = dispatchAgentOnFiledIssue(REPO, number, setting.agent, {
+entrypoints/tools/mcp/lib/github/issues.ts:835:  const count = commentCount(REPO, number);
+entrypoints/tools/mcp/lib/github/issues.ts:933:          : `this read selects comment(s) ${range.from}-${range.to} of ${read.total}.`) +
+entrypoints/tools/mcp/lib/github/pr-write.ts:76:  const parentTag = furniture.parent === undefined ? "" : `${PARENT_ISSUE_TAG.write(furniture.parent)}\n`;
+entrypoints/tools/mcp/lib/github/pr-write.ts:77:  const originAgent = furniture.originAgent ? `${ORIGIN_AGENT_TAG.write(furniture.originAgent)}\n` : "";
+entrypoints/tools/mcp/lib/github/pr-write.ts:79:  const notify = furniture.notify ? `${NOTIFY_TAG.write(furniture.notify)}\n` : "";
+entrypoints/tools/mcp/lib/github/pr-write.ts:245:function dispatchValidation(
+entrypoints/tools/mcp/lib/github/pr-write.ts:250:  return dispatchPrValidation(REPO, num, branch, options);
+entrypoints/tools/mcp/lib/github/pr-write.ts:253:export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+entrypoints/tools/mcp/lib/github/pr-write.ts:290:  const refusal = unresolvedAddresseeRefusal(resolution);
+entrypoints/tools/mcp/lib/github/pr-write.ts:302:  const branch = resolveBranch();
+entrypoints/tools/mcp/lib/github/pr-write.ts:339:  const base = createPrBase(REPO) ?? getBaseBranch();
+entrypoints/tools/mcp/lib/github/pr-write.ts:422:    const posted = postTurnCommentDetailed({
+entrypoints/tools/mcp/lib/github/pr-write.ts:449:  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch, { head: headSha });
+entrypoints/tools/mcp/lib/github/pr-write.ts:472:            ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
+entrypoints/tools/mcp/lib/github/pr-write.ts:473:            NEXT_TAG.write(reviewer),
+entrypoints/tools/mcp/lib/github/pr-write.ts:474:            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+entrypoints/tools/mcp/lib/github/pr-write.ts:479:        HOLD_TAG.write({ ...(headSha === "" ? {} : { head: headSha }), ask: run.answers, run: run.run }),
+entrypoints/tools/mcp/lib/github/pr-write.ts:486:    const hold = commentOnVerified(REPO, num, holdBody);
+entrypoints/tools/mcp/lib/github/pr-write.ts:520:      recordEndingComment(waitingCommentId, String(node));
+entrypoints/tools/mcp/lib/github/pr-write.ts:532:      postTurnComment({
+entrypoints/tools/mcp/lib/github/pr-write.ts:565:    const notify = resolveNotify(REPO, num);
+entrypoints/tools/mcp/lib/github/pr-write.ts:568:    const notice = commentOnVerified(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
+entrypoints/tools/mcp/lib/github/pr-write.ts:666:export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
+entrypoints/tools/mcp/lib/github/pr-write.ts:743:  const refusal = unresolvedAddresseeRefusal(resolution);
+entrypoints/tools/mcp/lib/github/pr-write.ts:767:      text: editedText(current.present ? current.text : "", file, tip.base),
+entrypoints/tools/mcp/lib/github/pr-write.ts:794:  pushCommit(commit, branch);
+entrypoints/tools/mcp/lib/github/pr-write.ts:800:  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
+entrypoints/tools/mcp/lib/github/pr-write.ts:816:  const ask = commentOnWithId(
+entrypoints/tools/mcp/lib/github/pr-write.ts:825:    validationDispatched = dispatchValidation(number, branch, { ask });
+entrypoints/tools/mcp/lib/github/pr-write.ts:837:    const notify = resolveNotify(REPO, number);
+entrypoints/tools/mcp/lib/github/pr-write.ts:844:    const notice = commentOnVerified(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
+entrypoints/tools/mcp/lib/github/git.ts:38:function mergeMessage(): string {
+entrypoints/tools/mcp/lib/github/git.ts:43:    return text.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("#")) ?? "";
+entrypoints/tools/mcp/lib/github/git.ts:68:function unresolvedConflictPaths(): string[] {
+entrypoints/tools/mcp/lib/github/git.ts:102:function unresolvedConflictRefusal(paths: string[], merge: boolean): string {
+entrypoints/tools/mcp/lib/github/git.ts:125:  return { head: head.stdout.trim(), description: mergeMessage() };
+entrypoints/tools/mcp/lib/github/git.ts:232:function pushBranch(branch: string, undo?: CommitUndo): boolean {
+entrypoints/tools/mcp/lib/github/git.ts:241:  timed("dispatch", () => dispatchAfterPush(branch, { retried: !pushed }));
+entrypoints/tools/mcp/lib/github/git.ts:252:function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
+entrypoints/tools/mcp/lib/github/git.ts:304:        pushHold = HOLD_TAG.write({ ...(head === "" ? {} : { head }), ask: run.answers, run: run.run });
+entrypoints/tools/mcp/lib/github/git.ts:359:        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk, ...(retried && head !== "" ? { head } : {}) })) {
+entrypoints/tools/mcp/lib/github/git.ts:455:  const unresolved = unresolvedConflictPaths();
+entrypoints/tools/mcp/lib/github/git.ts:459:    if (undeclared.length > 0) mcpFail(unresolvedConflictRefusal(undeclared, merge !== undefined));
+entrypoints/tools/mcp/lib/github/git.ts:470:    const still = unresolvedConflictPaths();
+entrypoints/tools/mcp/lib/github/git.ts:510:  const pushed = pushBranch(branch, undo);
+entrypoints/tools/mcp/lib/github/git.ts:529:  const branch = a.branch?.trim() || resolveBranch();
+entrypoints/tools/mcp/lib/github/git.ts:634:function mergeBaseWith(ref: string): string | undefined {
+entrypoints/tools/mcp/lib/github/git.ts:673:  return mergeBaseWith(remoteRef) !== undefined;
+entrypoints/tools/mcp/lib/github/git.ts:696:export function mergeBaseIntoBranch(): string {
+entrypoints/tools/mcp/lib/github/git.ts:699:    return mergeBaseIntoBranchOrThrow();
+entrypoints/tools/mcp/lib/github/git.ts:714:function mergeBaseIntoBranchOrThrow(): string {
+entrypoints/tools/mcp/lib/github/git.ts:732:  const branch = stackedPrBase(REPO) ? branchForCommit(REPO) : resolveBranch();
+entrypoints/tools/mcp/lib/github/git.ts:750:  if (mergeBaseWith(remoteRef) === undefined) {
+entrypoints/tools/mcp/lib/github/git.ts:780:    pushBranch(branch);
+entrypoints/tools/mcp/lib/github/git.ts:825:  pushBranch(branch, beforeMerge.code === 0 ? { to: beforeMerge.stdout.trim(), mode: "hard" } : undefined);
+entrypoints/tools/mcp/lib/github/bodies.ts:40:  return login ? `${NOTIFY_TAG.write(login)}\n` : "";
+entrypoints/tools/mcp/lib/github/merge.ts:27:export async function mergePr(args: { report?: string } = {}): Promise<string | { text: string; meta: { session_ends: true } }> {
+entrypoints/tools/mcp/lib/github/merge.ts:84:      reason: `Not mergeable:\n${formatBlockers([...blockers])}`,
+entrypoints/tools/mcp/lib/github/merge.ts:97:    onClosed: (issue) => resumeWaiters(REPO, issue),
+entrypoints/tools/mcp/lib/github/merge.ts:112:  const posted = postTurnCommentDetailed({
+entrypoints/tools/mcp/lib/github/merge.ts:128:  recordEndingComment(posted.commentId, String(num));
+entrypoints/tools/mcp/lib/github/merge.ts:133:  if (!dispatchMergeQueue(REPO, base)) log(`merge_pr: the queue of ${base} could not be started`);
+entrypoints/tools/mcp/lib/github/pr-diff.ts:74:    if (line.startsWith("diff --git ")) files_changed += 1;
+entrypoints/tools/mcp/lib/github/pr-diff.ts:75:    else if (line.startsWith("+") && !line.startsWith("+++ ")) insertions += 1;
+entrypoints/tools/mcp/lib/github/pr-diff.ts:76:    else if (line.startsWith("-") && !line.startsWith("--- ")) deletions += 1;
+entrypoints/tools/mcp/lib/github/conclude.ts:35:export async function requestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_SCHEMA>): Promise<McpToolResult> {
+entrypoints/tools/mcp/lib/github/conclude.ts:91:    recordEndingComment(result.commentId, String(issueNumber));
+entrypoints/tools/mcp/lib/github/conclude.ts:109:  if (ends) recordEndingComment(result.commentId, String(issueNumber));
+entrypoints/tools/mcp/lib/github/pr-read.ts:360:    gathered = mergeInputOn(REPO, num, mcpFail);
+entrypoints/tools/mcp/lib/github/pr-read.ts:421:      : `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
+entrypoints/tools/mcp/lib/github/plumbing.ts:39:export const REPO = resolveRepoSlug() ?? "";
+entrypoints/tools/mcp/lib/github/plumbing.ts:122:export async function resolveIssueId(number: number): Promise<string> {
