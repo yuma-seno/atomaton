@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T12:53:32.216Z",
+  "generatedAt": "2026-12-31T12:58:37.895Z",
   "fullReadAt": "2026-12-31T12:18:10.493Z",
-  "runNumber": "510",
+  "runNumber": "4975",
   "truncated": [],
   "issues": [
     {
@@ -473,11 +473,13 @@
           "title": "コミットのないサブ Issue のブランチを道具の呼び出しで作らない",
           "url": "https://github.com/yuma-seno/atomaton/pull/2524",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-31T12:44:46Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T12:58:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -578,6 +580,31 @@
                   "parent": 2479,
                   "children": [
                     {
+                      "number": 2518,
+                      "title": "段 3-3b-2: 停止・クローズ・マージの書き込みは書く直前に組み立て直す",
+                      "url": "https://github.com/yuma-seno/atomaton/issues/2518",
+                      "state": "open",
+                      "subtreeState": "open",
+                      "labels": [
+                        "atomaton/sub-issue",
+                        "atomaton/launched"
+                      ],
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": null,
+                      "parent": 2493,
+                      "children": [],
+                      "progress": {
+                        "done": 0,
+                        "total": 0
+                      },
+                      "updatedAt": "2026-12-31T12:56:48Z",
+                      "prs": []
+                    },
+                    {
                       "number": 2519,
                       "title": "段 3-3b-3: 集約・人への返事・patrol の書き込みは書く直前に組み立て直し、残りを洗い出す",
                       "url": "https://github.com/yuma-seno/atomaton/issues/2519",
@@ -599,30 +626,6 @@
                         "total": 0
                       },
                       "updatedAt": "2026-12-31T09:26:50Z",
-                      "prs": []
-                    },
-                    {
-                      "number": 2518,
-                      "title": "段 3-3b-2: 停止・クローズ・マージの書き込みは書く直前に組み立て直す",
-                      "url": "https://github.com/yuma-seno/atomaton/issues/2518",
-                      "state": "open",
-                      "subtreeState": "open",
-                      "labels": [
-                        "atomaton/sub-issue"
-                      ],
-                      "author": {
-                        "login": "github-actions",
-                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                      },
-                      "commenters": [],
-                      "lastHumanComment": null,
-                      "parent": 2493,
-                      "children": [],
-                      "progress": {
-                        "done": 0,
-                        "total": 0
-                      },
-                      "updatedAt": "2026-12-31T09:26:42Z",
                       "prs": []
                     },
                     {
@@ -686,7 +689,7 @@
                     "done": 1,
                     "total": 3
                   },
-                  "updatedAt": "2026-12-31T12:41:13Z",
+                  "updatedAt": "2026-12-31T12:56:49Z",
                   "prs": []
                 },
                 {
