@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T20:46:21.944Z",
+  "generatedAt": "2026-12-31T20:50:58.377Z",
   "fullReadAt": "2026-12-31T20:11:11.364Z",
-  "runNumber": "5033",
+  "runNumber": "5034",
   "truncated": [],
   "issues": [
     {
@@ -98,11 +98,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T20:46:19Z",
+              "updatedAt": "2026-12-31T20:50:32Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -428,12 +428,7 @@
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
+              "commenters": [],
               "lastHumanComment": {
                 "login": "yuma-seno",
                 "at": "2026-12-31T20:11:06Z"
@@ -753,26 +748,27 @@
                 "done": 3,
                 "total": 3
               },
-              "updatedAt": "2026-12-31T20:31:53Z",
+              "updatedAt": "2026-12-31T20:50:13Z",
               "prs": [
                 {
                   "number": 2541,
                   "title": "段 3-3: 外に書く直前に組み立て直し、古い姿は型エラーにする (#2479)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2541",
-                  "state": "OPEN",
-                  "turnState": "running",
+                  "state": "MERGED",
+                  "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-31T20:45:51Z",
+                  "updatedAt": "2026-12-31T20:50:44Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
+                  "agent": "reviewer",
                   "issues": [
                     2479
                   ]
