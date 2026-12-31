@@ -443,3 +443,24 @@ describe("starting the next agent", () => {
     }
   });
 });
+
+/** The work tree's `.git` can name programs to run, and no token may sit where a tool can read it. */
+describe("the runner's git", () => {
+  test("no checkout leaves its token on disk", () => {
+    const checkouts = (runnerSteps() as { uses?: string; with?: Record<string, unknown> }[]).filter((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkouts.length, "the work tree and the machinery, at least").toBeGreaterThanOrEqual(2);
+    expect(checkouts.map((step) => step.with?.["persist-credentials"])).toEqual(checkouts.map(() => false));
+  });
+
+  test("no step runs a work-tree command of git as the runner user", () => {
+    const bare = runnerSteps().flatMap((step) =>
+      (step.run ?? "")
+        .split("\n")
+        .filter((line) => /(^\s*|\$\(|&& |\|\| |; |\bif )git (status|add|commit|checkout|merge|diff|stash)\b/.test(line))
+        .map((line) => `${step.name}: ${line.trim()}`),
+    );
+    expect(bare).toEqual([]);
+  });
+});

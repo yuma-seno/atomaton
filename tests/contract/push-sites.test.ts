@@ -23,6 +23,7 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
   "src/entrypoints/machinery/lib/atomaton-data.ts": "pushes the atomaton data branch.",
   "src/entrypoints/machinery/update-atomaton.ts": "force-pushes only its own update branch.",
   "src/entrypoints/machinery/lib/rescue.ts": "force-pushes and deletes only its own `atomaton/rescue/*` branch, which is never a PR's head.",
+  "src/entrypoints/machinery/testing/planted-repo.ts": "a test fixture; pushes to its own temporary remote.",
   "src/entrypoints/tools/hooks/shell-guard.ts": "names `push` in the list of commands it REFUSES an agent.",
 };
 

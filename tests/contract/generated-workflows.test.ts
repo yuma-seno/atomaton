@@ -1407,23 +1407,14 @@ describe("generated workflows", () => {
    * workflow list; a check or a deployment gets the same guarantee from the job that
    * PLANS it, which checks the default branch out.
    */
-  test("the credential declaration comes from the default branch, not the checkout", () => {
+  test("the credential declaration comes from the machinery's checkout, with no fetch of its own", () => {
     const steps = Object.values(load("atomaton-runner.yml").jobs ?? {}).flatMap((job) => job.steps ?? []);
     const resolve = steps.find((candidate) => candidate.id === "secret-names");
     expect(resolve, "the step that resolves the declaration").toBeDefined();
-    expect(resolve?.env?.ATOMATON_DEFAULT_BRANCH, "the branch to read it from").toBe(
-      "${{ github.event.repository.default_branch }}",
-    );
 
     const run = executed(resolve);
-    // `actions/checkout` writes a FETCH_HEAD for the pull request's own ref before
-    // this step runs, so a failed fetch would leave the branch under review in place
-    // and the step would succeed over it.
-    expect(run, "never FETCH_HEAD, which the checkout has already written").not.toContain("FETCH_HEAD:");
-    expect(run, "a ref this step fetched itself").toContain("refs/atomaton/trusted-config");
-    expect(run, "and a path outside the workspace, which the checkout controls").toContain(
-      "atomaton-declared-secrets.yaml",
-    );
+    expect(run, "the checkout holds no credential to fetch with").not.toMatch(/\bgit /);
+    expect(run, "the default branch's file").toMatch(/ATOMATON_MACHINERY_ROOT[^\n"]*config\.yaml/);
   });
 
   /**
