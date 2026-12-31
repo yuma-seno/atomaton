@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T10:24:44.395Z",
+  "generatedAt": "2026-12-31T10:26:44.346Z",
   "fullReadAt": "2026-12-31T10:14:39.466Z",
   "runNumber": "4951",
   "truncated": [],
@@ -237,8 +237,33 @@
         "login": "yuma-seno",
         "at": "2026-12-31T07:46:41Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
+        {
+          "number": 2504,
+          "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2504",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T10:26:00Z",
+          "prs": []
+        },
         {
           "number": 2505,
           "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
@@ -261,30 +286,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-31T07:54:50Z",
-          "prs": []
-        },
-        {
-          "number": 2504,
-          "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2504",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:54:40Z",
           "prs": []
         },
         {
@@ -436,7 +437,7 @@
         "done": 2,
         "total": 6
       },
-      "updatedAt": "2026-12-31T10:23:42Z",
+      "updatedAt": "2026-12-31T10:26:14Z",
       "prs": []
     },
     {
