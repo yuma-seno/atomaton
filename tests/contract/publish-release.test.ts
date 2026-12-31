@@ -27,6 +27,8 @@ interface Options {
   creates?: boolean;
   /** What `gh release view --json isDraft` answers after a refused create; unset, there is no release. */
   isDraft?: "true" | "false";
+  /** `docs/setup/upgrade-notes.md` as the previous release had it, and as this one does. */
+  upgradeNotes?: { previous?: string; current: string };
 }
 
 /** A shallow checkout of a tag, the way the deploy job has it, and one publish in it. */
@@ -54,8 +56,13 @@ function publish(options: Options = {}) {
   write(join(source, "package.json"), '{\n  "description": "a",\n  "version": "1.2.2"\n}\n');
   write(join(source, ".github/atomaton/scripts/check-live-tools.sh"), "mkdir -p dist/.github\n");
   write(join(source, "src/domain/machinery/release-mark.ts"), readFileSync("src/domain/machinery/release-mark.ts", "utf8"));
+  const notes = join(source, "docs/setup/upgrade-notes.md");
+  if (options.upgradeNotes?.previous) write(notes, options.upgradeNotes.previous);
   git(source, "add", "-A");
   git(source, "commit", "-qm", "before");
+  git(source, "tag", "v1.2.2");
+  if (options.upgradeNotes) write(notes, options.upgradeNotes.current);
+  git(source, "add", "-A");
   write(join(source, "package.json"), manifest("a"));
   git(source, "commit", "-qam", options.declaration ?? "release: v1.2.3");
   // A later change to the file that leaves the version alone.
@@ -100,6 +107,24 @@ describe("a release marked for prompt adoption", () => {
     const r = publish();
     expect(r.run.status, r.output).toBe(0);
     expect(r.argv).toContain("--generate-notes");
+    expect(r.argv).not.toContain("--notes");
+  });
+});
+
+describe("the upgrade notes", () => {
+  test("lead the generated notes of the first release that has them, under the adopt mark", () => {
+    const r = publish({
+      declaration: "release: v1.2.3\n\nAtomaton-Adopt: true",
+      upgradeNotes: { previous: "old steps\n", current: "new steps\n" },
+    });
+    expect(r.run.status, r.output).toBe(0);
+    expect(r.argv.slice(r.argv.indexOf("--notes"))).toEqual(["--notes", `${ADOPT_MARK}\n\nnew steps`]);
+    expect(r.argv).toContain("--generate-notes");
+  });
+
+  test("are not repeated by a release that did not change them", () => {
+    const r = publish({ upgradeNotes: { previous: "old steps\n", current: "old steps\n" } });
+    expect(r.run.status, r.output).toBe(0);
     expect(r.argv).not.toContain("--notes");
   });
 });

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CONFIG_FILE, MACHINERY_ROOT_VAR, TOOL_PACKAGES_FILE } from "../../src/domain/machinery/machinery-layout.ts";
+import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 /**
  * A pull request's code must not write a cache that a later run restores (#2503). CI is
@@ -90,6 +94,44 @@ describe("the agent's job", () => {
       expect(save?.if ?? "").toContain(`steps.${restore?.id}.outputs.cache-hit != 'true'`);
     });
   }
+
+  // `hashFiles` sees only the work tree, and the machinery has left it by now: keyed
+  // that way, the key never changes and the first save is the only one there is.
+  test("keys the npm cache on both package lists the run installs from", () => {
+    const key = String(steps[restoreOf("~/.npm")]?.with?.key ?? "");
+    const [, id, name] = /\$\{\{ steps\.([\w-]+)\.outputs\.([\w-]+) \}\}/.exec(key) ?? [];
+    const script = steps.find((step) => step.id !== undefined && step.id === id)?.run;
+    expect(script, `a step that computes the key, instead of ${key}`).toBeDefined();
+
+    /** `shipped` is the release's `packages.json`, `declared` is the project's `tools.packages`. */
+    const keyFor = (shipped: string, declared: string): string | undefined => {
+      const root = mkdtempSync(join(tmpdir(), "npm-cache-key-"));
+      try {
+        cpSync("dist/.github", join(root, ".github"), { recursive: true });
+        writeFileSync(join(root, TOOL_PACKAGES_FILE), JSON.stringify({ npm: [shipped] }));
+        writeFileSync(join(root, CONFIG_FILE), JSON.stringify({ tools: { packages: { npm: [declared] } } }));
+        const output = join(root, "output");
+        const { status, stderr } = spawnSync("bash", ["-eo", "pipefail", "-c", script ?? ""], {
+          cwd: root,
+          env: { ...hermeticEnv(), [MACHINERY_ROOT_VAR]: root, GITHUB_OUTPUT: output },
+          encoding: "utf8",
+        });
+        expect(status, stderr).toBe(0);
+        const value = readFileSync(output, "utf8")
+          .split("\n")
+          .find((line) => line.startsWith(`${name}=`));
+        expect(value, `an output named ${name}`).toBeDefined();
+        return value;
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    const before = keyFor("a", "c");
+    expect(keyFor("a", "c")).toBe(before);
+    expect(keyFor("b", "c"), "the shipped list changed").not.toBe(before);
+    expect(keyFor("a", "d"), "the project's list changed").not.toBe(before);
+  });
 
   // The search server loads the model while the agent runs, which is after the save.
   test("downloads the reranker model itself on a miss, and saves it only when that succeeded", () => {

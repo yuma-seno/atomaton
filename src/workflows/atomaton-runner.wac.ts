@@ -20,6 +20,7 @@ import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import {
   fetchRerankerStep,
+  npmCacheKeyStep,
   restoreNpmCache,
   restoreRerankerCache,
   saveNpmCache,
@@ -28,7 +29,6 @@ import {
 import { projectSetupStep, systemSetupSteps } from "./actions/environment-setup.ts";
 import { fontSteps } from "./runner/fonts.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
-import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-limit-reached.ts";
 import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inject-uncommitted-notice.ts";
@@ -83,7 +83,7 @@ import {
   TOOL_HOOKS_DIR,
   WORKSPACE_DIR,
 } from "./runner/paths.ts";
-import { MACHINERY_DIR, machineryMovedStep, machineryCheckout } from "./actions/machinery-checkout.ts";
+import { machineryMovedStep, machineryCheckout } from "./actions/machinery-checkout.ts";
 import { fetchEventsStep, notifyStep, validateInputsStep } from "./runner/preflight.ts";
 import {
   JOB_TIMEOUT_MINUTES,
@@ -392,6 +392,7 @@ ${ghEtagStoreCommand()}
   //
   // MCP サーバーパッケージのキャッシュ + グローバルインストール
   // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化
+  npmCacheKeyStep,
   restoreNpmCache,
   new TypedOutputsStep({
     name: "Install MCP server packages",
@@ -711,11 +712,9 @@ sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config/gh"
 # And both ways round, recursively, for the same reason the run directory below
 # needs it.
 #
-# This directory is no longer only the tool user's: actions/cache restored the
-# reranker into it as the RUNNER, moments ago, and will read it back as the runner
-# after the agent has finished. Without these the two users have half of it each --
-# the restored weights unwritable by the server that loads them, which is the
-# exactly, and the downloaded weights unreadable by the save that should keep them.
+# This directory is not only the tool user's: the RUNNER restored or downloaded the
+# reranker into it moments ago. Without these the server that loads the weights could
+# not write beside them.
 #
 # The untrusted user is here as well: the shell's package managers write these
 # caches, and the trusted servers read them when they run the same toolchain.
