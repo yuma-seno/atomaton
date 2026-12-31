@@ -37,21 +37,20 @@ export function moduleRoots(extra = []) {
 }
 
 /**
- * A package's directory, or undefined.
+ * A package's directory, or undefined: the nearest `node_modules/<name>` at or
+ * above one of the roots.
  *
- * Resolving `package.json` rather than the entry point keeps this one lookup for a
- * package whose `main` the caller does not know, and a package that has no
- * `package.json` (some installers ship a bare binary) is found by the second pass.
+ * Looked for on disk rather than with `require.resolve`, which under `bun`, where no
+ * `node_modules` is in reach, tries to install the package — and ends the process,
+ * past any `try`, when its cache cannot be written.
  */
 export function resolvePackage(name, roots = moduleRoots()) {
-  try {
-    return dirname(require.resolve(`${name}/package.json`, { paths: roots }));
-  } catch {
-    /* not resolvable from any of those roots */
-  }
   for (const root of roots) {
-    const direct = join(root, "node_modules", name);
-    if (existsSync(join(direct, "package.json"))) return direct;
+    for (let dir = resolve(root); ; dir = dirname(dir)) {
+      const found = join(dir, "node_modules", name);
+      if (existsSync(join(found, "package.json"))) return found;
+      if (dir === dirname(dir)) break;
+    }
   }
   return undefined;
 }

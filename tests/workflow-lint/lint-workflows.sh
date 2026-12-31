@@ -20,7 +20,11 @@ GOPATH=$tools/path GOCACHE=$tools/cache GOBIN=$tools/bin GOFLAGS=-modcacherw \
 # `-config-file`, or actionlint reads the linted project's `.github/actionlint.yaml`,
 # which can ignore any finding. shellcheck and pyflakes are off: they judge the style of
 # the embedded scripts, not whether GitHub accepts the workflow.
-actionlint=("$tools/bin/actionlint" -config-file /dev/null -shellcheck= -pyflakes=)
+#
+# `-ignore`: GitHub accepts a job's `cache-mode`, but this actionlint does not know the key,
+# and so does not check its value either. Remove it once the pinned version knows the key.
+actionlint=("$tools/bin/actionlint" -config-file /dev/null -shellcheck= -pyflakes=
+  -ignore '^unexpected key "cache-mode" for "job" section')
 
 "${actionlint[@]}" "$PWD"/dist/.github/workflows/*.yml
 
