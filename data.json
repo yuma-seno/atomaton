@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:22:42.512Z",
+  "generatedAt": "2026-12-31T18:26:31.372Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
   "runNumber": "5011",
   "truncated": [],
@@ -292,26 +292,25 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T18:10:52Z",
+          "updatedAt": "2026-12-31T18:24:59Z",
           "prs": [
             {
               "number": 2534,
               "title": "PR の木の setup_commands を、sudo のないユーザーで動かす",
               "url": "https://github.com/yuma-seno/atomaton/pull/2534",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-31T18:22:18Z",
+              "labels": [],
+              "updatedAt": "2026-12-31T18:26:28Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2505
               ]
@@ -774,7 +773,7 @@
                       "state": "OPEN",
                       "turnState": "open",
                       "draft": false,
-                      "checks": "PENDING",
+                      "checks": "SUCCESS",
                       "labels": [],
                       "updatedAt": "2026-12-31T18:15:11Z",
                       "author": {
@@ -1742,6 +1741,28 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
+      "prs": []
+    },
+    {
+      "number": 2536,
+      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T18:23:03Z",
       "prs": []
     },
     {
