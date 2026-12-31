@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T19:58:53.167Z",
+  "generatedAt": "2026-12-31T20:00:30.358Z",
   "fullReadAt": "2026-12-31T19:09:44.123Z",
-  "runNumber": "5026",
+  "runNumber": "5027",
   "truncated": [],
   "issues": [
     {
@@ -62,58 +62,8 @@
         "login": "yuma-seno",
         "at": "2026-12-31T07:46:41Z"
       },
-      "agent": "atomaton",
       "parent": null,
       "children": [
-        {
-          "number": 2503,
-          "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2503",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T19:58:23Z",
-          "prs": [
-            {
-              "number": 2538,
-              "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2538",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-31T19:56:11Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2503
-              ]
-            }
-          ]
-        },
         {
           "number": 2504,
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
@@ -137,6 +87,55 @@
           },
           "updatedAt": "2026-12-31T18:38:54Z",
           "prs": []
+        },
+        {
+          "number": 2503,
+          "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2503",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T20:00:22Z",
+          "prs": [
+            {
+              "number": 2538,
+              "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2538",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-31T19:56:11Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2503
+              ]
+            }
+          ]
         },
         {
           "number": 2505,
@@ -335,10 +334,10 @@
         }
       ],
       "progress": {
-        "done": 4,
+        "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-31T18:43:55Z",
+      "updatedAt": "2026-12-31T20:00:01Z",
       "prs": []
     },
     {
@@ -439,11 +438,13 @@
                       "title": "段 3-3c: agent の道具の書き込みを、直前に読んだビューから行う (#2494)",
                       "url": "https://github.com/yuma-seno/atomaton/pull/2539",
                       "state": "OPEN",
-                      "turnState": "open",
+                      "turnState": "running",
                       "draft": false,
                       "checks": "SUCCESS",
-                      "labels": [],
-                      "updatedAt": "2026-12-31T19:48:54Z",
+                      "labels": [
+                        "atomaton/in-progress"
+                      ],
+                      "updatedAt": "2026-12-31T20:00:07Z",
                       "author": {
                         "login": "github-actions",
                         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
