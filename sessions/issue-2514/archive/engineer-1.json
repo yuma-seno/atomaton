@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2514: 依存先が not planned で閉じたときも、待っている側へ集約して再開する\n**Labels:** atomaton/in-progress\n\n/atomaton\n\n依存先（待っていた子 Issue など）が `not planned`（`!close_with_remove_branch` を含む）で閉じられた場合も、待っている側の Issue へ集約して再開できるようにしたい。\n\n## 現状と課題\n\n- 今の設計では、依存先が `completed` で閉じられたときだけ待っている側へ集約・再開が走り、`not planned` で閉じられたときは再開せず人の番に回る。\n- ユーザーの判断（2026-12-31）：`not planned` で閉じられた場合も、待っている側へ集約して再開されるのが正しい挙動。\n\n## 期待する挙動\n\n- 依存先が `not planned`（`!close_with_remove_branch` を含む）で閉じられたときも、待っている側の Issue を自動で再開する。\n- 再開時の通知（引き継ぎメッセージ）には、依存先が「完了（`completed`）」ではなく「`not planned`（やらない／作業を捨てた）」で閉じられたことが分かるように明記し、そのまま続けるか方針を見直すかを再開側のエージェントが判断できるようにする。\n- 依存先が複数ある場合は、他の依存先がすべて閉じてから集約・再開する（既存の集約ルールを崩さない）。\n\n## 完了条件\n\n- 依存先が `not planned` で閉じたときに、待っている側が自動で再開し、`not planned` で閉じた旨が伝わること。\n- 壊すと落ちる試験で確かめること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2514",
+        "author": "yuma-seno",
+        "created_at": "2026-12-31T08:41:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "実装は1本のプルリクエストにまとまる規模なので、engineer に渡します。今は、待っている相手が `not planned` で閉じると人の番に回ります。親子の集約は再開しますが、通知は「All sub-tasks completed」で、捨てられたことが伝わりません。\n\n/engineer\n依存先が `not planned`（`duplicate`、`!close_with_remove_branch` を含む）で閉じたときも、待っている側を再開し、完了ではなく `not planned` で閉じたと伝えてください。#1580 の「not planned では起動しない」は、この Issue の判断で置き換わります。\n\n<details><summary>範囲、受け入れ基準、制約、検証</summary>\n\n**対象は2つの経路です**\n- `waiting_issue` と `wait_for_issue` の待ち。`src/entrypoints/machinery/resume-waiting-issue.ts:83-106` の「人に渡す」分岐をやめ、`completed` と同じ再開の流れに乗せます。再開の指示文は `src/adapters/actions/dispatch-targets.ts:963-972`、子が動いていて起動できないときのメモは `resume-waiting-issue.ts:137-147` です。どちらも「completed」と固定で書いています。\n- 親子の集約。`src/adapters/aggregation.ts:529-535` の通知に、`not planned` で閉じた子の番号を明記します。未完了（`return_to_parent`）の子の表記は今のままにします。\n\n**受け入れ基準**\n- 待ち先が `not planned` か `duplicate` で閉じると、待っている側が一度だけ再開します。\n- 待ち先が複数あるときは、すべて閉じるまで再開しません。再開の通知には、`not planned` で閉じた依存先がすべて載ります。先に `not planned` で閉じ、最後の1件が `completed` だった場合も同じです。\n- 通知を読んだエージェントが、そのまま続けるか方針を見直すかを判断できる文面にします。\n- 親の集約通知にも、`not planned` で閉じた子が分かるように載ります。\n- 人に渡す前提の記述を直します。\n  - `src/entrypoints/tools/mcp/github.ts:151-152, 165`\n  - `src/entrypoints/tools/mcp/lib/github/plumbing.ts:333-334`\n  - `src/entrypoints/tools/mcp/lib/github/issues.ts:526-527`\n  - `src/content/skills/engineering/environment/SKILL.md:44-48`\n  - `src/content/agent-definitions/atomaton.md:124` 付近\n\n**制約**\n- 未完了で親へ返された Issue（`unfinishedNeeds`）は開き直されるので、今までどおり待ち続けます。\n- 凍結中の扱いと、人が止めた Issue を起こさない扱いは変えません。\n- `!stop` は配下の子 Issue を `not planned` で閉じ、`resumeWaiters` を呼びます。止めた木の中の作業が再開されないことを確かめてください。木の外で待っている Issue は再開して構いません。\n- `UNFIXED_TAG` は書く場所がなくなるなら削除します。その場合、過去に人へ渡した Issue を巡回（`lost-wake.ts`）が急に起こさないかを確かめ、結果をプルリクエストに書いてください。\n- `wait.ts:33` と `return-to-parent.ts:78` は、閉じ済みの Issue を新しく待とうとしたときに拒否します。その場でエージェントに伝わるので、変えません。\n\n**検証**\n- 今の動作を確かめている試験を書き換えます（`resume-waiting-issue.test.ts:63-101`、`patrol-lost-wake.test.ts:184-188` など）。\n- 依存先が複数の場合と、親の集約通知の試験を足します。`not planned` の子が集約に届く試験は、調べた範囲では見つかりませんでした。\n- 足した試験は、実装を戻すと落ちることを確かめてください。\n\n行番号は読み取り調査の結果で、試験は実行していません。\n</details>\n\n---\n_Tokens: 305619 total (300921 prompt + 4698 completion, 273545 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/52933291862) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8249298228,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T08:50:37Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "a7cd18fc413706da5c60c5f4de06356d2a9626b5f1ed1debc515ada6aeafba90",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
