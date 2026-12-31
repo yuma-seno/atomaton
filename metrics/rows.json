@@ -151667,7 +151667,7 @@
     {
       "path": "sessions/issue-2492/reviewer.json",
       "agent": "reviewer",
-      "messages": 72,
+      "messages": 65,
       "calls": 31,
       "failed": 0,
       "refused": 0,
@@ -151679,12 +151679,15 @@
       ],
       "reported": true,
       "tools": {
-        "get_pr_diff": 1,
         "load_skill": 4,
-        "grep": 7,
-        "read": 16,
-        "get_pr_reviews": 1,
-        "check_merge_readiness": 2
+        "read": 6,
+        "grep": 5,
+        "check_merge_readiness": 3,
+        "get_pr": 1,
+        "get_issue_comments": 6,
+        "merge_pr": 1,
+        "get_issue": 4,
+        "get_issue_family": 1
       },
       "acts": {},
       "runs": [
@@ -151705,6 +151708,30 @@
               "check_merge_readiness": 2,
               "get_pr_diff": 1,
               "get_pr_reviews": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T08:42:34Z",
+          "ended": "2026-12-31T08:44:30Z",
+          "seconds": 116,
+          "ended_because": "completed",
+          "messages": 65,
+          "compactions": 1,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 1,
+              "read": 2
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue": 4,
+              "get_issue_comments": 6,
+              "get_issue_family": 1,
+              "get_pr": 1,
+              "merge_pr": 1
             }
           },
           "loop_recoveries": 0
@@ -245971,6 +245998,53 @@
               "get_pr_diff": 1,
               "get_pr_reviews": 1,
               "merge_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2495/archive/reviewer-1.json",
+      "agent": "reviewer",
+      "messages": 73,
+      "calls": 31,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "load_skill": 4,
+        "grep": 7,
+        "read": 16,
+        "get_pr_reviews": 1,
+        "check_merge_readiness": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-31T08:27:50Z",
+          "ended": "2026-12-31T08:28:53Z",
+          "seconds": 63,
+          "ended_because": "completed",
+          "messages": 72,
+          "compactions": 0,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 7,
+              "read": 16
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1
             }
           },
           "loop_recoveries": 0
