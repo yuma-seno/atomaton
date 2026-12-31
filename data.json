@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T20:11:11.364Z",
+  "generatedAt": "2026-12-31T20:16:26.279Z",
   "fullReadAt": "2026-12-31T20:11:11.364Z",
+  "runNumber": "5030",
   "truncated": [],
   "issues": [
     {
@@ -1325,10 +1326,12 @@
           "number": 2504,
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2504",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -1342,7 +1345,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T20:07:29Z",
+          "updatedAt": "2026-12-31T20:16:01Z",
           "prs": []
         },
         {
@@ -1593,7 +1596,7 @@
         "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-31T20:07:43Z",
+      "updatedAt": "2026-12-31T20:11:55Z",
       "prs": []
     },
     {
