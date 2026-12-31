@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T14:29:27.007Z",
+  "generatedAt": "2026-12-31T14:31:12.249Z",
   "fullReadAt": "2026-12-31T14:13:51.926Z",
-  "runNumber": "4981",
+  "runNumber": "4980",
   "truncated": [],
   "issues": [
     {
@@ -184,15 +184,36 @@
         "login": "yuma-seno",
         "at": "2026-12-31T14:15:06Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T14:27:24Z",
-      "prs": []
+      "updatedAt": "2026-12-31T14:30:44Z",
+      "prs": [
+        {
+          "number": 2528,
+          "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2528",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T14:30:42Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2525
+          ]
+        }
+      ]
     },
     {
       "number": 2523,
@@ -229,7 +250,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T14:28:58Z",
+          "updatedAt": "2026-12-31T14:29:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
