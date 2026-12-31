@@ -140590,27 +140590,28 @@
     {
       "path": "sessions/issue-2380/atomaton.json",
       "agent": "atomaton",
-      "messages": 73,
-      "calls": 26,
+      "messages": 94,
+      "calls": 32,
       "failed": 0,
       "refused": 0,
       "skills": [
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 1,
-        "bash": 9,
-        "get_workflow_run": 2,
+        "bash": 10,
+        "get_workflow_run": 3,
         "get_job_log": 3,
         "list_prs": 1,
-        "get_pr": 1,
-        "fetch": 7,
-        "list_workflow_runs": 2
+        "get_pr": 2,
+        "fetch": 9,
+        "list_workflow_runs": 2,
+        "request_close_issue": 1
       },
       "acts": {
         "open": 1,
-        "other": 8
+        "other": 9
       },
       "runs": [
         {
@@ -140789,6 +140790,29 @@
             },
             "web": {
               "fetch": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T19:23:58Z",
+          "ended": "2026-12-31T19:24:24Z",
+          "seconds": 26,
+          "ended_because": "completed",
+          "messages": 94,
+          "compactions": 0,
+          "iterations": 5,
+          "server_calls": {
+            "github": {
+              "get_pr": 1,
+              "get_workflow_run": 1,
+              "request_close_issue": 1
+            },
+            "shell": {
+              "bash": 1
+            },
+            "web": {
+              "fetch": 2
             }
           },
           "loop_recoveries": 0
