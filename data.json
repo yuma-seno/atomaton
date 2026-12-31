@@ -1,49 +1,17 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T21:10:08.017Z",
+  "generatedAt": "2026-12-31T21:36:56.938Z",
   "fullReadAt": "2026-12-31T21:10:08.017Z",
+  "runNumber": "5036",
   "truncated": [],
   "issues": [
-    {
-      "number": 2526,
-      "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2526",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T15:01:34Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T15:15:11Z",
-      "prs": []
-    },
     {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
       "state": "running",
-      "subtreeState": "running",
+      "subtreeState": "needs",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -69,7 +37,7 @@
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2504",
           "state": "running",
-          "subtreeState": "running",
+          "subtreeState": "needs",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -95,20 +63,20 @@
               "title": "docs: セキュリティの説明を PR のコードを分ける守りに合わせる (#2504)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2540",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
-              "checks": "FAILURE",
+              "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-31T20:57:10Z",
+              "updatedAt": "2026-12-31T21:36:36Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2504
               ]
@@ -364,6 +332,39 @@
         "total": 6
       },
       "updatedAt": "2026-12-31T20:11:55Z",
+      "prs": []
+    },
+    {
+      "number": 2526,
+      "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2526",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T15:01:34Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T15:15:11Z",
       "prs": []
     },
     {
@@ -22046,111 +22047,6 @@
           "agent": "reviewer",
           "issues": [
             1586
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1604,
-      "title": "atomaton 自身の更新 PR(#1567)が atoma の版の食い違いで検証に落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1604",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-17T21:25:35Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1608,
-          "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1608",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1604,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-17T15:30:44Z",
-          "prs": [
-            {
-              "number": 1609,
-              "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1609",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-17T15:27:13Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1608
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-17T21:25:49Z",
-      "prs": [
-        {
-          "number": 1617,
-          "title": "validate-deliverable: 固定版の atoma を自分で用意して検証する (#1604)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1617",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T20:00:26Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-17T19:01:16Z"
-          },
-          "agent": "engineer",
-          "issues": [
-            1604
           ]
         }
       ]
