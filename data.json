@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T15:32:14.849Z",
+  "generatedAt": "2026-12-31T15:35:00.536Z",
   "fullReadAt": "2026-12-31T15:12:29.817Z",
-  "runNumber": "4993",
+  "runNumber": "2342",
   "truncated": [],
   "issues": [
     {
@@ -378,6 +378,31 @@
       "parent": null,
       "children": [
         {
+          "number": 2529,
+          "title": "check ジョブの checkout を既定で浅くし、履歴が要る処理は必要な分だけ取る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2529",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2380,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T15:34:22Z",
+          "prs": []
+        },
+        {
           "number": 2383,
           "title": "テスト内の固定待ちを消す（再試行の待ちに上限を掛けられるようにする）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2383",
@@ -476,9 +501,9 @@
       ],
       "progress": {
         "done": 2,
-        "total": 2
+        "total": 3
       },
-      "updatedAt": "2026-12-31T15:22:09Z",
+      "updatedAt": "2026-12-31T15:34:26Z",
       "prs": [
         {
           "number": 2408,
