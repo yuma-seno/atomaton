@@ -23444,7 +23444,10 @@
       "parentReadAt": "2026-12-31T11:11:23.323Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T12:10:33Z"
+      },
       "number": 2511,
       "title": "人が手でマージした PR のブランチが残り、終わった Issue を完了で閉じられない",
       "labels": [
