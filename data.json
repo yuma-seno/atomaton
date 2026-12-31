@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T05:08:26.313Z",
+  "generatedAt": "2026-12-31T05:12:01.960Z",
   "fullReadAt": "2026-12-31T04:13:17.238Z",
-  "runNumber": "4899",
+  "runNumber": "4900",
   "truncated": [],
   "issues": [
     {
@@ -1356,11 +1356,13 @@
           "title": "停止と凍結の後始末: 閉じる操作もテストの「書き込み」に数え、使われないコードを消す (#2148)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2488",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-31T04:56:26Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T05:11:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1464,7 +1466,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-31T05:07:20Z",
+              "updatedAt": "2026-12-31T05:11:29Z",
               "prs": [
                 {
                   "number": 2485,
@@ -22007,59 +22009,6 @@
           "agent": "reviewer",
           "issues": [
             1552
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1550,
-      "title": "更新のたびに「Restore the local changes」の Issue が全リポジトリに出る（誤検知の疑い）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1550",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-17T05:10:05Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T05:10:19Z",
-      "prs": [
-        {
-          "number": 1554,
-          "title": "Follow-up issue: list only machinery paths the update overwrote (#1550)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1554",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T05:08:12Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1550
           ]
         }
       ]
