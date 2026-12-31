@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T11:53:13.153Z",
+  "generatedAt": "2026-12-31T11:53:44.476Z",
   "fullReadAt": "2026-12-31T11:11:23.323Z",
-  "runNumber": "4961",
+  "runNumber": "4959",
   "truncated": [],
   "issues": [
     {
@@ -168,6 +168,60 @@
       ]
     },
     {
+      "number": 2511,
+      "title": "人が手でマージした PR のブランチが残り、終わった Issue を完了で閉じられない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2511",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T11:53:41Z",
+      "prs": [
+        {
+          "number": 2513,
+          "title": "fix: 人が手でマージした PR のブランチを後始末で削除し、削除の報告から「未マージ」の断定を外す (#2511)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2513",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T11:53:36Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2511
+          ]
+        }
+      ]
+    },
+    {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
@@ -230,7 +284,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T11:52:43Z",
+              "updatedAt": "2026-12-31T11:53:22Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -421,60 +475,6 @@
       "prs": []
     },
     {
-      "number": 2511,
-      "title": "人が手でマージした PR のブランチが残り、終わった Issue を完了で閉じられない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2511",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T08:37:09Z",
-      "prs": [
-        {
-          "number": 2513,
-          "title": "fix: 人が手でマージした PR のブランチを後始末で削除し、削除の報告から「未マージ」の断定を外す (#2511)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2513",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T11:30:48Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2511
-          ]
-        }
-      ]
-    },
-    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
@@ -603,14 +603,14 @@
                           "labels": [
                             "atomaton/in-progress"
                           ],
-                          "updatedAt": "2026-12-31T11:52:58Z",
+                          "updatedAt": "2026-12-31T11:53:14Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                           },
                           "commenters": [],
                           "lastHumanComment": null,
-                          "agent": "reviewer",
+                          "agent": "engineer",
                           "issues": [
                             2517
                           ]
