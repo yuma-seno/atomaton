@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T00:38:20.035Z",
+  "generatedAt": "2026-12-31T00:43:07.848Z",
   "fullReadAt": "2026-12-31T00:24:21.844Z",
-  "runNumber": "4881",
+  "runNumber": "4882",
   "truncated": [],
   "issues": [
     {
@@ -1143,11 +1143,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T00:37:48Z",
+              "updatedAt": "2026-12-31T00:42:38Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -22172,56 +22172,6 @@
       },
       "updatedAt": "2026-12-17T01:27:07Z",
       "prs": []
-    },
-    {
-      "number": 1539,
-      "title": "「Nobody was dispatched」のコメントに理由を出す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1539",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T00:41:23Z",
-      "prs": [
-        {
-          "number": 1540,
-          "title": "Say why nobody was dispatched in the red-CI failure comment",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1540",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T00:29:58Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1539
-          ]
-        }
-      ]
     },
     {
       "number": 1233,
