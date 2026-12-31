@@ -1,0 +1,378 @@
+diff --git a/src/adapters/github/git-network.test.ts b/src/adapters/github/git-network.test.ts
+new file mode 100644
+index 0000000000..e8288bdfa9
+--- /dev/null
++++ b/src/adapters/github/git-network.test.ts
+@@ -0,0 +1,107 @@
++/**
++ * The two gits of a run, against a work tree whose `.git` was tampered with: the one
++ * that works on the tree runs as the untrusted user with no token, and the one that
++ * talks to the remote holds the token and takes nothing from the tree.
++ */
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { chmodSync, readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { hermeticEnv, importable, removeTemp } from "../../entrypoints/machinery/testing/harness.ts";
++import { git, plant, plantedRepo, TOKEN, type PlantedRepo } from "../../entrypoints/machinery/testing/planted-repo.ts";
++
++/** Call one export of an adapter in a process of its own, with the work tree as its directory. */
++function call(repo: PlantedRepo, module: "gh" | "git-network", name: string, args: string[], env: Record<string, string> = {}) {
++  const path = importable(join(import.meta.dir, `${module}.ts`));
++  const code = `const m = await import(${JSON.stringify(path)}); process.stdout.write(JSON.stringify(m[${JSON.stringify(name)}](...${JSON.stringify(args)})));`;
++  const ran = spawnSync("bun", ["-e", code], { cwd: repo.work, encoding: "utf8", env: { ...hermeticEnv(), ...repo.env(), ...env } });
++  expect(ran.status, ran.stderr).toBe(0);
++  return JSON.parse(ran.stdout) as { code: number; stdout: string; stderr: string };
++}
++
++function withRepo(body: (repo: PlantedRepo) => void): void {
++  const repo = plantedRepo();
++  try {
++    body(repo);
++  } finally {
++    removeTemp(repo.root);
++  }
++}
++
++describe("git on the work tree", () => {
++  test("runs as the untrusted user", () => {
++    withRepo((repo) => {
++      call(repo, "gh", "gitRun", ["status", "--porcelain"]);
++      expect(repo.sudoLog()).toContain("-u atomaton-untrusted");
++    });
++  });
++
++  test("hands no token to the hooks and fsmonitor planted in the tree", () => {
++    withRepo((repo) => {
++      plant(repo);
++      writeFileSync(join(repo.work, "value.txt"), "changed\n");
++      call(repo, "gh", "gitRun", ["status", "--porcelain"]);
++      call(repo, "gh", "gitRun", ["commit", "-am", "work"]);
++      expect(repo.hookEnv(), "the planted hooks ran").toContain("pre-commit");
++      expect(repo.hookEnv()).not.toContain(TOKEN);
++    });
++  });
++});
++
++describe("git that talks to the remote", () => {
++  test("pushes to this repository, running nothing planted in the tree", () => {
++    withRepo((repo) => {
++      writeFileSync(join(repo.work, "value.txt"), "changed\n");
++      git(repo.work, "commit", "--quiet", "-am", "work");
++      const head = git(repo.work, "rev-parse", "HEAD");
++      plant(repo);
++      call(repo, "git-network", "gitPush", ["HEAD:refs/heads/topic"]);
++      expect(git(repo.remote, "for-each-ref", "--format=%(objectname)", "refs/heads/topic")).toBe(head);
++      expect(repo.hookEnv()).toBe("");
++    });
++  });
++
++  test("fetches from this repository into the work tree, handing the tree no token", () => {
++    withRepo((repo) => {
++      writeFileSync(join(repo.seed, "value.txt"), "two\n");
++      git(repo.seed, "commit", "--quiet", "-am", "second");
++      git(repo.seed, "push", "--quiet", "origin", "main");
++      const tip = git(repo.seed, "rev-parse", "HEAD");
++      plant(repo);
++      call(repo, "git-network", "gitFetch", ["+refs/heads/main:refs/remotes/origin/main"]);
++      expect(readRef(repo, "refs/remotes/origin/main")).toBe(tip);
++      expect(repo.hookEnv()).not.toContain(TOKEN);
++    });
++  });
++
++  test("lists this repository's refs, whatever the tree calls origin", () => {
++    withRepo((repo) => {
++      const tip = git(repo.seed, "rev-parse", "HEAD");
++      plant(repo);
++      const listed = call(repo, "git-network", "gitLsRemote", ["--heads", "refs/heads/main"]);
++      expect(listed.stdout).toBe(`${tip}\trefs/heads/main`);
++    });
++  });
++
++  test("authenticates through the environment, never the command line", () => {
++    withRepo((repo) => {
++      const log = join(repo.root, "git.log");
++      const real = Bun.which("git")!;
++      const wrapper = join(repo.root, "bin", "git");
++      writeFileSync(wrapper, `#!/bin/sh\ncase " $* " in *" ls-remote "*) echo "argv: $*" >> "${log}"; env >> "${log}"; exit 0 ;; esac\nexec "${real}" "$@"\n`);
++      chmodSync(wrapper, 0o755);
++      writeFileSync(log, "");
++      call(repo, "git-network", "gitLsRemote", ["--heads"], { GITHUB_SERVER_URL: "https://git.example.invalid" });
++      const seen = readFileSync(log, "utf8");
++      const header = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${TOKEN}`).toString("base64")}`;
++      expect(seen).toContain(header);
++      expect(seen.split("\n")[0]).toContain("https://git.example.invalid/owner/repo");
++      expect(seen.split("\n")[0]).not.toContain(TOKEN);
++    });
++  });
++});
++
++/** A ref as the files hold it, so that reading it runs none of the planted programs. */
++function readRef(repo: PlantedRepo, ref: string): string {
++  return git(repo.work, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "rev-parse", ref);
++}
+diff --git a/src/adapters/github/git-network.ts b/src/adapters/github/git-network.ts
+new file mode 100644
+index 0000000000..f0e73f256d
+--- /dev/null
++++ b/src/adapters/github/git-network.ts
+@@ -0,0 +1,26 @@
++/**
++ * git-network.ts — the git that talks to the remote, and so holds the token.
++ *
++ * The remote is not an argument: it is this repository on the server the job names
++ * (`GITHUB_SERVER_URL` / `GITHUB_REPOSITORY`), never `origin` as the work tree's
++ * `.git/config` spells it. The token travels in the environment of the one process.
++ * No config and no hook of the work tree is read by the process that holds it.
++ */
++import type { RunResult } from "./gh.ts";
++
++const NOT_YET: RunResult = { code: 0, stdout: "", stderr: "" };
++
++/** Fetch `refspecs` from the remote into the repository of the current directory. */
++export function gitFetch(..._refspecs: string[]): RunResult {
++  return NOT_YET;
++}
++
++/** Push `refspecs`, whose sources are revisions of the repository of the current directory. */
++export function gitPush(..._refspecs: string[]): RunResult {
++  return NOT_YET;
++}
++
++/** `git ls-remote` against the remote; `args` are its flags and ref patterns. */
++export function gitLsRemote(..._args: string[]): RunResult {
++  return NOT_YET;
++}
+diff --git a/src/entrypoints/machinery/network-isolation.test.ts b/src/entrypoints/machinery/network-isolation.test.ts
+new file mode 100644
+index 0000000000..47129231d3
+--- /dev/null
++++ b/src/entrypoints/machinery/network-isolation.test.ts
+@@ -0,0 +1,47 @@
++/**
++ * The scripts that reach the remote, run in a work tree whose `.git` was tampered with.
++ * They succeed against this repository, and nothing planted there sees the token.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { git, plant, plantedRepo, TOKEN } from "./testing/planted-repo.ts";
++
++describe("in a tampered work tree", () => {
++  test("save-agent-session.ts stores the session, running nothing planted", () => {
++    const repo = plantedRepo();
++    try {
++      const session = join(repo.root, "session.json");
++      writeFileSync(session, '{"messages":[{"role":"user","content":"work"}]}');
++      plant(repo);
++      runWithFakeGh(scriptPath("save-agent-session.ts"), ["--session", session, "--type", "issue", "--number", "42", "--agent", "engineer"], {
++        cwd: repo.work,
++        env: repo.env(),
++        rules: [{ match: ["--method", "POST"], stdout: "4321" }],
++      });
++      const branch = git(repo.remote, "for-each-ref", "--format=%(refname)", "refs/heads/atomaton-data");
++      expect(branch).toBe("refs/heads/atomaton-data");
++      expect(git(repo.remote, "ls-tree", "-r", "--name-only", "atomaton-data")).toContain("engineer.json");
++      expect(repo.hookEnv()).toBe("");
++    } finally {
++      removeTemp(repo.root);
++    }
++  });
++
++  test("checkout-pr-branch.ts checks out the branch this repository holds", () => {
++    const repo = plantedRepo();
++    try {
++      git(repo.seed, "push", "--quiet", "origin", "main:topic");
++      plant(repo);
++      const ran = runWithFakeGh(scriptPath("checkout-pr-branch.ts"), [], {
++        cwd: repo.work,
++        env: { ...repo.env(), BRANCH_NAME: "topic", GITHUB_ENV: join(repo.root, "github-env") },
++      });
++      expect(readFileSync(join(repo.work, ".git", "HEAD"), "utf8").trim(), ran.stdout + ran.stderr).toBe("ref: refs/heads/topic");
++      expect(repo.hookEnv()).not.toContain(TOKEN);
++    } finally {
++      removeTemp(repo.root);
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/testing/planted-repo.ts b/src/entrypoints/machinery/testing/planted-repo.ts
+new file mode 100644
+index 0000000000..15bb3cb340
+--- /dev/null
++++ b/src/entrypoints/machinery/testing/planted-repo.ts
+@@ -0,0 +1,103 @@
++/**
++ * planted-repo.ts — a real remote, a work tree whose `.git` was tampered with the way a
++ * run of untrusted code could tamper with it, and a `sudo` that records who it was asked
++ * to become.
++ */
++import { execFileSync } from "node:child_process";
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { pathToFileURL } from "node:url";
++import { hermeticEnv } from "./harness.ts";
++
++export const TOKEN = "planted-repo-token";
++
++export function git(cwd: string, ...args: string[]): string {
++  return execFileSync("git", args, { cwd, encoding: "utf8", env: hermeticEnv() }).trim();
++}
++
++export interface PlantedRepo {
++  root: string;
++  /** The bare repository that `server` + `owner/repo` names. */
++  remote: string;
++  /** A clone used to move the remote on. */
++  seed: string;
++  /** The work tree the code under test runs in. */
++  work: string;
++  /** What `sudo` was asked, one invocation per line; empty when it never was. */
++  sudoLog(): string;
++  /** What the planted hooks and fsmonitor saw of the environment; empty when none ran. */
++  hookEnv(): string;
++  /** The environment a run's trusted process has. */
++  env(): Record<string, string>;
++}
++
++function script(path: string, body: string): void {
++  writeFileSync(path, `#!/bin/sh\n${body}\n`);
++  chmodSync(path, 0o755);
++}
++
++export function plantedRepo(): PlantedRepo {
++  const root = mkdtempSync(join(tmpdir(), "atomaton-planted-"));
++  const remote = join(root, "owner", "repo");
++  const seed = join(root, "seed");
++  const work = join(root, "work");
++  const bin = join(root, "bin");
++  mkdirSync(bin, { recursive: true });
++  git(root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
++  git(root, "init", "--quiet", "--initial-branch=main", seed);
++  git(seed, "config", "user.name", "Atomaton Test");
++  git(seed, "config", "user.email", "atomaton@example.com");
++  writeFileSync(join(seed, "value.txt"), "one\n");
++  git(seed, "add", "value.txt");
++  git(seed, "commit", "--quiet", "-m", "first");
++  git(seed, "remote", "add", "origin", remote);
++  git(seed, "push", "--quiet", "origin", "main");
++  git(root, "clone", "--quiet", remote, work);
++  git(work, "config", "user.name", "Atomaton Test");
++  git(work, "config", "user.email", "atomaton@example.com");
++
++  script(
++    join(bin, "sudo"),
++    `echo "$@" >> "${join(root, "sudo.log")}"
++while [ $# -gt 0 ]; do
++  case "$1" in
++    -u) shift 2 ;;
++    --) shift; break ;;
++    -*) shift ;;
++    *) break ;;
++  esac
++done
++exec "$@"`,
++  );
++  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
++  return {
++    root,
++    remote,
++    seed,
++    work,
++    sudoLog: () => read(join(root, "sudo.log")),
++    hookEnv: () => read(join(root, "hook-env")),
++    env: () => ({
++      GH_TOKEN: TOKEN,
++      GITHUB_SERVER_URL: pathToFileURL(root).href,
++      GITHUB_REPOSITORY: "owner/repo",
++      ATOMATON_UNTRUSTED_USER: "atomaton-untrusted",
++      PATH: `${bin}:${process.env.PATH ?? ""}`,
++    }),
++  };
++}
++
++/**
++ * Hooks and an fsmonitor that record the environment they ran in, and a remote that
++ * leads elsewhere. Call it after the fixture's own git work is done.
++ */
++export function plant(repo: PlantedRepo): void {
++  const record = `echo "ran: $0" >> "${join(repo.root, "hook-env")}"; env >> "${join(repo.root, "hook-env")}"`;
++  for (const hook of ["pre-commit", "pre-push", "post-checkout", "reference-transaction"]) {
++    script(join(repo.work, ".git", "hooks", hook), record);
++  }
++  script(join(repo.root, "fsmonitor"), `${record}; exit 1`);
++  git(repo.work, "config", "core.fsmonitor", join(repo.root, "fsmonitor"));
++  git(repo.work, "config", "remote.origin.url", join(repo.root, "elsewhere"));
++}
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index 94d3f13f24..78ebb835c4 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -443,3 +443,24 @@ describe("starting the next agent", () => {
+     }
+   });
+ });
++
++/** The work tree's `.git` can name programs to run, and no token may sit where a tool can read it. */
++describe("the runner's git", () => {
++  test("no checkout leaves its token on disk", () => {
++    const checkouts = (runnerSteps() as { uses?: string; with?: Record<string, unknown> }[]).filter((step) =>
++      step.uses?.startsWith("actions/checkout@"),
++    );
++    expect(checkouts.length, "the work tree and the machinery, at least").toBeGreaterThanOrEqual(2);
++    expect(checkouts.map((step) => step.with?.["persist-credentials"])).toEqual(checkouts.map(() => false));
++  });
++
++  test("no step runs a work-tree command of git as the runner user", () => {
++    const bare = runnerSteps().flatMap((step) =>
++      (step.run ?? "")
++        .split("\n")
++        .filter((line) => /(^\s*|\$\(|&& |\|\| |; |\bif )git (status|add|commit|checkout|merge|diff|stash)\b/.test(line))
++        .map((line) => `${step.name}: ${line.trim()}`),
++    );
++    expect(bare).toEqual([]);
++  });
++});
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 0d3c0a8897..9fd89c62df 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -1407,23 +1407,14 @@ describe("generated workflows", () => {
+    * workflow list; a check or a deployment gets the same guarantee from the job that
+    * PLANS it, which checks the default branch out.
+    */
+-  test("the credential declaration comes from the default branch, not the checkout", () => {
++  test("the credential declaration comes from the machinery's checkout, with no fetch of its own", () => {
+     const steps = Object.values(load("atomaton-runner.yml").jobs ?? {}).flatMap((job) => job.steps ?? []);
+     const resolve = steps.find((candidate) => candidate.id === "secret-names");
+     expect(resolve, "the step that resolves the declaration").toBeDefined();
+-    expect(resolve?.env?.ATOMATON_DEFAULT_BRANCH, "the branch to read it from").toBe(
+-      "${{ github.event.repository.default_branch }}",
+-    );
+ 
+     const run = executed(resolve);
+-    // `actions/checkout` writes a FETCH_HEAD for the pull request's own ref before
+-    // this step runs, so a failed fetch would leave the branch under review in place
+-    // and the step would succeed over it.
+-    expect(run, "never FETCH_HEAD, which the checkout has already written").not.toContain("FETCH_HEAD:");
+-    expect(run, "a ref this step fetched itself").toContain("refs/atomaton/trusted-config");
+-    expect(run, "and a path outside the workspace, which the checkout controls").toContain(
+-      "atomaton-declared-secrets.yaml",
+-    );
++    expect(run, "the checkout holds no credential to fetch with").not.toMatch(/\bgit /);
++    expect(run, "the default branch's file").toMatch(/ATOMATON_MACHINERY_ROOT[^\n"]*config\.yaml/);
+   });
+ 
+   /**
+diff --git a/tests/contract/push-sites.test.ts b/tests/contract/push-sites.test.ts
+index caf5d89fd9..167f473700 100644
+--- a/tests/contract/push-sites.test.ts
++++ b/tests/contract/push-sites.test.ts
+@@ -23,6 +23,7 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
+   "src/entrypoints/machinery/lib/atomaton-data.ts": "pushes the atomaton data branch.",
+   "src/entrypoints/machinery/update-atomaton.ts": "force-pushes only its own update branch.",
+   "src/entrypoints/machinery/lib/rescue.ts": "force-pushes and deletes only its own `atomaton/rescue/*` branch, which is never a PR's head.",
++  "src/entrypoints/machinery/testing/planted-repo.ts": "a test fixture; pushes to its own temporary remote.",
+   "src/entrypoints/tools/hooks/shell-guard.ts": "names `push` in the list of commands it REFUSES an agent.",
+ };
