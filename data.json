@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T19:47:20.326Z",
+  "generatedAt": "2026-12-31T19:49:36.219Z",
   "fullReadAt": "2026-12-31T19:09:44.123Z",
-  "runNumber": "5022",
+  "runNumber": "5021",
   "truncated": [],
   "issues": [
     {
@@ -98,11 +98,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T19:46:43Z",
+              "updatedAt": "2026-12-31T19:47:31Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -427,15 +427,36 @@
                     "login": "yuma-seno",
                     "at": "2026-12-31T18:55:27Z"
                   },
-                  "agent": "atomaton",
+                  "agent": "engineer",
                   "parent": 2479,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-31T19:09:06Z",
-                  "prs": []
+                  "updatedAt": "2026-12-31T19:48:58Z",
+                  "prs": [
+                    {
+                      "number": 2539,
+                      "title": "段 3-3c: agent の道具の書き込みを、直前に読んだビューから行う (#2494)",
+                      "url": "https://github.com/yuma-seno/atomaton/pull/2539",
+                      "state": "OPEN",
+                      "turnState": "open",
+                      "draft": false,
+                      "checks": "NONE",
+                      "labels": [],
+                      "updatedAt": "2026-12-31T19:48:54Z",
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": null,
+                      "issues": [
+                        2494
+                      ]
+                    }
+                  ]
                 },
                 {
                   "number": 2493,
