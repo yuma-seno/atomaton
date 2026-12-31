@@ -83,7 +83,7 @@ agents:
     vision: true
     models:
       - { provider: antigravity, model: gemini-helium-medium, context_limit: 200000 }
-      - { provider: claude-code, model: haiku, context_limit: 200000 }
+      - { provider: claude-code, model: sonnet, context_limit: 200000 }
       - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate_large } }
       - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000 }
   delegate_readonly:
@@ -97,6 +97,6 @@ agents:
     vision: true
     models:
       - { provider: antigravity, model: gemini-helium-medium, context_limit: 200000 }
-      - { provider: claude-code, model: haiku, context_limit: 200000 }
+      - { provider: claude-code, model: sonnet, context_limit: 200000 }
       - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate_readonly_large } }
       - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000 }
