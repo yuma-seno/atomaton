@@ -154495,6 +154495,35 @@
       ]
     },
     {
+      "path": "sessions/issue-2523/reviewer.json",
+      "agent": "reviewer",
+      "messages": 9,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {},
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-31T12:59:09Z",
+          "ended": "2026-12-31T12:59:11Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 9,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
+          "loop_recoveries": 0,
+          "inference_failure": {
+            "kind": "quota",
+            "type": "rate_limit"
+          }
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2525/atomaton.json",
       "agent": "atomaton",
       "messages": 4,
