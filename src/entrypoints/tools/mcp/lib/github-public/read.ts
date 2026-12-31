@@ -27,7 +27,7 @@
  * test over what the fake `gh` actually received is the other half: it asserts the
  * shape of every call this server made, the adapter's included.
  */
-import { ghRead } from "../../../../../adapters/github/gh.ts";
+import { API_WRITE_FLAGS, ghRead } from "../../../../../adapters/github/gh.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 
 export function log(msg: string): void {
@@ -61,9 +61,6 @@ export const EXTERNAL_REPO_ARG = z
       "Another repository, not the one this run is working on.",
   );
 
-/** The flags that would turn `gh api <path>` from a read into something else. */
-const WRITE_FLAGS = ["-X", "--method", "-f", "--raw-field", "--field", "-F", "--input", "--field-file"];
-
 /**
  * Refuse an argv that is not one bare REST path.
  *
@@ -73,7 +70,7 @@ const WRITE_FLAGS = ["-X", "--method", "-f", "--raw-field", "--field", "-F", "--
  */
 export function refuseWrite(argv: readonly string[]): void {
   const [command, path, ...rest] = argv;
-  const flag = argv.find((arg) => WRITE_FLAGS.includes(arg.split("=", 1)[0]!));
+  const flag = argv.find((arg) => API_WRITE_FLAGS.includes(arg.split("=", 1)[0]!));
   if (command === "api" && rest.length === 0 && path !== undefined && !path.startsWith("-") && flag === undefined) return;
   fail(
     `Refusing \`gh ${argv.join(" ")}\`: this server reads other repositories and holds no write path. ` +
