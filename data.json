@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T22:44:46.530Z",
+  "generatedAt": "2026-12-31T22:57:38.993Z",
   "fullReadAt": "2026-12-31T22:10:55.562Z",
-  "runNumber": "5037",
+  "runNumber": "5044",
   "truncated": [],
   "issues": [
     {
@@ -364,8 +364,29 @@
         "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-31T22:34:28Z",
-      "prs": []
+      "updatedAt": "2026-12-31T22:57:37Z",
+      "prs": [
+        {
+          "number": 2543,
+          "title": "悪意のある PR への守り：PR のコードを、書き込みトークンとモデルの鍵から切り離す (#2262)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2543",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T22:57:35Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2262
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
@@ -445,11 +466,13 @@
                   "title": "段 3-4: 呼び手のなくなった判定を消し、親 #2475 の条件を確かめる (#2480)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2542",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
-                  "checks": "NONE",
-                  "labels": [],
-                  "updatedAt": "2026-12-31T22:44:12Z",
+                  "checks": "SUCCESS",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-31T22:57:16Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
