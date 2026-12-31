@@ -1,0 +1,113 @@
+On branch atomaton/issue-2536
+Your branch is up to date with 'origin/atomaton/issue-2536'.
+
+nothing to commit, working tree clean
+8cce24b9 test: PR の run が head ブランチを checkout できなければ失敗する (#2536)
+278-  // one agent whose job is to push a fix onto a red pull request was the one that
+279-  // could not. Twice: #247, and the run that filed #803.
+280-  //
+281-  // What a person does by hand, done here: name the branch the pull request is
+282:  // already from, and re-label the commit the run is on with it. Best-effort in
+283-  // both halves -- no branch resolved, or a fetch that fails, leaves the run
+284-  // detached rather than stopping it before the agent has said anything, and the
+285-  // tool that needs a branch then refuses with a message naming what is missing.
+286-  resolvePrBranchStep,
+287-  new TypedOutputsStep({
+288-    name: "Check out the pull request's head branch",
+--
+291-    // No credential here: this step runs git only, over the credential
+292-    // `actions/checkout` already persisted into the local git config. The `gh`
+293-    // read that names the branch is the step above.
+294-    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
+295:    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+296-    // which carries why the tip fetched there — and not `HEAD` — is the re-label target
+297-    // (#301).
+298-    run: scriptCommand(EXPORTED_MACHINERY, checkoutPrBranchRef),
+299-  }),
+300-  // ── The Atoma CLI moved here, to be before the environment setup ────────────
+301-  //
+  ["root_issue", "restored", "restored_tree"] as const,
+);
+
+export const resolveIssueBranchStep = new TypedOutputsStep(
+  {
+    name: "Resolve the issue's branch",
+    id: "issue-branch",
+    if: "inputs.type == 'issue'",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, resolveIssueBranchRef, {
+      repo: "${{ github.repository }}",
+      issue: "${{ inputs.number }}",
+    })}\n`,
+  },
+  ["branch", "stack", "base"] as const,
+);
+
+/**
+ * The branch the pull request a `pr` run is on is already from.
+ *
+ * A `pr` run checks `refs/pull/N/head` out, and that is not a branch: git leaves
+ * the run detached, so `git rev-parse --abbrev-ref HEAD` answers `HEAD`, and
+ * `commit_and_push` built a refspec out of git's own description of that state --
+ * `fatal: invalid refspec '(HEAD detached at pull/802/head)'`. This is the path
+ * `atomaton-validate-pr.yml` dispatches when CI fails, so the one agent whose job
+ * is to push a fix onto a red pull request was the one that could not. Observed
+ * twice: #247, and the run that filed #803.
+ *
+ * Best-effort, exactly like the issue's own resolution: an empty output means
+ * there is no branch this run may push to, it stays on the detached checkout, and
+ * the tool that needs a branch says so.
+ */
+export const resolvePrBranchStep = new TypedOutputsStep(
+  {
+    name: "Resolve the pull request's head branch",
+    id: "pr-branch",
+    if: "inputs.type == 'pr'",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, resolvePrBranchRef, {
+      repo: "${{ github.repository }}",
+      number: "${{ inputs.number }}",
+    })}\n`,
+  },
+  ["branch"] as const,
+);
+}
+
+/** The fields `resolvePrHeadBranch` asks of a pull request. */
+const PR_HEAD_FIELDS = "headRefName,isCrossRepository";
+
+/**
+ * Read the head branch out of the answer to `PR_HEAD_FIELDS`.
+ *
+ * Pure, and forgiving on purpose: an answer with no usable branch is one of the ways a
+ * caller ends up with no branch, not an exception. The fork flag is carried separately
+ * from the name because the two refusals are different facts about the pull request, and
+ * whoever reads the log needs to tell them apart.
+src/adapters/github/pull-request.ts:101: * The projection is the caller's: `"headRefName,isCrossRepository"` for a checkout,
+src/adapters/github/pull-request.test.ts:61:    expect(ghCalls).toEqual([["pr", "view", "7", "--repo", "o/r", "--json", "headRefName,isCrossRepository"]]);
+src/adapters/github/ops/pull-request.ts:75:    "--json", "number,headRefName,isCrossRepository",
+src/domain/work/handoff.test.ts:111:   * `not-on-origin` is origin ANSWERING "not there" — a measured absence, not a failed
+src/domain/work/pr-head-branch.ts:45:   * `not-on-origin`, which is an answer. A person reading "not a branch of this
+src/domain/work/pr-head-branch.ts:53:  | { kind: "not-on-origin"; branch: string };
+src/domain/work/pr-head-branch.ts:75:    case "not-on-origin":
+src/domain/work/pr-head-branch.ts:114:    case "not-on-origin":
+src/entrypoints/machinery/dispatch-pr-validation.test.ts:53:  /** What `gh pr view --json headRefName,isCrossRepository` prints for a head branch. */
+src/entrypoints/machinery/lib/pr-head-branch.ts:35: * What `gh pr view --json headRefName,isCrossRepository` was asked for, as an answer.
+src/entrypoints/machinery/lib/pr-head-branch.ts:48:const PR_HEAD_FIELDS = "headRefName,isCrossRepository";
+src/entrypoints/machinery/lib/pr-head-branch.ts:51: * Read the head branch out of the answer to `PR_HEAD_FIELDS`.
+src/entrypoints/machinery/lib/pr-head-branch.ts:63:export function prHead(pr: PrHeadView | null | undefined): PrHead {
+src/entrypoints/machinery/lib/pr-head-branch.ts:108:  const read = readPullRequest<PrHeadView>(repo, number, PR_HEAD_FIELDS);
+src/entrypoints/machinery/lib/pr-head-branch.ts:113:  const head = prHead(read.value);
+src/entrypoints/machinery/lib/pr-head-branch.ts:128:    return { branch: "", refusal: { kind: "not-on-origin", branch: head.branch } };
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:17:    expect(prHead({ headRefName: "atomaton/issue-9", isCrossRepository: false })).toEqual({
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:21:    expect(prHead({ headRefName: " main ", isCrossRepository: true })).toEqual({
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:28:    expect(prHead({}).branch).toBe("");
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:29:    expect(prHead({ headRefName: null }).branch).toBe("");
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:30:    expect(prHead(null).branch).toBe("");
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:31:    expect(prHead(null).crossRepository).toBe(false);
+src/entrypoints/machinery/lib/handoff-validation.ts:248:  const head = prHead({ headRefName: view.headRefName, isCrossRepository: view.isCrossRepository });
+src/entrypoints/machinery/notify-pr-rejected.ts:166:      // was actually measured: `not-on-origin` is origin ANSWERING "not there",
+src/entrypoints/machinery/notify-pr-rejected.ts:173:        : head.refusal.kind === "not-on-origin"
+src/entrypoints/machinery/update-superseded.test.ts:25:  match: ["pr", "list", "open", "number,headRefName,isCrossRepository"],
