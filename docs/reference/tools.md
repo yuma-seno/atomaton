@@ -60,7 +60,7 @@ A delegate is a sub-run of a small model that does one piece of work and reports
 | `delegate_readonly` | `delegate_readonly` | `gemini-helium-medium` | `files_readonly` only |
 | `delegate_readonly` | `delegate_readonly_large` | `gemini-helium-medium` | `files_readonly` only |
 
-All four list `antigravity` first, then `claude-code`, `orcarouter` and `openrouter`. The shipped rows are the same for the plain and `_large` tools; point the plain one at a `/free` model if you want a free tier with a per-request size cap, and keep `_large` for tasks it refuses. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
+All four list `antigravity` first, then `claude-code`, `orcarouter` and `openrouter`. The shipped rows differ between the plain and `_large` tools only on `claude-code` (`haiku` and `sonnet`); point the plain one at a `/free` model if you want a free tier with a per-request size cap, and keep `_large` for tasks it refuses. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
 
 ## Related config keys
 
