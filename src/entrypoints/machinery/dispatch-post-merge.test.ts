@@ -425,13 +425,13 @@ describe("dispatch-post-merge.ts: the merged pull request's branch", () => {
     expect(started).toBeGreaterThan(r.ghCalls.findIndex((call) => call.includes("DELETE")));
   });
 
-  test.each([
+  test.each<[string, string, string[], Parameters<typeof run>[1]]>([
     ["no parent issue", "", [], [open]],
     ["no origin agent", PARENT, [], [open]],
     ["a parent already closed", BODY, [], [closed]],
     ["a `!stop` on the pull request", BODY, [STOP_TAG.write("requested")], [{ match: ["issue", "comment"] }, open]],
-  ] as const)("is deleted with %s", (_name, body, thread, rules) => {
-    const r = run(body, [...cleanup, ...rules], { thread: [...thread] });
+  ])("is deleted with %s", (_name, body, thread, rules) => {
+    const r = run(body, [...cleanup, ...rules], { thread });
     expect(deletes(r.ghCalls)).toHaveLength(1);
   });
 
