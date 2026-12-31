@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:30:38.378Z",
+  "generatedAt": "2026-12-31T09:31:24.340Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
+  "runNumber": "4942",
   "truncated": [],
   "issues": [
     {
@@ -158,6 +159,236 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2262,
+      "title": "悪意のある PR への守りの方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T07:46:41Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2499,
+          "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2499",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T08:02:24Z",
+          "prs": [
+            {
+              "number": 2507,
+              "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2507",
+              "state": "OPEN",
+              "turnState": "running",
+              "draft": false,
+              "checks": "FAILURE",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-31T09:10:41Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2499
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2505,
+          "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2505",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T07:54:50Z",
+          "prs": []
+        },
+        {
+          "number": 2504,
+          "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2504",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T07:54:40Z",
+          "prs": []
+        },
+        {
+          "number": 2503,
+          "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2503",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T07:54:35Z",
+          "prs": []
+        },
+        {
+          "number": 2501,
+          "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2501",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T07:54:28Z",
+          "prs": []
+        },
+        {
+          "number": 2500,
+          "title": "使い回しのセルフホスト runner では、ジョブを止める",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2500",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T09:31:10Z",
+          "prs": [
+            {
+              "number": 2509,
+              "title": "使い回しのセルフホスト runner では、全ジョブを最初のステップで止める",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2509",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-31T09:26:53Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2500
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 6
+      },
+      "updatedAt": "2026-12-31T09:31:12Z",
+      "prs": []
     },
     {
       "number": 2516,
@@ -346,236 +577,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2262,
-      "title": "悪意のある PR への守りの方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T07:46:41Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2500,
-          "title": "使い回しのセルフホスト runner では、ジョブを止める",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2500",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T09:29:49Z",
-          "prs": [
-            {
-              "number": 2509,
-              "title": "使い回しのセルフホスト runner では、全ジョブを最初のステップで止める",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2509",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-31T09:26:53Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2500
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2499,
-          "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2499",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T08:02:24Z",
-          "prs": [
-            {
-              "number": 2507,
-              "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2507",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "FAILURE",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-31T09:10:41Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2499
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2505,
-          "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2505",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:54:50Z",
-          "prs": []
-        },
-        {
-          "number": 2504,
-          "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2504",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:54:40Z",
-          "prs": []
-        },
-        {
-          "number": 2503,
-          "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2503",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:54:35Z",
-          "prs": []
-        },
-        {
-          "number": 2501,
-          "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2501",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:54:28Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 6
-      },
-      "updatedAt": "2026-12-31T07:55:17Z",
-      "prs": []
     },
     {
       "number": 2217,
@@ -1039,9 +1040,10 @@
                       "number": 2517,
                       "title": "段 3-3b-1: エージェントの起動・子の起動・終わりの印とその記録コメントは書く直前に組み立て直す",
                       "url": "https://github.com/yuma-seno/atomaton/issues/2517",
-                      "state": "open",
-                      "subtreeState": "open",
+                      "state": "running",
+                      "subtreeState": "running",
                       "labels": [
+                        "atomaton/in-progress",
                         "atomaton/sub-issue",
                         "atomaton/launched"
                       ],
@@ -1057,7 +1059,7 @@
                         "done": 0,
                         "total": 0
                       },
-                      "updatedAt": "2026-12-31T09:27:12Z",
+                      "updatedAt": "2026-12-31T09:31:01Z",
                       "prs": []
                     },
                     {
