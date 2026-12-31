@@ -109,6 +109,31 @@ describe("unfreeze-tree.ts", () => {
     expect(r.dispatched).toEqual([900]);
   });
 
+  // The pr-closed jobs did not run under the freeze, so the branch is still there.
+  test.each([
+    ["before the merge is judged", []],
+    ["even when the parent has been started since", [{ ...bot(559, "<!-- atomaton:dispatch=engineer -->"), created_at: "2026-01-03T00:00:00Z" }]],
+  ])("the branch of a pull request a person merged during the freeze is deleted %s", (_name, since) => {
+    const body = "<!-- atomaton:parent-issue=900 -->\n<!-- atomaton:origin-agent=engineer -->";
+    const merged = { state: "closed", closed_at: "2026-01-02T01:00:00Z", body, labels: [], pull_request: { merged_at: "2026-01-02T01:00:00Z" } };
+    const head = { ref: "atomaton/issue-900", sha: "merged-sha", repo: { full_name: "o/r" } };
+    const r = unfreeze({ threads: { 900: [...waiting, freezeMark, ...since] }, children: {} }, [
+      { match: ["pr", "view", "905"], stdout: JSON.stringify({ body }) },
+      { match: ["pr", "list"], stdout: JSON.stringify([{ number: 905, body, state: "MERGED", title: "#905" }]) },
+      { match: ["api", "repos/o/r/issues/905/comments"], stdout: "[]" },
+      { match: ["api", "repos/o/r/issues/905"], stdout: JSON.stringify(merged) },
+      { match: ["api", "repos/o/r/pulls/905"], stdout: JSON.stringify({ merged_at: merged.closed_at, head }) },
+      { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-900", object: { sha: "merged-sha" } }]) },
+      { match: ["pulls?state=open&base="], stdout: "[]" },
+      { match: ["DELETE", "git/refs/heads/atomaton/issue-900"] },
+    ]);
+
+    const deleted = r.ghCalls.findIndex((call) => call.includes("DELETE") && call.join(" ").includes("git/refs/heads/atomaton/issue-900"));
+    expect(deleted).toBeGreaterThanOrEqual(0);
+    const started = r.ghCalls.findIndex((call) => call[0] === "workflow" && call[1] === "run");
+    if (since.length === 0) expect(started).toBeGreaterThan(deleted);
+  });
+
   test("a command typed during the freeze on a pull request waiting for CI does not hide the wait", () => {
     const body = "<!-- atomaton:parent-issue=900 -->";
     const held = bot(558, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=555 run=1 to=agent when=checks@abc1234 -->\n<!-- atomaton:next=reviewer -->");

@@ -54,7 +54,8 @@ describe("reopen-if-branch-remains.ts", () => {
     expect(body).toContain("@alice");
     expect(body).toContain(`atomaton/issue-${ISSUE}`);
     expect(body).toContain("!close_with_remove_branch");
-    expect(body).toContain("Automatically delete head branches");
+    // Atomaton deletes a merged branch itself, so no repository setting is asked for.
+    expect(body).not.toContain("Automatically delete head branches");
   });
 
   test("a branch list that cannot be read reopens rather than letting the close stand", () => {

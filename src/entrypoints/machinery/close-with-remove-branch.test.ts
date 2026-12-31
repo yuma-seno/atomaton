@@ -99,6 +99,8 @@ describe("close-with-remove-branch.ts", () => {
       `atomaton/issue-${CHILD}-2`,
     ]);
     for (const branch of [`atomaton/issue-${ROOT}`, `atomaton/issue-${CHILD}`, `atomaton/issue-${CHILD}-2`]) expect(r.said).toContain(branch);
+    // Whether a branch had merged is not read, so the receipt says nothing about it.
+    expect(r.said).toContain(`Deleted these branches: \`atomaton/issue-${ROOT}\``);
     expect(r.closes).toHaveLength(1);
     expect(r.closes[0]).toContain("state_reason=not_planned");
     expect(r.dispatches).toHaveLength(1);
