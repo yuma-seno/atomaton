@@ -52949,7 +52949,10 @@
       "readAt": "2026-12-31T14:02:05.702Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T14:12:34Z"
+      },
       "number": 2524,
       "title": "コミットのないサブ Issue のブランチを道具の呼び出しで作らない",
       "state": "OPEN",
