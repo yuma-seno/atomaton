@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:34:08.533Z",
+  "generatedAt": "2026-12-31T08:37:07.088Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
-  "runNumber": "4921",
+  "runNumber": "4922",
   "truncated": [],
   "issues": [
     {
@@ -794,8 +794,29 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T08:33:37Z",
-      "prs": []
+      "updatedAt": "2026-12-31T08:36:50Z",
+      "prs": [
+        {
+          "number": 2513,
+          "title": "fix: 人が手でマージした PR のブランチを後始末で削除し、削除の報告から「未マージ」の断定を外す (#2511)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2513",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T08:37:06Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2511
+          ]
+        }
+      ]
     },
     {
       "number": 2496,
@@ -833,7 +854,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-31T08:33:31Z",
           "author": {
@@ -884,9 +905,9 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [],
-          "updatedAt": "2026-12-31T08:17:40Z",
+          "updatedAt": "2026-12-31T08:36:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -958,9 +979,9 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "FAILURE",
               "labels": [],
-              "updatedAt": "2026-12-31T08:14:28Z",
+              "updatedAt": "2026-12-31T08:34:12Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1010,7 +1031,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T08:31:53Z",
+              "updatedAt": "2026-12-31T08:36:42Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
