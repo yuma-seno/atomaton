@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:52:26.441Z",
+  "generatedAt": "2026-12-31T18:53:21.319Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
-  "runNumber": "5016",
+  "runNumber": "5018",
   "truncated": [],
   "issues": [
     {
@@ -285,14 +285,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2262,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T18:47:36Z",
-          "prs": []
+          "updatedAt": "2026-12-31T18:52:50Z",
+          "prs": [
+            {
+              "number": 2538,
+              "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2538",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-31T18:52:46Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2503
+              ]
+            }
+          ]
         },
         {
           "number": 2504,
