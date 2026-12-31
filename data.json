@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T10:59:55.998Z",
+  "generatedAt": "2026-12-31T11:07:51.216Z",
   "fullReadAt": "2026-12-31T10:14:39.466Z",
+  "runNumber": "4942",
   "truncated": [],
   "issues": [
     {
@@ -549,14 +550,36 @@
                       },
                       "commenters": [],
                       "lastHumanComment": null,
+                      "agent": "engineer",
                       "parent": 2493,
                       "children": [],
                       "progress": {
                         "done": 0,
                         "total": 0
                       },
-                      "updatedAt": "2026-12-31T09:31:01Z",
-                      "prs": []
+                      "updatedAt": "2026-12-31T11:07:23Z",
+                      "prs": [
+                        {
+                          "number": 2521,
+                          "title": "段 3-3b-1: 起動と claim の書き込みを、直前に読んだビューから決める (#2517)",
+                          "url": "https://github.com/yuma-seno/atomaton/pull/2521",
+                          "state": "OPEN",
+                          "turnState": "open",
+                          "draft": false,
+                          "checks": "NONE",
+                          "labels": [],
+                          "updatedAt": "2026-12-31T11:07:21Z",
+                          "author": {
+                            "login": "github-actions",
+                            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                          },
+                          "commenters": [],
+                          "lastHumanComment": null,
+                          "issues": [
+                            2517
+                          ]
+                        }
+                      ]
                     },
                     {
                       "number": 2519,
