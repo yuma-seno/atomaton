@@ -4,9 +4,9 @@
  * person's command stays the machinery's with nothing running, and the guard takes down the
  * comment that would start it again.
  */
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+import { commentFromView } from "../../../adapters/github/comments.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
-import { readNodeSnapshot, type NodeRead, restandWear } from "../../../adapters/github/node-snapshot.ts";
+import { restandSnapshot, type NodeRead, restandWear } from "../../../adapters/github/node-snapshot.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { STOP_TAG, VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
@@ -41,7 +41,8 @@ export function handedBackOnFailure(standing: ReadableStanding, head: string): b
 /** Whether the report landed on the pull request. */
 export function reportValidationFailure(failure: ValidationFailure): boolean {
   const { repo, number, ask, why, cause } = failure;
-  const read = readNodeSnapshot(repo, Number(number));
+  const view = restandSnapshot(repo, Number(number));
+  const { read } = view;
   // Asked of REST when the one GraphQL read failed: a refusal that names no head releases no
   // hold, and the patrol would start the same validation again.
   const head = read.read ? read.found.head : readHead(repo, number);
@@ -75,7 +76,7 @@ export function reportValidationFailure(failure: ValidationFailure): boolean {
   const body = handsBack
     ? [...turnHeader({ ended: "done", audience: "person", ...(answers ? { answers } : {}) }), ...lines].join("\n")
     : withLLMContext("exclude", lines.join("\n"));
-  const posted = commentOnDetailed(repo, number, body);
+  const posted = commentFromView(view, body);
   if (!posted.ok) {
     // The hold stays, and the patrol starts the validation again from it.
     console.log(`::error::the failed validation could not be reported on #${number}: ${posted.stderr || posted.stdout}`);

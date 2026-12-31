@@ -38,7 +38,9 @@
  * leaves work running with nobody told.
  */
 import { gh, ghRead } from "./gh.ts";
-import { commentOn, commentOnVerified } from "./comments.ts";
+import { commentFromView, commentOnVerifiedFromView } from "./comments.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
+import { closeIssueFromView, closePullFromView } from "./node-writes.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
 import { listComments, shapeComment } from "./thread.ts";
@@ -185,6 +187,18 @@ function readChildren(repo: string, parent: number): { nodes: Placed[]; links: I
   }
 
   return { nodes, links, problems };
+}
+
+export type WorkTreeView = Fresh<NodeRef & { readonly nodes: WorkNode[]; readonly problems: string[] }>;
+
+/** `readWorkTree`, as a view a write may be decided from. */
+export function restandWorkTree(repo: string, root: number, liveRun?: LiveRun): WorkTreeView {
+  return { ...readWorkTree(repo, root, liveRun), repo, number: String(root), fresh: true };
+}
+
+/** One node of the tree that was read. */
+function nodeIn(tree: WorkTreeView, number: number): Fresh<NodeRef> {
+  return { repo: tree.repo, number: String(number), fresh: tree.fresh };
 }
 
 /**
@@ -421,7 +435,7 @@ export interface SubtreeStopRequest {
    * stale read silently back in place for the next caller, and the walk's `running` is
    * not this question — it also counts a request no run has picked up yet.
    */
-  runHoldingRoot: () => RunHolding;
+  runHoldingRoot: () => Fresh<NodeRef & { readonly holding: RunHolding }>;
   /** The reading of runs the tree is judged with, so `runHoldingRoot` can share it. */
   liveRun?: LiveRun;
 }
@@ -484,6 +498,8 @@ export interface SubtreeClose extends SubtreeStop {
  * the descendants are closed — not in who they tell, or in how they decide whether to.
  */
 function across(args: {
+  /** The walk the descendants' stops and closes are decided from. */
+  tree: WorkTreeView;
   repo: string;
   root: number;
   /** The subtree, root included. */
@@ -495,7 +511,7 @@ function across(args: {
   closes: boolean;
   problems: string[];
 }): SubtreeClose {
-  const { repo, root, all, request, problems } = args;
+  const { tree, repo, root, all, request, problems } = args;
   const stopped: number[] = [];
   const suppressed: number[] = [];
   const propagation: SubtreePropagation = { reached: [], unreached: [], closed: [], unclosed: [] };
@@ -526,7 +542,7 @@ function across(args: {
     const body = quiet
       ? stopRequestTagsOnly()
       : withLLMContext("exclude", [STOP_TAG.write("requested"), args.reached(root)].join("\n"));
-    if (commentOn(repo, node.number, body)) {
+    if (commentFromView(nodeIn(tree, node.number), body).ok) {
       stopped.push(node.number);
       propagation.reached.push(node.number);
       if (quiet) suppressed.push(node.number);
@@ -540,8 +556,8 @@ function across(args: {
     for (const node of nodesToClose(descendants(all, root))) {
       // A pull request is closed through its own command; `gh issue close` refuses one.
       const closeIt = node.kind === "pr"
-        ? gh("pr", "close", String(node.number), "--repo", repo)
-        : gh("issue", "close", String(node.number), "--repo", repo);
+        ? closePullFromView(nodeIn(tree, node.number))
+        : closeIssueFromView(nodeIn(tree, node.number));
       if (closeIt.code === 0) propagation.closed.push(node.number);
       else {
         propagation.unclosed.push(node.number);
@@ -566,7 +582,8 @@ function across(args: {
   //
   // The holding is read here, at the write, and not taken from the walk above: the walk
   // read the tree seconds ago, and the sentence is about now (#1051).
-  const holding = request.runHoldingRoot();
+  const rootNow = request.runHoldingRoot();
+  const { holding } = rootNow;
   const unreported =
     propagation.unreached.length > 0 || propagation.unclosed.length > 0 || holding === "unknown";
   const receiptLeftOff = rootRepeats && !unreported;
@@ -580,7 +597,7 @@ function across(args: {
     suppressed.push(root);
     rootOutcome = "suppressed";
   } else {
-    const posted = commentOnVerified(repo, root, rootBody);
+    const posted = commentOnVerifiedFromView(rootNow, rootBody);
     if (!posted.ok) {
       problems.push(
         posted.id === null
@@ -618,8 +635,10 @@ function across(args: {
  * unexplained stop on an issue somebody is watching reads as a malfunction.
  */
 export function requestStopAcross(repo: string, root: number, request: SubtreeStopRequest): SubtreeStop {
-  const { nodes, problems } = readWorkTree(repo, root, request.liveRun);
+  const tree = restandWorkTree(repo, root, request.liveRun);
+  const { nodes, problems } = tree;
   return across({
+    tree,
     repo,
     root,
     all: subtree(nodes, root),
@@ -638,8 +657,10 @@ export function requestStopAcross(repo: string, root: number, request: SubtreeSt
  * that is about to be closed out from under is told before it is.
  */
 export function closeSubtreeUnder(repo: string, root: number, request: SubtreeStopRequest): SubtreeClose {
-  const { nodes, problems } = readWorkTree(repo, root, request.liveRun);
+  const tree = restandWorkTree(repo, root, request.liveRun);
+  const { nodes, problems } = tree;
   return across({
+    tree,
     repo,
     root,
     all: subtree(nodes, root),

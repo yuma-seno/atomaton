@@ -1,11 +1,13 @@
 /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
 import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
-import { commentOn } from "../../../adapters/github/comments.ts";
-import { gh, ghRead } from "../../../adapters/github/gh.ts";
+import { commentFromView } from "../../../adapters/github/comments.ts";
+import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
+import { mergeIntoBranchFromView } from "../../../adapters/github/node-writes.ts";
+import { ghRead } from "../../../adapters/github/gh.ts";
 import { openPullsOf, queueRecordBody, readQueueThread } from "../../../adapters/github/merge-queue-thread.ts";
 import { executeMerge, readProvenance, writeProvenance } from "../../../adapters/github/merge-execution.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
-import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+import { restandPullRequest } from "../../../adapters/github/pull-request.ts";
 import { AUTO_MERGE_TAG, HOLD_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../../adapters/github/update-token.ts";
@@ -57,13 +59,14 @@ function vouchedHead(repo: string, body: string, authoredByBot: boolean, head: s
 }
 
 export function githubQueuePorts(repo: string): QueuePorts {
-  const handToPerson = (number: number, why: string): void => {
+  const handToPerson = (view: Fresh<NodeRef>, why: string): void => {
+    const number = Number(view.number);
     const body = turnCommentBody({
       ended: "done",
       audience: "person",
       body: `${mentionPrefix(resolveNotify(repo, number))}Atomaton: this pull request left the merge queue (${why}). It is yours to take up.`,
     });
-    if (!commentOn(repo, number, body)) throw new Error(`could not hand #${number} to a person`);
+    if (!commentFromView(view, body).ok) throw new Error(`could not hand #${number} to a person`);
     applyTurnLabels("with-person", restandWear(repo, number));
   };
 
@@ -74,9 +77,9 @@ export function githubQueuePorts(repo: string): QueuePorts {
       return pulls;
     },
     thread: (number) => readQueueThread(repo, number),
-    record: (number, record, note) => {
-      if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
-        throw new Error(`could not record the queue mark on #${number}`);
+    record: (view, record, note) => {
+      if (!commentFromView(view, queueRecordBody(record, withLLMContext("exclude", note))).ok) {
+        throw new Error(`could not record the queue mark on #${view.number}`);
       }
     },
     vouched: (pull) => vouchedHead(repo, pull.body, pull.authoredByBot, pull.head)?.kind,
@@ -91,7 +94,8 @@ export function githubQueuePorts(repo: string): QueuePorts {
       return writeProvenance(repo, head, "Carried by the merge queue") ? undefined : "the auto-merge status could not be written";
     },
     merge: (number, head) => {
-      const read = readPullRequest<{ body?: string }>(repo, number, "body");
+      const asked = restandPullRequest<{ body?: string }>(repo, number, "body");
+      const { read } = asked;
       if (!read.known) throw new Error(`could not read #${number}: ${read.why}`);
       // Whether a bot opened it is `executeMerge`'s to ask again, off what it reads itself.
       const vouched = vouchedHead(repo, read.value.body ?? "", true, head);
@@ -99,7 +103,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       if (vouched?.token === "update") {
         token = updateTokenFromEnv() ?? undefined;
         if (token === undefined) {
-          return { kind: "refused", detail: "an update merges with `ATOMATON_UPDATE_TOKEN`, and this repository has not set it" };
+          return { kind: "refused", view: asked, detail: "an update merges with `ATOMATON_UPDATE_TOKEN`, and this repository has not set it" };
         }
       }
       const execution = executeMerge({
@@ -112,13 +116,15 @@ export function githubQueuePorts(repo: string): QueuePorts {
           throw new Error(message);
         },
       });
-      if (execution.stage === "merged") return { kind: "merged" };
-      if (execution.headMoved) return { kind: "moved" };
-      if (execution.stage === "refused") return { kind: "refused", detail: execution.detail };
+      const { view } = execution;
+      if (execution.stage === "merged") return { kind: "merged", view };
+      if (execution.headMoved) return { kind: "moved", view };
+      if (execution.stage === "refused") return { kind: "refused", view, detail: execution.detail };
       const { standing } = execution;
       const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
       return {
         kind: "not-ready",
+        view,
         blockers: execution.queueBlockers ?? execution.readiness.blockers,
         validationInFlight: signals?.validationInFlight === true,
       };
@@ -126,8 +132,8 @@ export function githubQueuePorts(repo: string): QueuePorts {
     afterMerge: async (number) => {
       await handOffAfterMerge({ repo, number, ending: endingIdentity(), onClosed: (issue) => resumeWaiters(repo, issue) });
     },
-    mergeBase: (branch, base) => {
-      const result = gh("api", `repos/${repo}/merges`, "--method", "POST", "-f", `base=${branch}`, "-f", `head=${base}`);
+    mergeBase: (view, branch, base) => {
+      const result = mergeIntoBranchFromView(view, branch, base);
       // Only GitHub's refusal of the request is the branch's problem; an outage is not.
       if (result.code && !/HTTP 4\d\d/.test(result.stderr)) throw new Error(`POST /merges failed: ${result.stderr || result.stdout}`);
       if (result.code) return { kind: "refused" };
@@ -135,12 +141,13 @@ export function githubQueuePorts(repo: string): QueuePorts {
       const commit = JSON.parse(result.stdout) as { sha: string; parents: { sha: string }[] };
       return { kind: "merged", sha: commit.sha, parents: commit.parents.map((p) => p.sha) };
     },
-    validate: (number, head, branch) => {
+    validate: (view, head, branch) => {
+      const number = Number(view.number);
       // The hold is what makes `validationInFlight` true until CI registers.
       const hold = withLLMContext("exclude", `${HOLD_TAG.write({ head })}\nAtomaton: the base branch was merged in and CI is running.`);
-      if (!commentOn(repo, number, hold)) throw new Error(`could not leave the validation hold on #${number}`);
+      if (!commentFromView(view, hold).ok) throw new Error(`could not leave the validation hold on #${number}`);
       if (!dispatchPrValidation(repo, number, branch)) {
-        handToPerson(number, "validation could not be started");
+        handToPerson(view, "validation could not be started");
         throw new Error(`validation of #${number} was not dispatched`);
       }
     },

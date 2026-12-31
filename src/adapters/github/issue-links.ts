@@ -13,6 +13,7 @@
  * link, so the tag is what says the two belong together.
  */
 import { awaitedOpenOn } from "./awaited-issues.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { ghGraphqlRead } from "./gh.ts";
 import { replayLinks, type GraphqlRead, type NodeHistory, type Replay } from "./link-history.ts";
 import { PARENT_ISSUE_TAG } from "./tags.ts";
@@ -349,4 +350,9 @@ export function issueLinksOnce(): typeof issueLinks {
     if (links.unavailable === undefined) kept.set(key, links);
     return links;
   };
+}
+
+/** `linkDrift`, as a view a write may be decided from. */
+export function restandLinkDrift(repo: string, number: number, read?: GraphqlRead): Fresh<NodeRef & LinkDrift> {
+  return { ...linkDrift(repo, number, read), repo, number: String(number), fresh: true };
 }

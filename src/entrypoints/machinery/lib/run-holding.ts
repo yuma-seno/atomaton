@@ -17,14 +17,20 @@
  * carried on as its own answer.
  */
 import { restand, type LiveRun } from "../../../adapters/github/node-snapshot.ts";
+import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 import type { RunHolding } from "../../../domain/work/work-tree.ts";
 
 /** Whether a run holds `number` now, read by this call. */
-export function runHoldingOn(source: { repo: string; number: string | number; liveRun?: LiveRun }): RunHolding {
+export function runHoldingOn(source: {
+  repo: string;
+  number: string | number;
+  liveRun?: LiveRun;
+}): Fresh<NodeRef & { readonly holding: RunHolding }> {
   const standing = restand(source.repo, Number(source.number), { liveRun: source.liveRun });
   if (standing.kind === "unreadable") {
     console.error(`::warning::could not read the thread on #${source.number}: ${standing.why}`);
-    return "unknown";
+    return { repo: source.repo, number: String(source.number), holding: "unknown", fresh: standing.fresh };
   }
-  return standing.turn.holder === "machine" && standing.turn.on === "run" ? "run" : "idle";
+  const holding = standing.turn.holder === "machine" && standing.turn.on === "run" ? "run" : "idle";
+  return { repo: source.repo, number: String(source.number), holding, fresh: standing.fresh };
 }

@@ -34,6 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { requestFieldsOf } from "./request-fields.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { gh, ghRead, mustSucceed } from "./gh.ts";
 import { listComments, type Comment } from "./comment-list.ts";
 import {
@@ -1135,4 +1136,24 @@ function holdHealed(
   });
   // `undetermined` is not an answer, and the side that starts nothing stays.
   return verdict === "release" ? { hold: { kind: "free" }, released: true } : { hold, released: false };
+}
+
+/*
+ * The three reads a dispatch writes from, as views (see `fresh.ts`).
+ */
+
+function viewOf<T extends object>(repo: string, number: string | number, read: T): Fresh<NodeRef & T> {
+  return { ...read, repo, number: String(number), fresh: true };
+}
+
+export function restandDispatchMarker(...args: Parameters<typeof checkDispatchMarker>): Fresh<NodeRef & MarkerCheck> {
+  return viewOf(args[0], args[1], checkDispatchMarker(...args));
+}
+
+export function restandAskState(...args: Parameters<typeof isAskSuperseded>): Fresh<NodeRef & ReturnType<typeof isAskSuperseded>> {
+  return viewOf(args[0], args[1], isAskSuperseded(...args));
+}
+
+export function restandThreadRequest(repo: string, number: string | number): Fresh<NodeRef & ThreadRequestRead> {
+  return viewOf(repo, number, readThreadRequest(repo, number));
 }

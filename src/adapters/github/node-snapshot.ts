@@ -20,11 +20,14 @@ import {
 import type { IssueLinks } from "../../domain/work/issue-links.ts";
 import type { LiveRunListing } from "./run-status.ts";
 import { parseRunTitle } from "../../domain/work/run-title.ts";
-import { actorOfUserType } from "./actor.ts";
+import { actorOfIsBot, actorOfUserType } from "./actor.ts";
+import type { ActorKind } from "../../domain/work/actor.ts";
 import { authorCanWrite } from "./author-can-write.ts";
 import { awaitedOn } from "./awaited-issues.ts";
-import type { Comment } from "./comment-list.ts";
-import { ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
+import { listComments, type Comment } from "./comment-list.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
+import { gh, ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
+import type { GhIssueAuthor } from "./wire-types.ts";
 import { issueLinks } from "./issue-links.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
 import { queueThreadOf } from "./merge-queue-thread.ts";
@@ -42,8 +45,17 @@ import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { readTargetState } from "./target-state.ts";
 import type { TargetState } from "../../domain/work/closed-target.ts";
 
-/** A standing read after the caller's last write: what may move a label or start a run. */
-export type Fresh<T> = T & { readonly fresh: true };
+export type { Fresh };
+
+/** A node's comments, read now. */
+export interface NodeThread extends NodeRef {
+  readonly comments: Comment[];
+}
+
+/** `listComments`, as a view a write may be decided from. Throws where it does. */
+export function restandThread(repo: string, number: string | number): Fresh<NodeThread> {
+  return { repo, number: String(number), comments: listComments(repo, number), fresh: true };
+}
 
 /** What a turn-label write is decided from: whether the node is open, and what it wears. */
 export interface NodeWear {
@@ -59,6 +71,14 @@ export interface NodeWear {
  */
 export function restandWear(repo: string, number: string | number): Fresh<NodeWear> {
   return { repo, number: String(number), state: readTargetState(number, repo), fresh: true };
+}
+
+/** Who opened the node, read now: what closing it or asking its author to is decided from. Throws when unreadable. */
+export function restandAuthor(repo: string, number: number): Fresh<NodeRef & { readonly actor: ActorKind }> {
+  const view = gh("issue", "view", String(number), "--repo", repo, "--json", "author");
+  if (view.code) throw new Error(view.stderr || view.stdout);
+  const author = view.stdout ? (JSON.parse(view.stdout) as GhIssueAuthor) : undefined;
+  return { repo, number: String(number), actor: actorOfIsBot(author?.author?.is_bot), fresh: true };
 }
 
 /** One of `runs` that is not over, if any. Throws when that cannot be read. */
@@ -104,6 +124,29 @@ export type NodeSnapshotRead =
 
 export function restand(repo: string, number: number, options: SnapshotOptions = {}): Fresh<Standing> {
   return { ...standNode(readNodeSnapshot(repo, number, options), Date.now()), fresh: true };
+}
+
+/** `restand`, keeping the read it judged. */
+export function restandNode(
+  repo: string,
+  number: number,
+): Fresh<NodeRef & { readonly read: NodeSnapshotRead; readonly standing: Standing }> {
+  const read = readNodeSnapshot(repo, number);
+  return { repo, number: String(number), read, standing: standNode(read, Date.now()), fresh: true };
+}
+
+/** One node's read as `readThreads` gives it, as a view a write may be decided from. */
+export function restandFound(repo: string, number: number): Fresh<NodeRef & { readonly read: NodeRead | { why: string } }> {
+  return { repo, number: String(number), read: readThreads(repo, [number]).get(number)!, fresh: true };
+}
+
+/** `readNodeSnapshot`, as a view a write may be decided from. */
+export function restandSnapshot(
+  repo: string,
+  number: number,
+  options: SnapshotOptions = {},
+): Fresh<NodeRef & { readonly read: NodeSnapshotRead }> {
+  return { repo, number: String(number), read: readNodeSnapshot(repo, number, options), fresh: true };
 }
 
 export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): NodeSnapshotRead {

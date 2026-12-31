@@ -77,7 +77,7 @@
  * Env: PR_BODY, PR_NUMBER, ISSUE_NUMBER, OWNER, REPO, CLOSER
  */
 
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/comments.ts";
 import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { claimLivenessOn } from "../../adapters/github/run-status.ts";
@@ -90,7 +90,7 @@ import {
   type RejectionBranch,
 } from "../../domain/work/handoff.ts";
 import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { restandThreadStanding } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { acceptedAddressee, type Addressee } from "../../domain/work/addressee.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
@@ -179,7 +179,8 @@ function main(): void {
       // Read at the act, like every other handover's judgment, and only on this branch:
       // the other outcomes conclude nothing on the parent. `nodeClosed: false` because
       // the issue's state was read above and decided open — this read is the thread's.
-      const standing = threadStandingOn({ repo, number: handoff.parentIssue, nodeClosed: false });
+      const view = restandThreadStanding({ repo, number: handoff.parentIssue, nodeClosed: false });
+      const { standing } = view;
       const claimRun =
         standing.readable && standing.openClaim !== undefined
           ? claimLivenessOn(repo, standing.openClaim.run).claim
@@ -192,7 +193,7 @@ function main(): void {
         branch,
         ...(answers === undefined ? {} : { answers }),
       });
-      const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
+      const posted = commentFromView(view, notice);
       if (!posted.ok) {
         say(`Could not post the close notice on #${handoff.parentIssue}: ${posted.stderr}`);
         process.exit(1);
