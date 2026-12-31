@@ -1,0 +1,158 @@
+build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton
+build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.45.54
+build-dist: wrote .github/atomaton-release.json for v0.45.54 (202 files)
+atomaton-check.yml
+atomaton-deploy-entry.yml
+atomaton-deploy.yml
+atomaton-entry.yml
+atomaton-manual-comment.yml
+atomaton-merge-queue.yml
+atomaton-new-release.yml
+atomaton-patrol.yml
+atomaton-pr-closed.yml
+atomaton-pr-entry.yml
+atomaton-run-watch.yml
+atomaton-runner.yml
+atomaton-sub-issue-closed.yml
+atomaton-update.yml
+atomaton-validate-pr.yml
+dist/.github/workflows/atomaton-check.yml:76:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:93:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:243:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:260:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:274:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:369:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:386:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:400:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-check.yml:538:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:555:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:569:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:666:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:683:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:697:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-check.yml:835:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:852:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:866:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:963:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:980:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:994:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-check.yml:1132:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1149:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:1163:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1260:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1277:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:1291:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-check.yml:1429:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1446:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:1460:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1557:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1574:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:1588:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-check.yml:1717:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1734:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:1748:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1779:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1959:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:1976:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:2092:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:2109:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-check.yml:2181:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-check.yml:2198:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy-entry.yml:65:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy-entry.yml:82:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy.yml:96:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy.yml:113:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy.yml:226:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy.yml:243:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy.yml:257:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-deploy.yml:380:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy.yml:397:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy.yml:411:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-deploy.yml:534:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy.yml:551:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy.yml:565:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-deploy.yml:688:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy.yml:705:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy.yml:719:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-deploy.yml:842:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy.yml:859:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-deploy.yml:873:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-deploy.yml:996:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-deploy.yml:1013:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-entry.yml:69:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-entry.yml:86:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-manual-comment.yml:71:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-manual-comment.yml:88:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-merge-queue.yml:70:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-merge-queue.yml:87:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-new-release.yml:61:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-new-release.yml:78:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-patrol.yml:66:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-patrol.yml:83:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-patrol.yml:175:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-patrol.yml:192:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-patrol.yml:275:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-patrol.yml:292:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-patrol.yml:373:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-patrol.yml:390:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:65:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:82:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:154:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:171:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:242:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:259:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:331:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:348:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:427:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:444:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:519:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:536:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:608:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:625:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:699:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:716:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-closed.yml:786:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-closed.yml:803:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-pr-entry.yml:68:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-pr-entry.yml:85:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-run-watch.yml:71:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-run-watch.yml:88:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-runner.yml:233:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-runner.yml:250:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-runner.yml:316:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-runner.yml:392:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-runner.yml:598:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-runner.yml:714:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-runner.yml:733:        uses: actions/cache@v4
+dist/.github/workflows/atomaton-runner.yml:748:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-runner.yml:762:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:79:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:96:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:167:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:184:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:255:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:272:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:352:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:369:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:440:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:457:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:525:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:542:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:611:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:628:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:696:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-sub-issue-closed.yml:713:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-update.yml:70:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-update.yml:87:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-validate-pr.yml:98:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-validate-pr.yml:115:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-validate-pr.yml:238:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-validate-pr.yml:255:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-validate-pr.yml:276:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-validate-pr.yml:352:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-validate-pr.yml:438:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-validate-pr.yml:455:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-validate-pr.yml:476:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-validate-pr.yml:552:        uses: actions/cache/save@v4
+dist/.github/workflows/atomaton-validate-pr.yml:729:        uses: actions/cache/restore@v4
+dist/.github/workflows/atomaton-validate-pr.yml:746:        uses: actions/cache/save@v4

@@ -1,0 +1,119 @@
+38: * `DefinedJobProps.if`, which is a `JobCondition` and nothing else.
+39- *
+40- * The asymmetry is the point. A job-level `if:` reading `steps.` makes GitHub
+41- * refuse the whole file, so there the type has to be the only way in. A
+42- * step-level `if:` may read `steps.` freely, so a string is not a hazard — and
+43- * most step conditions here are `always()` or `inputs.type == 'issue'`, which
+44- * read no reference at all and gain nothing from being built. Where a step
+45- * condition does read a reference, `Condition` is available and typo-checked.
+46- */
+47-export type StepBaseProps = Omit<GWT.Step, "if"> & { if?: StepCondition | string };
+48-
+49-/**
+50- * Base for any step (plain `run:` script or `uses:` action) that wants
+51- * typo-checked, refactor-safe references to its own `$GITHUB_OUTPUT` values
+52- * from other steps -- each key in `outputNames` becomes a property on
+--
+342:export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
+343-  GWT.NormalJob,
+344-  "outputs" | "if" | "needs"
+345-> & {
+346-  outputs?: TOutputsMap;
+347-  /**
+348-   * The job's condition.
+349-   *
+350-   * A `JobCondition`, and nothing else. It was `string | JobCondition`, and the
+351-   * string half was the hole: a job-level `if:` cannot read `steps.`, and text
+352-   * pasted in from a step is exactly how that happened. `JobCondition.of` is the
+353-   * escape hatch for the conditions this module cannot build, and it refuses the
+354-   * one thing that must not appear.
+355-   */
+356-  if?: JobCondition;
+--
+557:    jobProps: DefinedJobProps<TOutputsMap>,
+558-    steps: Step[] = [],
+559-  ) {
+560-    // `if:` is normalised here rather than at every call site, so a `JobCondition`
+561-    // can be passed straight in and read as what it is. The library types the field
+562-    // as `string | number | boolean`, which a class is not — and widening the
+563-    // parameter is the one place that difference has to be reconciled.
+564-    //
+565-    // `needs:` is taken out for the same reason in the other direction: the library
+566-    // wants names, and this class takes the jobs themselves. `this.needs()` is what
+567-    // turns them back into names, from the jobs' own `name`.
+568-    const { if: condition, needs: dependencies, machinery = WORKTREE_MACHINERY, ghCalls = "artifact", keptReads = true, ...rest } = jobProps;
+569-    super(name, {
+570-      ...rest,
+571-      ...(condition === undefined ? {} : { if: condition.toString() }),
+--
+635:    jobProps: DefinedJobProps<TOutputsMap>,
+636-    steps: Step[] = [],
+637-  ): JobChain<DefinedJob<TOutputsMap>> {
+638-    const job = new DefinedJob(name, jobProps, steps);
+639-    return new JobChain([job], job);
+640-  }
+641-
+642-  /** Build the next link from the current one, without ever naming it. */
+643-  then<TNext extends NormalJob | ReusableWorkflowCallJob>(next: (current: TCurrent) => TNext): JobChain<TNext> {
+644-    const nextJob = next(this.current);
+645-    return new JobChain([...this.allJobs, nextJob], nextJob);
+646-  }
+66: * with no `node_modules` beside it. These cannot be: `@huggingface/transformers`
+75:const RUNTIME_INSTALLED = ["@huggingface/transformers"];
+133:      external: RUNTIME_INSTALLED,
+87:  installAtomaCli,
+88-  rerankerModelStep,
+89-  toolSecretsStep,
+90-  writeCredentialsStep,
+--
+319:  ...installAtomaCli,
+320-  // Before the setup, and before anything a run's provider would be needed by.
+321-  // The one thing this costs when it is wrong is a dispatch, and the one it costs
+322-  // when it is absent is a whole runner: see the module comment.
+src/workflows/actions/cache.ts:18:  constructor(props: StepBaseProps & { with: CacheActionInputs }) {
+src/workflows/actions/cache.ts:25:  constructor(props: StepBaseProps & { with: CacheActionInputs }) {
+src/workflows/actions/environment-setup.ts:131:  const Cache = restoreOnly ? CacheRestoreAction : CacheAction;
+src/workflows/atomaton-runner.wac.ts:389:  new CacheAction({
+src/workflows/atomaton-runner.wac.ts:535:  new CacheAction({
+tests/contract/generated-workflows.test.ts:203:    const cachedPath = String(step(steps, "Cache the reranker model").with?.path ?? "");
+src/domain/delivery/unfetched.ts:23:  "Restore the environment extras' cache",
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+/**
+ * A runner on a slow link cannot finish downloading the Atoma CLI inside the step's
+ * limit (#2375), so a pinned version is downloaded once and restored from `actions/cache`
+ * afterwards. Read out of the generated workflows, and the scripts run as written.
+ */
+
+type Step = {
+  id?: string;
+  name?: string;
+  uses?: string;
+  run?: string;
+  if?: string;
+  env?: Record<string, string>;
+  with?: Record<string, unknown>;
+  "timeout-minutes"?: number;
+  "continue-on-error"?: boolean;
+};
+type Workflow = { jobs?: Record<string, { steps?: Step[] }> };
+
+const WORKFLOWS = "dist/.github/workflows";
+const INSTALL = "Install Atoma CLI";
+const DEST = "/usr/local/bin/atoma";
+const VERSION_INPUT = "${{ inputs.atoma_version }}";
+
+const installing = readdirSync(WORKFLOWS)
+  .filter((file) => file.startsWith("atomaton-") && file.endsWith(".yml"))
+  .flatMap((file) => {
+    const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, file), "utf8")) as Workflow;
+    return Object.entries(workflow.jobs ?? {})
+      .filter(([, job]) => job.steps?.some((step) => step.name === INSTALL))
+      .map(([job, { steps = [] }]) => ({ file, job, steps }));
+  });
+
+/** The jobs that run a pull request's code, whose files must not reach a later run. */

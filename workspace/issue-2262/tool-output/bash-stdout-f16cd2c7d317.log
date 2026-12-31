@@ -1,0 +1,140 @@
+ *   EACCES: permission denied, mkdir '.../node_modules/@huggingface/transformers/.cache'
+ *
+ * and fell back to the first-stage BM25 order. Every search still answered, and
+ * answered worse, for as long as nobody read the log.
+ *
+ * Loosening the permission was the wrong fix. A library the servers import is not
+ * theirs to write, and a package directory is not a cache directory -- it is
+ * reinstalled, and on a fresh runner it is empty anyway, so caching there buys
+ * nothing even when it is allowed. `XDG_CACHE_HOME` is where a cache goes, and the
+ * runner already points it somewhere this user owns.
+ *
+ * Falls back to `/tmp` rather than leaving the default in place, because the
+ * default is a path that is now guaranteed to fail.
+ */
+function cacheDirectory(): string {
+  const base = process.env.XDG_CACHE_HOME?.trim() || "/tmp";
+  return `${base}/${MODEL_CACHE_DIR}`;
+}
+
+async function loadRerankerOnce(): Promise<Reranker | undefined> {
+  // Asked before the import below, which is the heavy part: a repository that turned
+  // reranking off must not pay for it, and a test that runs this server must not
+  // depend on the network or the cache to find out whether it would have worked.
+  const model = getRerankerModel();
+  if (model === undefined) return undefined;
+  // Imported here rather than at module scope, and that is not a micro-optimisation.
+  // At module scope it ran before the server answered anything, so starting this
+  // server at all cost minutes: the MCP test suite went from 42s to 3m28s and still
+  // timed out, which is why this was for a long time the one server with no
+  // round-trip test. It has one now. `atoma validate --with-live-tools` starts every
+  // server a definition declares, and would have paid the same cost wherever it runs.
+  //
+  // Nothing above this function uses the package, so nothing above it needs to wait:
+  // `tools/list`, the BM25 first stage and the issue index are all reachable before
+  // the reranker exists. A search that never reranks never loads it at all.
+  const { AutoTokenizer, AutoModelForSequenceClassification, env: transformersEnv } = await import(
+    "@huggingface/transformers"
+  );
+  // Concurrent jobs sharing this directory cannot corrupt each other: transformers.js
+  // (checked in 4.3.2, `utils/cache/FileCache.js` `put`) writes each file to a
+  // `.tmp.<pid>.<random>` path and renames it into place, so a reader sees a whole
+  // file or none. Two jobs may both download; neither sees a torn file. A per-job
+  // directory was rejected: it would defeat the `actions/cache` restore this path is
+  // shared with the runner for. The package is unpinned, so an upgrade that dropped
+  // the rename would need this revisited.
+  transformersEnv.cacheDir = cacheDirectory();
+  log(`model cache: ${transformersEnv.cacheDir}`);
+  const started = Date.now();
+  const tokenizer = await AutoTokenizer.from_pretrained(model);
+  const cross = await AutoModelForSequenceClassification.from_pretrained(model, { dtype: "q8" });
+  log(`reranker ${model} loaded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+
+  return {
+    async score(query: string, documents: string[]): Promise<number[]> {
+      const scores: number[] = [];
+      for (let i = 0; i < documents.length; i += 8) {
+        const batch = documents.slice(i, i + 8);
+        const inputs = tokenizer(batch.map(() => query), {
+          text_pair: batch,
+          padding: true,
+          truncation: true,
+          max_length: 512,
+        });
+        const { logits } = await cross(inputs);
+        scores.push(...(logits.tolist() as number[][]).map((row) => row[0] ?? 0));
+      }
+      return scores;
+    },
+  };
+}
+
+/**
+ * What the cross encoder reads about a candidate.
+ *
+ * The passage that matched, under the issue's title, and then as much of the
+ * body as the budget still allows. The order is the point: the encoder truncates
+ * at its own token limit, so whatever is first is what it actually judges. Handing
+ * it the head of the issue instead — which is what this did — means a decision
+ * argued in the eighth comment is ranked on the strength of the opening
+ * paragraph, and a long issue is judged on words nobody matched.
+ *
+ * The title always survives, because a passage alone often does not say what it
+ * is about. The body tail is context, and is the first thing to go.
+ */
+function documentFor(issue: IndexedIssue, passage: string): string {
+  const head = `${issue.title}\n${passage}`.slice(0, DOCUMENT_BUDGET);
+  const remaining = DOCUMENT_BUDGET - head.length;
+  return remaining > 200 ? `${head}\n${issue.body.slice(0, remaining)}` : head;
+}
+
+async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
+  // Taken first: loading the index spends the same request timeout the wait does.
+  const deadline = Date.now() + RERANKER_DEADLINE_MS;
+
+  // Neither of the two refusals below searched anything, so neither may arrive looking
+  // like a result: "there is no repository to search" and "the index is empty" both
+#!/usr/bin/env bun
+/**
+ * resolve-reranker.ts — which cross encoder this run will load, as the cache key
+ * that keeps its weights between runs.
+ *
+ * The search server starts loading its reranker the moment it starts, and the
+ * weights are hundreds of megabytes, so the runner caches them. The key has to name
+ * the model exactly, because that is the only thing that invalidates the cache: an
+ * unrelated setting changing must not throw the weights away.
+ *
+ * The model is read through `getRerankerModel`, which owns the default -- a fallback
+ * written here would key the cache on one name while the server loaded another, and
+ * the cache would simply never hit, which is the kind of miss nobody finds.
+ *
+ * Usage:
+ *   resolve-reranker.ts
+ *
+ * Writes `cache_key=<key>` to $GITHUB_OUTPUT.
+ */
+import { getRerankerModel } from "../../adapters/runner/config.ts";
+import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
+
+export const ref = defineScript(import.meta.url);
+
+/**
+ * The cache key for a model name.
+ *
+ * The name carries a `/` — `onnx-community/...` — and a colon is legal in an ONNX
+ * model name too; a cache key is not a path. Both fold to `-`, which is what the
+ * `restore-keys` prefix beside the cache action expects of every key it shares.
+ */
+export function rerankerCacheKey(model: string): string {
+  return `atomaton-reranker-${model.replace(/[/:]/g, "-")}`;
+}
+
+function main(): void {
+  // No model downloads nothing, so the key names that rather than a weights file.
+  const model = getRerankerModel() ?? "none";
+  console.error(`[atomaton-reranker] ${model}`);
+  writeStepOutput({ cache_key: rerankerCacheKey(model) });
+}
+
+if (import.meta.main) main();

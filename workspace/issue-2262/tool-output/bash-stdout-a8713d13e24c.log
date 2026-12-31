@@ -1,0 +1,164 @@
+HEAD detached at origin/atomaton/issue-2262
+nothing to commit, working tree clean
+1441ca39d Merge pull request #2534 from yuma-seno/atomaton/issue-2505
+a907b0d2a fix(setup): PR の木の setup_commands を sudo のないユーザーで動かす
+c8d8e887f Merge pull request #2522 from yuma-seno/atomaton/issue-2501
+b60b0dd09 作業ツリーまでの権限を、git を動かす最初のステップより前に付ける
+df71d7d88 checkout がトークンを残していた頃のコメントを直す
+fdac6f34e git を作業ツリー用と通信用に分け、checkout にトークンを残さない
+d42bcfc23 test: トークンと実行ユーザーの漏れを見逃さないアサーションにする (#2501)
+b90854fc4 test: 作業ツリー用と通信用に git を分ける振る舞いを固定する (#2501)
+2500-impl.patch
+always.py
+check.wac.bak
+docs.py
+edit.py
+edit2.py
+fetch
+fixtures.py
+impl.py
+pr-diffs
+tests.py
+tool-output
+src/build-dist.ts
+src/compose-for-check.ts
+src/synth-workflows.ts
+src/verify-release-archive.ts
+
+src:
+adapters
+build-dist.ts
+compose-for-check.ts
+content
+domain
+entrypoints
+shared
+synth-workflows.ts
+verify-release-archive.ts
+workflows
+
+src/adapters:
+actions
+adapters.test.ts
+aggregation.test.ts
+aggregation.ts
+bookkeeping.test.ts
+github
+mcp
+post-merge.ts
+runner
+
+src/content:
+README.md
+agent-definitions
+config.yaml
+delegates
+models.yaml
+prompt-template.md
+skills
+
+src/domain:
+delivery
+machinery
+record
+work
+
+src/entrypoints:
+defaults.yaml
+local
+machinery
+tools
+
+src/shared:
+bm25.test.ts
+bm25.ts
+code-search.test.ts
+code-search.ts
+fence.test.ts
+fence.ts
+html-to-markdown.test.ts
+html-to-markdown.ts
+redaction.test.ts
+redaction.ts
+safe-end.test.ts
+safe-end.ts
+tool-output.test.ts
+tool-output.ts
+
+src/workflows:
+actions
+atomaton-check-signal.test.ts
+atomaton-check.wac.ts
+atomaton-deploy-entry.wac.ts
+atomaton-deploy.wac.ts
+atomaton-entry.wac.ts
+atomaton-manual-comment.wac.ts
+atomaton-merge-queue.wac.ts
+atomaton-new-release.wac.ts
+atomaton-patrol.wac.ts
+atomaton-pr-closed.wac.ts
+atomaton-pr-entry.wac.ts
+atomaton-run-watch.wac.ts
+atomaton-runner.test.ts
+atomaton-runner.wac.ts
+atomaton-sub-issue-closed.wac.ts
+atomaton-update.wac.ts
+atomaton-validate-pr.wac.ts
+runner
+
+tests:
+README.md
+contract
+e2e
+workflow-lint
+
+tests/workflow-lint:
+broken-cancelled-in-step-env.yml
+lint-workflows.sh
+src/entrypoints/tools/mcp/search.ts:312:  // directory was rejected: it would defeat the `actions/cache` restore this path is
+src/domain/machinery/model-cache.ts:6: * `actions/cache` to keep it between runs, and the runner's ACLs decide who may
+src/workflows/atomaton-deploy.wac.ts:20:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-new-release.wac.ts:7:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-patrol.wac.ts:8:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/runner/fonts.ts:17:import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
+src/workflows/runner/paths.ts:53: * `actions/cache` evaluates its `path` itself and never sees a shell, so
+src/workflows/actions/atoma-cli.ts:52: * is cached by `actions/cache`, the way `setup-bun.ts` caches Bun: bounded, a partly
+src/workflows/actions/cache.ts:2: * cache.ts — Typed wrapper for `actions/cache@v4`.
+src/workflows/actions/cache.ts:19:    super("actions/cache@v4", props);
+src/workflows/actions/cache.ts:23:/** `actions/cache/restore@v4`: the restore half alone. Its `cache-hit` is "true" on an exact key match. */
+src/workflows/actions/cache.ts:26:    super("actions/cache/restore@v4", props, ["cache-hit"]);
+src/workflows/actions/cache.ts:30:/** `actions/cache/save@v4`: saves when the step runs, rather than when the job ends. */
+src/workflows/actions/cache.ts:33:    super("actions/cache/save@v4", props);
+src/workflows/actions/cache.ts:42: * `actions/cache` stores such a path relative to the workspace, so only runners with the
+src/workflows/actions/cache.ts:43: * same `$HOME` and `$GITHUB_WORKSPACE` may share it (see `setup-bun.ts`).
+src/workflows/actions/base.ts:667: * like `oven-sh/setup-bun`, see `third-party.ts`).
+src/workflows/actions/setup-bun.ts:2: * setup-bun.ts — the steps that put Bun on a job's runner.
+src/workflows/actions/setup-bun.ts:13: * ## Cached here, not by setup-bun
+src/workflows/actions/setup-bun.ts:15: * `oven-sh/setup-bun` caches the binary itself, and that cache is unsafe across
+src/workflows/actions/setup-bun.ts:17: * download URL (version, OS, CPU) and nothing else, and `@actions/cache` stores
+src/workflows/actions/setup-bun.ts:21: * it lands in `/actions-runner/.bun/bin/bun`, and setup-bun fails the step with
+src/workflows/actions/setup-bun.ts:24: * deleted by hand. Reported upstream as oven-sh/setup-bun#198.
+src/workflows/actions/setup-bun.ts:26: * So setup-bun's cache is off, and the binary is cached by `actions/cache` under a
+src/workflows/actions/setup-bun.ts:30: * place. setup-bun then finds the restored binary at the version asked for and
+src/workflows/actions/setup-bun.ts:35: * On a miss the binary is saved by the step right after setup-bun, not by a post
+src/workflows/actions/setup-bun.ts:39: * of it runs means the entry is the file setup-bun installed and nothing else, and
+src/workflows/actions/setup-bun.ts:41: * (setup-bun's own cache saved at the end of the job.)
+src/workflows/actions/setup-bun.ts:50: * It may also leave a partial binary, which is deleted: setup-bun keeps whatever
+src/workflows/actions/setup-bun.ts:60:/** Where setup-bun puts the binary: `join(homedir(), ".bun", "bin", "bun")` in its source. */
+src/workflows/actions/setup-bun.ts:66: * The CPU part follows setup-bun's own choice between the AVX2 and baseline builds
+src/workflows/actions/setup-bun.ts:86:    super("oven-sh/setup-bun@v2", { name: "Setup Bun", with: { "bun-version": BUN_VERSION, "no-cache": true } });
+src/workflows/actions/environment-setup.ts:109: * `restoreOnly` is for a job that runs a pull request's code: `actions/cache` saves when
+src/workflows/atomaton-entry.wac.ts:9:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-runner.wac.ts:20:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-runner.wac.ts:21:import { CacheAction } from "./actions/cache.ts";
+src/workflows/atomaton-runner.wac.ts:730:# This directory is no longer only the tool user's: actions/cache restored the
+src/workflows/atomaton-deploy-entry.wac.ts:7:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-merge-queue.wac.ts:6:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-pr-entry.wac.ts:10:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-check.wac.ts:20:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-validate-pr.wac.ts:9:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-sub-issue-closed.wac.ts:9:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-pr-closed.wac.ts:9:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-update.wac.ts:6:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-run-watch.wac.ts:10:import { setupBunSteps } from "./actions/setup-bun.ts";
+src/workflows/atomaton-manual-comment.wac.ts:9:import { setupBunSteps } from "./actions/setup-bun.ts";

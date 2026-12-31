@@ -1,0 +1,195 @@
+src/workflows/actions:
+atoma-cli.test.ts
+atoma-cli.ts
+base.ts
+cache.ts
+declared-job.ts
+environment-setup.ts
+github-context.ts
+machinery-checkout.ts
+permissions.ts
+provider-credential-check.ts
+reusable-workflow.ts
+runs-on.ts
+script-arrival.ts
+script-call.test.ts
+script-call.ts
+secret-slots.ts
+setup-bun.ts
+third-party.ts
+wave-fallback.test.ts
+wave-fallback.ts
+
+src/workflows/runner:
+branch.ts
+context.ts
+fonts.ts
+inputs.ts
+loop.ts
+paths.ts
+preflight.ts
+prepare.ts
+report.ts
+rescue.ts
+run-agent.ts
+
+tests/contract:
+adopter-terms.test.ts
+adoption-preflight.test.ts
+agent-definitions.test.ts
+agent-environment.test.ts
+agent-prompts.test.ts
+atoma-cli-cache.test.ts
+atoma-launch-ceiling.test.ts
+attachments-fetch.test.ts
+attachments-publish.test.ts
+auto-merge-job.test.ts
+awaiting-checks.test.ts
+base-edit.test.ts
+box-font.ts
+bump-version.test.ts
+bun-isolation.test.ts
+cancelled-run.test.ts
+chain-continues.test.ts
+check-scripts.test.ts
+comment-read-sites.test.ts
+comment-write-sites.test.ts
+config-contract.test.ts
+config-parse-sites.test.ts
+config-paths.test.ts
+delegate-live-tools.test.ts
+delegate-tool-sets.test.ts
+delegate-yaml.test.ts
+deployed-config.test.ts
+deployment-contract.test.ts
+design-scripts.test.ts
+dispatch-scan.ts
+dispatch-sites.test.ts
+dist-permissions.test.ts
+doc-links.test.ts
+doc-template-rows.test.ts
+downstream-tree.test.ts
+entry-trusts-permission.test.ts
+environment-setup.test.ts
+exact-tool-sets.test.ts
+examples.test.ts
+external-claims.test.ts
+fetch-steps.test.ts
+freeze-gates.test.ts
+generated-workflow-contexts.test.ts
+generated-workflow-expressions.test.ts
+generated-workflow-line-length.test.ts
+generated-workflow-syntax.test.ts
+generated-workflows.test.ts
+gh-call-steps.test.ts
+gh-etag-dir.test.ts
+glossary-vocabulary.test.ts
+green-run-ending.test.ts
+hand-written-workflows.test.ts
+hard-wrap.ts
+hardened-servers.test.ts
+issue-close-sites.test.ts
+issue-write-sites.test.ts
+job-timeouts.test.ts
+label-write-sites.test.ts
+layering.test.ts
+limit-notice.test.ts
+live-tools-check.test.ts
+machinery-root.test.ts
+manual-update-route.test.ts
+merge-gate-targets.test.ts
+merge-queue-job.test.ts
+merge-sites.test.ts
+new-release-notice.test.ts
+ops-log-dispatch.test.ts
+own-pipeline.test.ts
+parked-turn.test.ts
+patrol-runner-health.test.ts
+post-merge-reinvoke.test.ts
+pr-checkout.test.ts
+pr-find-create-sites.test.ts
+pr-read-sites.test.ts
+pre-claim-failure.test.ts
+provider-credential-check.test.ts
+publish-release.test.ts
+push-sites.test.ts
+refused-ending.test.ts
+release.test.ts
+reload-runner.test.ts
+reserved-names.test.ts
+reused-runner.test.ts
+run-title-sites.test.ts
+runner-layout.test.ts
+runner-preflight-and-warnings.test.ts
+runs-on.test.ts
+script-refs.test.ts
+second-stage-definitions.test.ts
+security-audit.test.ts
+server-reports.test.ts
+setup-bun.test.ts
+skill-catalog.test.ts
+source-files.ts
+stop-watch-since.test.ts
+synth-determinism.test.ts
+test-builds-first.test.ts
+test-hermetic-env.test.ts
+test-script.test.ts
+test-scripts-gh-calls.test.ts
+tool-schema-patterns.test.ts
+tools-yaml.test.ts
+turn-labels.test.ts
+update-pr-final-verdict.test.ts
+update-workflow.test.ts
+verify-release-archive.test.ts
+version-procedure.test.ts
+workflow-lint-script.test.ts
+workflow-sources.test.ts
+write-imports.test.ts
+/**
+ * cache.ts — Typed wrapper for `actions/cache@v4`.
+ *
+ * Caches npm/pip download directories to speed up repeated package
+ * installations across workflow runs. The cache key is derived from
+ * the package manifest hash; partial-match restore keys allow
+ * fallback to an older cache when the manifest changes.
+ */
+import { CustomAction, type StepBaseProps } from "./base.ts";
+
+export interface CacheActionInputs {
+  path: string;
+  key: string;
+  "restore-keys"?: string;
+}
+
+export class CacheAction extends CustomAction<CacheActionInputs> {
+  constructor(props: StepBaseProps & { with: CacheActionInputs }) {
+    super("actions/cache@v4", props);
+  }
+}
+
+/** `actions/cache/restore@v4`: the restore half alone. Its `cache-hit` is "true" on an exact key match. */
+export class CacheRestoreAction extends CustomAction<CacheActionInputs, "cache-hit"> {
+  constructor(props: StepBaseProps & { with: CacheActionInputs }) {
+    super("actions/cache/restore@v4", props, ["cache-hit"]);
+  }
+}
+
+/** `actions/cache/save@v4`: saves when the step runs, rather than when the job ends. */
+export class CacheSaveAction extends CustomAction<{ path: string; key: string }> {
+  constructor(props: StepBaseProps & { with: { path: string; key: string } }) {
+    super("actions/cache/save@v4", props);
+  }
+}
+
+/** A cache step that hits this is a failed step, and the job goes on: a slow cache service once held one for minutes (#2123). */
+export const BOUNDED_CACHE_STEP = { "timeout-minutes": 1, "continue-on-error": true };
+
+/**
+ * Bash setting `$layout`, for the key of an entry that holds a file outside the workspace.
+ * `actions/cache` stores such a path relative to the workspace, so only runners with the
+ * same `$HOME` and `$GITHUB_WORKSPACE` may share it (see `setup-bun.ts`).
+ */
+export const CACHE_LAYOUT_SCRIPT = [
+  `if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi`,
+  `layout=$(printf '%s\\n%s\\n' "$HOME" "$GITHUB_WORKSPACE" | $sum | cut -c1-16)`,
+];
