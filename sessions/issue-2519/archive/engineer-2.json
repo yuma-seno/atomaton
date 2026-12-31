@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2519: 段 3-3b-3: 集約・人への返事・patrol の書き込みは書く直前に組み立て直し、残りを洗い出す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2493\n\n#2493 の 3 つの子の 3 番目です。1 番目（#2517、PR #2521）と 2 番目（#2518、PR #2527）はマージ済みです。型の形は PR #2521 の本文に従います。2 つの PR 本文の例外の表も先に読んでください。\n\n## 目的\n残りの機械側の書き込みを、直前に組み立て直した姿で決めます。あわせて、#2493 の範囲に漏れがないことを確かめます。\n\n## 範囲\n- 集約と子の報告: `aggregation.ts`、`aggregate-sub-issues`、`dispatch-if-siblings-done`、lost-wake、`sub-issue-report.ts`、`link-cleanup.ts`、`resume-subtree`、`resume-waiting-issue`\n- patrol と後始末: `patrol-turns`、`patrol-runner-health`、`reconcile-run-ending`、`expire-checks-wait`、`notify-pr-rejected`、`save-agent-session`、`report-pre-claim-failure`、`validation-failure`、`declined-update`、`definition-diff-comments`\n- ファイル名は grep で拾った出発点です。\n- #2518 からの引き継ぎ: `patrol-turns.ts:602` の `gh run cancel` は、まだ古い読みから決めています。\n- 最後に、`src/entrypoints/machinery` と `src/adapters` のラベル以外の外への書き込みを全部洗い出し直します。どれも「姿に基づく」「例外（理由あり）」「対象外（固定の通知など）」のどれかになっていることを確かめ、漏れはここで直します。\n\n## 守ること\n- API の回数の条件は緩めません（2026-12-26 のオーナー決定）。今の読みを置き換える方法を先に試し、増える箇所は例外にして理由と回数を PR 本文に書きます。\n- 回数は #2461 の本文の数え方で、着手時の base との前後を PR 本文に書きます（実例は PR #2495）。\n- #2461 の「残した判定」の表のうち、回数を増やさず移せる行があれば移します。\n- #2480（3-4）と MCP の道具（#2494）には手を広げません。\n\n## 受け入れ条件\n1. #2493 の対象の書き込みは、直前に組み立て直した姿を使います。古い姿を渡すと型エラーになり、それを示す試験があります。\n2. 例外と対象外の線引きが PR 本文にあります。例外には理由と API の回数を添えます。#2521 と #2527 で残した例外も、1 つの一覧にまとめます。\n3. run ごとの API の回数が増えていません。\n4. `bun run lint` と `bun run test` が通ります。\n\n## 閉じる条件\nこの Issue の PR が `atomaton/issue-2493` にマージされ、その head で 1〜4 が満たされ CI が緑であること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2519",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T09:26:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "0820f06854ce5045b62a763b831c0f46e81868f9c5a24bf4f2f9f178f23bdf81",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
