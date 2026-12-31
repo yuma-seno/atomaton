@@ -23464,7 +23464,10 @@
       "parentReadAt": "2026-12-31T10:14:39.466Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T10:35:32Z"
+      },
       "number": 2514,
       "title": "依存先が not planned で閉じたときも、待っている側へ集約して再開する",
       "labels": [
