@@ -1,63 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:27:59.901Z",
+  "generatedAt": "2026-12-31T09:30:14.901Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
-  "runNumber": "4940",
+  "runNumber": "4941",
   "truncated": [],
   "issues": [
-    {
-      "number": 2496,
-      "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2496",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T09:27:58Z",
-      "prs": [
-        {
-          "number": 2512,
-          "title": ".github/atomaton の写しを v0.45.54 の src/content にそろえる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2512",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-31T09:22:05Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2496
-          ]
-        }
-      ]
-    },
     {
       "number": 2380,
       "title": "PR の CI（Atomaton Check）を 1 回 2〜3 分に縮めるため、時間のかかっている所を調べて案を出す",
@@ -450,7 +398,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T09:25:57Z",
+          "updatedAt": "2026-12-31T09:29:49Z",
           "prs": [
             {
               "number": 2509,
@@ -2167,6 +2115,61 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2496,
+      "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2496",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T09:29:44Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T09:29:45Z",
+      "prs": [
+        {
+          "number": 2512,
+          "title": ".github/atomaton の写しを v0.45.54 の src/content にそろえる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2512",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-31T09:22:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2496
+          ]
+        }
+      ]
     },
     {
       "number": 2146,
