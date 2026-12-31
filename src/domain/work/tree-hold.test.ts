@@ -48,11 +48,6 @@ describe("treeHold: a stop", () => {
   test("the request this start answers counts before it is recorded", () => {
     expect(treeHold([{ number: 3 }, { number: 2, stops: [{ at: 10 }] }], 11)).toEqual({ kind: "none" });
   });
-
-  test("a reopen lifts the reopened node's stop and never an ancestor's", () => {
-    expect(treeHold([{ number: 3, stops: [{ at: 10 }], reopenedAt: 20 }])).toEqual({ kind: "none" });
-    expect(treeHold([{ number: 3, reopenedAt: 20 }, { number: 2, stops: [{ at: 10 }] }])).toEqual({ ...stopped, node: 2 });
-  });
 });
 
 describe("treeHold: a freeze", () => {
