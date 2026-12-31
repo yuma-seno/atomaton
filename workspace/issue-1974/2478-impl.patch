@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
-index 8bdc60dcb..a88d820c6 100644
+index 8bdc60dc..a88d820c 100644
 --- a/src/adapters/actions/dispatch.ts
 +++ b/src/adapters/actions/dispatch.ts
 @@ -54,7 +54,7 @@ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT
@@ -112,8 +112,21 @@ index 8bdc60dcb..a88d820c6 100644
    } else {
      const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
      markerId = provided === "" ? postDispatchMarker(d) : provided;
+diff --git a/src/adapters/github/comment-list.ts b/src/adapters/github/comment-list.ts
+index 69ed1a8b..4ff3b08f 100644
+--- a/src/adapters/github/comment-list.ts
++++ b/src/adapters/github/comment-list.ts
+@@ -20,6 +20,8 @@ export interface Comment {
+   body?: string;
+   /** When the comment was written, as GitHub reports it. Present on every comment the API returns. */
+   created_at?: string;
++  /** When the body was last written; an edit moves it. */
++  updated_at?: string;
+   user?: { login?: string; type?: string };
+ }
+ 
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
-index fd2545709..1af5e5212 100644
+index fd254570..1af5e521 100644
 --- a/src/adapters/github/thread.ts
 +++ b/src/adapters/github/thread.ts
 @@ -77,6 +77,7 @@ import {
@@ -160,7 +173,7 @@ index fd2545709..1af5e5212 100644
  }
  
 diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
-index eaac69ad8..fa6f23d73 100644
+index eaac69ad..fa6f23d7 100644
 --- a/src/domain/work/thread.ts
 +++ b/src/domain/work/thread.ts
 @@ -433,6 +433,13 @@ export function isRequest(
@@ -217,15 +230,29 @@ index eaac69ad8..fa6f23d73 100644
      if (claim !== undefined) claimedAsks.add(claim.ask);
      const answer = readers.answeredAsk(entry.body);
 diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
-index ea5259306..5648db03d 100644
+index ea525930..6cc2fae1 100644
 --- a/src/entrypoints/machinery/claim-turn.ts
 +++ b/src/entrypoints/machinery/claim-turn.ts
-@@ -385,16 +385,27 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
+@@ -204,11 +204,12 @@ function answeredOn(comments: readonly { body: string }[], ask: number, run: num
+  * turn's identity, and a run that could not see the older claims must not decide
+  * it holds the turn.
+  */
+-function readComments(repo: string, number: number): { id: number; body: string; human: boolean }[] {
++function readComments(repo: string, number: number): { id: number; body: string; human: boolean; updatedAt: string }[] {
+   return listComments(repo, number).map((comment) => ({
+     id: comment.id,
+     body: comment.body ?? "",
+     human: actorOfUserType(comment.user?.type) === "person",
++    updatedAt: comment.updated_at ?? "",
+   }));
+ }
+ 
+@@ -385,22 +386,36 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
   * names no run, or a run that could not be read, stays the conservative answer: it blocks.
   */
  export function raceOutcome(
 -  comments: readonly { id: number; body: string }[],
-+  comments: readonly { id: number; body: string; human?: boolean }[],
++  comments: readonly { id: number; body: string; human?: boolean; updatedAt?: string }[],
    mine: { id: number; ask: number },
    runFinished?: (run: number) => boolean,
  ): "held" | "backed-off" {
@@ -238,20 +265,35 @@ index ea5259306..5648db03d 100644
 +    const link = DISPATCHES_TAG.readProse(marker.body);
 +    return link?.kind === "comment" ? link.id : ask;
 +  };
++  const myClaimAt = comments.find((comment) => comment.id === mine.id)?.updatedAt ?? "";
    for (const comment of comments) {
 -    if (comment.id >= mine.id) break; // oldest first; nothing newer can have claimed first
      // Prose only: a comment quoting a took tag in a fenced sample has not claimed
      // anything (#304).
      const claim = TOOK_TAG.readProse(comment.body);
 -    if (claim === undefined || claim.ask !== mine.ask) continue;
+-    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {
+-      // Dead only when the run wrote no ending: an ending answering this ask under that
+-      // run is the work already done, and taking the claim over would do it again
+-      // (#1194). It is looked for anywhere on the thread — an answer's record does not
+-      // depend on how many comments sit between it and this claim.
+-      if (!answeredOn(comments, claim.ask, claim.run)) continue;
 +    if (claim === undefined || comment.id === mine.id) continue;
-+    // Two claims on one ask are ordered by comment id. A claim on another comment of the
-+    // same request has no such order; runs on one node are serialized, so it was first.
-+    if (claim.ask === mine.ask ? comment.id > mine.id : requestOfAsk(claim.ask) !== requestOfAsk(mine.ask)) continue;
-     if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {
-       // Dead only when the run wrote no ending: an ending answering this ask under that
-       // run is the work already done, and taking the claim over would do it again
-@@ -598,8 +609,11 @@ async function main(): Promise<void> {
++    // Claims on one ask are separate comments, ordered by id. A claim on another comment
++    // of the same request may be an edit of an older marker, so it is ordered by when it
++    // was written.
++    const sameAsk = claim.ask === mine.ask;
++    if (sameAsk ? comment.id > mine.id : requestOfAsk(claim.ask) !== requestOfAsk(mine.ask)) continue;
++    // An ending answering this ask under that run is the work already done, whichever
++    // claim came first, and taking it over would do it again (#1194). It is looked for
++    // anywhere on the thread.
++    if (!answeredOn(comments, claim.ask, claim.run)) {
++      if (!sameAsk && (comment.updatedAt ?? "") > myClaimAt) continue;
++      if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) continue;
+     }
+     return "backed-off";
+   }
+@@ -598,8 +613,11 @@ async function main(): Promise<void> {
      // it. A claim that never appeared is the same untrustworthy read the posted
      // claim refuses to judge a race on.
      let held: boolean | undefined;
@@ -264,7 +306,7 @@ index ea5259306..5648db03d 100644
        const claim = current === undefined ? undefined : TOOK_TAG.readProse(current.body);
        if (claim !== undefined) {
          // Somebody else's claim overwrote this run's between the PATCH and this
-@@ -622,7 +636,6 @@ async function main(): Promise<void> {
+@@ -622,7 +640,6 @@ async function main(): Promise<void> {
      // somebody wrote) is older and holds, and this run takes its line back —
      // unless that older claim's run is finished and never answered, which the
      // heal inside `raceOutcome` ignores.

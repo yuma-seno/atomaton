@@ -12,3 +12,8 @@ Increases: +1 marker POST on claim path (inherent: closing the race needs a reco
 Per agent run net 0: claim-turn edits the marker instead of posting a claim comment and reads once less.
 -2 cases (dispatch-busy fixtures): a person's command already served by a marker is no longer closed by a later refusal (askStanding reads it as claimed).
 Not covered: two simultaneous dispatches of a *body* request (raceOutcome only spans comment requests, see claim-turn.ts comment); marker POST failure on claim path leaves no record.
+
+## Round 2 (after review of tests)
+claim-turn.test.ts fixed per review. Impl patch regenerated (now also comment-list.ts `updated_at`; raceOutcome orders cross-comment claims by updatedAt, answered => back off).
+Apply with `patch -p1 < 2478-impl.patch` (git apply is blocked). With it: the 4 test files 192 pass, lint ok; FULL suite not yet rerun; API counts above were measured before this change (no new calls added).
+Tests-only state: 174 pass / 18 fail.
