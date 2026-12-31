@@ -1,0 +1,374 @@
+[
+  {
+    "sha": "f6dac289c1845840bc2fd54f31a1b8d34e154151",
+    "node_id": "C_kwDOUudl8toAKGY2ZGFjMjg5YzE4NDU4NDBiYzJmZDU0ZjMxYTFiOGQzNGUxNTQxNTE",
+    "commit": {
+      "author": {
+        "name": "GitHub Actions",
+        "email": "action@github.com",
+        "date": "2026-12-30T18:37:20Z"
+      },
+      "committer": {
+        "name": "GitHub Actions",
+        "email": "action@github.com",
+        "date": "2026-12-30T18:37:20Z"
+      },
+      "message": "Take v0.45.53's instruction changes into this repository's definitions\n\nThe release adds return_to_parent and reopen_note, and waiting on a fix that\nlands on the default branch is now for root issues only. Without these lines a\nsub-issue here would still be told to wait for a fix that never reaches its\nbranch.\n\nThe prompt template also had no \"something needed for verification is missing\"\nbullet, which the release edits. It is added with the new block, which the\nbullet points to.",
+      "tree": {
+        "sha": "7bb6f581b8e879890f342973a343c4fdaf58efaa",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/7bb6f581b8e879890f342973a343c4fdaf58efaa"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/f6dac289c1845840bc2fd54f31a1b8d34e154151",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/f6dac289c1845840bc2fd54f31a1b8d34e154151",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/f6dac289c1845840bc2fd54f31a1b8d34e154151",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/f6dac289c1845840bc2fd54f31a1b8d34e154151/comments",
+    "author": {
+      "login": "actions-user",
+      "id": 65916846,
+      "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+      "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/actions-user",
+      "html_url": "https://github.com/actions-user",
+      "followers_url": "https://api.github.com/users/actions-user/followers",
+      "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+      "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+      "organizations_url": "https://api.github.com/users/actions-user/orgs",
+      "repos_url": "https://api.github.com/users/actions-user/repos",
+      "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/actions-user/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "actions-user",
+      "id": 65916846,
+      "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+      "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/actions-user",
+      "html_url": "https://github.com/actions-user",
+      "followers_url": "https://api.github.com/users/actions-user/followers",
+      "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+      "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+      "organizations_url": "https://api.github.com/users/actions-user/orgs",
+      "repos_url": "https://api.github.com/users/actions-user/repos",
+      "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/actions-user/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "58528710050384e5c95b7b146316ddd542b7b1d4",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/58528710050384e5c95b7b146316ddd542b7b1d4",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/58528710050384e5c95b7b146316ddd542b7b1d4"
+      }
+    ]
+  },
+  {
+    "sha": "bbe06846e071db1e90b0b1598a3a2411fcaae46b",
+    "node_id": "C_kwDOUudl8toAKGJiZTA2ODQ2ZTA3MWRiMWU5MGIwYjE1OThhM2EyNDExZmNhYWU0NmI",
+    "commit": {
+      "author": {
+        "name": "GitHub Actions",
+        "email": "action@github.com",
+        "date": "2026-12-25T05:18:38Z"
+      },
+      "committer": {
+        "name": "GitHub Actions",
+        "email": "action@github.com",
+        "date": "2026-12-25T05:18:38Z"
+      },
+      "message": "CI の環境セットアップから edge-tts と CJK フォントを外す (#2322)\n\natomaton-tools ジョブが fonts-noto-cjk の取得中に 30 分の上限に達して\n打ち切られた。この2つを environment.extras の media に移し、絵や動画を作る\nエージェントだけが入れる。apt-get は1回 300 秒で打ち切り、3回まで試す。",
+      "tree": {
+        "sha": "09cb488f1f908f80944038f521e34296570b680c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/09cb488f1f908f80944038f521e34296570b680c"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/bbe06846e071db1e90b0b1598a3a2411fcaae46b",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bbe06846e071db1e90b0b1598a3a2411fcaae46b",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/bbe06846e071db1e90b0b1598a3a2411fcaae46b",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bbe06846e071db1e90b0b1598a3a2411fcaae46b/comments",
+    "author": {
+      "login": "actions-user",
+      "id": 65916846,
+      "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+      "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/actions-user",
+      "html_url": "https://github.com/actions-user",
+      "followers_url": "https://api.github.com/users/actions-user/followers",
+      "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+      "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+      "organizations_url": "https://api.github.com/users/actions-user/orgs",
+      "repos_url": "https://api.github.com/users/actions-user/repos",
+      "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/actions-user/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "actions-user",
+      "id": 65916846,
+      "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+      "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/actions-user",
+      "html_url": "https://github.com/actions-user",
+      "followers_url": "https://api.github.com/users/actions-user/followers",
+      "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+      "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+      "organizations_url": "https://api.github.com/users/actions-user/orgs",
+      "repos_url": "https://api.github.com/users/actions-user/repos",
+      "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/actions-user/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "7c565fe1c62a9875d757bdaf6b29c3734ffc4ffb",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/7c565fe1c62a9875d757bdaf6b29c3734ffc4ffb",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/7c565fe1c62a9875d757bdaf6b29c3734ffc4ffb"
+      }
+    ]
+  },
+  {
+    "sha": "463388edb1cfe35929c337a3bac23d755715ba47",
+    "node_id": "C_kwDOUudl8toAKDQ2MzM4OGVkYjFjZmUzNTkyOWMzMzdhM2JhYzIzZDc1NTcxNWJhNDc",
+    "commit": {
+      "author": {
+        "name": "atomaton-reviewer",
+        "email": "atomaton-reviewer@users.noreply.github.com",
+        "date": "2026-12-25T00:09:44Z"
+      },
+      "committer": {
+        "name": "atomaton-reviewer",
+        "email": "atomaton-reviewer@users.noreply.github.com",
+        "date": "2026-12-25T00:09:44Z"
+      },
+      "message": "reviewer: queue a pull request that is only behind its base with merge_pr",
+      "tree": {
+        "sha": "985082e99f85ce004902355fb089e739df5ec8be",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/985082e99f85ce004902355fb089e739df5ec8be"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/463388edb1cfe35929c337a3bac23d755715ba47",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/463388edb1cfe35929c337a3bac23d755715ba47",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/463388edb1cfe35929c337a3bac23d755715ba47",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/463388edb1cfe35929c337a3bac23d755715ba47/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "ab5a93a5f92d4079d98aafab1824fc80598a801e",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ab5a93a5f92d4079d98aafab1824fc80598a801e",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/ab5a93a5f92d4079d98aafab1824fc80598a801e"
+      }
+    ]
+  },
+  {
+    "sha": "3ea0b5061c3929ff5a7519105b814182b8d29804",
+    "node_id": "C_kwDOUudl8toAKDNlYTBiNTA2MWMzOTI5ZmY1YTc1MTkxMDViODE0MTgyYjhkMjk4MDQ",
+    "commit": {
+      "author": {
+        "name": "atomaton-atomaton",
+        "email": "atomaton-atomaton@users.noreply.github.com",
+        "date": "2026-12-24T17:53:28Z"
+      },
+      "committer": {
+        "name": "atomaton-atomaton",
+        "email": "atomaton-atomaton@users.noreply.github.com",
+        "date": "2026-12-24T17:53:28Z"
+      },
+      "message": "Require every added test to fail in the tests-only stage",
+      "tree": {
+        "sha": "7b94ec3817a69713298ae6baa82b796dd3e09f59",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/7b94ec3817a69713298ae6baa82b796dd3e09f59"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/3ea0b5061c3929ff5a7519105b814182b8d29804",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/3ea0b5061c3929ff5a7519105b814182b8d29804",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/3ea0b5061c3929ff5a7519105b814182b8d29804",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/3ea0b5061c3929ff5a7519105b814182b8d29804/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "5c4ba88e19c82f72d1eb97bb1e24276e38afcc42",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5c4ba88e19c82f72d1eb97bb1e24276e38afcc42",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/5c4ba88e19c82f72d1eb97bb1e24276e38afcc42"
+      }
+    ]
+  },
+  {
+    "sha": "30cbfd376c8efc5c7cb620dd30d17dd9af275308",
+    "node_id": "C_kwDOUudl8toAKDMwY2JmZDM3NmM4ZWZjNWM3Y2I2MjBkZDMwZDE3ZGQ5YWYyNzUzMDg",
+    "commit": {
+      "author": {
+        "name": "atomaton-atomaton",
+        "email": "atomaton-atomaton@users.noreply.github.com",
+        "date": "2026-12-24T17:13:38Z"
+      },
+      "committer": {
+        "name": "atomaton-atomaton",
+        "email": "atomaton-atomaton@users.noreply.github.com",
+        "date": "2026-12-24T17:13:38Z"
+      },
+      "message": "Let the tests-only stage carry the empty shape of new code\n\nA test that imports a module that does not exist fails on the import, which\nthe reviewer returns. The engineer now commits a placeholder-returning shape\nwith the tests, and the reviewer counts that shape as part of the stage.",
+      "tree": {
+        "sha": "d2191388a7cf2676ee8f535dd597a5a0b48783d5",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/d2191388a7cf2676ee8f535dd597a5a0b48783d5"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/30cbfd376c8efc5c7cb620dd30d17dd9af275308",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/30cbfd376c8efc5c7cb620dd30d17dd9af275308",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/30cbfd376c8efc5c7cb620dd30d17dd9af275308",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/30cbfd376c8efc5c7cb620dd30d17dd9af275308/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "c901c768d495e8c9041c502c937f157644b1edb6",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c901c768d495e8c9041c502c937f157644b1edb6",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/c901c768d495e8c9041c502c937f157644b1edb6"
+      }
+    ]
+  },
+  {
+    "sha": "49b12d57af78091459db39017ac06ed2660842bb",
+    "node_id": "C_kwDOUudl8toAKDQ5YjEyZDU3YWY3ODA5MTQ1OWRiMzkwMTdhYzA2ZWQyNjYwODQyYmI",
+    "commit": {
+      "author": {
+        "name": "yuma-seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-24T10:27:49Z"
+      },
+      "committer": {
+        "name": "yuma-seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-24T10:27:49Z"
+      },
+      "message": "このリポジトリの atomaton・engineer・reviewer の定義を配布版 v0.45.36 にそろえる\n\n3 ファイルを v0.45.36 の src/content/agent-definitions と同じ中身に置き換え、\nこのリポジトリだけに入れると決めた「子が動いている間に親を起こさない」の一文\n（8b73c56b2、#2073）を engineer と reviewer に足し直す。\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+      "tree": {
+        "sha": "ff9ad5ea6ce836777730245cc95940f58ba46fac",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/ff9ad5ea6ce836777730245cc95940f58ba46fac"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/49b12d57af78091459db39017ac06ed2660842bb",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/49b12d57af78091459db39017ac06ed2660842bb",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/49b12d57af78091459db39017ac06ed2660842bb",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/49b12d57af78091459db39017ac06ed2660842bb/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "bae58bfcb0d7fca84c613df4246720e1d51c3c82",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bae58bfcb0d7fca84c613df4246720e1d51c3c82",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/bae58bfcb0d7fca84c613df4246720e1d51c3c82"
+      }
+    ]
+  }
+]

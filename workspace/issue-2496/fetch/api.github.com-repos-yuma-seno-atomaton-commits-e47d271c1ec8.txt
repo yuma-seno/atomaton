@@ -1,0 +1,566 @@
+[
+  {
+    "sha": "c66e2cd854152bde1569d7603d5e27909794787b",
+    "node_id": "C_kwDOUudl8toAKGM2NmUyY2Q4NTQxNTJiZGUxNTY5ZDc2MDNkNWUyNzkwOTc5NDc4N2I",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-30T14:49:30Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-30T14:49:30Z"
+      },
+      "message": "docs: make the waiting rule agree across the places that state it (#2437)\n\nA sub-issue may still wait for anything but a fix that has to land on the\ndefault branch, so the create_root_issue descriptions and the prompt say\nso. The environment skill stops after reporting, as the prompt does.",
+      "tree": {
+        "sha": "c3c3cecd567bdb5a43282b69e06f4d876669efda",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c3c3cecd567bdb5a43282b69e06f4d876669efda"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/c66e2cd854152bde1569d7603d5e27909794787b",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c66e2cd854152bde1569d7603d5e27909794787b",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/c66e2cd854152bde1569d7603d5e27909794787b",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c66e2cd854152bde1569d7603d5e27909794787b/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "f9f8f94dce328df49b51e94b2854ad4725dcf0d3",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/f9f8f94dce328df49b51e94b2854ad4725dcf0d3",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/f9f8f94dce328df49b51e94b2854ad4725dcf0d3"
+      }
+    ]
+  },
+  {
+    "sha": "f9f8f94dce328df49b51e94b2854ad4725dcf0d3",
+    "node_id": "C_kwDOUudl8toAKGY5ZjhmOTRkY2UzMjhkZjQ5YjUxZTk0YjI4NTRhZDQ3MjVkY2YwZDM",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-30T14:15:59Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-30T14:15:59Z"
+      },
+      "message": "docs: tell agents how to return unfinished work and reopen it (#2437)\n\nA fix that must land on the default branch never reaches a sub-issue's\nbranch by waiting, so only a root issue waits; a sub-issue returns to its\nparent. The prompt, the atomaton definition, the environment skill and\nthe tool descriptions now say the same rule.",
+      "tree": {
+        "sha": "ca8a2638bd8282b9a7b0c9addaff8c86cf081b83",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/ca8a2638bd8282b9a7b0c9addaff8c86cf081b83"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/f9f8f94dce328df49b51e94b2854ad4725dcf0d3",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/f9f8f94dce328df49b51e94b2854ad4725dcf0d3",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/f9f8f94dce328df49b51e94b2854ad4725dcf0d3",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/f9f8f94dce328df49b51e94b2854ad4725dcf0d3/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "df5e9f2df51815fa12ec14d2b24186e07e4324ff",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/df5e9f2df51815fa12ec14d2b24186e07e4324ff",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/df5e9f2df51815fa12ec14d2b24186e07e4324ff"
+      }
+    ]
+  },
+  {
+    "sha": "bd4d5af383d65ab4c1e101dc64c147ce5be09888",
+    "node_id": "C_kwDOUudl8toAKGJkNGQ1YWYzODNkNjVhYjRjMWUxMDFkYzY0YzE0N2NlNWJlMDk4ODg",
+    "commit": {
+      "author": {
+        "name": "yuma-seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-24T04:55:53Z"
+      },
+      "committer": {
+        "name": "yuma-seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-24T04:55:53Z"
+      },
+      "message": "Merge origin/main into atomaton/issue-2079\n\nmain を土台に、PR #2173 の意図（create_root_issue の waiting_issue で run を終え、\n環境の Issue が閉じたら再開・それ以外で閉じたら人に渡す）を残して競合を解いた。\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+      "tree": {
+        "sha": "d22a34619e649b9a5914db34d67e56c1af2e2e03",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/d22a34619e649b9a5914db34d67e56c1af2e2e03"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/bd4d5af383d65ab4c1e101dc64c147ce5be09888",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bd4d5af383d65ab4c1e101dc64c147ce5be09888",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/bd4d5af383d65ab4c1e101dc64c147ce5be09888",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bd4d5af383d65ab4c1e101dc64c147ce5be09888/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "81cdbe3c1b651b4743a47cc528901a6d24982200",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/81cdbe3c1b651b4743a47cc528901a6d24982200",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/81cdbe3c1b651b4743a47cc528901a6d24982200"
+      },
+      {
+        "sha": "b0ce1026df54bb7f29f53d1fed53cc53ee013178",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b0ce1026df54bb7f29f53d1fed53cc53ee013178",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/b0ce1026df54bb7f29f53d1fed53cc53ee013178"
+      }
+    ]
+  },
+  {
+    "sha": "477c50546495ad39337674561fff7e3da93f8658",
+    "node_id": "C_kwDOUudl8toAKDQ3N2M1MDU0NjQ5NWFkMzkzMzc2NzQ1NjFmZmY3ZTNkYTkzZjg2NTg",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T22:31:00Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T22:31:00Z"
+      },
+      "message": "Merge main: keep the delivered-copy refusal beside the removal of report_to_owner\n\nMain dropped report_to_owner and now sends a tree's own defect to the run's\nissue; the description takes main's wording and keeps the `path` sentence.\n\nMerge base branch 'main' (dd4106d10059) into 'atomaton/issue-1957'",
+      "tree": {
+        "sha": "a3f92d51af872eed98d7500707eed11137b7742e",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/a3f92d51af872eed98d7500707eed11137b7742e"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/477c50546495ad39337674561fff7e3da93f8658",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/477c50546495ad39337674561fff7e3da93f8658",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/477c50546495ad39337674561fff7e3da93f8658",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/477c50546495ad39337674561fff7e3da93f8658/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f"
+      },
+      {
+        "sha": "dd4106d100598c96c91fb2f921b5ec17b8487fda",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/dd4106d100598c96c91fb2f921b5ec17b8487fda",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/dd4106d100598c96c91fb2f921b5ec17b8487fda"
+      }
+    ]
+  },
+  {
+    "sha": "ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+    "node_id": "C_kwDOUudl8toAKGFkNTgxYTc5ZTczYjFiZTAyMTk4MzFhZjdiNWUyOGVlOTFjMmMyNmM",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T19:40:38Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T19:40:38Z"
+      },
+      "message": "main を取り込み、保留中の子を除く判定を消す (#2073)\n\nmain の #2080 が祖先ブランチの同期と保留の仕組みを削除したので、\n起動拒否の判定が保留中の子を除く分岐は対象がなくなった。\nreport_to_owner は main 側で足された変更ごと削除し、\n#2102 の defect キーと #2198 のマージ後の扱いは main のまま残した。\n\nMerge base branch 'main' (2c32712b89ed) into 'atomaton/issue-2073'",
+      "tree": {
+        "sha": "6f93ceb57f303730fdfc50c408c92df581cc402a",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/6f93ceb57f303730fdfc50c408c92df581cc402a"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/ad581a79e73b1be0219831af7b5e28ee91c2c26c",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ad581a79e73b1be0219831af7b5e28ee91c2c26c/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/17353c5e5af4fe9cfb723c3f1973664d9e1e2f60"
+      },
+      {
+        "sha": "2c32712b89ed3e64235b7b08207794179edfb67c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/2c32712b89ed3e64235b7b08207794179edfb67c",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/2c32712b89ed3e64235b7b08207794179edfb67c"
+      }
+    ]
+  },
+  {
+    "sha": "9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f",
+    "node_id": "C_kwDOUudl8toAKDljNGNlYzVhODAyMzUzOGFlOWNiOGE0NGQ1YjAyOTQ5YTM0ZjFiOWY",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T19:00:01Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T19:00:01Z"
+      },
+      "message": "Merge main: create_root_issue takes both `path` and `defect`\n\n#2102 made `defect` required on the same call this branch made `path`\nrequired on. Both stay: the two answer different questions (whose file it\nis, and whether this report was already filed).\n\nMerge base branch 'main' (46a9a0e2cc84) into 'atomaton/issue-1957'",
+      "tree": {
+        "sha": "5a1da6899512fe7e48eb4cebd8c5f5f1ea53f6a7",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/5a1da6899512fe7e48eb4cebd8c5f5f1ea53f6a7"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/9c4cec5a8023538ae9cb8a44d5b02949a34f1b9f/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "78da89c0b86e7b969c4b9fc6e9adcb133fe7f9bf",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/78da89c0b86e7b969c4b9fc6e9adcb133fe7f9bf",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/78da89c0b86e7b969c4b9fc6e9adcb133fe7f9bf"
+      },
+      {
+        "sha": "46a9a0e2cc841de89073c20b2c575d851aac549a",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/46a9a0e2cc841de89073c20b2c575d851aac549a",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/46a9a0e2cc841de89073c20b2c575d851aac549a"
+      }
+    ]
+  },
+  {
+    "sha": "bccac8d8e89789b608c82b150e3c4bc0f1f1a11f",
+    "node_id": "C_kwDOUudl8toAKGJjY2FjOGQ4ZTg5Nzg5YjYwOGM4MmIxNTBlM2M0YmMwZjFmMWExMWY",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T08:19:11Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T08:19:11Z"
+      },
+      "message": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする\n\n環境 Issue を待つ run が作業を続けて子を起動すると、起こし直しと子の進みが重なる。\n呼び出しで run を終え、待ちを「下で動いている仕事」として数えることで、patrol・ラベル・\n終わり方の判定が子を待つときと同じ答えを出すようにする。完了以外で閉じたら人の番にする。",
+      "tree": {
+        "sha": "bd07a741c76808a24df198ab161dfb3a8297ed22",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/bd07a741c76808a24df198ab161dfb3a8297ed22"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/bccac8d8e89789b608c82b150e3c4bc0f1f1a11f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bccac8d8e89789b608c82b150e3c4bc0f1f1a11f",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/bccac8d8e89789b608c82b150e3c4bc0f1f1a11f",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bccac8d8e89789b608c82b150e3c4bc0f1f1a11f/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "b7d2cbf80722251220481ba99505dd2e025f12b9",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b7d2cbf80722251220481ba99505dd2e025f12b9",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/b7d2cbf80722251220481ba99505dd2e025f12b9"
+      }
+    ]
+  },
+  {
+    "sha": "b00c39cf7cf81c432e93cf981a5d0b7759d772f6",
+    "node_id": "C_kwDOUudl8toAKGIwMGMzOWNmN2NmODFjNDMyZTkzY2Y5ODFhNWQwYjc3NTlkNzcyZjY",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T00:41:46Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-23T00:41:46Z"
+      },
+      "message": "prompt: a defect key match does not replace the closed-issue search\n\nThe key lookup reads open issues only. Telling a run to file without\nsearching first contradicted the section that asks it to check closed ones,\nand would have refiled defects already fixed.\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>",
+      "tree": {
+        "sha": "874fdbcb8afa6917e625a8a05283374ac3987c7c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/874fdbcb8afa6917e625a8a05283374ac3987c7c"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/b00c39cf7cf81c432e93cf981a5d0b7759d772f6",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b00c39cf7cf81c432e93cf981a5d0b7759d772f6",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/b00c39cf7cf81c432e93cf981a5d0b7759d772f6",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b00c39cf7cf81c432e93cf981a5d0b7759d772f6/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "d06abcf2f821852211a826c74201d32cc172e351",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/d06abcf2f821852211a826c74201d32cc172e351",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/d06abcf2f821852211a826c74201d32cc172e351"
+      }
+    ]
+  },
+  {
+    "sha": "4494aa500c81c3fc0b3322ec8a90ddd143eb913f",
+    "node_id": "C_kwDOUudl8toAKDQ0OTRhYTUwMGM4MWMzZmMwYjMzMjJlYzhhOTBkZGQxNDNlYjkxM2Y",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-22T23:15:10Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-22T23:15:10Z"
+      },
+      "message": "create_root_issue: match a defect report by its key, not its wording (#2102)\n\nRuns describing one failure word it differently, so the title check let each\nof them file an issue and start a run (#2046, #2048, #2099, #2100). The key\nis the source and the kind of the failure, which a reporter cannot reword.\nIt is coarse on purpose: two causes may share an issue, where the comments\nkeep both.\n\nThe key listing does not use --search, so that a report filed seconds\nearlier is not missed by a lagging index. A waiter whose report was added to\nan existing issue is named on that comment, rather than by rewriting a body\nthis call does not own.",
+      "tree": {
+        "sha": "27f3dbb681dab8a76d35b5bceeeb7122c9a88b9d",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/27f3dbb681dab8a76d35b5bceeeb7122c9a88b9d"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/4494aa500c81c3fc0b3322ec8a90ddd143eb913f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/4494aa500c81c3fc0b3322ec8a90ddd143eb913f",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/4494aa500c81c3fc0b3322ec8a90ddd143eb913f",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/4494aa500c81c3fc0b3322ec8a90ddd143eb913f/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "8248e8f57aa0205e055bafb0da32388ade623e4c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/8248e8f57aa0205e055bafb0da32388ade623e4c",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/8248e8f57aa0205e055bafb0da32388ade623e4c"
+      }
+    ]
+  },
+  {
+    "sha": "5710102a2b4439f2a9eeb905987407adce3571d6",
+    "node_id": "C_kwDOUudl8toAKDU3MTAxMDJhMmI0NDM5ZjJhOWVlYjkwNTk4NzQwN2FkY2UzNTcxZDY",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-22T17:06:17Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-22T17:06:17Z"
+      },
+      "message": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)\n\n子が動いている間に親が起きると、親は途中の状態を読んで誤る。起動経路は\ndispatchRunner に集まるので、呼び出し側ではなくそこで拒否する。\nWIP: 型検査とテストは未実行。",
+      "tree": {
+        "sha": "c9c2f07d67a3a770333f4252fd40d0a700332005",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c9c2f07d67a3a770333f4252fd40d0a700332005"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/5710102a2b4439f2a9eeb905987407adce3571d6",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5710102a2b4439f2a9eeb905987407adce3571d6",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/5710102a2b4439f2a9eeb905987407adce3571d6",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5710102a2b4439f2a9eeb905987407adce3571d6/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d"
+      }
+    ]
+  },
+  {
+    "sha": "80073f2349d087cd0db6ad865c705aa26d39f89b",
+    "node_id": "C_kwDOUudl8toAKDgwMDczZjIzNDlkMDg3Y2QwZGI2YWQ4NjVjNzA1YWEyNmQzOWY4OWI",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-22T15:45:20Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-22T15:45:20Z"
+      },
+      "message": "create_root_issue: refuse an issue about a delivered copy, in code\n\nProse alone left the tool open. Outside yuma-seno/atomaton, a `path` that an\nupdate overwrites AND the release manifest lists is refused: the tool posts the\ntext for upstream on the run's node and marks it waiting for a person. The\nmanifest is what keeps a project's own workflow filable. `path` is required\n(`null` for no file) so it cannot be skipped by omission.\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>",
+      "tree": {
+        "sha": "f16106ace995530c2f3e78d5d9c697a9b30bf191",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/f16106ace995530c2f3e78d5d9c697a9b30bf191"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/80073f2349d087cd0db6ad865c705aa26d39f89b",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/80073f2349d087cd0db6ad865c705aa26d39f89b",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/80073f2349d087cd0db6ad865c705aa26d39f89b",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/80073f2349d087cd0db6ad865c705aa26d39f89b/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d"
+      }
+    ]
+  },
+  {
+    "sha": "0beca1b1a514ee74d714488e53a761fd29758f9c",
+    "node_id": "C_kwDOUudl8toAKDBiZWNhMWIxYTUxNGVlNzRkNzE0NDg4ZTUzYTc2MWZkMjk3NThmOWM",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-21T14:14:02Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-12-21T14:14:02Z"
+      },
+      "message": "Teach agents that distributed machinery is fixed upstream, never in a consuming repo\n\nReplaces the approach of #1977 (a consuming repo's run filing straight on\nyuma-seno/atomaton via create_root_issue `path`), reverted here: a person decides\nwhat is filed upstream. The shared prompt now says where the source of truth is,\nthat a copy is never patched, and that a run in a consuming repo searches upstream\nissues (open and closed), then gives the existing number or posts a ready-to-file\ntext and waits for a person. github_public is added to the agents that lacked it so\nthe search is possible.\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>",
+      "tree": {
+        "sha": "c2517099b9b331cefe82201f8b2969683adeda7e",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c2517099b9b331cefe82201f8b2969683adeda7e"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/0beca1b1a514ee74d714488e53a761fd29758f9c",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/0beca1b1a514ee74d714488e53a761fd29758f9c",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/0beca1b1a514ee74d714488e53a761fd29758f9c",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/0beca1b1a514ee74d714488e53a761fd29758f9c/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "9df3714857c4065aa140d848a267f5e9a3e775b0",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/9df3714857c4065aa140d848a267f5e9a3e775b0",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/9df3714857c4065aa140d848a267f5e9a3e775b0"
+      }
+    ]
+  }
+]
