@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T15:04:33.333Z",
+  "generatedAt": "2026-12-31T15:05:55.684Z",
   "fullReadAt": "2026-12-31T14:13:51.926Z",
-  "runNumber": "4985",
+  "runNumber": "4988",
   "truncated": [],
   "issues": [
     {
@@ -162,6 +162,38 @@
       ]
     },
     {
+      "number": 2526,
+      "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2526",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T15:01:34Z"
+      },
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T15:05:55Z",
+      "prs": []
+    },
+    {
       "number": 2525,
       "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2525",
@@ -200,11 +232,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T15:03:55Z",
+          "updatedAt": "2026-12-31T15:04:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -614,6 +646,7 @@
                     "login": "yuma-seno",
                     "at": "2026-12-31T09:17:36Z"
                   },
+                  "agent": "atomaton",
                   "parent": 2479,
                   "children": [
                     {
@@ -637,7 +670,7 @@
                         "done": 0,
                         "total": 0
                       },
-                      "updatedAt": "2026-12-31T09:26:50Z",
+                      "updatedAt": "2026-12-31T15:04:58Z",
                       "prs": []
                     },
                     {
@@ -751,7 +784,7 @@
                     "done": 2,
                     "total": 3
                   },
-                  "updatedAt": "2026-12-31T15:02:46Z",
+                  "updatedAt": "2026-12-31T15:05:19Z",
                   "prs": []
                 },
                 {
@@ -1707,31 +1740,6 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
-      "prs": []
-    },
-    {
-      "number": 2526,
-      "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2526",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T15:01:34Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T15:01:34Z",
       "prs": []
     },
     {
