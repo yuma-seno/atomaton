@@ -1,65 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:20:16.435Z",
+  "generatedAt": "2026-12-31T09:22:40.341Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
-  "runNumber": "4931",
+  "runNumber": "2326",
   "truncated": [],
   "issues": [
-    {
-      "number": 2496,
-      "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2496",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T08:33:35Z",
-      "prs": [
-        {
-          "number": 2512,
-          "title": ".github/atomaton の写しを v0.45.54 の src/content にそろえる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2512",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-31T09:04:23Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2496
-          ]
-        }
-      ]
-    },
     {
       "number": 2146,
       "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
@@ -511,6 +457,58 @@
       ]
     },
     {
+      "number": 2496,
+      "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2496",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T09:22:13Z",
+      "prs": [
+        {
+          "number": 2512,
+          "title": ".github/atomaton の写しを v0.45.54 の src/content にそろえる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2512",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-31T09:22:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2496
+          ]
+        }
+      ]
+    },
+    {
       "number": 2514,
       "title": "依存先が not planned で閉じたときも、待っている側へ集約して再開する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2514",
@@ -546,7 +544,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-31T09:19:45Z",
           "author": {
@@ -1337,9 +1335,10 @@
                   "number": 2493,
                   "title": "段 3-3b: 機械側のコメント・印・起動・クローズは書く直前に組み立て直す",
                   "url": "https://github.com/yuma-seno/atomaton/issues/2493",
-                  "state": "open",
-                  "subtreeState": "open",
+                  "state": "running",
+                  "subtreeState": "running",
                   "labels": [
+                    "atomaton/in-progress",
                     "atomaton/sub-issue"
                   ],
                   "author": {
@@ -1362,7 +1361,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-31T09:17:36Z",
+                  "updatedAt": "2026-12-31T09:22:23Z",
                   "prs": []
                 },
                 {
@@ -2318,6 +2317,28 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
+      "prs": []
+    },
+    {
+      "number": 2516,
+      "title": "delegate_large と delegate_readonly_large の models.yaml（claude-code）を sonnet に揃える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2516",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T09:22:10Z",
       "prs": []
     },
     {
