@@ -1,0 +1,59 @@
+entrypoints/machinery/request-stop.ts:837:    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+entrypoints/machinery/patrol-runner-health.ts:85:      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.`);
+entrypoints/machinery/patrol-runner-health.ts:93:      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", stalledRunsBody(stalled, QUEUED_ALERT_MINUTES, repo.split("/")[0]))
+entrypoints/machinery/patrol-runner-health.ts:94:      : gh("issue", "edit", String(notice), "--repo", repo, "--body", stalledRunsBody(stalled));
+entrypoints/machinery/patrol-runner-health.ts:144:        ? gh("issue", "create", "--repo", repo, "--title", JOBLESS_RUN_TITLE, "--body", body)
+entrypoints/machinery/patrol-runner-health.ts:145:        : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
+entrypoints/machinery/patrol-runner-health.ts:155:    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo queued run without jobs is left in the latest pass.`);
+entrypoints/machinery/guard-comment-during-run.ts:303:    : gh("api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`);
+entrypoints/machinery/patrol-turns.ts:602:  const cancel = gh("run", "cancel", String(runId), "--repo", repo);
+entrypoints/machinery/report-config-findings.ts:188:      "issue", "create", "--repo", repo,
+entrypoints/machinery/prune-rescue-branches.ts:38:    const deleted = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
+entrypoints/machinery/notify-new-release.ts:647:      "issue", "close", String(existing), "--repo", repo,
+entrypoints/machinery/notify-new-release.ts:856:      ? gh("issue", "create", "--repo", repo, "--title", title, "--body", body)
+entrypoints/machinery/notify-new-release.ts:857:      : gh("issue", "edit", String(existing), "--repo", repo, "--title", title, "--body", body);
+entrypoints/machinery/lib/superseded-updates.ts:85:    "pr", "close", String(number), "--repo", repo, "--comment",
+entrypoints/machinery/lib/follow-up-issue.ts:99:    "issue", "create", "--repo", request.repo,
+entrypoints/machinery/lib/follow-up-issue.ts:127:    "issue", "close", String(found.number), "--repo", request.repo, "--comment", comment,
+entrypoints/machinery/lib/turn-labels.ts:64: * to take one off — and never `gh issue edit`, whose GraphQL mutations
+entrypoints/machinery/lib/turn-labels.ts:155:  const add = (label: string) => gh("api", "--method", "POST", labelsPath, "-f", `labels[]=${label}`);
+entrypoints/machinery/lib/turn-labels.ts:172:    const result = gh("api", "--method", "DELETE", `${labelsPath}/${encodeURIComponent(label)}`);
+entrypoints/machinery/lib/turn-labels.ts:187:    gh("label", "create", label, "--force", "-c", color, "-d", description, ...(repo ? ["--repo", repo] : []));
+entrypoints/machinery/update-atomaton.ts:1056:    const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report));
+entrypoints/machinery/update-atomaton.ts:1074:      "pr", "create", "--repo", repo, "--base", base, "--head", branch,
+entrypoints/machinery/update-atomaton.ts:1105:      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
+entrypoints/machinery/update-atomaton.ts:1186:    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
+entrypoints/machinery/claim-turn.ts:369:    "api", `repos/${repo}/issues/${number}/comments`, "--method", "POST",
+adapters/actions/dispatch.ts:641:  return gh("issue", "comment", seen.number, ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+adapters/actions/dispatch.ts:976:    gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${markerId}`);
+adapters/actions/dispatch.ts:1041:        gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${reposted}`);
+adapters/actions/dispatch.ts:1170:    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
+adapters/actions/dispatch.ts:1400:      ? gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body)
+adapters/actions/dispatch.ts:1594:    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+adapters/actions/dispatch.ts:1634:    gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", withLLMContext("exclude", notice));
+adapters/actions/dispatch.ts:1778:      gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+adapters/aggregation.ts:574:    const removed = gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${markerId}`);
+adapters/github/link-cleanup.ts:55:const UNLINK = "mutation($parent:ID!,$sub:ID!){removeSubIssue(input:{issueId:$parent,subIssueId:$sub}){issue{number}}}";
+adapters/github/link-cleanup.ts:59:  "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:true}){issue{number}}}";
+adapters/github/merge-execution.ts:217:  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge", "--match-head-commit", refs.headRefOid];
+adapters/github/merge-execution.ts:343:    "api", "-X", "POST", `repos/${repo}/statuses/${sha}`,
+adapters/github/sub-issue-report.ts:289:  const { code, stdout, stderr } = gh("issue", "comment", String(parent), "--repo", repo, "--body", body);
+adapters/github/branch-placement.ts:281:    "api", `repos/${repo}/git/refs`, "-X", "POST",
+adapters/github/ending-comment.ts:161:  const cmd = ["issue", "comment", args.number];
+adapters/github/removed-comment.ts:319:    const posted = repo !== "" ? commentOn(repo, opts.number, record) : gh("issue", "comment", String(opts.number), "--body", record).code === 0;
+adapters/github/removed-comment.ts:339:    gh("api", "--method", "DELETE", `${apiPath}/issues/comments/${opts.askId}`).code === 0;
+adapters/github/removed-comment.ts:352:  } else if (gh("issue", "comment", String(opts.number), "--body", notice).code !== 0) {
+adapters/github/gh.ts:352: * change to `gh` itself. A mutation that returns 502 may well have been applied, and
+adapters/github/gh.ts:478: * than one with a flag. A retried mutation can apply twice, and a caller reaching for
+adapters/github/gh.ts:753:  const argv = ["workflow", "run", workflow, ...args];
+adapters/github/comments.ts:38:  return gh("issue", "comment", String(number), "--repo", repo, "--body", body).code === 0;
+adapters/github/comments.ts:63:  const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
+adapters/github/comments.ts:138:  const result = gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
+adapters/github/comments.ts:259:  const result = gh("api", "--method", "DELETE", `repos/${view.repo}/issues/comments/${commentId}`);
+adapters/github/node-writes.ts:10:  return gh("issue", "close", view.number, "--repo", view.repo);
+adapters/github/node-writes.ts:15:  return gh("pr", "close", view.number, "--repo", view.repo);
+adapters/github/node-writes.ts:19:  return gh("api", "--method", "PATCH", `repos/${view.repo}/issues/${view.number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
+adapters/github/node-writes.ts:23:  return gh("api", "--method", "PATCH", `repos/${view.repo}/issues/${view.number}`, "-f", "state=open");
+adapters/github/node-writes.ts:27:  return gh("api", "-X", "DELETE", `repos/${view.repo}/git/refs/heads/${branch}`);
+adapters/github/node-writes.ts:31:  return gh("run", "cancel", String(run), "--repo", view.repo);
+adapters/github/node-writes.ts:36:  return gh("api", `repos/${view.repo}/merges`, "--method", "POST", "-f", `base=${branch}`, "-f", `head=${head}`);

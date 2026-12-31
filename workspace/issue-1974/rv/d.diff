@@ -1,0 +1,1445 @@
+diff --git a/src/adapters/actions/workflow-change-notice.ts b/src/adapters/actions/workflow-change-notice.ts
+index b36b62fdc..d99aab371 100644
+--- a/src/adapters/actions/workflow-change-notice.ts
++++ b/src/adapters/actions/workflow-change-notice.ts
+@@ -35,8 +35,10 @@
+  * nothing than by posting a claim the file list never supported.
+  */
+ import { ghRead } from "../github/gh.ts";
+-import { commentOnDetailed } from "../github/comments.ts";
+-import { listComments, shapeComment } from "../github/thread.ts";
++import type { Fresh } from "../github/fresh.ts";
++import { restandThread, type NodeThread } from "../github/node-snapshot.ts";
++import { commentFromView } from "../github/comments.ts";
++import { shapeComment } from "../github/thread.ts";
+ import { withLLMContext, WORKFLOW_NOTICE_TAG } from "../github/tags.ts";
+ 
+ function log(message: string): void {
+@@ -84,9 +86,10 @@ export function notifyWorkflowChanges(repo: string, prNumber: number): void {
+   if (!changesWorkflows(repo, prNumber)) return;
+   // `undefined` means the thread could not be read, and nothing is posted: a second copy
+   // of a notice nobody can delete is the failure worth avoiding, not a missing one.
+-  if (noticeAlreadyPosted(repo, prNumber) !== false) return;
++  const view = unnotified(repo, prNumber);
++  if (view === undefined) return;
+ 
+-  const posted = commentOnDetailed(repo, prNumber, noticeBody());
++  const posted = commentFromView(view, noticeBody());
+   if (!posted.ok) {
+     log(`WARN could not post the workflow-change notice on #${prNumber}: ${posted.stderr || posted.stdout}`);
+   }
+@@ -147,11 +150,11 @@ function changesWorkflows(repo: string, prNumber: number): boolean {
+  * remark has posted no notice, and reading it as one would leave the pull request that
+  * changes a workflow untold (#1192).
+  */
+-function noticeAlreadyPosted(repo: string, prNumber: number): boolean | undefined {
++function unnotified(repo: string, prNumber: number): Fresh<NodeThread> | undefined {
+   try {
+-    return listComments(repo, prNumber)
+-      .map(shapeComment)
+-      .some((entry) => !entry.isHuman && WORKFLOW_NOTICE_TAG.hasProse(entry.body));
++    const view = restandThread(repo, prNumber);
++    const posted = view.comments.map(shapeComment).some((entry) => !entry.isHuman && WORKFLOW_NOTICE_TAG.hasProse(entry.body));
++    return posted ? undefined : view;
+   } catch (error) {
+     log(`WARN could not read the thread of #${prNumber}; leaving the workflow-change notice for a later entry: ${String(error)}`);
+     return undefined;
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index 2874e28ce..b5922adac 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -47,7 +47,9 @@ import { lastReopenedAt } from "./github/reopened.ts";
+ import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
+ import { listComments } from "./github/comment-list.ts";
+ import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
+-import { commentOn, commentOnWithId } from "./github/comments.ts";
++import { commentFromView, commentFromViewWithId, commentOn } from "./github/comments.ts";
++import type { Fresh, NodeRef } from "./github/fresh.ts";
++import { restandThread } from "./github/node-snapshot.ts";
+ import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
+ import { readThreadStanding } from "../domain/work/thread-standing.ts";
+ import type { IdentifiedComment } from "../domain/work/thread.ts";
+@@ -360,12 +362,12 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+       // from when it was the only route — no report on the thread yet (a person merging
+       // a pull request is not a run with anything to say), or an edit that did not land.
+       // Either way the fallback costs a comment and never information.
+-      if (!mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line)) {
+-        const posted = commentOn(
+-          opts.repo,
+-          opts.parent,
+-          withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`),
+-        );
++      const { merged, parent } = mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line);
++      if (!merged) {
++        const fallback = withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`);
++        // With the thread unread no view decides the line: it says what was counted, and
++        // nothing reads it back.
++        const posted = parent ? commentFromView(parent, fallback).ok : commentOn(opts.repo, opts.parent, fallback);
+         // Both routes are checked: an edit that did not land followed by a POST that did
+         // not land leaves the thread saying nothing about the siblings still open, and
+         // the `waiting` answer below is the only other record of it.
+@@ -415,8 +417,9 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   // `reask-decision.ts` also act on — a second spelling of it here is how the gate would
+   // come to re-invoke a node a person had already stopped.
+   // The three readers of this thread below share one read: nothing is written between them.
+-  let listed: ReturnType<typeof listComments> | undefined;
+-  const parentComments = () => (listed ??= listComments(opts.repo, opts.parent));
++  let listed: ReturnType<typeof restandThread> | undefined;
++  const parentView = () => (listed ??= restandThread(opts.repo, opts.parent));
++  const parentComments = () => parentView().comments;
+   const standing = readThreadStanding({
+     readers,
+     thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),
+@@ -452,7 +455,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   // close answer `already-aggregated` — the trap #7 is made of — so the completion stays
+   // unclaimed and a close after the person resumes aggregates it.
+   if (standing.standingStop !== undefined) {
+-    return stoppedParentNotice(opts, standing.standingStop.id);
++    return stoppedParentNotice(opts, parentView(), standing.standingStop.id);
+   }
+ 
+   try {
+@@ -507,9 +510,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   // both: the aggregation is not made for an older request on the parent — the child's
+   // completion is what asks for it, and that lives on the child. Both lines go together,
+   // so `takeBackDispatchTag` below takes the record with the tag.
+-  const markerId = commentOnWithId(
+-    opts.repo,
+-    opts.parent,
++  const { id: markerId } = commentFromViewWithId(
++    parentView(),
+     [...(agent === "" ? [] : [DISPATCH_TAG.write(agent), DISPATCHES_TAG.write({ kind: "self" })]), ...markerLines].join("\n"),
+   );
+   if (markerId === null) {
+@@ -800,14 +802,14 @@ function markerCovering(opts: DispatchGateOptions, comments: readonly Identified
+  * resumes — so there is nothing to deduplicate against, and the cost is a second copy of
+  * a sentence rather than a wrong answer.
+  */
+-function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): DispatchGateResult {
++function stoppedParentNotice(opts: DispatchGateOptions, parent: Fresh<NodeRef>, stopId: number): DispatchGateResult {
+   const body = withLLMContext(
+     "exclude",
+     `Atomaton: all sub-tasks of #${opts.parent} are complete, and no agent was re-invoked to aggregate them — ` +
+       `a person stopped this issue (#${stopId}), and nothing has taken the turn since.\n\n` +
+       `Nothing will start it on its own. Comment \`!resume\` here when you want the aggregation to run.`,
+   );
+-  if (!commentOn(opts.repo, opts.parent, body)) {
++  if (!commentFromView(parent, body).ok) {
+     console.error(
+       `could not post the "this issue is stopped" notice on #${opts.parent}, so the thread does not say why ` +
+         `nothing was aggregated — the stop receipt above it is the only record`,
+diff --git a/src/adapters/github/issue-links.ts b/src/adapters/github/issue-links.ts
+index 0b2ff9a75..8ce72a850 100644
+--- a/src/adapters/github/issue-links.ts
++++ b/src/adapters/github/issue-links.ts
+@@ -13,6 +13,7 @@
+  * link, so the tag is what says the two belong together.
+  */
+ import { awaitedOpenOn } from "./awaited-issues.ts";
++import type { Fresh, NodeRef } from "./fresh.ts";
+ import { ghGraphqlRead } from "./gh.ts";
+ import { replayLinks, type GraphqlRead, type NodeHistory, type Replay } from "./link-history.ts";
+ import { PARENT_ISSUE_TAG } from "./tags.ts";
+@@ -350,3 +351,8 @@ export function issueLinksOnce(): typeof issueLinks {
+     return links;
+   };
+ }
++
++/** `linkDrift`, as a view a write may be decided from. */
++export function restandLinkDrift(repo: string, number: number, read?: GraphqlRead): Fresh<NodeRef & LinkDrift> {
++  return { ...linkDrift(repo, number, read), repo, number: String(number), fresh: true };
++}
+diff --git a/src/adapters/github/link-cleanup.ts b/src/adapters/github/link-cleanup.ts
+index aca8fc3df..9a4751b88 100644
+--- a/src/adapters/github/link-cleanup.ts
++++ b/src/adapters/github/link-cleanup.ts
+@@ -15,12 +15,13 @@
+  * Runs where a run of the machinery starts on a node (`fetch-events.ts`): `sub_issues` is not an
+  * Actions trigger, so nothing can run the moment a person edits a link.
+  */
+-import { commentOnDetailed } from "./comments.ts";
++import { commentFromView } from "./comments.ts";
++import type { Fresh, NodeRef } from "./fresh.ts";
+ import { ghGraphql, ghGraphqlRead } from "./gh.ts";
+-import { linkDrift } from "./issue-links.ts";
++import { restandLinkDrift } from "./issue-links.ts";
+ import type { GraphqlRead } from "./link-history.ts";
+ import { LINK_INVALIDATED_TAG, withLLMContext } from "./tags.ts";
+-import { listComments } from "./thread.ts";
++import { restandThread, type NodeThread } from "./node-snapshot.ts";
+ 
+ /** What the child is told. Both kinds of edit read the same, because the remedy is the same: ask the parent. */
+ const NOTICE =
+@@ -29,18 +30,18 @@ const NOTICE =
+ /** The outside world, so a test can stand in for it. */
+ export interface CleanupIo {
+   read: GraphqlRead;
+-  mutate: GraphqlRead;
+-  commentBodies(repo: string, number: number): string[];
+-  comment(repo: string, number: number, body: string): void;
++  mutate(view: Fresh<NodeRef>, query: string, variables: Record<string, string | number>): void;
++  thread(repo: string, number: number): Fresh<NodeThread>;
++  comment(view: Fresh<NodeRef>, body: string): void;
+ }
+ 
+ const liveIo: CleanupIo = {
+   read: ghGraphqlRead,
+-  mutate: ghGraphql,
+-  commentBodies: (repo, number) => listComments(repo, number).map((comment) => comment.body ?? ""),
+-  comment: (repo, number, body) => {
+-    const posted = commentOnDetailed(repo, number, body);
+-    if (!posted.ok) throw new Error(`could not comment on #${number}: ${posted.stderr || posted.stdout}`);
++  mutate: (_view, query, variables) => void ghGraphql(query, variables),
++  thread: restandThread,
++  comment: (view, body) => {
++    const posted = commentFromView(view, body);
++    if (!posted.ok) throw new Error(`could not comment on #${view.number}: ${posted.stderr || posted.stdout}`);
+   },
+ };
+ 
+@@ -60,7 +61,7 @@ const RELINK =
+ 
+ /** Puts `number`'s shown parent right and tells it why. Returns what it did, for the log. Throws on a failed read or write. */
+ export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo): string[] {
+-  const drift = linkDrift(repo, number, io.read);
++  const drift = restandLinkDrift(repo, number, io.read);
+   const [owner, name] = repo.split("/");
+   const done: string[] = [];
+ 
+@@ -68,11 +69,9 @@ export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo):
+   for (const invalid of [drift.invalidAdd, drift.invalidRemove]) {
+     if (!invalid || explained.has(invalid.eventId)) continue;
+     explained.add(invalid.eventId);
+-    const already = io
+-      .commentBodies(repo, number)
+-      .some((body) => LINK_INVALIDATED_TAG.readProse(body) === invalid.eventId);
+-    if (already) continue;
+-    io.comment(repo, number, withLLMContext("exclude", `${LINK_INVALIDATED_TAG.write(invalid.eventId)}\n${NOTICE}`));
++    const view = io.thread(repo, number);
++    if (view.comments.some((comment) => LINK_INVALIDATED_TAG.readProse(comment.body ?? "") === invalid.eventId)) continue;
++    io.comment(view, withLLMContext("exclude", `${LINK_INVALIDATED_TAG.write(invalid.eventId)}\n${NOTICE}`));
+     done.push(`commented on #${number} about ${invalid.eventId}`);
+   }
+ 
+@@ -85,10 +84,10 @@ export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo):
+     parent: target,
+   }).repository;
+   if (drift.invalidRemove) {
+-    io.mutate(RELINK, { parent: ids.parent.id, sub: ids.child.id });
++    io.mutate(drift, RELINK, { parent: ids.parent.id, sub: ids.child.id });
+     done.push(`put #${number} back under #${drift.invalidRemove.parent}`);
+   } else {
+-    io.mutate(UNLINK, { parent: ids.parent.id, sub: ids.child.id });
++    io.mutate(drift, UNLINK, { parent: ids.parent.id, sub: ids.child.id });
+     done.push(`took #${number} out from under #${target}`);
+   }
+   return done;
+diff --git a/src/adapters/github/node-snapshot.ts b/src/adapters/github/node-snapshot.ts
+index bf0ec29d4..1e664f773 100644
+--- a/src/adapters/github/node-snapshot.ts
++++ b/src/adapters/github/node-snapshot.ts
+@@ -135,6 +135,20 @@ export function restandNode(
+   return { repo, number: String(number), read, standing: standNode(read, Date.now()), fresh: true };
+ }
+ 
++/** One node's read as `readThreads` gives it, as a view a write may be decided from. */
++export function restandFound(repo: string, number: number): Fresh<NodeRef & { readonly read: NodeRead | { why: string } }> {
++  return { repo, number: String(number), read: readThreads(repo, [number]).get(number)!, fresh: true };
++}
++
++/** `readNodeSnapshot`, as a view a write may be decided from. */
++export function restandSnapshot(
++  repo: string,
++  number: number,
++  options: SnapshotOptions = {},
++): Fresh<NodeRef & { readonly read: NodeSnapshotRead }> {
++  return { repo, number: String(number), read: readNodeSnapshot(repo, number, options), fresh: true };
++}
++
+ export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): NodeSnapshotRead {
+   try {
+     const found = readThread(repo, number);
+diff --git a/src/adapters/github/sub-issue-report.ts b/src/adapters/github/sub-issue-report.ts
+index ff53747a4..78653fafc 100644
+--- a/src/adapters/github/sub-issue-report.ts
++++ b/src/adapters/github/sub-issue-report.ts
+@@ -48,7 +48,10 @@
+ import type { IssueLinks } from "../../domain/work/issue-links.ts";
+ import { gh } from "./gh.ts";
+ import { issueLinks } from "./issue-links.ts";
+-import { listComments } from "./thread.ts";
++import { listComments, type Comment } from "./thread.ts";
++import { updateCommentFromView } from "./comments.ts";
++import type { Fresh } from "./fresh.ts";
++import { restandThread, type NodeThread } from "./node-snapshot.ts";
+ import { LLM_CONTEXT_TAG, withoutTags } from "./tags.ts";
+ import { actorOfUserType } from "./actor.ts";
+ import { commandLinesIn } from "../../domain/work/comment-command.ts";
+@@ -202,15 +205,11 @@ function reportedChildOf(body: string): number | undefined {
+ }
+ 
+ /**
+- * `child`'s report on its parent, if the child's closing run has posted it yet.
+- *
+- * Throws when the thread cannot be read, like every other reader of it: "there is no
+- * report" and "the report could not be looked for" lead to the same fallback here, and
+- * the caller reports that in the log rather than deciding on a read that failed.
++ * `child`'s report among its parent's `comments`, if the child's closing run has posted it.
+  */
+-export function findSubIssueReport(repo: string, parent: number, child: number): SubIssueComment | undefined {
++export function findSubIssueReport(comments: readonly Comment[], child: number): SubIssueComment | undefined {
+   const header = subIssueReportHeaderLines(child).join("\n");
+-  for (const comment of listComments(repo, parent)) {
++  for (const comment of comments) {
+     const body = comment.body ?? "";
+     // A person's words are their own, even when they quote this shape.
+     if (actorOfUserType(comment.user?.type) === "person") continue;
+@@ -220,44 +219,44 @@ export function findSubIssueReport(repo: string, parent: number, child: number):
+   return undefined;
+ }
+ 
++/** Whether the line went into the report, and the parent's thread as read for it. */
++export interface ProgressMerge {
++  /** The thread has no second comment for this completion to make. */
++  readonly merged: boolean;
++  /** Absent when the thread could not be read. */
++  readonly parent?: Fresh<NodeThread>;
++}
++
+ /**
+- * `child`'s report comment on `parent`, edited to carry `line`. True when the thread
+- * has no second comment for this completion to make.
++ * `child`'s report comment on `parent`, edited to carry `line`.
+  *
+- * False when there is no report to edit yet, or the edit did not land, and the gate then
+- * posts the line as its own comment exactly as it did before. Losing the race costs a
+- * comment and never information: the line says the same thing either way, and no
+- * decision anywhere reads it.
++ * Not merged when there is no report to edit yet, or the edit did not land, and the gate
++ * then posts the line as its own comment. Losing the race costs a comment and never
++ * information: the line says the same thing either way, and no decision anywhere reads it.
+  */
+-export function mergeProgressIntoReport(repo: string, parent: number, child: number, line: string): boolean {
+-  let found: SubIssueComment | undefined;
++export function mergeProgressIntoReport(repo: string, parent: number, child: number, line: string): ProgressMerge {
++  let thread: Fresh<NodeThread>;
+   try {
+-    found = findSubIssueReport(repo, parent, child);
++    thread = restandThread(repo, parent);
+   } catch (error) {
+     console.error(`[atomaton-report] could not look for #${child}'s report on #${parent}: ${(error as Error).message}`);
+-    return false;
++    return { merged: false };
+   }
+-  if (found === undefined) return false;
++  const found = findSubIssueReport(thread.comments, child);
++  if (found === undefined) return { merged: false, parent: thread };
+ 
+   const body = withProgressLine(found.body, line);
+   // Already carrying this exact line (the second run over the same completion).
+-  if (body === found.body) return true;
++  if (body === found.body) return { merged: true, parent: thread };
+ 
+-  const { code, stdout, stderr } = gh(
+-    "api",
+-    `repos/${repo}/issues/comments/${found.id}`,
+-    "--method",
+-    "PATCH",
+-    "-f",
+-    `body=${body}`,
+-  );
++  const { code, stdout, stderr } = updateCommentFromView(thread, found.id, body);
+   if (code !== 0) {
+     console.error(
+       `[atomaton-report] WARN could not add the progress line to #${child}'s report on #${parent}: ${stderr || stdout}`,
+     );
+-    return false;
++    return { merged: false, parent: thread };
+   }
+-  return true;
++  return { merged: true, parent: thread };
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
+index ef0d7deed..c7b8445cc 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.ts
+@@ -165,7 +165,7 @@
+  *     [--ask COMMENT_ID]
+  */
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentFromView } from "../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
+@@ -183,7 +183,7 @@ import { restandWear } from "../../adapters/github/node-snapshot.ts";
+ import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
+ import { claimOpenLabels, projectTurnLabels } from "../../domain/work/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+-import { recordStandingOn } from "./lib/thread-standing.ts";
++import { restandRecordStanding } from "./lib/thread-standing.ts";
+ 
+ /** What the wait was for, and why it will never finish. */
+ export type ExpiryReason = "not-armed" | "no-conclusion";
+@@ -671,7 +671,8 @@ function main(): void {
+   // rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
+   // machinery-side stands behind whatever CI wrote) — and the node's run liveness, which
+   // the thread cannot carry (#1270).
+-  const standing = recordStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
++  const view = restandRecordStanding({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
++  const { standing } = view;
+ 
+   // The run the validation was waiting on, read HERE rather than carried from the verdict:
+   // the verdict's read is seconds old by now, and this write is the one that says what the
+@@ -719,7 +720,7 @@ function main(): void {
+     // this wait can name it and the labels follow, without a word of the notice repeated
+     // — unless the park between the two expiries took a person's command down, which is
+     // new information the notice never carried (#967).
+-    const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, decision.claim, takenDown));
++    const recorded = commentFromView(view, checksWaitReturnRecord(head, decision.claim, takenDown));
+     if (!recorded.ok) {
+       console.error(
+         `::warning::could not post the hand-back record on #${num}: ${recorded.stderr || recorded.stdout}. The labels are still moved to the person, but the thread carries no record of the hand-back.`,
+@@ -747,9 +748,8 @@ function main(): void {
+   }
+   // The run the validation was waiting on, read above at the write and used here for the
+   // notice's own words (#1158, #1270).
+-  const posted = commentOnDetailed(
+-    repo,
+-    num,
++  const posted = commentFromView(
++    view,
+     checksWaitExpiredNotice({
+       notify,
+       why,
+diff --git a/src/entrypoints/machinery/lib/declined-update.ts b/src/entrypoints/machinery/lib/declined-update.ts
+index 3ca753f84..5c1d3bdc2 100644
+--- a/src/entrypoints/machinery/lib/declined-update.ts
++++ b/src/entrypoints/machinery/lib/declined-update.ts
+@@ -30,8 +30,10 @@
+  * declined. The marker in the body is what the next run finds and stands down on: it
+  * names the release, so a later release's decline is its own news on the same thread.
+  */
+-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+-import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
++import { commentFromView } from "../../../adapters/github/comments.ts";
++import type { Fresh } from "../../../adapters/github/fresh.ts";
++import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
++import { shapeComment } from "../../../adapters/github/thread.ts";
+ import { DECLINED_UPDATE_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+ import { findOpenNotice } from "./notice-issue.ts";
+ 
+@@ -101,11 +103,9 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo
+   // an ask already names the thread.
+   const notice = declined.source > 0 ? 0 : (findOpenNotice(repo) ?? 0);
+   const target = declined.source > 0 ? declined.source : notice > 0 ? notice : declined.pr;
+-  if (alreadySaid(repo, target, declined.tag)) {
+-    log(`#${target} already carries the news that ${declined.tag} was declined; nothing was posted`);
+-    return;
+-  }
+-  const said = commentOnDetailed(repo, target, declinedUpdateComment(declined.tag, declined.branch, declined.pr));
++  const view = unsaidOn(repo, target, declined.tag);
++  if (view === undefined) return;
++  const said = commentFromView(view, declinedUpdateComment(declined.tag, declined.branch, declined.pr));
+   if (!said.ok) log(`WARN could not report the decline of ${declined.tag} in #${target}: ${said.stderr.trim()}`);
+ }
+ 
+@@ -119,23 +119,27 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo
+  * check covers the machinery's own wrapper around a removed person's words, whose text
+  * inside is theirs and not the machinery's.
+  *
+- * A read that fails answers "yes", which is the direction that keeps a broken read from
++ * A read that fails answers as if it had, which is the direction that keeps a broken read from
+  * posting the same comment every hour — the failure this dedupe exists to prevent. The
+  * cost is that the thread stays silent while the read is broken, and the WARN is what
+  * says so rather than leaving it invisible.
+  */
+-function alreadySaid(repo: string, number: number, tag: string): boolean {
++function unsaidOn(repo: string, number: number, tag: string): Fresh<NodeThread> | undefined {
+   try {
+-    return listComments(repo, number).some((comment) => {
++    const view = restandThread(repo, number);
++    const said = view.comments.some((comment) => {
+       const entry = shapeComment(comment);
+       return !entry.isHuman && !entry.quoted && DECLINED_UPDATE_TAG.readProse(entry.body) === tag;
+     });
++    if (!said) return view;
++    log(`#${number} already carries the news that ${tag} was declined; nothing was posted`);
++    return undefined;
+   } catch (error) {
+     log(
+       `WARN could not read #${number}'s comments to check whether the decline was already reported ` +
+         `(${(error as Error).message}); nothing was posted`,
+     );
+-    return true;
++    return undefined;
+   }
+ }
+ 
+diff --git a/src/entrypoints/machinery/lib/definition-diff-comments.ts b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+index d119fe0d3..8233f64c9 100644
+--- a/src/entrypoints/machinery/lib/definition-diff-comments.ts
++++ b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+@@ -2,8 +2,9 @@
+  * definition-diff-comments.ts — the rest of a definitions' diff, as comments on the update
+  * pull request.
+  */
+-import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/comments.ts";
+-import { listComments, type Comment } from "../../../adapters/github/comment-list.ts";
++import { commentFromView, updateCommentFromView } from "../../../adapters/github/comments.ts";
++import type { Fresh } from "../../../adapters/github/fresh.ts";
++import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
+ import { DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
+ import { actorOfUserType } from "../../../adapters/github/actor.ts";
+ import { fencedDiff } from "./definition-diff.ts";
+@@ -29,21 +30,22 @@ export function postDiffComments(
+   parts: readonly string[],
+   log: (line: string) => void,
+ ): boolean {
+-  let existing: Comment[];
++  let view: Fresh<NodeThread>;
+   try {
+-    existing = listComments(repo, pr);
++    view = restandThread(repo, pr);
+   } catch (error) {
+     // Posting without knowing what is there could repeat every part.
+     log(`WARN could not read the comments on #${pr}: ${(error as Error).message}`);
+     return false;
+   }
++  const existing = view.comments;
+   let confirmed = true;
+   for (const comment of existing) {
+     const number = DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "");
+     if (number === undefined || number <= parts.length || actorOfUserType(comment.user?.type) === "person") continue;
+     const body = retired(number);
+     if (comment.body?.trimEnd() === body) continue;
+-    const rewritten = updateCommentDetailed(repo, comment.id, body);
++    const rewritten = updateCommentFromView(view, comment.id, body);
+     if (!rewritten.ok) {
+       log(`WARN could not retire part ${number} of the definitions' diff on #${pr}: ${rewritten.stderr.trim()}`);
+       confirmed = false;
+@@ -58,7 +60,7 @@ export function postDiffComments(
+         actorOfUserType(comment.user?.type) !== "person" &&
+         DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "") === number,
+     );
+-    const posted = stale ? updateCommentDetailed(repo, stale.id, body) : commentOnDetailed(repo, pr, body);
++    const posted = stale ? updateCommentFromView(view, stale.id, body) : commentFromView(view, body);
+     if (!posted.ok) {
+       log(`WARN could not post part ${number} of the definitions' diff on #${pr}: ${posted.stderr.trim()}`);
+       return false;
+diff --git a/src/entrypoints/machinery/lib/posted-comment.ts b/src/entrypoints/machinery/lib/posted-comment.ts
+index e46103019..9fc504eac 100644
+--- a/src/entrypoints/machinery/lib/posted-comment.ts
++++ b/src/entrypoints/machinery/lib/posted-comment.ts
+@@ -35,7 +35,8 @@
+  * comment throws, and the step goes red: the thread is then empty where the machinery
+  * promised something, and red is the only signal left that says so.
+  */
+-import { commentOnVerified } from "../../../adapters/github/comments.ts";
++import { commentOnVerified, commentOnVerifiedFromView } from "../../../adapters/github/comments.ts";
++import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
+ 
+ export interface PostedComment {
+   /** The new comment's id, as GitHub handed it back. */
+@@ -44,17 +45,27 @@ export interface PostedComment {
+   readonly body: string;
+ }
+ 
+-export interface PostCommentArgs {
+-  /** `owner/name`. Required: there is no path to read the comment back on without it. */
+-  repo: string;
+-  number: number | string;
++export type PostCommentArgs = PostTarget & {
+   body: string;
+   /**
+    * What is being written, as the failure sentence names it: "the result comment on
+    * #42", "the limit notice on #42". It completes "could not post …".
+    */
+   what: string;
+-}
++};
++
++/**
++ * The view the write was decided from, or the node by name where the caller read nothing
++ * to decide it.
++ */
++type PostTarget =
++  | { view: Fresh<NodeRef>; repo?: never; number?: never }
++  | {
++      view?: never;
++      /** `owner/name`. Required: there is no path to read the comment back on without it. */
++      repo: string;
++      number: number | string;
++    };
+ 
+ /**
+  * Post one comment, read it back, and return it only once the thread holds it whole.
+@@ -65,12 +76,13 @@ export interface PostCommentArgs {
+  * step names the write that was lost rather than the function that lost it.
+  */
+ export async function postCommentVerified(args: PostCommentArgs): Promise<PostedComment> {
+-  const repo = args.repo.trim();
++  const repo = (args.view ?? args).repo.trim();
++  const number = (args.view ?? args).number;
+   if (repo === "") {
+     throw new Error(`could not post ${args.what}: no repository to post to`);
+   }
+ 
+-  const posted = commentOnVerified(repo, args.number, args.body);
++  const posted = args.view ? commentOnVerifiedFromView(args.view, args.body) : commentOnVerified(repo, number, args.body);
+   if (posted.ok) {
+     if (posted.id === null) {
+       // Unreachable — `ok` means a read showed the body, which needs an id — and a
+@@ -85,7 +97,7 @@ export async function postCommentVerified(args: PostCommentArgs): Promise<Posted
+   }
+   if (!posted.readOk) {
+     throw new Error(
+-      `${args.what} never read back on #${args.number} (comment ${posted.id}): ${posted.readError}`,
++      `${args.what} never read back on #${number} (comment ${posted.id}): ${posted.readError}`,
+     );
+   }
+   // The comment exists and holds a different body — a write that landed somewhere other
+diff --git a/src/entrypoints/machinery/lib/superseded-updates.ts b/src/entrypoints/machinery/lib/superseded-updates.ts
+index 6c003f90d..d5109e27a 100644
+--- a/src/entrypoints/machinery/lib/superseded-updates.ts
++++ b/src/entrypoints/machinery/lib/superseded-updates.ts
+@@ -6,9 +6,10 @@
+  * and is only told of the newer one. A close reads as "this version is declined"
+  * (`prOnHead`), which is per branch and so per version.
+  */
+-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { commentFromView, commentOnDetailed } from "../../../adapters/github/comments.ts";
++import type { Fresh } from "../../../adapters/github/fresh.ts";
++import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
+ import { gh, ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
+-import { commentBodies } from "../../../adapters/github/thread.ts";
+ import { withLLMContext } from "../../../adapters/github/tags.ts";
+ import {
+   UPDATE_BRANCH_PREFIX,
+@@ -106,11 +107,13 @@ function tellOfNewer({ repo, pr, tag, log }: Superseding, number: number): void
+       `write (or its commits could not be read), so it is left open: bring anything still needed over to #${pr}, ` +
+       "then close this one.",
+   );
++  let view: Fresh<NodeThread> | undefined;
+   try {
+-    if (commentBodies(repo, number).includes(said)) return;
++    view = restandThread(repo, number);
++    if (view.comments.some((comment) => (comment.body ?? "") === said)) return;
+   } catch (error) {
+     log(`WARN could not read #${number} to check whether this was already said: ${(error as Error).message}`);
+   }
+-  const told = commentOnDetailed(repo, number, said);
++  const told = view ? commentFromView(view, said) : commentOnDetailed(repo, number, said);
+   if (!told.ok) log(`WARN could not comment on #${number}: ${told.stderr.trim()}`);
+ }
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index 03e7e7a2b..1800469a8 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -128,15 +128,26 @@ export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
+   return recordFrom(source, readNodeSnapshot(source.repo, Number(source.number)));
+ }
+ 
++/** `recordStandingOn`, as a view a write may be decided from. */
++export function restandRecordStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
++  return { repo: source.repo, number: String(source.number), standing: recordStandingOn(source), fresh: true };
++}
++
+ /**
+  * `recordStandingOn`, and whose turn the node is by `standNode`, from the one query. For a
+  * run writing or watching an ending: `endingRun` counts as over, not as a run that is coming.
+  * `turn` is judged when first read, because judging may read runs and children.
+  */
+-export function recordAndTurnOn(source: ThreadStandingSource, endingRun: number): { standing: ThreadStanding; turn: Standing } {
++export function recordAndTurnOn(
++  source: ThreadStandingSource,
++  endingRun: number,
++): Fresh<NodeRef & { readonly standing: ThreadStanding; readonly turn: Standing }> {
+   const read = readNodeSnapshot(source.repo, Number(source.number));
+   let turn: Standing | undefined;
+   return {
++    repo: source.repo,
++    number: String(source.number),
++    fresh: true,
+     standing: recordFrom(source, read),
+     get turn() {
+       return (turn ??= standFound(source.repo, read.read ? read.found : { why: read.why }, { endingRun }));
+diff --git a/src/entrypoints/machinery/lib/validation-failure.ts b/src/entrypoints/machinery/lib/validation-failure.ts
+index 07cdcd4b0..3154ed073 100644
+--- a/src/entrypoints/machinery/lib/validation-failure.ts
++++ b/src/entrypoints/machinery/lib/validation-failure.ts
+@@ -4,9 +4,9 @@
+  * person's command stays the machinery's with nothing running, and the guard takes down the
+  * comment that would start it again.
+  */
+-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { commentFromView } from "../../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../../adapters/github/notify.ts";
+-import { readNodeSnapshot, type NodeRead, restandWear } from "../../../adapters/github/node-snapshot.ts";
++import { restandSnapshot, type NodeRead, restandWear } from "../../../adapters/github/node-snapshot.ts";
+ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+ import { STOP_TAG, VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+ import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
+@@ -41,7 +41,8 @@ export function handedBackOnFailure(standing: ReadableStanding, head: string): b
+ /** Whether the report landed on the pull request. */
+ export function reportValidationFailure(failure: ValidationFailure): boolean {
+   const { repo, number, ask, why, cause } = failure;
+-  const read = readNodeSnapshot(repo, Number(number));
++  const view = restandSnapshot(repo, Number(number));
++  const { read } = view;
+   // Asked of REST when the one GraphQL read failed: a refusal that names no head releases no
+   // hold, and the patrol would start the same validation again.
+   const head = read.read ? read.found.head : readHead(repo, number);
+@@ -75,7 +76,7 @@ export function reportValidationFailure(failure: ValidationFailure): boolean {
+   const body = handsBack
+     ? [...turnHeader({ ended: "done", audience: "person", ...(answers ? { answers } : {}) }), ...lines].join("\n")
+     : withLLMContext("exclude", lines.join("\n"));
+-  const posted = commentOnDetailed(repo, number, body);
++  const posted = commentFromView(view, body);
+   if (!posted.ok) {
+     // The hold stays, and the patrol starts the validation again from it.
+     console.log(`::error::the failed validation could not be reported on #${number}: ${posted.stderr || posted.stdout}`);
+diff --git a/src/entrypoints/machinery/notify-limit-reached.ts b/src/entrypoints/machinery/notify-limit-reached.ts
+index efc520607..d2d685bf8 100644
+--- a/src/entrypoints/machinery/notify-limit-reached.ts
++++ b/src/entrypoints/machinery/notify-limit-reached.ts
+@@ -72,7 +72,8 @@
+  * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop|context_limit] [--ask ID] [--run-id ID] [--ending-comment-id ID]
+  */
+ import { parseArgs } from "node:util";
+-import { recordStandingOn } from "./lib/thread-standing.ts";
++import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
++import { restandRecordStanding } from "./lib/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -137,6 +138,7 @@ async function main(): Promise<void> {
+   // A stand-down is not a failure: the newer flow that took the turn will speak for the
+   // run, and the notice would be a second, older word over it.
+   const askId = Number(values.ask ?? 0) || 0;
++  let view: Fresh<NodeRef> | undefined;
+   if (askId > 0) {
+     // The word this notice rides behind: the ending comment when the ending writer
+     // wrote one, the claim otherwise — both are this run's own words, and neither
+@@ -144,7 +146,7 @@ async function main(): Promise<void> {
+     const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
+     const runId = Number(values["run-id"] ?? 0) || 0;
+     const verdict = handbackStands({
+-      standing: recordStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
++      standing: (view = restandRecordStanding({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number })).standing,
+       // Not read: a limit ending is a `spent`/`looped` one, and the runner arms no wait
+       // behind it for a verdict flow to own.
+       checksScope: "none",
+@@ -196,8 +198,7 @@ async function main(): Promise<void> {
+   // from the environment, because this script is given a number and nothing else — the
+   // read-back needs a path, and `gh`'s own default repository is the same value.
+   await postCommentVerified({
+-    repo: process.env.GITHUB_REPOSITORY ?? "",
+-    number: values.number,
++    ...(view ? { view } : { repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
+     body: withLLMContext("exclude", notice),
+     what: `the limit notice on #${values.number}`,
+   });
+diff --git a/src/entrypoints/machinery/notify-pr-rejected.ts b/src/entrypoints/machinery/notify-pr-rejected.ts
+index 6aabcb751..f1075fc0e 100644
+--- a/src/entrypoints/machinery/notify-pr-rejected.ts
++++ b/src/entrypoints/machinery/notify-pr-rejected.ts
+@@ -77,7 +77,7 @@
+  * Env: PR_BODY, PR_NUMBER, ISSUE_NUMBER, OWNER, REPO, CLOSER
+  */
+ 
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentFromView } from "../../adapters/github/comments.ts";
+ import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { claimLivenessOn } from "../../adapters/github/run-status.ts";
+@@ -90,7 +90,7 @@ import {
+   type RejectionBranch,
+ } from "../../domain/work/handoff.ts";
+ import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { restandThreadStanding } from "./lib/thread-standing.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { acceptedAddressee, type Addressee } from "../../domain/work/addressee.ts";
+ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+@@ -179,7 +179,8 @@ function main(): void {
+       // Read at the act, like every other handover's judgment, and only on this branch:
+       // the other outcomes conclude nothing on the parent. `nodeClosed: false` because
+       // the issue's state was read above and decided open — this read is the thread's.
+-      const standing = threadStandingOn({ repo, number: handoff.parentIssue, nodeClosed: false });
++      const view = restandThreadStanding({ repo, number: handoff.parentIssue, nodeClosed: false });
++      const { standing } = view;
+       const claimRun =
+         standing.readable && standing.openClaim !== undefined
+           ? claimLivenessOn(repo, standing.openClaim.run).claim
+@@ -192,7 +193,7 @@ function main(): void {
+         branch,
+         ...(answers === undefined ? {} : { answers }),
+       });
+-      const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
++      const posted = commentFromView(view, notice);
+       if (!posted.ok) {
+         say(`Could not post the close notice on #${handoff.parentIssue}: ${posted.stderr}`);
+         process.exit(1);
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index c0aefac17..ffec916a5 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -152,7 +152,9 @@ import { liveRunForNode } from "../../adapters/github/node-lock.ts";
+ import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { patrolLaunchGate } from "./launch-gate.ts";
+ import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentFromView, commentOnDetailed, type CommentPost } from "../../adapters/github/comments.ts";
++import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
++import { cancelRunFromView } from "../../adapters/github/node-writes.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import {
+   AGGREGATED_TAG,
+@@ -195,8 +197,8 @@ import { patrolLostWake } from "./lib/lost-wake.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { standingBeside } from "./lib/thread-standing.ts";
+ import {
+-  readNodeSnapshot,
+-  readThreads,
++  restandFound,
++  restandSnapshot,
+   rememberingRuns,
+   runsFromListing,
+   type LiveRun,
+@@ -465,8 +467,7 @@ export function escalationBody(args: {
+  * either happened or did not, and the record is bookkeeping about a run that is already
+  * under way.
+  */
+-function postBody(repo: string, number: number, body: string): boolean {
+-  const posted = commentOnDetailed(repo, number, body);
++function recorded(number: number, posted: CommentPost): boolean {
+   if (!posted.ok) {
+     console.error(
+       `[patrol-turns] could not record on #${number}, so the patrol cannot count this attempt: ` +
+@@ -511,7 +512,8 @@ function escalate(args: {
+   // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
+   // notice's words on a node nobody can work, with both labels stripped off it (#352), which
+   // is the one state a reader cannot tell from a person holding the turn.
+-  const read = readThreads(repo, [number]).get(number)!;
++  const view = restandFound(repo, number);
++  const { read } = view;
+   if ("why" in read) {
+     log(`#${number}: the escalation stands down — ${read.why}`);
+     return false;
+@@ -530,10 +532,9 @@ function escalate(args: {
+     log(`#${number}: the escalation stands down — ${verdict.why}`);
+     return false;
+   }
+-  const posted = postBody(
+-    repo,
++  const posted = recorded(
+     number,
+-    escalationBody({
++    commentFromView(view, escalationBody({
+       agent,
+       type,
+       attempts,
+@@ -546,7 +547,7 @@ function escalate(args: {
+       strandedHold: args.strandedHold,
+       reason: args.reason,
+       runnerFailure: args.runnerFailure,
+-    }),
++    })),
+   );
+   // Nothing is written as a fallback when the notice does not land, and the label is not moved
+   // either: `atomaton:patrol=escalated` IS the record telling the next pass that a person has
+@@ -586,7 +587,9 @@ export function unstoppedRunBody(repo: string, runId: number): string {
+  * Only the claim's own run: the node's listing also holds validations and queued requests,
+  * which nobody asked to stop here. `undefined` is "not this".
+  */
+-function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStanding, found: NodeRead): Verdict | undefined {
++function cancelUnstoppedRun(view: Fresh<NodeRef>, standing: ReadableStanding, found: NodeRead): Verdict | undefined {
++  const { repo } = view;
++  const number = Number(view.number);
+   const runId = standing.openClaim?.run ?? 0;
+   if (runId <= 0 || !standing.comments.some((comment) => STOP_TAG.hasProse(comment.body))) return undefined;
+   const run = readRunState(repo, runId);
+@@ -599,13 +602,13 @@ function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStan
+   const overdue = found.thread.filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
+   if (!stopRequested(overdue, startedAt)) return undefined;
+ 
+-  const cancel = gh("run", "cancel", String(runId), "--repo", repo);
++  const cancel = cancelRunFromView(view, runId);
+   if (cancel.code !== 0) {
+     console.error(`::warning::could not cancel run ${runId} for #${number}: ${cancel.stderr || cancel.stdout}`);
+     return "skipped";
+   }
+   log(`#${number}: \`!stop\` did not take effect, so run ${runId} was cancelled`);
+-  const posted = commentOnDetailed(repo, number, unstoppedRunBody(repo, runId));
++  const posted = commentFromView(view, unstoppedRunBody(repo, runId));
+   if (!posted.ok) console.error(`::warning::cancelled run ${runId} but could not write it on #${number}: ${posted.stderr || posted.stdout}`);
+   return "cancelled";
+ }
+@@ -1002,6 +1005,8 @@ function patrolUntakenIssue(repo: string, node: OpenNode, runs: () => LiveRunLis
+ 
+ /** One node as the pass read it: its thread, and whose turn `standNode` says it is. */
+ interface Patrolled {
++  /** The read the rest was judged from, as the view a write may be decided from. */
++  readonly view: Fresh<NodeRef>;
+   readonly standing: Standing;
+   readonly found: NodeRead;
+   /** The thread folded for what is not a turn judgement: claims, holds, stops and records. */
+@@ -1021,13 +1026,14 @@ function foldOf(repo: string, found: NodeRead): ReadableStanding {
+ }
+ 
+ function readPatrolled(repo: string, number: number, runs: () => LiveRunListing, remembered: LiveRun): Patrolled | undefined {
+-  const read = readNodeSnapshot(repo, number, runsFromListing(repo, number, runs, remembered));
++  const view = restandSnapshot(repo, number, runsFromListing(repo, number, runs, remembered));
++  const { read } = view;
+   if (!read.read) {
+     log(`#${number}: ${read.why}`);
+     return undefined;
+   }
+   const standing = standNode(read, Date.now());
+-  return { standing, found: read.found, thread: foldOf(repo, read.found), handed: handedBelow(read.node.comments) >= 0 };
++  return { view, standing, found: read.found, thread: foldOf(repo, read.found), handed: handedBelow(read.node.comments) >= 0 };
+ }
+ 
+ /** A person holds the turn and nothing is owed to the machinery. */
+@@ -1044,7 +1050,7 @@ function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: ()
+     return "skipped";
+   }
+ 
+-  const cancelled = cancelUnstoppedRun(repo, number, thread, found);
++  const cancelled = cancelUnstoppedRun(patrolled.view, thread, found);
+   if (cancelled !== undefined) return cancelled;
+ 
+   const untaken = patrolUntakenIssue(repo, node, runs);
+@@ -1285,7 +1291,8 @@ function recordAttempt(args: {
+   // thread's next clock and the run that claims it is what the node waits on, so "nothing is
+   // running here" would be the false hand-over `handbackStands` exists to catch (#998). What
+   // is lost there is the count, which the log says.
+-  if (!postBody(repo, number, args.body)) {
++  // No view: the record says what this pass just did, whatever the node reads now.
++  if (!recorded(number, commentOnDetailed(repo, number, args.body))) {
+     if (args.started) {
+       log(
+         `#${number}: ${agent} was re-dispatched and the attempt could not be recorded — the marker it posted is ` +
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index 1c4af16ed..69272c0be 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -491,13 +491,14 @@ async function main(): Promise<void> {
+   // other way round, which is why the two reads are chosen by the kind.
+   const isPullRequest = values.type === "pr";
+   const runId = Number(values["run-id"] ?? 0) || 0;
+-  const { standing, turn } = recordAndTurnOn({
++  const view = recordAndTurnOn({
+     repo: process.env.GITHUB_REPOSITORY ?? "",
+     number: values.number,
+     // Work open UNDER the node is an issue-tree fact. A pull request has no subtree.
+     siblings: !isPullRequest,
+     mergeSignals: isPullRequest,
+   }, runId);
++  const { standing, turn } = view;
+   // The run's own account of itself, and the standing's account of the node, folded
+   // where `decide-turn-ending.ts` folds them too — so the tag this comment writes and
+   // the label the next step moves are one answer asked twice (#1122).
+@@ -687,8 +688,7 @@ async function main(): Promise<void> {
+   // leaves the thread claiming a turn nobody can see. See `lib/posted-comment.ts`, and
+   // `claim-turn.ts` — the write this machinery already held to that standard.
+   const posted = await postCommentVerified({
+-    repo: process.env.GITHUB_REPOSITORY ?? "",
+-    number: values.number,
++    view,
+     body,
+     what: `the result comment on #${values.number}`,
+   }).catch((e: unknown) => {
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index 80135e6c2..f4ca0056a 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -161,7 +161,8 @@
+  */
+ import type { Standing } from "../../domain/work/node-standing.ts";
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentFromView } from "../../adapters/github/comments.ts";
++import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+@@ -349,8 +350,10 @@ function settleHandoverNeverTaken(args: {
+   startedAt: string | undefined;
+   /** What the thread says now — the one read the caller made, for these gates and the judgment alike. */
+   standing: ReadableStanding;
++  /** That read, as the view the record is written from. */
++  view: Fresh<NodeRef>;
+ }): boolean {
+-  const { repo, number, watchRunId, standing } = args;
++  const { repo, number, watchRunId, standing, view } = args;
+ 
+   // Has this run already said its piece? An ending carrying its run id, or the record
+   // the inside writer posted before the job came down — #847's point is that these are
+@@ -464,7 +467,7 @@ function settleHandoverNeverTaken(args: {
+       ask.id > 0,
+     ).join("\n"),
+   );
+-  const posted = commentOnDetailed(repo, number, body);
++  const posted = commentFromView(view, body);
+   if (!posted.ok) {
+     console.error(
+       `::error::reconcile-run-ending: could not settle the failed handover on #${number}: ${posted.stderr || posted.stdout}`,
+@@ -490,11 +493,12 @@ function watchEnding(args: {
+   kind: RunKind;
+   values: { conclusion?: string; "started-at"?: string };
+   standing: ReadableStanding;
++  view: Fresh<NodeRef>;
+   turn: () => Standing;
+   /** The run listing, read once for this watch whichever judgment asks first. */
+   runs: () => LiveRunListing;
+ }): boolean {
+-  const { repo, number, watchRunId, titledAgent, kind, values, standing, turn, runs } = args;
++  const { repo, number, watchRunId, titledAgent, kind, values, standing, view, turn, runs } = args;
+ 
+   // The gate, one rule for every watched run (#285): the thread says who took the
+   // turn and who reported, both by run id. Claimed and unreported is the whole
+@@ -524,6 +528,7 @@ function watchEnding(args: {
+       conclusion: values.conclusion,
+       startedAt: values["started-at"],
+       standing,
++      view,
+     });
+   }
+   if (endingLeftBy(standing.comments, watchRunId, endingWalkReaders)) {
+@@ -598,7 +603,7 @@ function watchEnding(args: {
+     notifyOn(repo, number),
+     parkedParentOf(repo, number),
+   );
+-  const posted = commentOnDetailed(repo, number, body);
++  const posted = commentFromView(view, body);
+   if (!posted.ok) {
+     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
+     process.exitCode = 1;
+@@ -661,7 +666,7 @@ function main(): void {
+   let listing: LiveRunListing | undefined;
+   const runs = (): LiveRunListing => (listing ??= listLiveRuns(repo));
+ 
+-  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, turn, runs });
++  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, view: judged, turn, runs });
+ 
+   // The one exit that moves the labels, whatever the watch did above — a path that stops
+   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
+diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
+index 43b39738a..d143f7d83 100644
+--- a/src/entrypoints/machinery/report-cancelled-run.ts
++++ b/src/entrypoints/machinery/report-cancelled-run.ts
+@@ -71,7 +71,8 @@ import { existsSync, readFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+ import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+ import { postCommentVerified } from "./lib/posted-comment.ts";
+-import { recordStandingOn } from "./lib/thread-standing.ts";
++import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
++import { restandRecordStanding } from "./lib/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { endingWalkReaders, leftForPatrolBy } from "../../adapters/github/thread.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+@@ -132,8 +133,11 @@ async function main(): Promise<void> {
+   const askId = Number(values.ask ?? 0) || 0;
+   const runId = Number(values["run-id"] ?? 0) || 0;
+   const repo = process.env.GITHUB_REPOSITORY ?? "";
++  let view: Fresh<NodeRef> | undefined;
+   if (askId > 0) {
+-    const standing = recordStandingOn({ repo, number: values.number });
++    const judged = restandRecordStanding({ repo, number: values.number });
++    view = judged;
++    const { standing } = judged;
+     if (!standing.readable) {
+       // Nothing is written (see "The judgment before the ending posts"), and the run is
+       // marked for the job's last step to turn red, so the run watch reads it later.
+@@ -214,8 +218,7 @@ async function main(): Promise<void> {
+   // anything, and that run then reported success with the claim standing and no comment
+   // anywhere — the state this module exists to remove.
+   const posted = await postCommentVerified({
+-    repo,
+-    number: values.number,
++    ...(view ? { view } : { repo, number: values.number }),
+     body,
+     what: `the cancelled run's ending on #${values.number}`,
+   }).catch((e: unknown) => {
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts
+index 3263bd3dd..eb354a41e 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.ts
+@@ -85,7 +85,7 @@
+  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
+  */
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentFromView } from "../../adapters/github/comments.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+@@ -95,7 +95,7 @@ import { restartDecision } from "../../domain/work/patrol-restart.ts";
+ import { askStanding } from "../../domain/work/thread.ts";
+ import { standingComments } from "../../domain/work/thread-standing.ts";
+ import { restartFactsForAsk } from "./lib/stranded-retry.ts";
+-import { recordStandingOn } from "./lib/thread-standing.ts";
++import { restandRecordStanding } from "./lib/thread-standing.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface ReportPreClaimFailureArgs {
+@@ -144,7 +144,8 @@ function main(): void {
+   // record's own judgment answer from that one reading. A failed read is the one thing this
+   // script refuses to guess past: "no run took this ask" drawn from an unreadable thread
+   // would post a settlement beside a run that may be holding it.
+-  const standing = recordStandingOn({ repo, number });
++  const view = restandRecordStanding({ repo, number });
++  const { standing } = view;
+   if (!standing.readable) {
+     console.error(
+       `::error::could not read #${number}'s thread, so its handover was not settled and nothing was posted. Re-running this step retries the read.`,
+@@ -229,7 +230,7 @@ function main(): void {
+     // saying it re-dispatches would be false.
+     handoverFailureNotice(agent, values["run-url"] ?? "", notify, parkedParentOf(repo, number)).join("\n"),
+   );
+-  const posted = commentOnDetailed(repo, number, body);
++  const posted = commentFromView(view, body);
+   if (!posted.ok) {
+     // The thread is the only record this step owns, and it now has none. Red, so the
+     // run's own log says why, since the node will not.
+diff --git a/src/entrypoints/machinery/resolve-resume-agent.ts b/src/entrypoints/machinery/resolve-resume-agent.ts
+index b6ba9ff02..fc2a108bb 100644
+--- a/src/entrypoints/machinery/resolve-resume-agent.ts
++++ b/src/entrypoints/machinery/resolve-resume-agent.ts
+@@ -20,7 +20,9 @@
+  *   resolve-resume-agent.ts --number N
+  */
+ import { parseArgs } from "node:util";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import type { Fresh } from "../../adapters/github/fresh.ts";
++import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
++import { commentFromView } from "../../adapters/github/comments.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
+ import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+@@ -54,7 +56,7 @@ export { mostRecentAgent, mostRecentAgentOn };
+  * in both.
+  */
+ type ResumeTarget =
+-  | { readonly readable: true; readonly agent: string }
++  | { readonly readable: true; readonly view: Fresh<NodeThread>; readonly agent: string }
+   | { readonly readable: false; readonly problem: string };
+ 
+ function main(): void {
+@@ -84,9 +86,8 @@ function main(): void {
+     // Said on the issue, not only in the log. `!resume` produces no run when it
+     // resolves to nothing, and a command that silently does nothing is
+     // indistinguishable from a broken workflow.
+-    commentOn(
+-      repo,
+-      values.number,
++    commentFromView(
++      target.view,
+       withLLMContext("exclude", "Atomaton: `!resume` found no previous run on this issue to continue. Use `/<agent>` to start one."),
+     );
+   }
+@@ -99,7 +100,8 @@ function main(): void {
+ /** The read, with a failure kept as a failure rather than folded into `""`. */
+ function resumeTarget(repo: string, number: string): ResumeTarget {
+   try {
+-    return { readable: true, agent: mostRecentAgent(listComments(repo, number), (login) => authorCanWrite(repo, login)) };
++    const view = restandThread(repo, Number(number));
++    return { readable: true, view, agent: mostRecentAgent(view.comments, (login) => authorCanWrite(repo, login)) };
+   } catch (error) {
+     const reason = error instanceof Error ? error.message : error;
+     return { readable: false, problem: `could not read the thread on #${number}: ${reason}` };
+diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
+index 2a33dd7d4..2e3a057a7 100644
+--- a/src/entrypoints/machinery/resume-subtree.ts
++++ b/src/entrypoints/machinery/resume-subtree.ts
+@@ -53,7 +53,8 @@
+ import { parseArgs } from "node:util";
+ import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
+ import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentFromView, commentOn } from "../../adapters/github/comments.ts";
++import type { Fresh } from "../../adapters/github/fresh.ts";
+ import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
+ import { standingStopAt } from "../../adapters/github/start-chain.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+@@ -63,7 +64,7 @@ import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+-import { restandWear } from "../../adapters/github/node-snapshot.ts";
++import { restandThread, restandWear, type NodeThread } from "../../adapters/github/node-snapshot.ts";
+ 
+ export interface ResumeSubtreeArgs {
+   number: string | number;
+@@ -90,16 +91,32 @@ function waitsOn(repo: string, nodes: readonly WorkNode[], node: WorkNode): Wait
+   }
+ }
+ 
++/** The node's thread as a view, or `undefined` when it could not be read. */
++function threadView(repo: string, number: number): Fresh<NodeThread> | undefined {
++  try {
++    return restandThread(repo, number);
++  } catch (error) {
++    console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
++    return undefined;
++  }
++}
++
++/** The record is owed even when the thread is unread: the person asked for the stop to be lifted. */
++function record(repo: string, number: number, view: Fresh<NodeThread> | undefined, body: string): boolean {
++  return view ? commentFromView(view, body).ok : commentOn(repo, number, body);
++}
++
+ /**
+  * Put a node back into waiting on the work under it. No claim goes with the
+  * ending: the ending alone holds the node, and a claim beside it is not read.
+  * False when the record did not land; the labels are then left as they are.
+  */
+ function park(repo: string, number: number, ask: number): boolean {
++  const view = threadView(repo, number);
+   const body = turnCommentBody({
+     ended: "launched",
+     audience: "person",
+-    agent: mostRecentAgentOn(repo, number),
++    agent: view ? mostRecentAgentOn(repo, number, () => view.comments) : "",
+     answers: ask,
+     run: Number(process.env.GITHUB_RUN_ID ?? 0),
+     body:
+@@ -107,7 +124,7 @@ function park(repo: string, number: number, ask: number): boolean {
+       "This node waits for it again, and its agent is started when the last of it closes. " +
+       "A child that nothing is running on needs its own `/<agent>`.",
+   });
+-  if (!commentOn(repo, number, body)) return false;
++  if (!record(repo, number, view, body)) return false;
+   applyTurnLabels("running", restandWear(repo, number));
+   return true;
+ }
+@@ -117,10 +134,11 @@ function park(repo: string, number: number, ask: number): boolean {
+  * else would write a turn after the stop, and it would refuse every later start under the
+  * node: those carry no `commandedAt`.
+  */
+-function withdrawStop(repo: string, number: number, ask: number): boolean {
+-  return commentOn(
++function withdrawStop(repo: string, number: number, view: Fresh<NodeThread> | undefined, ask: number): boolean {
++  return record(
+     repo,
+     number,
++    view,
+     turnCommentBody({
+       ended: "done",
+       audience: "person",
+@@ -197,8 +215,12 @@ function main(): void {
+ 
+   // With no agent to resume here, `resolve-resume-agent.ts` dispatches nothing. A thread
+   // that could not be read gets the record too: lifting the stop is what the person asked.
+-  if (rootWaits.read && !rootWaits.waits && !mostRecentAgentOn(repo, root) && standingStopAt(repo, root, undefined) !== undefined) {
+-    if (!withdrawStop(repo, root, ask)) console.error(`::warning::could not withdraw the stop on #${root}.`);
++  if (rootWaits.read && !rootWaits.waits) {
++    const view = threadView(repo, root);
++    const ran = view ? mostRecentAgentOn(repo, root, () => view.comments) : "";
++    if (!ran && standingStopAt(repo, root, undefined) !== undefined && !withdrawStop(repo, root, view, ask)) {
++      console.error(`::warning::could not withdraw the stop on #${root}.`);
++    }
+   }
+ 
+   if (starting.length === 0) {
+diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
+index d669f5db4..bd2332e7c 100644
+--- a/src/entrypoints/machinery/resume-waiting-issue.ts
++++ b/src/entrypoints/machinery/resume-waiting-issue.ts
+@@ -29,7 +29,7 @@
+ import { parseArgs } from "node:util";
+ import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
+ import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentFromView, commentOn } from "../../adapters/github/comments.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { ghRead } from "../../adapters/github/gh.ts";
+@@ -42,7 +42,7 @@ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+-import { restandWear } from "../../adapters/github/node-snapshot.ts";
++import { restandThread, restandWear } from "../../adapters/github/node-snapshot.ts";
+ 
+ export interface ResumeWaitingIssueArgs {
+   number: string | number;
+@@ -87,10 +87,11 @@ export function settleWaiter(
+     const text =
+       `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +
+       `as ${reason}, not completed. Nothing will resume this issue: it is yours to decide what happens next.`;
+-    const answers = openClaimOn(repo, waiting)?.ask ?? 0;
++    const view = restandThread(repo, waiting);
++    const answers = openClaimOn(repo, waiting, () => view.comments)?.ask ?? 0;
+     // Not through `turnCommentBody`, which strips every tag from the body it is given.
+     const header = turnHeader({ ended: "done", audience: "person", answers });
+-    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return "failed";
++    if (!commentFromView(view, [...header, UNFIXED_TAG.write(closed), text].join("\n")).ok) return "failed";
+     applyTurnLabels("with-person", restandWear(repo, waiting));
+     console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
+     return "handed-over";
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index c5dda343c..045467e87 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -103,6 +103,8 @@
+  *   update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]
+  */
+ import { parseArgs } from "node:util";
++import type { Fresh } from "../../adapters/github/fresh.ts";
++import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
+ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { writeProvenance } from "../../adapters/github/merge-execution.ts";
+@@ -110,8 +112,7 @@ import { gh, ghRead } from "../../adapters/github/gh.ts";
+ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+-import { commentBodies } from "../../adapters/github/thread.ts";
++import { commentFromView, commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
+ import { readConfigText } from "../../adapters/runner/config.ts";
+@@ -556,27 +557,29 @@ function reportBranchDisagreement(
+   const said = branchDisagreementComment(target, branch, openPr);
+   const thread = source > 0 ? source : findOpenNotice(repo);
+   if (thread === null || thread <= 0) return;
+-  if (alreadyReported(repo, thread, said)) {
++  const unsaid = unsaidOn(repo, thread, said);
++  if (unsaid.said) {
+     log(`${branch}: this stand-down is already reported on #${thread}; nothing more was posted`);
+     return;
+   }
+-  const told = commentOnDetailed(repo, thread, said);
++  const told = unsaid.view ? commentFromView(unsaid.view, said) : commentOnDetailed(repo, thread, said);
+   if (!told.ok) log(`WARN could not report the stand-down in #${thread}: ${told.stderr.trim()}`);
+ }
+ 
+ /**
+  * Post `said` on `thread`, unless the identical comment is already there.
+  *
+- * `alreadyReported` below is the guard, and it is the same one a stand-down uses: the
++ * `unsaidOn` below is the guard, and it is the same one a stand-down uses: the
+  * body is built from facts a re-dispatch keeps, so an exact match is the same report
+  * arriving twice rather than a second piece of news.
+  */
+ function reportOnce(repo: string, thread: number, said: string): void {
+-  if (alreadyReported(repo, thread, said)) {
++  const unsaid = unsaidOn(repo, thread, said);
++  if (unsaid.said) {
+     log(`#${thread} already carries this report; nothing more was posted`);
+     return;
+   }
+-  const told = commentOnDetailed(repo, thread, said);
++  const told = unsaid.view ? commentFromView(unsaid.view, said) : commentOnDetailed(repo, thread, said);
+   if (!told.ok) log(`WARN could not answer in #${thread}: ${told.stderr.trim()}`);
+ }
+ 
+@@ -591,13 +594,14 @@ function reportOnce(repo: string, thread: number, said: string): void {
+  * a person is worth more than the dedupe is, and the read the next hour's run makes
+  * still dedupes what this one posts.
+  */
+-function alreadyReported(repo: string, number: number, said: string): boolean {
++function unsaidOn(repo: string, number: number, said: string): { readonly said: boolean; readonly view?: Fresh<NodeThread> } {
+   try {
+-    return commentBodies(repo, number).some((body) => body === said);
++    const view = restandThread(repo, number);
++    return { said: view.comments.some((comment) => (comment.body ?? "") === said), view };
+   } catch (error) {
+     const why = error instanceof Error ? error.message : String(error);
+     log(`WARN could not read #${number} to check whether the stand-down was already reported: ${why}`);
+-    return false;
++    return { said: false };
+   }
+ }
+ 
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index ec78060d0..2ba6aadcb 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -140,7 +140,7 @@
+  */
+ import { existsSync, readFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+-import { commentFromView, commentFromViewWithId, commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
++import { commentFromView, commentFromViewWithId, commentOnDetailed, updateCommentFromView } from "../../adapters/github/comments.ts";
+ import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
+ import {
+   contextsPassed,
+@@ -189,7 +189,7 @@ import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.
+ import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
+ import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+-import { restandWear } from "../../adapters/github/node-snapshot.ts";
++import { restandThread, restandWear, type NodeThread } from "../../adapters/github/node-snapshot.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { findConflictMarkers } from "./lib/conflict-markers.ts";
+ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+@@ -356,25 +356,29 @@ function log(message: string): void {
+  * comment is their words about the format, and editing a person's comment is not
+  * something a marker in it licenses.
+  */
+-function reportCommentFor(repo: string, number: string, headSha: string): Comment | undefined {
+-  let comments: Comment[];
++function reportCommentFor(
++  repo: string,
++  number: string,
++  headSha: string,
++): { readonly view?: Fresh<NodeThread>; readonly standing?: Comment } {
++  let view: Fresh<NodeThread>;
+   try {
+-    comments = listComments(repo, number);
++    view = restandThread(repo, Number(number));
+   } catch (error) {
+     log(
+       "WARN could not read this pull request's thread, so the report is posted as a new comment: " +
+         (error as Error).message,
+     );
+-    return undefined;
++    return {};
+   }
+   // Oldest first, as the API returns them, so the last match is the newest: a head
+   // validated twice by two overlapping runs can carry more than one, and the later report
+   // is the one to keep moving.
+-  const standing = comments.filter(
++  const standing = view.comments.filter(
+     (comment) =>
+       actorOfUserType(comment.user?.type) !== "person" && REPORT_HEAD_TAG.readProse(comment.body ?? "") === headSha,
+   );
+-  return standing[standing.length - 1];
++  return { view, standing: standing[standing.length - 1] };
+ }
+ 
+ /**
+@@ -407,20 +411,22 @@ function postReport(
+ ): void {
+   const mention = mentionPrefix(owner);
+   const bodyWith = (lead: string) => withLLMContext("include", [REPORT_HEAD_TAG.write(headSha), lead + text].join("\n"));
+-  const standing = reportCommentFor(repo, number, headSha);
++  const { view, standing } = reportCommentFor(repo, number, headSha);
+   // The head's slot is edited in place, and GitHub notifies a mention only when it first
+   // appears, so keeping it in each edit tells the person once per head. A fresh comment
+   // after a failed edit would tell them again, so it leaves the mention out.
+   const told = mention !== "" && (standing?.body ?? "").includes(mention.trim());
+   if (standing !== undefined) {
+-    const updated = updateCommentDetailed(repo, standing.id, bodyWith(mention));
++    const updated = updateCommentFromView(view!, standing.id, bodyWith(mention));
+     if (updated.ok) return;
+     log(
+       `WARN could not update this head's ${what} comment ${standing.id}, so a new one is posted: ` +
+         `${updated.stderr || updated.stdout}`,
+     );
+   }
+-  const posted = commentOnDetailed(repo, number, bodyWith(told ? "" : mention));
++  const last = bodyWith(told ? "" : mention);
++  // No view where the thread could not be read: the verdict is reported all the same.
++  const posted = view ? commentFromView(view, last) : commentOnDetailed(repo, number, last);
+   if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);
+ }
+ 
