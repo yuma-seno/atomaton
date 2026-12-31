@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:45:24.032Z",
+  "generatedAt": "2026-12-31T08:46:10.518Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
-  "runNumber": "4926",
+  "runNumber": "4927",
   "truncated": [],
   "issues": [
     {
@@ -768,6 +768,35 @@
       ]
     },
     {
+      "number": 2514,
+      "title": "依存先が not planned で閉じたときも、待っている側へ集約して再開する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2514",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T08:45:59Z",
+      "prs": []
+    },
+    {
       "number": 2511,
       "title": "人が手でマージした PR のブランチが残り、終わった Issue を完了で閉じられない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2511",
@@ -988,7 +1017,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T08:41:35Z",
+              "updatedAt": "2026-12-31T08:45:47Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2565,28 +2594,6 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
-      "prs": []
-    },
-    {
-      "number": 2514,
-      "title": "依存先が not planned で閉じたときも、待っている側へ集約して再開する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2514",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T08:41:36Z",
       "prs": []
     },
     {
