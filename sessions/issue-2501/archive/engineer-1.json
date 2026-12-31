@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2501: git を作業ツリー用と通信用に分け、checkout にトークンを残さない\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2262\n\n## 背景\n#2262 の設計の 2 です。設計の全文は #2262 のコメント 6 です。「bun の起動で PR の木を読ませない」子の後に着手します。\n\n## やること\n- runner の 2 つの checkout を `persist-credentials: false` にする（`atomaton-runner.wac.ts:212` 付近と `actions/machinery-checkout.ts`）。\n- `gitRun`（`src/adapters/github/gh.ts:553`、`gitRunWith` は 585）を分ける。作業ツリー用は `atomaton-untrusted` でトークンなし。通信用は呼び出し元のユーザーで、トークンは env だけ、機構専用の git dir を使う。`machinery/lib/rescue.ts:217` の `privateGit` を共通化する。\n- 通信する呼び出し: `base-edit.ts`、`branch-placement.ts`、`branch-reads.ts`、`checkout-pr-branch.ts`、`tools/mcp/lib/github/git.ts`。`prune-atomaton-data.ts`、`lib/atomaton-data.ts`、`attachments/publish-draft.ts` は未分類なので分類する。\n- 宣言済みの鍵の一覧を git で取り直している箇所は、機構側の config.yaml から読むように変える（場所は未特定なので探す。無ければその旨を PR に書く）。\n\n## 受け入れ条件\n- untrusted が読めるファイルにトークンがない。\n- PR の木の `.git` に置いた `core.fsmonitor`、`pre-commit`、`pre-push` が、`GH_TOKEN` を持つプロセスや runner ユーザーで動かない（テストで確認）。\n- 非公開リポジトリを想定して、commit、push、base の取り込み、`publish_draft`、セッション保存、退避と復元が通る。手元で再現できないものは、マージ後に人が確かめる手順を PR に書く。\n\n## 閉じる条件\nこの Issue の PR が親のブランチ（`atomaton/issue-2262`）にマージされていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2501",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T07:54:28Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "ecac8d50388342db2a35a884a9da0f9b68b6e7a35951c3e77d85aeddfdde0a1f",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
