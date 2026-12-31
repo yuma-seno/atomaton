@@ -152293,8 +152293,8 @@
     {
       "path": "sessions/issue-2499/reviewer.json",
       "agent": "reviewer",
-      "messages": 104,
-      "calls": 47,
+      "messages": 89,
+      "calls": 45,
       "failed": 2,
       "refused": 0,
       "skills": [
@@ -152303,19 +152303,20 @@
         "conventions",
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 4,
         "read": 13,
-        "grep": 7,
-        "get_job_log": 10,
-        "get_issue_comments": 1,
-        "check_merge_readiness": 4,
-        "get_pr_diff": 1,
+        "grep": 17,
+        "list_workflow_runs": 2,
         "get_pr": 1,
-        "list_workflow_runs": 1,
-        "get_workflow_run": 3,
-        "get_check_runs": 2
+        "check_merge_readiness": 1,
+        "get_check_runs": 2,
+        "get_branch": 1,
+        "get_workflow_run": 1,
+        "get_job_log": 1,
+        "update_pr": 1,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -152381,6 +152382,34 @@
               "check_merge_readiness": 1,
               "get_job_log": 4,
               "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T09:48:54Z",
+          "ended": "2026-12-31T09:51:54Z",
+          "seconds": 180,
+          "ended_because": "completed",
+          "messages": 89,
+          "compactions": 2,
+          "iterations": 22,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 18,
+              "read": 13
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_branch": 1,
+              "get_check_runs": 2,
+              "get_job_log": 1,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "get_workflow_run": 1,
+              "list_workflow_runs": 2,
+              "merge_pr": 1,
+              "update_pr": 1
             }
           },
           "loop_recoveries": 0
@@ -247163,6 +247192,200 @@
               "get_issue_comments": 2,
               "get_job_log": 8,
               "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2507/archive/reviewer-2.json",
+      "agent": "reviewer",
+      "messages": 106,
+      "calls": 47,
+      "failed": 2,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 4,
+        "read": 13,
+        "grep": 7,
+        "get_job_log": 10,
+        "get_issue_comments": 1,
+        "check_merge_readiness": 4,
+        "get_pr_diff": 1,
+        "get_pr": 1,
+        "list_workflow_runs": 1,
+        "get_workflow_run": 3,
+        "get_check_runs": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-31T08:29:35Z",
+          "ended": "2026-12-31T08:30:58Z",
+          "seconds": 83,
+          "ended_because": "completed",
+          "messages": 93,
+          "compactions": 0,
+          "iterations": 12,
+          "server_calls": {
+            "files_readonly": {
+              "glob": 1,
+              "grep": 15,
+              "read": 10
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue_comments": 2,
+              "get_job_log": 8,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T08:46:13Z",
+          "ended": "2026-12-31T08:47:46Z",
+          "seconds": 93,
+          "ended_because": "completed",
+          "messages": 85,
+          "compactions": 1,
+          "iterations": 13,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 10
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_check_runs": 2,
+              "get_job_log": 2,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "get_workflow_run": 2,
+              "list_workflow_runs": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T09:04:21Z",
+          "ended": "2026-12-31T09:04:43Z",
+          "seconds": 22,
+          "ended_because": "completed",
+          "messages": 104,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "get_job_log": 4,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2507/archive/reviewer-3.json",
+      "agent": "reviewer",
+      "messages": 106,
+      "calls": 47,
+      "failed": 2,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 4,
+        "read": 13,
+        "grep": 7,
+        "get_job_log": 10,
+        "get_issue_comments": 1,
+        "check_merge_readiness": 4,
+        "get_pr_diff": 1,
+        "get_pr": 1,
+        "list_workflow_runs": 1,
+        "get_workflow_run": 3,
+        "get_check_runs": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-31T08:29:35Z",
+          "ended": "2026-12-31T08:30:58Z",
+          "seconds": 83,
+          "ended_because": "completed",
+          "messages": 93,
+          "compactions": 0,
+          "iterations": 12,
+          "server_calls": {
+            "files_readonly": {
+              "glob": 1,
+              "grep": 15,
+              "read": 10
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue_comments": 2,
+              "get_job_log": 8,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T08:46:13Z",
+          "ended": "2026-12-31T08:47:46Z",
+          "seconds": 93,
+          "ended_because": "completed",
+          "messages": 85,
+          "compactions": 1,
+          "iterations": 13,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 10
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_check_runs": 2,
+              "get_job_log": 2,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "get_workflow_run": 2,
+              "list_workflow_runs": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T09:04:21Z",
+          "ended": "2026-12-31T09:04:43Z",
+          "seconds": 22,
+          "ended_because": "completed",
+          "messages": 104,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "get_job_log": 4,
               "get_workflow_run": 1
             }
           },
