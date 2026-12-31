@@ -1,0 +1,161 @@
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+Get:2 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 git amd64 1:2.53.0-1ubuntu1.2 [4237 kB]
+Fetched 4237 kB in 0s (8537 kB/s)
+git version 2.53.0
+/**
+ * The two gits of a run, against a work tree whose `.git` was tampered with: the one
+ * that works on the tree runs as the untrusted user with no token, and the one that
+ * talks to the remote holds the token and takes nothing from the tree.
+ */
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { hermeticEnv, importable, removeTemp } from "../../entrypoints/machinery/testing/harness.ts";
+import { BASIC, git, plant, plantedRepo, TOKEN, type PlantedRepo } from "../../entrypoints/machinery/testing/planted-repo.ts";
+
+/** Call one export of an adapter in a process of its own, with the work tree as its directory. */
+function call(repo: PlantedRepo, module: "gh" | "git-network", name: string, args: string[], env: Record<string, string> = {}) {
+  const path = importable(join(import.meta.dir, `${module}.ts`));
+  const code = `const m = await import(${JSON.stringify(path)}); process.stdout.write(JSON.stringify(m[${JSON.stringify(name)}](...${JSON.stringify(args)})));`;
+  const ran = spawnSync("bun", ["-e", code], { cwd: repo.work, encoding: "utf8", env: { ...hermeticEnv(), ...repo.env(), ...env } });
+  expect(ran.status, ran.stderr).toBe(0);
+  return JSON.parse(ran.stdout) as { code: number; stdout: string; stderr: string };
+}
+
+/** Neither the token nor the header it is sent in. */
+function expectNoToken(text: string): void {
+  expect(text).not.toContain(TOKEN);
+  expect(text).not.toContain(BASIC);
+}
+
+function withRepo(body: (repo: PlantedRepo) => void): void {
+  const repo = plantedRepo();
+  try {
+    body(repo);
+  } finally {
+    removeTemp(repo.root);
+  }
+}
+
+describe("git on the work tree", () => {
+  test("runs as the untrusted user", () => {
+    withRepo((repo) => {
+      call(repo, "gh", "gitRun", ["status", "--porcelain"]);
+      expect(repo.sudoLog()).toContain("-u atomaton-untrusted");
+    });
+  });
+
+  test("hands no token to the hooks and fsmonitor planted in the tree", () => {
+    withRepo((repo) => {
+      plant(repo);
+      writeFileSync(join(repo.work, "value.txt"), "changed\n");
+      call(repo, "gh", "gitRun", ["status", "--porcelain"]);
+      call(repo, "gh", "gitRun", ["commit", "-am", "work"]);
+      expect(repo.hookEnv(), "the planted hooks ran").toContain("pre-commit");
+      expect(repo.ranOutsideSudo()).toEqual([]);
+      expectNoToken(repo.hookEnv());
+    });
+  });
+});
+
+describe("git that talks to the remote", () => {
+  test("pushes to this repository, running nothing planted in the tree", () => {
+    withRepo((repo) => {
+      writeFileSync(join(repo.work, "value.txt"), "changed\n");
+      git(repo.work, "commit", "--quiet", "-am", "work");
+      const head = git(repo.work, "rev-parse", "HEAD");
+      plant(repo);
+      call(repo, "git-network", "gitPush", ["HEAD:refs/heads/topic"]);
+      expect(git(repo.remote, "for-each-ref", "--format=%(objectname)", "refs/heads/topic")).toBe(head);
+      expect(repo.hookEnv()).toBe("");
+    });
+  });
+
+  test("fetches from this repository into the work tree, handing the tree no token", () => {
+    withRepo((repo) => {
+      writeFileSync(join(repo.seed, "value.txt"), "two\n");
+      git(repo.seed, "commit", "--quiet", "-am", "second");
+      git(repo.seed, "push", "--quiet", "origin", "main");
+      const tip = git(repo.seed, "rev-parse", "HEAD");
+      plant(repo);
+      call(repo, "git-network", "gitFetch", ["+refs/heads/main:refs/remotes/origin/main"]);
+      expect(readRef(repo, "refs/remotes/origin/main")).toBe(tip);
+      expect(repo.ranOutsideSudo()).toEqual([]);
+      expectNoToken(repo.hookEnv());
+    });
+  });
+
+  test("lists this repository's refs, whatever the tree calls origin", () => {
+    withRepo((repo) => {
+      const tip = git(repo.seed, "rev-parse", "HEAD");
+      plant(repo);
+      const listed = call(repo, "git-network", "gitLsRemote", ["--heads", "refs/heads/main"]);
+      expect(listed.stdout).toBe(`${tip}\trefs/heads/main`);
+    });
+  });
+
+  test("authenticates through the environment, never the command line", () => {
+    withRepo((repo) => {
+      const log = join(repo.root, "git.log");
+      const real = Bun.which("git")!;
+      const wrapper = join(repo.root, "bin", "git");
+      writeFileSync(wrapper, `#!/bin/sh\ncase " $* " in *" ls-remote "*) echo "argv: $*" >> "${log}"; env >> "${log}"; exit 0 ;; esac\nexec "${real}" "$@"\n`);
+      chmodSync(wrapper, 0o755);
+      writeFileSync(log, "");
+      call(repo, "git-network", "gitLsRemote", ["--heads"], { GITHUB_SERVER_URL: "https://git.example.invalid" });
+      const seen = readFileSync(log, "utf8");
+      const lines = seen.split("\n");
+      const argv = lines.filter((line) => line.startsWith("argv: ")).join("\n");
+      const environment = lines.filter((line) => !line.startsWith("argv: ")).join("\n");
+      expect(environment).toContain(`=AUTHORIZATION: basic ${BASIC}`);
+      expect(argv).toContain("https://git.example.invalid/owner/repo");
+      expectNoToken(argv);
+    });
+  });
+});
+
+/** A ref as the files hold it, so that reading it runs none of the planted programs. */
+function readRef(repo: PlantedRepo, ref: string): string {
+  return git(repo.work, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "rev-parse", ref);
+}
+173:export function hermeticEnv(): NodeJS.ProcessEnv {
+174-  const out: NodeJS.ProcessEnv = {};
+175-  for (const [key, value] of Object.entries(process.env)) {
+176-    // The run's own machinery root and counters; the test's fake `gh`; and the run's
+177-    // identity, which decides what its comments say as well as who they name.
+178-    const inherited = key.startsWith("ATOMA_") || key.startsWith("ATOMATON_") || key.startsWith("FAKE_GH_");
+179-    const identity =
+180-      key === "NUMBER" ||
+181-      key === "TYPE" ||
+182-      key === "NOTIFY" ||
+183-      key === "AGENT" ||
+184-      key === "GITHUB_RUN_ID" ||
+185-      key === "GITHUB_ACTOR";
+186-    if (inherited || identity) continue;
+187-    // `git` finds its repository through these, and they OVERRIDE `cwd`: a child started
+188-    // with `cwd: tempDir` and `GIT_DIR` set runs every `git` command against `GIT_DIR`,
+189-    // not the temp dir. A test that reconstructs another branch's tree and runs the
+190-    // suite there (`GIT_DIR=<repo>/.git GIT_WORK_TREE=/tmp/merged-tree bun run test`)
+191-    // therefore wrote to the checkout: a seed commit on the local branch, `core.worktree`
+192-    // in `.git/config`, and an index that no longer described the tree. #27 measured it.
+193-    //
+--
+221:        ...hermeticEnv(),
+222-        ...opts.env,
+223-        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath, opts.env?.[PAUSE_CAP_VAR]),
+224-      },
+225-    });
+226-    const ghCalls = readFileSync(logPath, "utf8")
+227-      .split("\n")
+228-      .filter(Boolean)
+229-      .map((line) => JSON.parse(line) as string[]);
+230-    return { status: r.status, stdout: r.stdout, stderr: r.stderr, ghCalls };
+231-  } finally {
+232-    rmSync(dir, { recursive: true, force: true });
+233-  }
+234-}
+235-
+236-/**
+237- * Creates a fresh temp directory containing `.github/atomaton/config.yaml`
+238- * with the given content, for scripts that read config via `adapters/runner/config.ts`

@@ -1,0 +1,89 @@
+ * `run=<that run's id>` -- a body assertion that passes in one agent's run and fails
+ * in another, which is a suite whose result depends on who ran it. CI has a
+ * `GITHUB_RUN_ID` of its own, but a different one every run, so "what CI has always
+ * tested" is not the fixed value a fixture needs: both are removed and a test that
+ * wants either declares it. #355 measured the leak.
+ *
+ * `GITHUB_ACTOR` is the same hazard with a different consequence: the stop and close
+ * receipts compare it with the node's requester to decide whether their prose is the
+ * same news twice (`domain/work/stop-receipt.ts`), so a suite inherited from CI's actor
+ * would give one answer there and another on a developer's machine.
+ *
+ * Only those variables are removed, and deliberately not `GITHUB_REPOSITORY` or the
+ * tokens: those are the same value in CI and in a run, so they are not the
+ * discrepancy, and taking them away would change what CI has been testing all along.
+ * A test that wants any of these declares it, and an explicit value still wins --
+ * callers spread their own `env` after this.
+ *
+ * Every call site is the thing that decays -- eleven files that spawn a script were
+ * still spreading `process.env` when this was written -- so
+ * `tests/contract/test-hermetic-env.test.ts` holds both halves: that a `.test.ts`
+ * spawning `bun` calls this, and that the suite which was red is green with a decoy
+ * machinery root forced on it.
+ */
+export function hermeticEnv(): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    // The run's own machinery root and counters; the test's fake `gh`; and the run's
+    // identity, which decides what its comments say as well as who they name.
+    const inherited = key.startsWith("ATOMA_") || key.startsWith("ATOMATON_") || key.startsWith("FAKE_GH_");
+    const identity =
+      key === "NUMBER" ||
+      key === "TYPE" ||
+      key === "NOTIFY" ||
+      key === "AGENT" ||
+      key === "GITHUB_RUN_ID" ||
+      key === "GITHUB_ACTOR";
+    if (inherited || identity) continue;
+    // `git` finds its repository through these, and they OVERRIDE `cwd`: a child started
+    // with `cwd: tempDir` and `GIT_DIR` set runs every `git` command against `GIT_DIR`,
+    // not the temp dir. A test that reconstructs another branch's tree and runs the
+    // suite there (`GIT_DIR=<repo>/.git GIT_WORK_TREE=/tmp/merged-tree bun run test`)
+    // therefore wrote to the checkout: a seed commit on the local branch, `core.worktree`
+    // in `.git/config`, and an index that no longer described the tree. #27 measured it.
+    //
+    // Removed for the same reason `ATOMATON_MACHINERY_ROOT` is: a test spawning a child
+    // must not have the child's writes land somewhere the caller did not name.
+    if (key === "GIT_DIR" || key === "GIT_WORK_TREE" || key === "GIT_INDEX_FILE" || key === "GIT_COMMON_DIR") continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * Runs `bun run <scriptAbsPath> ...args` with a fake `gh` on PATH configured
+ * by `rules`. Returns the process result plus every `gh` invocation actually
+ * made, so tests can assert on exact commands issued, not just the script's
+ * own stdout.
+ */
+export function runWithFakeGh(
+  scriptAbsPath: string,
+  args: string[] = [],
+  opts: { rules?: FakeGhRule[]; env?: Record<string, string>; cwd?: string } = {},
+): RunWithFakeGhResult {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-fakegh-"));
+  const logPath = join(dir, "gh-calls.jsonl");
+  writeFileSync(logPath, "");
+41-  ranOutsideSudo(): string[];
+42-  /** The environment a run's trusted process has. */
+43:  env(): Record<string, string>;
+44-}
+45-
+46-function script(path: string, body: string): void {
+47-  writeFileSync(path, `#!/bin/sh\n${body}\n`);
+48-  chmodSync(path, 0o755);
+49-}
+50-
+51-export function plantedRepo(): PlantedRepo {
+--
+102-      GITHUB_REPOSITORY: "owner/repo",
+103-      ATOMATON_UNTRUSTED_USER: "atomaton-untrusted",
+104:      PATH: `${bin}:${process.env.PATH ?? ""}`,
+105-    }),
+106-  };
+107-}
+108-
+109-/**
+110- * Hooks and an fsmonitor that record the environment they ran in, and a remote that
+111- * leads elsewhere. Call it after the fixture's own git work is done.
+112- */

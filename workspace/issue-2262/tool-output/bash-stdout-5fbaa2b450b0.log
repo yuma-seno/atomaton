@@ -1,3 +1,6 @@
+1fb7ff73 Fetch with the person's own environment in the local update
+atomaton/issue-2262
+git version 2.56.1
 /**
  * git-network.ts — the git that talks to the remote, and so holds the token.
  *
@@ -13,7 +16,7 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { gitRun, type RunResult } from "./gh.ts";
+import { gitRun, retryGitRemoteRead, type RunResult } from "./gh.ts";
 
 const TIMEOUT_MS = 10 * 60 * 1000;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -195,6 +198,50 @@ export function gitFetch(...args: string[]): RunResult {
   const { flags, specs } = split(args);
   const repo = openBorrowingRepo();
   try {
-    const fetched = repo.git([
+    const fetched = retryGitRemoteRead("fetch", () => repo.git([
       "fetch", "--no-tags", ...flags, "origin",
       ...specs.map((spec, i) => `+${spec.src}:refs/fetched/${i}`),
+    ]));
+    if (fetched.code !== 0) return fetched;
+    return gitRun(
+      "-c", `safe.directory=${repo.dir}`,
+      "fetch", "--no-tags", "--update-shallow", ...flags, repo.dir,
+      ...specs.map((spec, i) => {
+        const dst = spec.dst ?? `refs/remotes/origin/${spec.src.replace(/^refs\/heads\//, "")}`;
+        return `${spec.force || spec.dst === undefined ? "+" : ""}refs/fetched/${i}:${dst}`;
+      }),
+    );
+  } finally {
+    repo.dispose();
+  }
+}
+
+2500-impl.patch
+a.txt
+always.py
+b.txt
+check.wac.bak
+contract.log
+docs.py
+edit.py
+edit2.py
+fetch
+fixtures.py
+impl.py
+impl2.py
+jobs.ts
+mcp.rej
+notes-2504.md
+ours-mcp.patch
+p
+pr-diffs
+resolve.py
+resolve2.py
+resolve3.py
+resolve4.py
+resolve5.py
+servers.patch
+shellconf.txt
+test.log
+tests.py
+tool-output
