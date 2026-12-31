@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:18:13.415Z",
+  "generatedAt": "2026-12-31T09:20:16.435Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
-  "runNumber": "4938",
+  "runNumber": "4931",
   "truncated": [],
   "issues": [
     {
@@ -530,15 +530,36 @@
         }
       ],
       "lastHumanComment": null,
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T08:55:59Z",
-      "prs": []
+      "updatedAt": "2026-12-31T09:19:48Z",
+      "prs": [
+        {
+          "number": 2515,
+          "title": "依存先が not planned で閉じたときも、待っている issue を再開する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2515",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T09:19:45Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2514
+          ]
+        }
+      ]
     },
     {
       "number": 2511,
@@ -707,7 +728,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
