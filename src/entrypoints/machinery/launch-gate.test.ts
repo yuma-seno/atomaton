@@ -40,7 +40,7 @@ function world(comments: Comment[], overrides: Partial<GateDeps> = {}) {
   const told: string[] = [];
   const alreadyDispatched = new Set<number>();
   const deps: GateDeps = {
-    comments: () => thread,
+    thread: () => ({ repo: "o/r", number: "5", comments: thread, fresh: true }),
     branchHead: () => SHA,
     parentRefusal: () => undefined,
     childProblem: () => undefined,
@@ -49,8 +49,8 @@ function world(comments: Comment[], overrides: Partial<GateDeps> = {}) {
       launched.push(task.issue);
       alreadyDispatched.add(task.issue);
     },
-    post: (body) => void thread.push(bot(thread.length + 100, body)),
-    startAgent: (agent, text) => {
+    post: (_seen, body) => void thread.push(bot(thread.length + 100, body)),
+    startAgent: (_seen, agent, text) => {
       started.push({ agent, text });
       return true;
     },

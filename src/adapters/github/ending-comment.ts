@@ -36,6 +36,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gh } from "./gh.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 
 export interface EndingComment {
   /** The comment's id, as `gh issue comment` printed it. */
@@ -169,4 +170,12 @@ export function postTurnCommentDetailed(args: TurnCommentArgs): TurnCommentPost 
   const commentId = commentIdFromUrl(stdout);
   if (args.sessionEnds) recordEndingComment(commentId, args.number);
   return { commentId, ok: true, error: "" };
+}
+
+/** `postTurnCommentDetailed` for a comment decided from a node (see `fresh.ts`). */
+export function postTurnCommentFromView(
+  view: Fresh<NodeRef>,
+  args: Pick<TurnCommentArgs, "body" | "sessionEnds">,
+): TurnCommentPost {
+  return postTurnCommentDetailed({ ...args, number: view.number, repo: view.repo });
 }
