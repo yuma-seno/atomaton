@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T15:12:29.817Z",
+  "generatedAt": "2026-12-31T15:18:08.210Z",
   "fullReadAt": "2026-12-31T15:12:29.817Z",
   "truncated": [],
   "issues": [
@@ -59,7 +59,7 @@
       ],
       "lastHumanComment": {
         "login": "yuma-seno",
-        "at": "2026-12-31T14:17:38Z"
+        "at": "2026-12-31T15:17:17Z"
       },
       "agent": "atomaton",
       "parent": null,
@@ -22033,36 +22033,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-17T16:28:47Z",
-      "prs": []
-    },
-    {
-      "number": 1546,
-      "title": "Atomaton: workflow runs are stuck in the queue",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1546",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-17T15:17:23Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T15:17:23Z",
       "prs": []
     },
     {
