@@ -15,8 +15,16 @@
 base_branch: ""
 
 
-# Run before checks, before deployments, and before an agent starts.
+# Run before checks, before deployments, and before an agent starts, in two stages.
+#
+# `system_commands` runs first, with sudo, in the DEFAULT BRANCH's tree: system
+# packages, global installs, anything that writes $HOME, $GITHUB_ENV or
+# $GITHUB_PATH. `setup_commands` runs after it in the job's own tree (a pull
+# request's) and installs what that tree declares, such as `bun install`. In an
+# agent's run it has NO sudo and cannot write $HOME, $GITHUB_ENV or
+# $GITHUB_PATH, so a line that needs one of those goes in `system_commands`.
 environment:
+  system_commands: []
   setup_commands: []
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.

@@ -96,7 +96,7 @@ const REQUIRED_AGENT_KEYS: readonly RequiredAgentKey[] = [
 const CONFIG_SCHEMA: ConfigSchema = {
   children: {
     base_branch: null,
-    environment: { children: { setup_commands: null, extras: null, max_reloads: null } },
+    environment: { children: { system_commands: null, setup_commands: null, extras: null, max_reloads: null } },
     checks: {
       children: {
         // `null` here says only that this file does not describe the list's interior.

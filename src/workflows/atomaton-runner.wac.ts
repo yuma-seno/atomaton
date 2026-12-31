@@ -19,7 +19,7 @@ import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.
 import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { CacheAction } from "./actions/cache.ts";
-import { environmentSetupSteps } from "./actions/environment-setup.ts";
+import { projectSetupStep, systemSetupSteps } from "./actions/environment-setup.ts";
 import { fontSteps } from "./runner/fonts.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
@@ -72,6 +72,7 @@ import {
   RUN_DIR,
   SHELL_CACHE,
   TOOL_CACHE,
+  SHELL_BUN_CACHE_INPUT,
   TOOL_CACHE_INPUT,
   TOOL_HOOKS_DIR,
   WORKSPACE_DIR,
@@ -311,7 +312,7 @@ ${ghEtagStoreCommand()}
   // has no credential.
   //
   // What the move costs: on `atoma_version: source` the CLI is built with `cargo`,
-  // and an adopter whose `environment.setup_commands` installs Rust would now be
+  // and an adopter whose `environment.system_commands` installs Rust would now be
   // building before that install. GitHub's own images carry a toolchain, which is
   // what `source` has always rested on.
   checkoutAtomaSourceStep,
@@ -439,7 +440,7 @@ fi
 # run's own shell is not a route to them -- \`shell-guard\` refuses \`claude\` and
 # \`claude-agent-acp\`.
 #
-# Unconditional, and here rather than in a project's \`environment.setup_commands\`:
+# Unconditional, and here rather than in a project's \`environment.system_commands\`:
 # every agent run may pick a CLI provider, and a provider's binary is the
 # machinery's to install.
 npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp
@@ -571,7 +572,9 @@ fi
   // into a single self-contained file, so the deployed `.github/atomaton/tools/scripts/**`
   // needs no package.json/node_modules/bun install at all.
   //
-  ...environmentSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
+  // The first of the two setup stages, the one with sudo. The other follows the user
+  // separation below.
+  ...systemSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
   // After the environment setup, so a font a project installs itself is seen before
   // the run is told it is missing.
   ...fontSteps,
@@ -602,8 +605,9 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
   }),
   // Put every tool server on one OS user that cannot become root.
   //
-  // AFTER environment setup, because that is what installs the toolchain this
-  // user then has to be able to reach.
+  // AFTER the system setup, because that is what installs the toolchain this
+  // user then has to be able to reach, and BEFORE the setup of the pull request's
+  // tree, which runs as that user.
   //
   // The start-of-run half of the dashboard (#1307) sits just above this block,
   // after the in-progress label step: the turn is claimed, so the tree is about to
@@ -637,8 +641,8 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
   //   property was.
   //
   //   Reaching the work tree. It may sit under a runner HOME that is 750, so the
-  //   user cannot get to it by mode alone. The Run agent step grants `x` -- traverse
-  //   without listing -- on each directory down to it. Here, `rwX` inside
+  //   user cannot get to it by mode alone. This step grants `x` -- traverse
+  //   without listing -- on each directory down to it (`open_way`), and `rwX` inside
   //   it including as a DEFAULT so files and directories created later inherit it.
   //   Measured: the user creates a file, the runner then edits it IN PLACE, which
   //   is what the `files` server's `edit` does and what a shared group with umask 002
@@ -680,10 +684,10 @@ sudo visudo -cf "$SUDOERS_TMP"
 sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/atomaton-untrusted
 rm -f "$SUDOERS_TMP"
 
-# Traversal to the temp directory and the programs the tool users run is granted in
-# the Run agent step (grant-tool-traversal.ts), from the paths actually used rather
-# than from a guess about where the runner lives. The way to the workspace cannot
-# wait for that step and is opened at the end of this one.
+# Traversal to the temp directory and the programs the tool users run is granted by
+# the steps that need it (run-environment-setup.ts, grant-tool-traversal.ts), from the
+# paths actually used rather than from a guess about where the runner lives. The way
+# to the workspace cannot wait for them and is opened at the end of this one.
 
 # Full access inside the tree, and as a default so later files inherit it. \`X\`
 # rather than \`x\`: execute on directories, not on every file.
@@ -832,7 +836,7 @@ sudo setfacl -m "u:$(id -un):rwx" "${CREDENTIALS_DIR}"
 # Computed from PATH rather than named, so an image that adds a fourth is covered.
 #
 # ORDER MATTERS, and this step is placed for it: every install this job performs
-# has to have happened already. The MCP packages, the environment setup -- and the
+# with sudo has to have happened already. The MCP packages, the system setup -- and the
 # atoma CLI itself, which is written to /usr/local/bin. That last one is why this
 # step sits after "Install Atoma CLI": it did not, and the first real run failed
 # with
@@ -867,6 +871,15 @@ echo "ATOMATON_UNTRUSTED_USER=${UNTRUSTED_USER}" >> "$GITHUB_ENV"
 
 echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shell and third-party), caches in ${TOOL_CACHE}"
 `,
+  }),
+  // The project's own setup, in the pull request's tree: after the separation, so what
+  // the tree's packages run at install time has no sudo, and before any step holds a
+  // key. The user is named here rather than left to \$GITHUB_ENV, so a missing user
+  // fails the step instead of running it with sudo.
+  projectSetupStep(EXPORTED_MACHINERY, {
+    ATOMATON_UNTRUSTED_USER: UNTRUSTED_USER,
+    ATOMATON_UNTRUSTED_BUN_CACHE: SHELL_BUN_CACHE_INPUT,
+    ATOMATON_TOOL_CACHE: TOOL_CACHE_INPUT,
   }),
   // Immediately before the agent, because its output is what keys the secret
   // lookups in that step's own `env:`.

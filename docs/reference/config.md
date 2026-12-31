@@ -17,6 +17,7 @@ This is the same check that runs as the required check on an agent's pull reques
 | Key | Default | Allowed values |
 | --- | --- | --- |
 | `base_branch` | `""` (the default branch) | a branch name |
+| `environment.system_commands` | `[]` | list of shell commands |
 | `environment.setup_commands` | `[]` | list of shell commands |
 | `environment.extras` | `{}` | map of name to `{commands, cache}` |
 | `environment.max_reloads` | `3` | whole number; `0` means the default |
@@ -60,11 +61,30 @@ Where agent branches start from and where their pull requests target. Empty mean
 
 ## `environment`
 
-Three keys describe the runner every job starts on: the agent's own run, the checks and the deployments.
+These keys describe the runner every job starts on: the agent's own run, the checks and the deployments.
+
+Setup has two stages, in this order: `system_commands` and the extras the job named, then `setup_commands`. Both run through `bash -c`, stop on the first failure, and receive no secret.
+
+| | `system_commands`, extras | `setup_commands` |
+| --- | --- | --- |
+| Tree it runs in | the default branch's (a deployment: the merged ref's) | the job's working tree: a pull request's, in an agent run and a check |
+| User in an agent run | the runner's, with `sudo` | one without `sudo` |
+| User in checks and deployments | the runner's | the runner's |
+| `$GITHUB_ENV`, `$GITHUB_PATH`, `$HOME` in an agent run | writable | not writable |
+
+### `environment.system_commands`
+
+What needs privileges: system packages, global installs, toolchains, anything that writes `$HOME`, `$GITHUB_ENV` or `$GITHUB_PATH`. What it writes to `$GITHUB_ENV` and `$GITHUB_PATH` reaches the later steps, `setup_commands` included. A file these commands use takes effect once it is merged, because they run in the default branch's tree.
+
+```yaml
+environment:
+  system_commands:
+    - sudo apt-get install -y libpq-dev
+```
 
 ### `environment.setup_commands`
 
-Shell commands run before checks, before deployments and before an agent starts. They go through `bash -c`, in order, and stop on the first failure. Nothing here receives a secret: setup runs before any credential enters the environment. The template ships it empty because only the project knows what it needs. A tool server of your own needs `tools.packages` instead.
+Installs what the tree declares (`bun install --frozen-lockfile`, say). It runs in the job's working tree, so in an agent run what a pull request's packages run at install time (a `postinstall`, say) runs here, as a user without `sudo`. A line that needs `sudo`, a global install, or `$HOME`, `$GITHUB_ENV` or `$GITHUB_PATH` belongs in `system_commands`. The template ships both empty because only the project knows what it needs. A tool server of your own needs `tools.packages` instead.
 
 ```yaml
 environment:
@@ -74,7 +94,7 @@ environment:
 
 ### `environment.extras`
 
-Named additions to the environment, for setup too heavy to run on every job (an Android SDK, say). `setup_commands` runs on every job, so a heavy install there makes every check, deployment and agent run pay for it; an extra is installed only by the jobs and agents that name it.
+Named additions to the environment, for setup too heavy to run on every job (an Android SDK, say). `system_commands` and `setup_commands` run on every job, so a heavy install there makes every check, deployment and agent run pay for it; an extra is installed only by the jobs and agents that name it.
 
 ```yaml
 environment:
@@ -91,11 +111,11 @@ checks:
 ```
 
 - A check chooses extras with `extras` on its entry ([pipeline-entries.md](pipeline-entries.md)). An agent chooses them with `extras` in its definition's frontmatter ([agent-definition.md](agent-definition.md)). Deployments choose none. Nothing is chosen by run state: a check or agent that declares no extras runs no extra's commands.
-- A job runs `setup_commands` first, then the commands of each extra it named, in the order named. Setup runs before any secret enters the environment, as `setup_commands` does.
+- A job runs `system_commands` first, then the commands of each extra it named, in the order named, then `setup_commands`. Extras run like `system_commands`: with `sudo`, in the default branch's tree. An extra cannot use what `setup_commands` installs.
 - `cache` lists paths restored before the setup runs. Agent runs and checks that name a secret also save them after the job. A check that names no secret only restores, because it runs the pull request's code and what that code leaves there must not reach later runs; if no agent or secret-naming check selects the same extras, such a check installs them every time. The cache key is `extras-` plus a hash of the selected extras' `commands`, so editing the commands invalidates it and nothing else does. The commands still run on a cache hit; write them so they find the cached files and do nothing.
 - A name that is not declared here fails the job before anything is installed. A check entry naming one is also reported on the pull request that wrote it.
 
-A check reads `environment.extras` and its own `extras` from the configuration on the default branch, as it reads `setup_commands`. The pull request that adds an extra therefore does not run it: its checks still see the configuration without it, and the extra takes effect once the change has merged. Changes under `.github/**` are merged by a person.
+A check reads `environment.extras` and its own `extras` from the configuration on the default branch, as it reads `system_commands` and `setup_commands`. The pull request that adds an extra therefore does not run it: its checks still see the configuration without it, and the extra takes effect once the change has merged. Changes under `.github/**` are merged by a person.
 
 ### `environment.max_reloads`
 

@@ -3,7 +3,8 @@
 #
 # The runner starts `atoma` as atomaton-tools, and atoma starts every server as
 # its own child. This is the one line that puts the shell server, and every server
-# a project adds, on the other uid.
+# a project adds, on the other uid. `run-environment-setup.ts` runs the setup of the
+# pull request's tree through it too.
 #
 # ## Why sudo rather than a second atoma
 #

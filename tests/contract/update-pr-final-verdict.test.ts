@@ -30,7 +30,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { checksVerdict, updateMergeVerdict, type ReleaseConfig } from "../../src/domain/machinery/final-verdict.ts";
 import { planUpdate } from "../../src/domain/machinery/update-plan.ts";
-import { doneComment, updateBody, type UpdateReport } from "../../src/entrypoints/machinery/update-atomaton.ts";
+import { doneComment, SETUP_LINES_HEADING, updateBody, type UpdateReport } from "../../src/entrypoints/machinery/update-atomaton.ts";
 
 /** The workflow that plans and runs a pull request's checks. */
 const CHECK_WORKFLOW = ".github/workflows/atomaton-check.yml";
@@ -59,6 +59,7 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
     definitionsDiff: "",
     instructionsChanged: false,
     configProblems: [],
+    setupLinesToMove: [],
   };
 }
 
@@ -186,5 +187,22 @@ describe("an update whose release changes the agent instructions", () => {
         expect(text).not.toContain("it can merge");
       }
     }
+  });
+});
+
+describe("setup_commands lines that have to move", () => {
+  const checks = checksVerdict(ships({}), ships({}));
+
+  test("the body names each line and where it goes", () => {
+    const body = updateBody({
+      ...reportFor(checks),
+      setupLinesToMove: [{ command: "sudo apt-get install -y ffmpeg", reason: "sudo を使う" }],
+    });
+    expect(body).toContain(SETUP_LINES_HEADING);
+    expect(body).toContain("`` sudo apt-get install -y ffmpeg `` → `environment.system_commands`");
+  });
+
+  test("there is no section when there is nothing to move", () => {
+    expect(updateBody(reportFor(checks))).not.toContain(SETUP_LINES_HEADING);
   });
 });

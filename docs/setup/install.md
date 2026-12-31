@@ -44,6 +44,9 @@ environment:
     - "bun install --frozen-lockfile"
 ```
 
+What needs `sudo` or a global install goes in `environment.system_commands` instead
+([install dependencies](../how-to/install-dependencies.md)).
+
 Skip this if you have nothing to install; you can add it later.
 
 ## 3. Commit it

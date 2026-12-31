@@ -20,12 +20,8 @@
  */
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
-import {
-  grantTraversal,
-  serverCommands,
-  traversalAclArgs,
-  type TraversalOrigin,
-} from "../../domain/machinery/tool-traversal.ts";
+import { grantTraversal, serverCommands, type TraversalOrigin } from "../../domain/machinery/tool-traversal.ts";
+import { sudo, sudoTraversalEffects } from "./lib/traversal-effects.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface GrantToolTraversalArgs {
@@ -40,10 +36,6 @@ export interface GrantToolTraversalArgs {
 export const ref = defineScript<GrantToolTraversalArgs>(import.meta.url);
 
 const WRAPPER = "run_as_untrusted.sh";
-
-function sudo(...argv: string[]): boolean {
-  return Bun.spawnSync(["sudo", "-n", ...argv], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
-}
 
 function main(): void {
   const { values } = parseArgs({
@@ -82,15 +74,7 @@ function main(): void {
     origins.push({ path: c.resolved, kind: "file" }, { path: realpathSync(c.resolved), kind: "file" });
   }
 
-  const granted = grantTraversal(origins, [toolUser, untrustedUser], {
-    canTraverse: (user, dir) => sudo("-u", user, "test", "-x", dir),
-    grant: (user, dir) => {
-      if (!sudo(...traversalAclArgs(user, dir))) {
-        console.error(`::error::could not grant ${user} traversal of ${dir}`);
-        process.exit(1);
-      }
-    },
-  });
+  const granted = grantTraversal(origins, [toolUser, untrustedUser], sudoTraversalEffects);
   for (const g of granted) console.error(`[tool-traversal] u:${g.user}:x ${g.dir}`);
 
   let failed = false;

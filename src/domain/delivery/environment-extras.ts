@@ -2,8 +2,8 @@
  * environment-extras.ts — named additions to the runner's environment, and who may ask
  * for them.
  *
- * `environment.setup_commands` runs on every job, so a heavy install there makes every
- * check, deployment and agent run pay for it. An extra is the same kind of thing under a
+ * `environment.system_commands` and `setup_commands` run on every job, so a heavy install
+ * there makes every check, deployment and agent run pay for it. An extra is the same kind of thing under a
  * name: a check names the extras it needs in `checks.jobs[].extras` and an agent in its
  * definition's `extras`, and a job that names none runs none. Nothing is chosen by run
  * state; the declaration is the whole selection.
@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 
 /** One named addition. */
 export interface EnvironmentExtra {
-  /** Run in order, after `setup_commands`, stopping at the first failure. */
+  /** Run in order, after `system_commands` and before `setup_commands`, stopping at the first failure. */
   readonly commands: readonly string[];
   /** Paths restored before the commands run and saved after, keyed by the commands. */
   readonly cache: readonly string[];
