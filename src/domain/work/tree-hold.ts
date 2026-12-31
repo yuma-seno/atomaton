@@ -8,7 +8,6 @@
  *     claim or a request the machinery wrote. A request on a node lifts the stops typed on
  *     that node or above it, and only for that node and what is under it. A stop copied
  *     onto a descendant counts as typed where it came from
- *   - a reopen lifts only the stops on the reopened node
  *   - a freeze is lifted by an unfreeze, or by a newer stop on the frozen node
  *
  * All of it is read from the machinery's own comments, not from a person's: those were
@@ -28,8 +27,6 @@ export interface HoldMarks {
   readonly stops?: readonly Stop[];
   /** The newest request of a person's that the machinery accepted on this node. */
   readonly askedAt?: number;
-  /** The newest reopen. Nothing records one on a thread yet (#2146). */
-  readonly reopenedAt?: number;
   readonly frozenAt?: number;
   readonly unfrozenAt?: number;
 }
@@ -78,7 +75,6 @@ export function treeHold(chain: readonly Node[], requestedAt = Number.NEGATIVE_I
       const askers = chain.slice(0, Math.max(typed, index) + 1);
       const liftedAt = Math.max(
         requestedAt,
-        node.reopenedAt ?? Number.NEGATIVE_INFINITY,
         ...askers.map((asker) => asker.askedAt ?? Number.NEGATIVE_INFINITY),
       );
       // Negated so that a stop whose time cannot be told stands.

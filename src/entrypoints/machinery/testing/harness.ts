@@ -552,19 +552,23 @@ export function unlinkedIssue(number: number): FakeGhRule[] {
 
 /**
  * The calls among `ghCalls` that write to GitHub: a REST write (any `-X`/`--method` of
- * POST, PATCH, PUT or DELETE), or one of the porcelain writes a script makes through `gh`.
- * A test that says "writes nothing" asserts this is empty.
+ * POST, PATCH, PUT or DELETE), a GraphQL mutation, or one of the porcelain writes
+ * `adapters/github/ops/` makes. A test that says "writes nothing" asserts this is empty.
  */
 export function githubWrites(ghCalls: readonly (readonly string[])[]): string[][] {
   const verb = /^(POST|PATCH|PUT|DELETE)$/;
+  const porcelain = new Set([
+    "issue close", "issue comment", "issue create", "issue edit", "issue reopen",
+    "label create",
+    "pr close", "pr create", "pr edit", "pr merge",
+    "run cancel",
+    "workflow run",
+  ]);
   return ghCalls
     .filter(
       (call) =>
-        call.some((arg) => verb.test(arg)) ||
-        (call[0] === "issue" && (call[1] === "comment" || call[1] === "edit")) ||
-        call[0] === "workflow" ||
-        (call[0] === "pr" && call[1] === "merge") ||
-        (call[0] === "run" && call[1] === "cancel"),
+        porcelain.has(`${call[0]} ${call[1]}`) ||
+        call.some((arg) => verb.test(arg) || arg.startsWith("query=mutation")),
     )
     .map((call) => [...call]);
 }
