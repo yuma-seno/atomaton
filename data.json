@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T01:02:46.695Z",
+  "generatedAt": "2026-12-31T01:05:26.906Z",
   "fullReadAt": "2026-12-31T00:24:21.844Z",
   "runNumber": "4883",
   "truncated": [],
@@ -1134,20 +1134,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T23:29:46Z",
+          "updatedAt": "2026-12-31T01:04:35Z",
           "prs": [
             {
               "number": 2484,
               "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる (#2441)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2484",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-31T01:02:13Z",
+              "labels": [],
+              "updatedAt": "2026-12-31T01:05:23Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1413,7 +1411,7 @@
                   "state": "OPEN",
                   "turnState": "open",
                   "draft": false,
-                  "checks": "NONE",
+                  "checks": "PENDING",
                   "labels": [],
                   "updatedAt": "2026-12-31T01:01:40Z",
                   "author": {
