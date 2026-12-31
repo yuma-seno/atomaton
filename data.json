@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:28:00.075Z",
+  "generatedAt": "2026-12-31T18:29:03.067Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
-  "runNumber": "512",
+  "runNumber": "5012",
   "truncated": [],
   "issues": [
     {
@@ -321,7 +321,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T18:24:59Z",
+          "updatedAt": "2026-12-31T18:28:38Z",
           "prs": [
             {
               "number": 2534,
@@ -800,11 +800,13 @@
                       "title": "段 3-3b: 機械側のコメント・印・起動・クローズ・マージを、直前に読んだビューから書く (#2493)",
                       "url": "https://github.com/yuma-seno/atomaton/pull/2535",
                       "state": "OPEN",
-                      "turnState": "open",
+                      "turnState": "running",
                       "draft": false,
                       "checks": "SUCCESS",
-                      "labels": [],
-                      "updatedAt": "2026-12-31T18:15:11Z",
+                      "labels": [
+                        "atomaton/in-progress"
+                      ],
+                      "updatedAt": "2026-12-31T18:28:52Z",
                       "author": {
                         "login": "github-actions",
                         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
