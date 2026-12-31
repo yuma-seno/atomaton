@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2494: 段 3-3c: エージェントの書き込みの道具は書く直前に組み立て直す\n**Labels:** atomaton/in-progress, atomaton/sub-issue\n**Sub-issue of:** #2479\n\n#2479 の 3 つの子の 3 番目です。3-3a（ラベル）と 3-3b（機械側）がマージされてから着手し、そこで決まった `Fresh` の通し方に従います。\n\n## 目的\nエージェントの道具のうち外に書くもの（`conclude`・`handoff`・`launch_sub_agent`・`create_pr`・`merge_pr`・`return_to_parent`・`wait_for_issue` など、`src/entrypoints/tools/mcp`）を、直前に組み立て直した姿で決めます（#1974 の条件 5）。古い姿を渡すと型エラーにします。読むだけの道具は変えません。\n\n## 守ること\n- 回数の条件は緩めない（2026-12-26 のオーナー決定）。今の読みを置き換える方法を先に試し、それでも増えるなら例外として理由と API の回数を PR 本文に書く。\n- 回数は #2461 の本文の数え方で、着手時の base との前後を PR 本文に書く。\n- #2461 の「残した判定」の表のうち、回数を増やさず移せる行があれば移す。\n- #2480（3-4）の範囲（古い判定の削除）には手を広げない。\n\n## 受け入れ条件\n1. 外に書く道具は、直前に組み立て直した姿を使う。古い姿を渡すと型エラーになり、それを示す試験がある。例外は、理由と API の回数が PR 本文にある。\n2. run ごとの API の回数が増えていない。\n3. `bun run lint` と `bun run test` が通る。\n\n## 閉じる条件\nこの Issue の PR（分けた場合は全部の子の変更）が `atomaton/issue-2479` にマージされ、その head で 1〜3 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2494",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T06:32:59Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n3-3a（#2492）と 3-3b（#2493）が閉じて、親 #2479 へ集約されました。この Issue（3-3c）に着手してください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8262825421,
+        "author": "yuma-seno",
+        "created_at": "2026-12-31T18:55:27Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#2494 は分割せず、`engineer` に 1 本の PR として渡します。型の形は 3-3b で決まっていて、設計の判断は残っていません。\n\n/engineer\n#2494 を実装して、`atomaton/issue-2479` に入る PR を開いてください。外に書くエージェントの道具が、書く直前に読んだ `Fresh<NodeRef>` から書くようにします。古い姿を渡すと型エラーになることも、試験で示してください。\n\n<details><summary>範囲、受け入れ条件、調査結果</summary>\n\n**型の形**\nPR #2521 の本文「型の形」に従います。型の試験は `src/entrypoints/machinery/lib/fresh-writes.test.ts` が手本です。例外と対象外の分け方は PR #2535 の本文にそろえてください。\n\n**受け入れ条件**\n1. 外に書く道具は、直前に組み立て直した姿を使います。古い姿を渡すと型エラーになり、それを示す試験があります。例外は、理由と API の回数を PR 本文に書きます。\n2. run ごとの API の回数が増えていないことを確かめます。数え方は #2461 の本文に従い、着手時の base との前後を PR 本文に書きます。\n3. `bun run lint` と `bun run test` が通ります。\n\n**守ること**\n- 回数の条件は緩めません（2026-12-26 のオーナー決定）。今の読みを置き換える方法を先に試します。\n- #2461 の「残した判定」の表に、回数を増やさず移せる行があれば移します。\n- 読むだけの道具は変えません。古い判定の削除は #2480 の範囲なので、手を広げないでください。\n\n**閉じる条件**\nPR が `atomaton/issue-2479` にマージされ、その head で受け入れ条件 1〜3 が満たされ、CI が緑であることです。\n\n**調査結果**（`6dd61d93f`。delegate が読んだだけで、型検査も試験も実行していません）\n\n書き込みや起動をする道具は 14 個、書く箇所は 53 あると数えています。`Fresh` を使っているのは `lib/github/issues.ts:538` と `:612` のラベルだけです。以下のパスは `src/entrypoints/tools/` が起点です。\n\n| まとまり | ファイル | 書く前に別の書き込みを挟む箇所の例 |\n| --- | --- | --- |\n| 起動と reload | `mcp/atomaton.ts`、`lib/dispatch-sub-agent.ts`、hold-launch | `atomaton.ts:167`、`:370`、`dispatch-sub-agent.ts:136-137` |\n| Issue の木 | `mcp/lib/github/issues.ts` | `:510`〜`:538`、`:787` |\n| 閉じる | `lib/conclude-issue.ts`、`src/adapters/github/sub-issue-report.ts:288` | `conclude-issue.ts:250-264` |\n| PR と git | `mcp/lib/github/pr-write.ts`、`git.ts`、`merge.ts` | `pr-write.ts:422`〜`:568`、`:816`〜`:844`、`git.ts:359-367` |\n\n- `publish_draft` の git push はノードの状態を読まないので、対象外になる見込みです。\n- `dispatchRunner`、集約、post-merge、merge の実行、resume-waiting の中は読んでいません。3-3b で済んでいる前提です。\n- `comments.ts`、`ending-comment.ts`、`node-snapshot.ts` は各まとまりで共有します。新しい関数の形が要る場合は、先にここで決めてください。\n\n</details>\n\n---\n_Tokens: 440699 total (436524 prompt + 4175 completion, 412688 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/53020865657) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8263005324,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T19:03:59Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "bf796a470d6b8cbfe0a08e1400cee3ec2660a9e1faefec8c729f01c0b55746d0",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
