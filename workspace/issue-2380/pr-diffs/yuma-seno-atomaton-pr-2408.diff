@@ -1,8 +1,8 @@
 diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
-index a4c4d3ac13..8abc4712d4 100644
+index ae7827f734..b07f0a1151 100644
 --- a/.github/atomaton/config.yaml
 +++ b/.github/atomaton/config.yaml
-@@ -59,9 +59,11 @@ checks:
+@@ -53,9 +53,11 @@ checks:
    # default branch's tree instead, where its relative paths are the released
    # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.
    jobs:
@@ -17,7 +17,7 @@ index a4c4d3ac13..8abc4712d4 100644
      - name: verify
        commands:
          # A script a check runs comes from `$ATOMATON_MACHINERY_ROOT`, the default
-@@ -78,7 +80,36 @@ checks:
+@@ -72,7 +74,36 @@ checks:
          # What `synth` wrote is what ships; a workflow GitHub rejects must fail here,
          # not after release.
          - '"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh"'
@@ -56,10 +56,10 @@ index a4c4d3ac13..8abc4712d4 100644
    # your_workflow: ci.yml
  
 diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
-index a5db558d18..d3de6537d6 100644
+index edb62bda5b..a128c394d8 100644
 --- a/src/adapters/actions/dispatch.ts
 +++ b/src/adapters/actions/dispatch.ts
-@@ -57,6 +57,7 @@ import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
+@@ -58,6 +58,7 @@ import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
  import type { RequestClaim } from "../../domain/work/thread.ts";
  import { handoverRecordBody } from "../github/handover-record.ts";
  import { closeAsk, type Closing } from "../github/removed-comment.ts";
@@ -67,7 +67,7 @@ index a5db558d18..d3de6537d6 100644
  
  /**
   * The reusable workflow every agent run enters through.
-@@ -984,7 +985,7 @@ function refuseOutstandingRequest(
+@@ -981,7 +982,7 @@ function refuseOutstandingRequest(
      const delay = delays[attempt];
      if (delay === undefined) break;
      log(`${d.context}: the dispatch marker on #${d.number} is not visible yet; waiting ${delay}ms and reading again`);
@@ -76,7 +76,7 @@ index a5db558d18..d3de6537d6 100644
    }
  
    if (check === undefined || !check.markerVisible) {
-@@ -1229,7 +1230,7 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
+@@ -1224,7 +1225,7 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
        `${d.context}: the comment this dispatch answers on #${d.number} is not visible yet; ` +
          `waiting ${delay}ms and reading again`,
      );
@@ -86,18 +86,18 @@ index a5db558d18..d3de6537d6 100644
  
    if (read === undefined || (d.freshnessProbeId !== undefined && !read.probeVisible)) {
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index aaa626612f..33d7ca2bf3 100644
+index 9b5e00db45..d78bd13e69 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
-@@ -54,6 +54,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
+@@ -55,6 +55,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
  import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
  import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
  import { mentionPrefix } from "../domain/work/mention.ts";
 +import { pause } from "./runner/pause.ts";
+ import { leftFrozen } from "./github/freeze-gate.ts";
  
  /**
-  * The agent that was working on the parent issue, read from its own thread.
-@@ -337,7 +338,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+@@ -343,7 +344,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
      remaining = counted.remaining;
      if (opts.retry) {
        for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
@@ -106,29 +106,8 @@ index aaa626612f..33d7ca2bf3 100644
          // The wait is for a close GitHub has not shown yet. While every counted child
          // still reads open there is none, and a full count would read all of it again.
          if (counted.held === 0 && allStillOpen(opts.repo, counted.open)) continue;
-diff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts
-index 8a1dc39f4b..21fffa1760 100644
---- a/src/adapters/github/comments.ts
-+++ b/src/adapters/github/comments.ts
-@@ -31,6 +31,7 @@
-  * only want to post a comment were pulling that whole graph into their bundle.
-  */
- import { gh, ghRead, type RunResult } from "./gh.ts";
-+import { pause } from "../runner/pause.ts";
- 
- /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
- export function commentOn(repo: string, number: number | string, body: string): boolean {
-@@ -219,7 +220,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
-     }
-     const delay = READ_BACK_DELAYS_MS[attempt];
-     if (delay === undefined) break;
--    Bun.sleepSync(delay);
-+    pause(delay);
-   }
-   return {
-     code: 1,
 diff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts
-index d37c62468c..13d49671e1 100644
+index 089e428622..81972ca2a3 100644
 --- a/src/adapters/github/gh.ts
 +++ b/src/adapters/github/gh.ts
 @@ -31,6 +31,7 @@ import { GH_CALLS_FILE_ENV, ghCallLine, limitReadings } from "../../domain/recor
@@ -139,7 +118,7 @@ index d37c62468c..13d49671e1 100644
  
  export interface RunResult {
    code: number;
-@@ -383,7 +384,7 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
+@@ -465,7 +466,7 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
      console.error(
        `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
      );
@@ -148,7 +127,7 @@ index d37c62468c..13d49671e1 100644
      result = attempt();
    }
    return result;
-@@ -819,6 +820,6 @@ export function dispatchWorkflowRetrying(
+@@ -905,6 +906,6 @@ export function dispatchWorkflowRetrying(
        return { started: false, cause: call.error, attempts: attempt, rejection };
      }
      log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
@@ -177,6 +156,27 @@ index c26ce13ee7..0632ed7394 100644
      mergeState = readMergeState();
    }
    if (!mergeState.known) log(`WARN ${mergeState.why}`);
+diff --git a/src/adapters/github/ops/comment.ts b/src/adapters/github/ops/comment.ts
+index 01027a822e..6289c0a160 100644
+--- a/src/adapters/github/ops/comment.ts
++++ b/src/adapters/github/ops/comment.ts
+@@ -16,6 +16,7 @@
+  * which a caller has to mean.
+  */
+ import { gh, ghRead, type RunResult } from "../gh.ts";
++import { pause } from "../../runner/pause.ts";
+ 
+ /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
+ export function commentOn(repo: string | undefined, number: number | string, body: string): boolean {
+@@ -213,7 +214,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
+     }
+     const delay = READ_BACK_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+   return {
+     code: 1,
 diff --git a/src/adapters/runner/pause.test.ts b/src/adapters/runner/pause.test.ts
 new file mode 100644
 index 0000000000..9c90953668
@@ -243,18 +243,18 @@ index 0000000000..ff4d4323eb
 +  await Bun.sleep(capped(ms));
 +}
 diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
-index 9145e55e49..57bd556fd9 100644
+index 9ab8739eb4..dfcb180c1a 100644
 --- a/src/entrypoints/machinery/claim-turn.ts
 +++ b/src/entrypoints/machinery/claim-turn.ts
-@@ -132,6 +132,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+@@ -134,6 +134,7 @@ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
  import { closeAsk } from "../../adapters/github/removed-comment.ts";
  import { defineScript } from "./lib/script-ref.ts";
  import { writeStepOutput } from "./lib/step-output.ts";
 +import { pauseAsync } from "../../adapters/runner/pause.ts";
+ import { freezeMarkOn, freezeOn, freezeStopBody } from "../../adapters/github/freeze-gate.ts";
  
  export interface ClaimTurnArgs {
-   number: string | number;
-@@ -523,7 +524,7 @@ async function main(): Promise<void> {
+@@ -552,7 +553,7 @@ async function main(): Promise<void> {
        if (delay === undefined) {
          throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
        }
@@ -263,7 +263,7 @@ index 9145e55e49..57bd556fd9 100644
      }
    }
  
-@@ -609,7 +610,7 @@ async function main(): Promise<void> {
+@@ -640,7 +641,7 @@ async function main(): Promise<void> {
        }
        const delay = READ_DELAYS_MS[attempt];
        if (delay === undefined) break;
@@ -272,7 +272,7 @@ index 9145e55e49..57bd556fd9 100644
      }
      if (held === undefined) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
      if (!held) {
-@@ -656,7 +657,7 @@ async function main(): Promise<void> {
+@@ -687,7 +688,7 @@ async function main(): Promise<void> {
      }
      const delay = READ_DELAYS_MS[attempt];
      if (delay === undefined) break;
@@ -282,7 +282,7 @@ index 9145e55e49..57bd556fd9 100644
    if (!visible) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
  
 diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
-index 33c8201aa9..724a22e9cb 100644
+index 691c46cccb..cfbe77414a 100644
 --- a/src/entrypoints/machinery/dispatch-agent.ts
 +++ b/src/entrypoints/machinery/dispatch-agent.ts
 @@ -58,6 +58,7 @@ import { defineScript } from "./lib/script-ref.ts";
@@ -303,18 +303,18 @@ index 33c8201aa9..724a22e9cb 100644
  }
  
 diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
-index e0e6ee9c25..2e8a539e48 100644
+index 60fad9fa9d..7d6e3bb8e1 100644
 --- a/src/entrypoints/machinery/lib/turn-labels.ts
 +++ b/src/entrypoints/machinery/lib/turn-labels.ts
-@@ -91,6 +91,7 @@ import { getLabel } from "../../../adapters/runner/config.ts";
+@@ -76,6 +76,7 @@ import { getLabel } from "../../../adapters/runner/config.ts";
  import { readTargetState } from "../../../adapters/github/target-state.ts";
  import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
  import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
 +import { pause } from "../../../adapters/runner/pause.ts";
+ import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
  
  /**
-  * How long the read-back waits, before each further attempt, for the move to be
-@@ -286,7 +287,7 @@ export function applyTurnLabels(
+@@ -236,7 +237,7 @@ export function applyTurnLabels(
      const delay = VERIFY_DELAYS_MS[attempt];
      if (delay === undefined) break;
      console.error(`::warning::${why}; trying the move again`);
@@ -324,11 +324,11 @@ index e0e6ee9c25..2e8a539e48 100644
  
    // Somebody has to be told: the node is left wearing a state no reader can act on,
 diff --git a/src/entrypoints/machinery/save-agent-session.ts b/src/entrypoints/machinery/save-agent-session.ts
-index c94eee46e7..eb05c359db 100644
+index 2fba8917cf..1034527e01 100644
 --- a/src/entrypoints/machinery/save-agent-session.ts
 +++ b/src/entrypoints/machinery/save-agent-session.ts
 @@ -38,6 +38,7 @@ import { ghRead } from "../../adapters/github/gh.ts";
- import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+ import { SESSION_UNSAVED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
  import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
  import { defineScript } from "./lib/script-ref.ts";
 +import { pause } from "../../adapters/runner/pause.ts";
@@ -345,7 +345,7 @@ index c94eee46e7..eb05c359db 100644
    throw new Error(
      `the notice that this run's session was not saved (comment ${commentId} on #${number}) did not read back after ${READ_DELAYS_MS.length + 1} reads. Check whether the comment exists; the session is not saved`,
 diff --git a/src/entrypoints/machinery/testing/fake-gh-env.ts b/src/entrypoints/machinery/testing/fake-gh-env.ts
-index a7c9d76a45..a09b553130 100644
+index 9158e83ba8..6c68213db6 100644
 --- a/src/entrypoints/machinery/testing/fake-gh-env.ts
 +++ b/src/entrypoints/machinery/testing/fake-gh-env.ts
 @@ -40,6 +40,7 @@
@@ -370,9 +370,9 @@ index a7c9d76a45..a09b553130 100644
    logPath: string,
 +  pauseCapMs = "1",
  ): Record<string, string> {
-   return {
-     // Named, not resolved. See `ghCommand` in `adapters/github/gh.ts`: PATH cannot carry this on
-@@ -69,5 +72,10 @@ export function fakeGhEnv(
+   // Linux caps one environment variable at 131072 bytes, so rules near that go by file.
+   let responses = JSON.stringify(rules ?? []);
+@@ -76,6 +79,11 @@ export function fakeGhEnv(
      GH_TOKEN: "fake-gh-must-be-used",
      GITHUB_TOKEN: "fake-gh-must-be-used",
      GH_CONFIG_DIR: binDir,
@@ -383,8 +383,9 @@ index a7c9d76a45..a09b553130 100644
 +    [PAUSE_CAP_VAR]: pauseCapMs,
    };
  }
+ 
 diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
-index cfbee76342..b1d3bd5bd2 100644
+index a371613b46..c8443549f3 100644
 --- a/src/entrypoints/machinery/testing/harness.ts
 +++ b/src/entrypoints/machinery/testing/harness.ts
 @@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
@@ -395,7 +396,7 @@ index cfbee76342..b1d3bd5bd2 100644
  
  export interface FakeGhRule {
    /** Every one of these substrings must appear in at least one argv element for this rule to match. */
-@@ -207,7 +208,7 @@ export function runWithFakeGh(
+@@ -219,7 +220,7 @@ export function runWithFakeGh(
        env: {
          ...hermeticEnv(),
          ...opts.env,
@@ -541,10 +542,10 @@ index 0000000000..4a3fd69029
 +  chmodSync(hook, 0o755);
 +}
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index c67f2fcc59..ea78909fc7 100644
+index d2591cdfd6..ce5f1dc8ed 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
-@@ -209,6 +209,7 @@ import {
+@@ -212,6 +212,7 @@ import {
    pendingMirrorOutput,
    type CheckRunFields,
  } from "../../adapters/github/mirror-checks.ts";
@@ -552,7 +553,7 @@ index c67f2fcc59..ea78909fc7 100644
  
  export interface ValidatePullRequestArgs {
    repo: string;
-@@ -1167,7 +1168,10 @@ function runCiAndWait(
+@@ -1210,7 +1211,10 @@ function runCiAndWait(
    while (Date.now() < deadline) {
      // Capped at the time left, so the last read is not slept past the deadline.
      const interval = lateConclusionReads > 0 ? LATE_CONCLUSION_POLL_SECONDS : ownCiPollSeconds();
@@ -3571,32 +3572,30 @@ index 0000000000..e0ddc92b58
 +  });
 +});
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 36ef7f2288..4b132a978b 100644
+index 9c5a1a6953..f547b2f120 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -1,18 +1,12 @@
- import { describe, expect, test } from "bun:test";
- import { execFileSync, spawn } from "node:child_process";
--import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
+ import { execFileSync, spawn, spawnSync } from "node:child_process";
+ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
  import { tmpdir } from "node:os";
 -import { dirname, isAbsolute, join, relative } from "node:path";
 +import { dirname, join } from "node:path";
  import { pathToFileURL } from "node:url";
--// The servers are spawned with the ambient environment, and inside an Atomaton run that
--// includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
- import { hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
+ // The servers are spawned with the ambient environment, and inside an Atomaton run that
+ // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
+@@ -10,9 +10,6 @@ import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfi
  import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
  import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
--import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
+ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 -
 -const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 -import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
- import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
- import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { fakeGhEnv, rootPullReads } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
  import { readers } from "../../../adapters/github/thread.ts";
-@@ -21,21 +15,7 @@ import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
- import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+ import { turnEvents, runComing } from "../../../domain/work/thread.ts";
+@@ -20,21 +17,7 @@ import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
+ import { AWAITS_TAG, DISPATCH_TAG, HOLD_TAG, LAUNCH_GATE_TAG, ORIGIN_AGENT_TAG, TOOK_TAG, UNFINISHED_LIFTED_TAG, UNFINISHED_TAG, WAITING_ISSUE_TAG, proseOnly } from "../../../adapters/github/tags.ts";
  import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
  import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 -
@@ -3618,7 +3617,7 @@ index 36ef7f2288..4b132a978b 100644
  
  /**
   * The two answers the fake has to give a write that is VERIFIED (#1127).
-@@ -182,69 +162,6 @@ function ghCallsIn(ghLog: string): Record<string, number> {
+@@ -182,69 +165,6 @@ function ghCallsIn(ghLog: string): Record<string, number> {
    return counts;
  }
  
@@ -3688,7 +3687,7 @@ index 36ef7f2288..4b132a978b 100644
  /**
   * Git's answer as the bytes git wrote.
   *
-@@ -256,24 +173,6 @@ function gitBytes(cwd: string, ...args: string[]): Buffer {
+@@ -256,24 +176,6 @@ function gitBytes(cwd: string, ...args: string[]): Buffer {
    return execFileSync("git", args, { cwd });
  }
  
@@ -3713,7 +3712,7 @@ index 36ef7f2288..4b132a978b 100644
  function advanceRemote(seed: string): string {
    writeFileSync(join(seed, "value.txt"), "two\n");
    git(seed, "add", "value.txt");
-@@ -301,26 +200,6 @@ function machineryRootWithAgents(names: string[]): string {
+@@ -301,26 +203,6 @@ function machineryRootWithAgents(names: string[]): string {
    return root;
  }
  
@@ -3740,7 +3739,7 @@ index 36ef7f2288..4b132a978b 100644
  /**
   * A repository with a base branch and a work branch cut from it, which is the shape
   * `merge_base_into_branch` exists for: `main` moves, and `atomaton/issue-1` has to take
-@@ -6396,7 +6275,6 @@ describe("mcp/github.ts", () => {
+@@ -6509,7 +6391,6 @@ describe("mcp/github.ts", () => {
        }
      }, 30_000);
  
@@ -3748,7 +3747,7 @@ index 36ef7f2288..4b132a978b 100644
      test("merge_pr says the branch remains when deleting it fails, and the merge stands", async () => {
        const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-delete-fails-"));
        const ghLog = join(dir, "gh.log");
-@@ -6483,7 +6361,6 @@ describe("mcp/github.ts", () => {
+@@ -6597,7 +6478,6 @@ describe("mcp/github.ts", () => {
        }
      }, 30_000);
  
@@ -3756,7 +3755,7 @@ index 36ef7f2288..4b132a978b 100644
      /**
       * The other half of #1054, on the path `merge_pr` owns.
       *
-@@ -7482,233 +7359,6 @@ describe("mcp/github.ts", () => {
+@@ -7600,233 +7480,6 @@ describe("mcp/github.ts", () => {
  
  });
  
@@ -3990,11 +3989,10 @@ index 36ef7f2288..4b132a978b 100644
  describe("mcp/atomaton.ts", () => {
    test("initialize returns server info", async () => {
      const r = await sendRequest("atomaton.ts", {
-@@ -9186,2762 +8836,3 @@ describe("mcp/atomaton.ts", () => {
-     }
+@@ -9659,2765 +9312,6 @@ describe("mcp/atomaton.ts", () => {
    }, 30000);
  });
--
+ 
 -/**
 - * The delegate server, which is one program behind two entries and offers one tool
 - * per folder its roster key names.
@@ -6753,6 +6751,10 @@ index 36ef7f2288..4b132a978b 100644
 -    });
 -  });
 -});
+-
+ /**
+  * A sub-issue returned unfinished (#2434): #5, under #3, needs #20. The parent learns of
+  * it and cannot be concluded over it.
 diff --git a/tests/contract/pause-cap.test.ts b/tests/contract/pause-cap.test.ts
 new file mode 100644
 index 0000000000..1d4ffb3dbb
@@ -6801,392 +6803,420 @@ index caf5d89fd9..b06cde20e7 100644
  /** A git push spelled as an argv element (`gitRun("push", …)`) or in a shell string (`git push`). */
 diff --git a/tests/test-timings.json b/tests/test-timings.json
 new file mode 100644
-index 0000000000..e7ada091fd
+index 0000000000..049f03a83d
 --- /dev/null
 +++ b/tests/test-timings.json
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,413 @@
 +{
 +  "version": 1,
 +  "files": {
-+    "src/entrypoints/machinery/patrol-turns.test.ts": 64201,
-+    "src/entrypoints/tools/mcp/mcp.test.ts": 62911,
-+    "src/entrypoints/tools/mcp/mcp-servers.test.ts": 41212,
-+    "src/adapters/github/merge-signals.test.ts": 39354,
-+    "src/entrypoints/machinery/validate-pull-request.test.ts": 25011,
-+    "tests/contract/test-hermetic-env.test.ts": 13711,
-+    "src/entrypoints/machinery/request-path.test.ts": 12462,
-+    "src/entrypoints/machinery/reconcile-run-ending.test.ts": 12403,
-+    "src/entrypoints/machinery/update-atomaton.test.ts": 10079,
-+    "src/entrypoints/machinery/patrol-lost-wake.test.ts": 9750,
-+    "src/entrypoints/machinery/request-stop.test.ts": 8889,
-+    "src/entrypoints/tools/mcp/shell-orphan.test.ts": 8338,
-+    "src/entrypoints/machinery/post-result-comment.test.ts": 7921,
-+    "src/entrypoints/machinery/lib/atoma-launch.test.ts": 7713,
-+    "src/adapters/actions/dispatch.test.ts": 7673,
-+    "src/entrypoints/machinery/write-issue-tree-dashboard.test.ts": 7315,
-+    "src/entrypoints/machinery/guard-comment-during-run.test.ts": 5886,
-+    "tests/contract/attachments-publish.test.ts": 5807,
-+    "src/entrypoints/machinery/expire-checks-wait.test.ts": 5325,
-+    "src/entrypoints/machinery/manage-turn-labels.test.ts": 4973,
-+    "src/adapters/aggregation.test.ts": 4689,
-+    "src/adapters/github/branch-reads.test.ts": 4462,
-+    "src/entrypoints/machinery/stop-on-close.test.ts": 4296,
-+    "src/adapters/github/node-lock.test.ts": 4273,
-+    "src/entrypoints/machinery/turn-label-exits.test.ts": 4054,
-+    "src/entrypoints/machinery/claim-turn.test.ts": 3701,
-+    "src/entrypoints/machinery/dispatch-agent.test.ts": 3665,
-+    "src/entrypoints/machinery/resume-subtree-tree.test.ts": 3213,
-+    "src/entrypoints/machinery/notify-new-release.test.ts": 3201,
-+    "src/entrypoints/machinery/decide-turn-ending.test.ts": 3098,
-+    "src/adapters/github/merge-execution.test.ts": 2900,
-+    "src/adapters/actions/dispatch-working-children.test.ts": 2881,
-+    "src/entrypoints/machinery/rescue-work-tree.test.ts": 2828,
-+    "tests/contract/base-edit.test.ts": 2781,
-+    "src/entrypoints/tools/hooks/shell-guard.test.ts": 2759,
-+    "src/entrypoints/machinery/lib/atomaton-data-commit.test.ts": 2724,
-+    "src/adapters/adapters.test.ts": 2471,
-+    "src/entrypoints/machinery/dispatch-busy.test.ts": 2283,
-+    "tests/contract/test-builds-first.test.ts": 2229,
-+    "tests/contract/synth-determinism.test.ts": 2115,
-+    "src/adapters/github/branch-rules.test.ts": 2029,
-+    "src/entrypoints/machinery/resume-waiting-issue.test.ts": 1817,
-+    "src/entrypoints/machinery/close-with-remove-branch.test.ts": 1775,
-+    "src/entrypoints/local/update.test.ts": 1753,
-+    "src/adapters/github/work-tree.test.ts": 1701,
-+    "src/entrypoints/machinery/lib/atomaton-data.test.ts": 1625,
-+    "src/entrypoints/machinery/patrol-runner-health.test.ts": 1620,
-+    "src/entrypoints/machinery/dispatch-post-merge.test.ts": 1583,
-+    "src/adapters/github/thread.test.ts": 1377,
-+    "src/entrypoints/machinery/config-failure-modes.test.ts": 1360,
-+    "src/entrypoints/machinery/fetch-events.test.ts": 1348,
-+    "src/entrypoints/machinery/report-pre-claim-failure.test.ts": 1315,
-+    "src/entrypoints/machinery/verify-update-overwrite.test.ts": 1311,
-+    "src/adapters/actions/dispatch-targets.test.ts": 1293,
-+    "src/entrypoints/machinery/notify-limit-reached.test.ts": 1231,
-+    "src/entrypoints/machinery/resolve-entry-agent.test.ts": 1120,
-+    "src/entrypoints/machinery/resolve-issue-branch.test.ts": 1115,
-+    "tests/contract/stop-watch-since.test.ts": 1114,
-+    "tests/contract/dispatch-sites.test.ts": 1113,
-+    "src/entrypoints/machinery/auto-merge.test.ts": 1081,
-+    "src/entrypoints/machinery/checkout-branch.test.ts": 1021,
-+    "src/entrypoints/tools/lib/conclude-issue.calls.test.ts": 995,
-+    "src/entrypoints/machinery/manage-dispatch-loop.test.ts": 960,
-+    "src/entrypoints/machinery/plan-deploy.test.ts": 954,
-+    "src/entrypoints/machinery/report-cancelled-run.test.ts": 893,
-+    "src/entrypoints/machinery/lib/update-follow-up.test.ts": 885,
-+    "tests/contract/dist-permissions.test.ts": 883,
-+    "src/entrypoints/machinery/parse-comment-command.test.ts": 868,
-+    "src/entrypoints/machinery/decide-reask.test.ts": 838,
-+    "src/entrypoints/machinery/stop-on-pr-close.test.ts": 819,
-+    "src/adapters/github/removed-comment.test.ts": 782,
-+    "tests/contract/tool-schema-patterns.test.ts": 781,
-+    "src/adapters/github/run-status.test.ts": 775,
-+    "src/adapters/actions/workflow-change-notice.test.ts": 772,
-+    "src/entrypoints/machinery/validate-deliverable.test.ts": 748,
-+    "tests/contract/downstream-tree.test.ts": 738,
-+    "src/entrypoints/machinery/dispatch-pr-validation.test.ts": 690,
-+    "src/entrypoints/machinery/record-gh-calls.test.ts": 661,
-+    "src/entrypoints/machinery/lib/merge-queue-ports.test.ts": 595,
-+    "src/adapters/github/gh-counting.test.ts": 588,
-+    "src/entrypoints/machinery/lib/thread-standing.test.ts": 529,
-+    "src/entrypoints/machinery/prune-atomaton-data.test.ts": 495,
-+    "src/entrypoints/machinery/resolve-pr-branch.test.ts": 491,
-+    "src/adapters/github/agent-on-issue.test.ts": 469,
-+    "tests/contract/publish-release.test.ts": 460,
-+    "src/entrypoints/machinery/dispatch-new-tags.test.ts": 444,
-+    "src/entrypoints/machinery/resume-subtree.test.ts": 414,
-+    "src/entrypoints/machinery/read-run-ending.test.ts": 408,
-+    "src/entrypoints/machinery/ask-again.test.ts": 400,
-+    "src/adapters/github/sub-issue-report.test.ts": 368,
-+    "src/entrypoints/machinery/post-loop-limit-notice.test.ts": 348,
-+    "src/adapters/github/pull-request.test.ts": 334,
-+    "tests/contract/delegate-live-tools.test.ts": 333,
-+    "tests/contract/generated-workflows.test.ts": 325,
-+    "tests/contract/provider-credential-check.test.ts": 313,
-+    "src/entrypoints/machinery/dispatch-deploy-entry.test.ts": 312,
-+    "src/workflows/actions/atoma-cli.test.ts": 311,
-+    "src/entrypoints/machinery/guard-command-on-closed.test.ts": 308,
-+    "src/entrypoints/machinery/lib/open-pull-request.test.ts": 296,
-+    "src/adapters/github/gh.test.ts": 285,
-+    "tests/contract/release.test.ts": 272,
-+    "src/entrypoints/machinery/dispatch-if-siblings-done.test.ts": 270,
-+    "src/entrypoints/machinery/report-config-findings.test.ts": 270,
-+    "src/adapters/mcp/mcp-tool.test.ts": 261,
-+    "src/entrypoints/tools/mcp/lib/github/family.test.ts": 260,
-+    "src/adapters/github/issue-index.test.ts": 235,
-+    "src/entrypoints/machinery/aggregate-sub-issues.test.ts": 222,
-+    "src/entrypoints/machinery/lib/overwritten-paths.test.ts": 214,
-+    "src/entrypoints/machinery/save-agent-session.test.ts": 214,
-+    "src/adapters/github/repo-slug.test.ts": 204,
-+    "src/entrypoints/machinery/reopen-if-branch-remains.test.ts": 203,
-+    "src/entrypoints/machinery/scan-secrets.test.ts": 203,
-+    "src/adapters/actions/dispatch-cd.test.ts": 201,
-+    "src/entrypoints/machinery/watch-for-stop.test.ts": 201,
-+    "src/entrypoints/machinery/lib/follow-up-issue.test.ts": 186,
-+    "src/entrypoints/machinery/verify-followed-definitions.test.ts": 183,
-+    "src/entrypoints/machinery/log-rate-limit.test.ts": 178,
-+    "src/adapters/github/gh-conditional.test.ts": 177,
-+    "src/entrypoints/machinery/signal-validation.test.ts": 171,
-+    "src/entrypoints/machinery/resolve-notify.test.ts": 163,
-+    "src/entrypoints/machinery/read-secret-names.test.ts": 162,
-+    "src/entrypoints/machinery/report-validation-failure.test.ts": 160,
-+    "src/adapters/github/duplicate-issue.test.ts": 154,
-+    "src/entrypoints/machinery/read-callees.test.ts": 147,
-+    "src/entrypoints/machinery/check-sub-issue-closure.test.ts": 143,
-+    "tests/contract/verify-release-archive.test.ts": 143,
-+    "src/adapters/github/issue-comments.test.ts": 138,
-+    "src/adapters/github/participants.test.ts": 134,
-+    "src/entrypoints/machinery/run-environment-setup.test.ts": 133,
-+    "src/adapters/runner/config.test.ts": 128,
-+    "src/entrypoints/machinery/check-ending.test.ts": 127,
-+    "tests/contract/awaiting-checks.test.ts": 127,
-+    "src/entrypoints/machinery/resolve-resume-agent.test.ts": 125,
-+    "src/entrypoints/machinery/plan-environment-extras.test.ts": 124,
-+    "src/entrypoints/machinery/resolve-orchestrator-parent.test.ts": 112,
-+    "tests/contract/workflow-lint-script.test.ts": 110,
-+    "src/entrypoints/machinery/restore-agent-session.test.ts": 97,
-+    "src/entrypoints/machinery/summarize-run.test.ts": 95,
-+    "src/adapters/github/author-can-write.test.ts": 76,
-+    "src/entrypoints/machinery/reconcile-github-session.test.ts": 76,
-+    "src/entrypoints/machinery/clone-declared-repositories.test.ts": 71,
-+    "src/adapters/bookkeeping.test.ts": 70,
-+    "src/entrypoints/machinery/prune-rescue-branches.test.ts": 69,
-+    "src/workflows/actions/wave-fallback.test.ts": 63,
-+    "tests/contract/push-sites.test.ts": 62,
-+    "tests/contract/environment-setup.test.ts": 52,
-+    "tests/contract/machinery-root.test.ts": 52,
-+    "tests/contract/setup-bun.test.ts": 52,
-+    "tests/contract/attachments-fetch.test.ts": 50,
-+    "tests/contract/layering.test.ts": 50,
-+    "src/entrypoints/machinery/redact-stream.test.ts": 49,
-+    "tests/contract/adopter-terms.test.ts": 48,
-+    "tests/contract/gh-call-steps.test.ts": 47,
-+    "tests/contract/own-pipeline.test.ts": 46,
-+    "tests/contract/check-scripts.test.ts": 45,
-+    "tests/contract/merge-sites.test.ts": 45,
++    "src/entrypoints/machinery/patrol-turns.test.ts": 98092,
++    "src/entrypoints/tools/mcp/mcp.test.ts": 96392,
++    "src/entrypoints/tools/mcp/mcp-servers.test.ts": 40702,
++    "src/adapters/github/merge-signals.test.ts": 40064,
++    "src/entrypoints/machinery/validate-pull-request.test.ts": 39288,
++    "tests/contract/test-hermetic-env.test.ts": 25841,
++    "tests/contract/design-scripts.test.ts": 19454,
++    "src/entrypoints/machinery/reconcile-run-ending.test.ts": 17745,
++    "src/entrypoints/machinery/patrol-lost-wake.test.ts": 17025,
++    "src/entrypoints/machinery/request-path.test.ts": 15959,
++    "src/entrypoints/machinery/request-stop.test.ts": 13539,
++    "src/entrypoints/machinery/update-atomaton.test.ts": 13300,
++    "src/entrypoints/machinery/post-result-comment.test.ts": 11559,
++    "src/adapters/actions/dispatch.test.ts": 9860,
++    "src/entrypoints/machinery/guard-comment-during-run.test.ts": 8440,
++    "src/entrypoints/tools/mcp/shell-orphan.test.ts": 8316,
++    "src/entrypoints/machinery/claim-turn.test.ts": 7726,
++    "src/entrypoints/machinery/lib/atoma-launch.test.ts": 7690,
++    "src/entrypoints/machinery/expire-checks-wait.test.ts": 7657,
++    "src/adapters/aggregation.test.ts": 7635,
++    "src/entrypoints/machinery/write-issue-tree-dashboard.test.ts": 6835,
++    "src/entrypoints/machinery/unfreeze-tree.test.ts": 6253,
++    "src/entrypoints/machinery/manage-turn-labels.test.ts": 6135,
++    "src/entrypoints/machinery/stop-on-close.test.ts": 5996,
++    "src/entrypoints/machinery/update-definition-diff.test.ts": 5683,
++    "src/entrypoints/machinery/turn-label-exits.test.ts": 5156,
++    "tests/contract/attachments-publish.test.ts": 5142,
++    "src/entrypoints/machinery/dispatch-post-merge.test.ts": 4870,
++    "src/adapters/github/merge-execution.test.ts": 4718,
++    "src/entrypoints/machinery/dispatch-agent.test.ts": 4562,
++    "src/adapters/github/branch-reads.test.ts": 4489,
++    "src/entrypoints/machinery/resume-waiting-issue.test.ts": 4093,
++    "src/adapters/github/node-lock.test.ts": 3927,
++    "src/entrypoints/machinery/decide-turn-ending.test.ts": 3919,
++    "src/entrypoints/machinery/update-superseded.test.ts": 3883,
++    "src/adapters/actions/dispatch-working-children.test.ts": 3734,
++    "src/entrypoints/machinery/notify-new-release.test.ts": 3564,
++    "src/entrypoints/machinery/dispatch-busy.test.ts": 3419,
++    "tests/contract/base-edit.test.ts": 3139,
++    "src/entrypoints/machinery/close-with-remove-branch.test.ts": 2985,
++    "src/entrypoints/machinery/stop-close.test.ts": 2940,
++    "src/entrypoints/machinery/rescue-work-tree.test.ts": 2623,
++    "src/entrypoints/tools/hooks/shell-guard.test.ts": 2563,
++    "src/adapters/adapters.test.ts": 2480,
++    "src/entrypoints/local/update.test.ts": 2320,
++    "src/entrypoints/machinery/lib/atomaton-data-commit.test.ts": 2245,
++    "src/entrypoints/machinery/patrol-runner-health.test.ts": 2056,
++    "src/adapters/github/branch-rules.test.ts": 2025,
++    "tests/contract/test-builds-first.test.ts": 1958,
++    "src/entrypoints/machinery/auto-merge.test.ts": 1880,
++    "tests/contract/synth-determinism.test.ts": 1851,
++    "src/adapters/actions/dispatch-targets.test.ts": 1767,
++    "src/entrypoints/machinery/fetch-events.test.ts": 1713,
++    "src/entrypoints/machinery/verify-update-overwrite.test.ts": 1649,
++    "src/entrypoints/machinery/resolve-entry-agent.test.ts": 1591,
++    "src/entrypoints/machinery/report-cancelled-run.test.ts": 1549,
++    "src/adapters/github/thread.test.ts": 1460,
++    "src/entrypoints/machinery/report-pre-claim-failure.test.ts": 1447,
++    "src/adapters/github/work-tree.test.ts": 1423,
++    "src/entrypoints/tools/lib/conclude-issue.calls.test.ts": 1344,
++    "src/entrypoints/machinery/lib/atomaton-data.test.ts": 1317,
++    "src/entrypoints/machinery/notify-limit-reached.test.ts": 1310,
++    "src/entrypoints/machinery/resume-subtree-tree.test.ts": 1277,
++    "src/entrypoints/machinery/resolve-issue-branch.test.ts": 1225,
++    "tests/contract/stop-watch-since.test.ts": 1135,
++    "src/entrypoints/machinery/manage-dispatch-loop.test.ts": 1094,
++    "src/entrypoints/machinery/plan-deploy.test.ts": 1060,
++    "tests/contract/dispatch-sites.test.ts": 1049,
++    "src/entrypoints/machinery/parse-comment-command.test.ts": 970,
++    "src/entrypoints/machinery/decide-reask.test.ts": 952,
++    "src/adapters/actions/workflow-change-notice.test.ts": 944,
++    "src/entrypoints/machinery/checkout-branch.test.ts": 929,
++    "src/entrypoints/machinery/stop-on-pr-close.test.ts": 918,
++    "src/entrypoints/machinery/dispatch-pr-validation.test.ts": 830,
++    "src/entrypoints/machinery/freeze-guard.test.ts": 799,
++    "src/adapters/github/removed-comment.test.ts": 798,
++    "tests/contract/dist-permissions.test.ts": 773,
++    "src/adapters/github/run-status.test.ts": 758,
++    "src/entrypoints/machinery/lib/update-follow-up.test.ts": 744,
++    "src/entrypoints/machinery/post-loop-limit-notice.test.ts": 691,
++    "src/entrypoints/machinery/prune-atomaton-data.test.ts": 691,
++    "src/entrypoints/machinery/lib/merge-queue-ports.test.ts": 670,
++    "src/entrypoints/machinery/record-gh-calls.test.ts": 657,
++    "tests/contract/tool-schema-patterns.test.ts": 632,
++    "src/entrypoints/machinery/lib/thread-standing.test.ts": 577,
++    "src/entrypoints/machinery/resolve-pr-branch.test.ts": 564,
++    "src/entrypoints/machinery/read-run-ending.test.ts": 544,
++    "src/adapters/github/gh-counting.test.ts": 523,
++    "src/adapters/github/agent-on-issue.test.ts": 514,
++    "src/entrypoints/machinery/dispatch-new-tags.test.ts": 490,
++    "src/entrypoints/machinery/dispatch-if-siblings-done.test.ts": 475,
++    "src/adapters/github/busy-descendants.test.ts": 438,
++    "src/entrypoints/machinery/report-validation-failure.test.ts": 433,
++    "src/entrypoints/machinery/config-failure-modes.test.ts": 393,
++    "src/entrypoints/machinery/ask-again.test.ts": 358,
++    "tests/contract/publish-release.test.ts": 354,
++    "src/adapters/github/sub-issue-report.test.ts": 351,
++    "src/entrypoints/machinery/guard-command-on-closed.test.ts": 343,
++    "src/adapters/github/pull-request.test.ts": 342,
++    "src/entrypoints/machinery/report-config-findings.test.ts": 323,
++    "src/entrypoints/machinery/reopen-if-branch-remains.test.ts": 322,
++    "tests/contract/read-calls.test.ts": 315,
++    "src/entrypoints/machinery/freeze-tree.test.ts": 313,
++    "tests/contract/delegate-live-tools.test.ts": 310,
++    "src/entrypoints/machinery/prune-rescue-branches.test.ts": 303,
++    "src/workflows/actions/atoma-cli.test.ts": 299,
++    "tests/contract/generated-workflows.test.ts": 294,
++    "src/adapters/github/gh.test.ts": 278,
++    "src/entrypoints/machinery/aggregate-sub-issues.test.ts": 275,
++    "src/entrypoints/machinery/dispatch-deploy-entry.test.ts": 272,
++    "src/adapters/actions/dispatch-cd.test.ts": 259,
++    "src/adapters/mcp/mcp-tool.test.ts": 258,
++    "tests/contract/provider-credential-check.test.ts": 253,
++    "src/entrypoints/tools/mcp/lib/github/family.test.ts": 236,
++    "src/entrypoints/machinery/install-fonts.test.ts": 235,
++    "src/entrypoints/machinery/save-agent-session.test.ts": 234,
++    "src/entrypoints/machinery/watch-for-stop.test.ts": 218,
++    "src/adapters/github/issue-index.test.ts": 215,
++    "src/entrypoints/machinery/resume-subtree.test.ts": 215,
++    "src/entrypoints/machinery/lib/overwritten-paths.test.ts": 206,
++    "src/entrypoints/machinery/signal-validation.test.ts": 199,
++    "src/entrypoints/machinery/read-callees.test.ts": 192,
++    "src/entrypoints/machinery/check-sub-issue-closure.test.ts": 190,
++    "src/entrypoints/machinery/read-secret-names.test.ts": 189,
++    "tests/contract/downstream-tree.test.ts": 189,
++    "src/entrypoints/machinery/resolve-notify.test.ts": 187,
++    "tests/contract/release.test.ts": 184,
++    "src/adapters/github/hold-gate.test.ts": 179,
++    "src/adapters/github/repo-slug.test.ts": 176,
++    "src/adapters/github/participants.test.ts": 175,
++    "src/entrypoints/machinery/launch-gate.test.ts": 175,
++    "src/entrypoints/machinery/lib/follow-up-issue.test.ts": 174,
++    "src/entrypoints/machinery/scan-secrets.test.ts": 172,
++    "src/entrypoints/machinery/log-rate-limit.test.ts": 171,
++    "src/entrypoints/machinery/verify-followed-definitions.test.ts": 168,
++    "src/adapters/github/duplicate-issue.test.ts": 162,
++    "src/entrypoints/machinery/validate-deliverable.test.ts": 157,
++    "src/adapters/github/issue-comments.test.ts": 144,
++    "src/adapters/github/gh-conditional.test.ts": 143,
++    "tests/contract/awaiting-checks.test.ts": 137,
++    "src/adapters/runner/config.test.ts": 133,
++    "src/entrypoints/machinery/resolve-resume-agent.test.ts": 133,
++    "src/entrypoints/machinery/run-environment-setup.test.ts": 130,
++    "src/adapters/github/unfinished.test.ts": 127,
++    "src/entrypoints/machinery/plan-environment-extras.test.ts": 125,
++    "src/entrypoints/machinery/resolve-orchestrator-parent.test.ts": 118,
++    "src/entrypoints/machinery/check-ending.test.ts": 114,
++    "tests/contract/workflow-lint-script.test.ts": 109,
++    "src/adapters/github/author-can-write.test.ts": 100,
++    "tests/contract/issue-write-sites.test.ts": 95,
++    "src/entrypoints/machinery/reconcile-github-session.test.ts": 94,
++    "src/entrypoints/machinery/redact-stream.test.ts": 94,
++    "tests/contract/atoma-cli-cache.test.ts": 92,
++    "tests/contract/issue-close-sites.test.ts": 91,
++    "src/entrypoints/machinery/restore-agent-session.test.ts": 88,
++    "tests/contract/pr-find-create-sites.test.ts": 88,
++    "tests/contract/label-write-sites.test.ts": 85,
++    "src/entrypoints/machinery/summarize-run.test.ts": 84,
++    "tests/contract/verify-release-archive.test.ts": 82,
++    "src/entrypoints/machinery/post-notice-comment.test.ts": 79,
++    "src/adapters/bookkeeping.test.ts": 72,
++    "src/workflows/actions/wave-fallback.test.ts": 68,
++    "src/entrypoints/machinery/lib/open-pull-request.test.ts": 64,
++    "src/entrypoints/machinery/clone-declared-repositories.test.ts": 63,
++    "tests/contract/declared-commands.test.ts": 63,
++    "src/entrypoints/machinery/lib/definition-diff.test.ts": 61,
++    "tests/contract/merge-sites.test.ts": 51,
++    "tests/contract/push-sites.test.ts": 51,
++    "tests/contract/environment-setup.test.ts": 46,
 +    "src/entrypoints/machinery/inject-loop-continuation.test.ts": 43,
-+    "tests/contract/design-scripts.test.ts": 43,
-+    "tests/contract/ops-log-dispatch.test.ts": 39,
-+    "src/entrypoints/machinery/lib/git-read.test.ts": 37,
-+    "src/entrypoints/machinery/launch-gate-waiting.test.ts": 35,
-+    "tests/contract/bump-version.test.ts": 34,
-+    "src/entrypoints/machinery/write-credentials-file.test.ts": 33,
-+    "src/entrypoints/machinery/inject-callees-notice.test.ts": 32,
-+    "tests/contract/workflow-sources.test.ts": 32,
-+    "src/domain/record/metrics.test.ts": 31,
-+    "src/workflows/atomaton-runner.test.ts": 31,
-+    "src/entrypoints/machinery/inject-uncommitted-notice.test.ts": 30,
-+    "tests/contract/pause-cap.test.ts": 30,
-+    "tests/contract/reserved-names.test.ts": 28,
-+    "tests/contract/generated-workflow-syntax.test.ts": 27,
-+    "src/entrypoints/machinery/parse-pr-metadata.test.ts": 25,
-+    "src/entrypoints/machinery/inject-dispatcher-notice.test.ts": 24,
-+    "tests/contract/run-title-sites.test.ts": 24,
-+    "tests/contract/doc-links.test.ts": 23,
-+    "src/adapters/runner/models.test.ts": 20,
-+    "tests/contract/deployment-contract.test.ts": 19,
-+    "src/entrypoints/tools/mcp/lib/github/pr-diff.test.ts": 18,
-+    "tests/contract/hand-written-workflows.test.ts": 17,
-+    "src/domain/machinery/models-config.test.ts": 16,
++    "tests/contract/setup-bun.test.ts": 43,
++    "tests/contract/check-scripts.test.ts": 40,
++    "tests/contract/machinery-root.test.ts": 40,
++    "tests/contract/adopter-terms.test.ts": 37,
++    "src/workflows/atomaton-runner.test.ts": 36,
++    "tests/contract/layering.test.ts": 36,
++    "tests/contract/comment-write-sites.test.ts": 35,
++    "src/entrypoints/machinery/inject-uncommitted-notice.test.ts": 34,
++    "tests/contract/attachments-fetch.test.ts": 34,
++    "src/domain/record/metrics.test.ts": 32,
++    "tests/contract/own-pipeline.test.ts": 32,
++    "src/entrypoints/machinery/launch-gate-waiting.test.ts": 31,
++    "tests/contract/gh-call-steps.test.ts": 31,
++    "src/entrypoints/machinery/inject-callees-notice.test.ts": 29,
++    "src/entrypoints/machinery/write-credentials-file.test.ts": 28,
++    "src/entrypoints/tools/mcp/svg-tool.test.ts": 26,
++    "tests/contract/bump-version.test.ts": 26,
++    "tests/contract/ops-log-dispatch.test.ts": 26,
++    "tests/contract/deployment-contract.test.ts": 25,
++    "tests/contract/pause-cap.test.ts": 25,
++    "tests/contract/workflow-sources.test.ts": 25,
++    "tests/contract/generated-workflow-syntax.test.ts": 24,
++    "tests/contract/update-pr-final-verdict.test.ts": 24,
++    "tests/contract/write-imports.test.ts": 23,
++    "tests/contract/run-title-sites.test.ts": 22,
++    "src/entrypoints/machinery/lib/git-read.test.ts": 21,
++    "src/entrypoints/machinery/parse-pr-metadata.test.ts": 21,
++    "src/entrypoints/tools/mcp/lib/github/pr-diff.test.ts": 21,
++    "tests/contract/doc-links.test.ts": 21,
++    "src/entrypoints/machinery/inject-dispatcher-notice.test.ts": 20,
++    "src/adapters/runner/models.test.ts": 18,
 +    "src/adapters/github/branch-for-commit.test.ts": 15,
-+    "src/entrypoints/tools/mcp/svg-tool.test.ts": 15,
-+    "tests/contract/auto-merge-job.test.ts": 15,
-+    "tests/contract/job-timeouts.test.ts": 14,
++    "src/domain/machinery/models-config.test.ts": 15,
++    "src/entrypoints/machinery/fetch-fonts.test.ts": 15,
++    "src/domain/delivery/declared-jobs.test.ts": 14,
++    "src/entrypoints/tools/lib/hold-launch.test.ts": 13,
 +    "src/workflows/atomaton-check-signal.test.ts": 13,
-+    "tests/contract/config-contract.test.ts": 13,
-+    "tests/contract/generated-workflow-expressions.test.ts": 13,
-+    "tests/contract/merge-gate-targets.test.ts": 13,
-+    "src/domain/delivery/declared-jobs.test.ts": 12,
-+    "tests/contract/adoption-preflight.test.ts": 12,
-+    "tests/contract/generated-workflow-contexts.test.ts": 12,
-+    "tests/contract/gh-etag-dir.test.ts": 12,
++    "tests/contract/adoption-preflight.test.ts": 13,
++    "tests/contract/hand-written-workflows.test.ts": 13,
++    "tests/contract/job-timeouts.test.ts": 13,
++    "src/domain/work/patrol-sweep.test.ts": 12,
++    "src/entrypoints/machinery/write-metrics-report.test.ts": 12,
++    "tests/contract/manual-update-route.test.ts": 12,
 +    "tests/contract/pr-read-sites.test.ts": 12,
-+    "src/entrypoints/machinery/lib/pr-head-branch.test.ts": 11,
-+    "tests/contract/comment-read-sites.test.ts": 11,
-+    "tests/contract/config-parse-sites.test.ts": 11,
-+    "src/adapters/github/update-token.test.ts": 10,
-+    "src/entrypoints/machinery/collect-metrics.test.ts": 10,
-+    "src/domain/work/run-report.test.ts": 9,
-+    "src/entrypoints/tools/mcp/lib/fetch-body.test.ts": 9,
-+    "tests/contract/runs-on.test.ts": 9,
-+    "tests/contract/second-stage-definitions.test.ts": 9,
-+    "src/domain/record/issue-tree-dashboard.test.ts": 8,
-+    "src/domain/work/patrol-sweep.test.ts": 8,
++    "tests/contract/reserved-names.test.ts": 12,
++    "tests/contract/auto-merge-job.test.ts": 11,
++    "tests/contract/generated-workflow-expressions.test.ts": 11,
++    "tests/contract/merge-gate-targets.test.ts": 11,
++    "tests/contract/tools-yaml.test.ts": 11,
++    "src/domain/record/issue-tree-dashboard.test.ts": 10,
++    "tests/contract/config-parse-sites.test.ts": 10,
++    "tests/contract/generated-workflow-contexts.test.ts": 10,
++    "tests/contract/second-stage-definitions.test.ts": 10,
++    "src/adapters/github/update-token.test.ts": 9,
++    "src/entrypoints/machinery/collect-metrics.test.ts": 9,
++    "src/entrypoints/machinery/lib/pr-head-branch.test.ts": 9,
++    "src/entrypoints/machinery/merge-queue.test.ts": 9,
++    "src/entrypoints/machinery/release-verify-entry.test.ts": 9,
++    "tests/contract/gh-etag-dir.test.ts": 9,
++    "src/domain/work/run-report.test.ts": 8,
 +    "src/domain/work/thread.test.ts": 8,
-+    "src/domain/work/turn-labels.test.ts": 8,
-+    "src/entrypoints/machinery/merge-queue.test.ts": 8,
++    "src/entrypoints/tools/mcp/lib/fetch-body.test.ts": 8,
++    "tests/contract/comment-read-sites.test.ts": 8,
++    "tests/contract/config-contract.test.ts": 8,
 +    "tests/contract/green-run-ending.test.ts": 8,
-+    "tests/contract/tools-yaml.test.ts": 8,
-+    "tests/contract/update-pr-final-verdict.test.ts": 8,
 +    "src/adapters/github/tags.test.ts": 7,
 +    "src/domain/delivery/deliverable-integrity.test.ts": 7,
 +    "src/domain/delivery/merge-readiness.test.ts": 7,
 +    "src/domain/machinery/tools-file.test.ts": 7,
-+    "src/entrypoints/machinery/lib/definition-diff.test.ts": 7,
-+    "src/entrypoints/machinery/lib/update-apply.test.ts": 7,
-+    "tests/contract/skill-catalog.test.ts": 7,
-+    "src/domain/delivery/standing-verdict.test.ts": 6,
++    "src/domain/work/turn.test.ts": 7,
++    "src/shared/code-search.test.ts": 7,
 +    "src/domain/record/gh-calls.test.ts": 6,
-+    "src/entrypoints/machinery/launch-gate.test.ts": 6,
-+    "tests/contract/limit-notice.test.ts": 6,
-+    "src/adapters/github/link-history.test.ts": 5,
++    "src/entrypoints/machinery/lib/update-apply.test.ts": 6,
++    "tests/contract/runs-on.test.ts": 6,
 +    "src/adapters/github/turn-comment.test.ts": 5,
-+    "src/domain/work/pr-validation.test.ts": 5,
-+    "src/domain/work/thread-standing.test.ts": 5,
-+    "src/entrypoints/machinery/release-verify-entry.test.ts": 5,
-+    "src/entrypoints/machinery/write-metrics-report.test.ts": 5,
++    "src/domain/delivery/standing-verdict.test.ts": 5,
++    "src/domain/machinery/effective-tools.test.ts": 5,
++    "src/domain/work/run-record.test.ts": 5,
++    "src/domain/work/turn-labels.test.ts": 5,
 +    "src/entrypoints/tools/lib/harden.test.ts": 5,
-+    "tests/contract/security-audit.test.ts": 5,
-+    "src/domain/delivery/deploy-jobs.test.ts": 4,
++    "tests/contract/limit-notice.test.ts": 5,
++    "tests/contract/skill-catalog.test.ts": 5,
++    "src/adapters/github/link-cleanup.test.ts": 4,
++    "src/adapters/github/link-history.test.ts": 4,
++    "src/domain/record/issue-tree-dashboard-data.test.ts": 4,
 +    "src/domain/record/metric-records.test.ts": 4,
-+    "src/domain/work/run-record.test.ts": 4,
-+    "src/domain/work/turn-standing.test.ts": 4,
-+    "tests/contract/agent-definitions.test.ts": 4,
-+    "tests/contract/post-merge-reinvoke.test.ts": 4,
++    "src/domain/work/closed-target.test.ts": 4,
++    "src/domain/work/pr-validation.test.ts": 4,
++    "src/domain/work/thread-standing.test.ts": 4,
++    "tests/contract/script-refs.test.ts": 4,
 +    "tests/contract/server-reports.test.ts": 4,
-+    "src/adapters/github/link-cleanup.test.ts": 3,
-+    "src/domain/delivery/workflow-load.test.ts": 3,
++    "src/adapters/github/merge-queue-thread.test.ts": 3,
++    "src/domain/delivery/api-usage.test.ts": 3,
++    "src/domain/delivery/deploy-jobs.test.ts": 3,
 +    "src/domain/machinery/delegates.test.ts": 3,
-+    "src/domain/machinery/update-follow-up.test.ts": 3,
 +    "src/domain/record/collect.test.ts": 3,
-+    "src/domain/record/issue-tree-dashboard-data.test.ts": 3,
 +    "src/domain/record/issue-tree-dashboard-state.test.ts": 3,
-+    "src/domain/work/closed-target.test.ts": 3,
-+    "src/domain/work/comment-command.test.ts": 3,
 +    "src/domain/work/ending-calls.test.ts": 3,
-+    "src/domain/work/handback.test.ts": 3,
-+    "src/domain/work/request.test.ts": 3,
-+    "src/domain/work/stale-lock.test.ts": 3,
-+    "src/domain/work/turn.test.ts": 3,
++    "src/domain/work/handover.test.ts": 3,
++    "src/domain/work/reask-decision.test.ts": 3,
++    "src/domain/work/tree-hold.test.ts": 3,
++    "src/domain/work/turn-standing.test.ts": 3,
++    "src/domain/work/unattended-pull-request.test.ts": 3,
++    "src/entrypoints/machinery/lib/agent-env.test.ts": 3,
 +    "src/entrypoints/machinery/lib/publish-matrix.test.ts": 3,
 +    "src/shared/bm25.test.ts": 3,
-+    "src/shared/code-search.test.ts": 3,
-+    "tests/contract/cancelled-run.test.ts": 3,
-+    "tests/contract/deployed-config.test.ts": 3,
++    "tests/contract/agent-definitions.test.ts": 3,
++    "tests/contract/fetch-steps.test.ts": 3,
 +    "tests/contract/live-tools-check.test.ts": 3,
-+    "tests/contract/pre-claim-failure.test.ts": 3,
-+    "tests/contract/script-refs.test.ts": 3,
++    "tests/contract/post-merge-reinvoke.test.ts": 3,
++    "tests/contract/security-audit.test.ts": 3,
++    "src/adapters/github/merged-node.test.ts": 2,
 +    "src/adapters/github/request-thread.test.ts": 2,
 +    "src/adapters/runner/agent-definitions.test.ts": 2,
-+    "src/adapters/runner/deliverable-facts.test.ts": 2,
-+    "src/domain/delivery/api-usage.test.ts": 2,
 +    "src/domain/delivery/merge-gates.test.ts": 2,
 +    "src/domain/delivery/merge-queue.test.ts": 2,
-+    "src/domain/delivery/runner-health.test.ts": 2,
-+    "src/domain/machinery/atomaton-data-pruning.test.ts": 2,
++    "src/domain/delivery/path-patterns.test.ts": 2,
++    "src/domain/delivery/workflow-load.test.ts": 2,
 +    "src/domain/machinery/final-verdict.test.ts": 2,
 +    "src/domain/machinery/machinery-code.test.ts": 2,
 +    "src/domain/machinery/shipped-servers.test.ts": 2,
-+    "src/domain/machinery/tool-traversal.test.ts": 2,
-+    "src/domain/machinery/update-plan.test.ts": 2,
-+    "src/domain/work/comment-body.test.ts": 2,
-+    "src/domain/work/environment-reload.test.ts": 2,
++    "src/domain/machinery/update-follow-up.test.ts": 2,
++    "src/domain/record/tool-trouble.test.ts": 2,
++    "src/domain/work/close-readiness.test.ts": 2,
++    "src/domain/work/comment-command.test.ts": 2,
++    "src/domain/work/handback.test.ts": 2,
 +    "src/domain/work/handoff.test.ts": 2,
-+    "src/domain/work/handover.test.ts": 2,
-+    "src/domain/work/issue-links.test.ts": 2,
-+    "src/domain/work/launch-gate.test.ts": 2,
-+    "src/domain/work/mention.test.ts": 2,
-+    "src/domain/work/reask-decision.test.ts": 2,
-+    "src/domain/work/search-streak.test.ts": 2,
-+    "src/entrypoints/machinery/lib/conflict-markers.test.ts": 2,
-+    "src/entrypoints/machinery/lib/diff-truncation.test.ts": 2,
++    "src/domain/work/stale-lock.test.ts": 2,
++    "src/domain/work/unfreeze.test.ts": 2,
++    "src/domain/work/work-tree.test.ts": 2,
++    "src/entrypoints/machinery/lib/font-files.test.ts": 2,
 +    "src/entrypoints/machinery/lib/handoff-validation.test.ts": 2,
-+    "src/entrypoints/machinery/lib/release-files.test.ts": 2,
 +    "src/entrypoints/machinery/lib/zip-read.test.ts": 2,
-+    "src/entrypoints/tools/lib/hold-launch.test.ts": 2,
-+    "src/shared/tool-output.test.ts": 2,
-+    "src/workflows/actions/script-call.test.ts": 2,
++    "src/entrypoints/machinery/notify-pr-rejected.test.ts": 2,
++    "tests/contract/cancelled-run.test.ts": 2,
 +    "tests/contract/chain-continues.test.ts": 2,
-+    "tests/contract/config-paths.test.ts": 2,
++    "tests/contract/delegate-tool-sets.test.ts": 2,
 +    "tests/contract/delegate-yaml.test.ts": 2,
++    "tests/contract/deployed-config.test.ts": 2,
 +    "tests/contract/exact-tool-sets.test.ts": 2,
++    "tests/contract/freeze-gates.test.ts": 2,
 +    "tests/contract/hardened-servers.test.ts": 2,
-+    "tests/contract/manual-update-route.test.ts": 2,
-+    "tests/contract/new-release-notice.test.ts": 2,
 +    "tests/contract/parked-turn.test.ts": 2,
++    "tests/contract/pre-claim-failure.test.ts": 2,
 +    "tests/contract/refused-ending.test.ts": 2,
 +    "tests/contract/reload-runner.test.ts": 2,
 +    "tests/contract/runner-preflight-and-warnings.test.ts": 2,
 +    "tests/contract/turn-labels.test.ts": 2,
 +    "src/adapters/github/branch-names.test.ts": 1,
 +    "src/adapters/github/gh-call-file.test.ts": 1,
-+    "src/adapters/github/merge-queue-thread.test.ts": 1,
-+    "src/adapters/github/merged-node.test.ts": 1,
 +    "src/adapters/github/run-verdict.test.ts": 1,
 +    "src/adapters/mcp/mcp-report.test.ts": 1,
-+    "src/adapters/runner/pause.test.ts": 1,
++    "src/adapters/runner/deliverable-facts.test.ts": 1,
 +    "src/domain/delivery/auto-merge.test.ts": 1,
-+    "src/domain/delivery/check-jobs.test.ts": 1,
-+    "src/domain/delivery/path-patterns.test.ts": 1,
++    "src/domain/delivery/runner-health.test.ts": 1,
 +    "src/domain/delivery/runner-label.test.ts": 1,
 +    "src/domain/delivery/wave-plan.test.ts": 1,
 +    "src/domain/delivery/workflow-expressions.test.ts": 1,
 +    "src/domain/machinery/abandoned-files.test.ts": 1,
++    "src/domain/machinery/agent-fonts.test.ts": 1,
++    "src/domain/machinery/atomaton-data-pruning.test.ts": 1,
 +    "src/domain/machinery/code-corpus.test.ts": 1,
 +    "src/domain/machinery/declared-repositories.test.ts": 1,
-+    "src/domain/machinery/effective-tools.test.ts": 1,
-+    "src/domain/machinery/refused-paths.test.ts": 1,
++    "src/domain/machinery/generated-file-hint.test.ts": 1,
++    "src/domain/machinery/release-manifest.test.ts": 1,
++    "src/domain/machinery/tool-hardening.test.ts": 1,
++    "src/domain/machinery/tool-traversal.test.ts": 1,
++    "src/domain/machinery/update-plan.test.ts": 1,
 +    "src/domain/record/closing-report.test.ts": 1,
 +    "src/domain/record/token-line.test.ts": 1,
 +    "src/domain/record/tool-tally.test.ts": 1,
-+    "src/domain/record/tool-trouble.test.ts": 1,
-+    "src/domain/work/close-readiness.test.ts": 1,
++    "src/domain/work/addressee.test.ts": 1,
 +    "src/domain/work/close-request.test.ts": 1,
++    "src/domain/work/comment-body.test.ts": 1,
 +    "src/domain/work/comment-range.test.ts": 1,
 +    "src/domain/work/completion-mention.test.ts": 1,
 +    "src/domain/work/effective-parent.test.ts": 1,
++    "src/domain/work/environment-reload.test.ts": 1,
 +    "src/domain/work/filed-issue.test.ts": 1,
-+    "src/domain/work/issue-branch.test.ts": 1,
++    "src/domain/work/issue-links.test.ts": 1,
++    "src/domain/work/launch-gate.test.ts": 1,
 +    "src/domain/work/loop-continuation.test.ts": 1,
++    "src/domain/work/mention.test.ts": 1,
 +    "src/domain/work/parked-parent.test.ts": 1,
 +    "src/domain/work/patrol-restart.test.ts": 1,
++    "src/domain/work/pr-head-branch.test.ts": 1,
 +    "src/domain/work/progress.test.ts": 1,
++    "src/domain/work/request.test.ts": 1,
 +    "src/domain/work/run-title.test.ts": 1,
++    "src/domain/work/search-streak.test.ts": 1,
++    "src/domain/work/session.test.ts": 1,
 +    "src/domain/work/start-blocker.test.ts": 1,
-+    "src/domain/work/stop-receipt.test.ts": 1,
-+    "src/domain/work/unattended-pull-request.test.ts": 1,
-+    "src/domain/work/work-tree.test.ts": 1,
 +    "src/domain/work/workspace-size.test.ts": 1,
 +    "src/domain/work/workspace.test.ts": 1,
-+    "src/entrypoints/machinery/lib/agent-env.test.ts": 1,
++    "src/entrypoints/machinery/lib/cli.test.ts": 1,
++    "src/entrypoints/machinery/lib/conflict-markers.test.ts": 1,
++    "src/entrypoints/machinery/lib/diff-truncation.test.ts": 1,
++    "src/entrypoints/machinery/lib/release-files.test.ts": 1,
 +    "src/entrypoints/machinery/lib/session-append.test.ts": 1,
-+    "src/entrypoints/machinery/notify-pr-rejected.test.ts": 1,
++    "src/entrypoints/machinery/record-run-metadata.test.ts": 1,
++    "src/entrypoints/machinery/resolve-reranker.test.ts": 1,
 +    "src/entrypoints/machinery/warn-runs-on.test.ts": 1,
 +    "src/entrypoints/tools/lib/shared-load.test.ts": 1,
 +    "src/shared/fence.test.ts": 1,
 +    "src/shared/html-to-markdown.test.ts": 1,
 +    "src/shared/redaction.test.ts": 1,
-+    "src/shared/safe-end.test.ts": 1,
++    "src/shared/tool-output.test.ts": 1,
 +    "tests/contract/agent-environment.test.ts": 1,
++    "tests/contract/agent-prompts.test.ts": 1,
 +    "tests/contract/atoma-launch-ceiling.test.ts": 1,
-+    "tests/contract/delegate-tool-sets.test.ts": 1,
-+    "tests/contract/doc-template-rows.test.ts": 1,
++    "tests/contract/config-paths.test.ts": 1,
 +    "tests/contract/entry-trusts-permission.test.ts": 1,
++    "tests/contract/examples.test.ts": 1,
 +    "tests/contract/external-claims.test.ts": 1,
 +    "tests/contract/generated-workflow-line-length.test.ts": 1,
 +    "tests/contract/glossary-vocabulary.test.ts": 1,
-+    "tests/contract/patrol-runner-health.test.ts": 1,
++    "tests/contract/new-release-notice.test.ts": 1,
 +    "tests/contract/pr-checkout.test.ts": 1,
-+    "tests/contract/runner-layout.test.ts": 1,
 +    "tests/contract/test-script.test.ts": 1,
++    "tests/contract/version-procedure.test.ts": 1,
 +    "src/adapters/github/actor.test.ts": 0,
 +    "src/adapters/github/mirror-checks.test.ts": 0,
 +    "src/adapters/mcp/hardening.test.ts": 0,
++    "src/adapters/runner/pause.test.ts": 0,
++    "src/domain/delivery/check-jobs.test.ts": 0,
 +    "src/domain/delivery/declared-secrets.test.ts": 0,
-+    "src/domain/machinery/generated-file-hint.test.ts": 0,
-+    "src/domain/machinery/release-manifest.test.ts": 0,
-+    "src/domain/machinery/tool-hardening.test.ts": 0,
-+    "src/domain/work/addressee.test.ts": 0,
-+    "src/domain/work/pr-head-branch.test.ts": 0,
-+    "src/domain/work/session.test.ts": 0,
-+    "src/entrypoints/machinery/lib/cli.test.ts": 0,
-+    "src/entrypoints/machinery/record-run-metadata.test.ts": 0,
-+    "src/entrypoints/machinery/resolve-reranker.test.ts": 0,
-+    "tests/contract/agent-prompts.test.ts": 0,
-+    "tests/contract/examples.test.ts": 0,
++    "src/domain/machinery/refused-paths.test.ts": 0,
++    "src/domain/work/issue-branch.test.ts": 0,
++    "src/domain/work/stop-receipt.test.ts": 0,
++    "src/entrypoints/machinery/lib/notice-issue.test.ts": 0,
++    "src/shared/safe-end.test.ts": 0,
++    "src/workflows/actions/script-call.test.ts": 0,
++    "tests/contract/doc-template-rows.test.ts": 0,
 +    "tests/contract/merge-queue-job.test.ts": 0,
++    "tests/contract/patrol-runner-health.test.ts": 0,
++    "tests/contract/runner-layout.test.ts": 0,
 +    "tests/contract/test-scripts-gh-calls.test.ts": 0,
-+    "tests/contract/update-workflow.test.ts": 0,
-+    "tests/contract/version-procedure.test.ts": 0
++    "tests/contract/update-workflow.test.ts": 0
 +  }
 +}
