@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T07:57:01.275Z",
+  "generatedAt": "2026-12-31T07:58:00.502Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
-  "runNumber": "4910",
+  "runNumber": "4909",
   "truncated": [],
   "issues": [
     {
@@ -1817,6 +1817,36 @@
       ]
     },
     {
+      "number": 2496,
+      "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2496",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T07:57:28Z",
+      "prs": []
+    },
+    {
       "number": 2498,
       "title": "ワークフローの検査（actionlint）で、ジョブの `cache-mode` を通す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2498",
@@ -2018,36 +2048,6 @@
         "total": 6
       },
       "updatedAt": "2026-12-31T07:55:17Z",
-      "prs": []
-    },
-    {
-      "number": 2496,
-      "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2496",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T07:52:46Z",
       "prs": []
     },
     {
