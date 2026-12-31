@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:38:42.515Z",
+  "generatedAt": "2026-12-31T09:43:00.511Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
-  "runNumber": "4943",
+  "runNumber": "4944",
   "truncated": [],
   "issues": [
     {
@@ -219,18 +219,18 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "FAILURE",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T09:10:41Z",
+              "updatedAt": "2026-12-31T09:42:27Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2499
               ]
@@ -452,11 +452,13 @@
           "title": "依存先が not planned で閉じたときも、待っている issue を再開する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2515",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-31T09:38:36Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T09:42:33Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -509,7 +511,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T09:38:03Z",
+          "updatedAt": "2026-12-31T09:42:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
