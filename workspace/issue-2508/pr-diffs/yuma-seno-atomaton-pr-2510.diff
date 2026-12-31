@@ -1,0 +1,137 @@
+diff --git a/docs/reference/pipeline-entries.md b/docs/reference/pipeline-entries.md
+index 5ab3db7f4a..e2cbc5080d 100644
+--- a/docs/reference/pipeline-entries.md
++++ b/docs/reference/pipeline-entries.md
+@@ -21,7 +21,7 @@ The accepted keys are those in `entryKeys` of `.github/atomaton-runtime/config-d
+ | Key | `checks.jobs` | `deploy.on_merge` | `deploy.on_tag` | `deploy.on_demand` | Default | Meaning |
+ | --- | --- | --- | --- | --- | --- | --- |
+ | `name` | yes | yes | yes | yes | none | Job name. Lowercase letters, digits and single hyphens (`cloud-names`). In `deploy.on_demand` it is also the target you run by name. |
+-| `commands` | yes | yes | yes | yes | none | Shell commands, run in order; the first failure stops the entry. |
++| `commands` | yes | yes | yes | yes | none | Shell commands, run in order; the first failure stops the entry. See [`commands`](#commands). |
+ | `runs_on` | yes | yes | yes | yes | `ubuntu-latest` | A runner label, or a list of labels one runner must have. One runner per entry; for several, write several entries. |
+ | `secrets` | yes | yes | yes | yes | none | Repository secret names this entry receives. The secret must already exist in the repository. |
+ | `wave` | yes | yes | yes | yes | `1` | Which batch the entry runs in. Whole number from 1 to 5, numbered without gaps. |
+@@ -30,6 +30,10 @@ The accepted keys are those in `entryKeys` of `.github/atomaton-runtime/config-d
+ | `tags` | no | no | yes, required | no | none | Tags that release the entry: a literal tag, or a prefix and a `*` (`v*`). |
+ | `branches` | no | yes | yes | no | the default branch | Branch patterns, literal or a prefix and a `*`. See below. |
+ 
++## `commands`
++
++In `checks.jobs` and in a `deploy` list, each element runs whole in its own `bash -e`. An element may span several lines (a YAML `|` block): variables, `set`, `if` and heredocs carry from line to line, and a failing line stops the entry. Nothing carries between elements: a variable or a `set` in one is not there in the next. A command reads an empty standard input. The log groups each element under its first line.
++
+ ## `runs_on`
+ 
+ A string is one runner label. A list is the set of labels one runner must have, which is how a self-hosted runner is addressed. It is not several runners. This applies to the jobs that run your commands; the agent's own run stays on Linux.
+diff --git a/src/content/config.yaml b/src/content/config.yaml
+index ed0e381f23..a52c3fa155 100644
+--- a/src/content/config.yaml
++++ b/src/content/config.yaml
+@@ -32,6 +32,8 @@ environment:
+ checks:
+   # Each entry is its own job: it picks its own runner, they run in parallel, and a
+   # failure names itself. `commands` run in order, stopping at the first failure.
++  # Each element, multi-line ones included, runs whole in its own `bash -e`, so a
++  # variable or a `set` in one element is not there in the next.
+   #
+   # `wave` groups them: entries in the same wave run at the same time, and a wave
+   # starts when the one before it has finished. Default 1, so a list that never
+diff --git a/src/workflows/actions/declared-job.ts b/src/workflows/actions/declared-job.ts
+index 2e2a0a96fb..6c80bd086a 100644
+--- a/src/workflows/actions/declared-job.ts
++++ b/src/workflows/actions/declared-job.ts
+@@ -27,13 +27,20 @@ export const COMMANDS_VAR = "ATOMATON_COMMANDS";
+  * `matrix.commands` rather than a script reading configuration: the list was already
+  * decided by the planning job, from the tree that owns it, and reading it twice is
+  * how the two answers come to disagree.
++ *
++ * One `bash -e` per element, whole. Each element travels as one line of JSON, because
++ * splitting on the decoded text would cut a multi-line one apart. `-e` so that a line
++ * in the middle of one still stops the job. `</dev/null` because a command reading
++ * standard input would otherwise consume the elements the loop has yet to read.
+  */
+ export const RUN_DECLARED_COMMANDS = [
+-  `echo "$${COMMANDS_VAR}" | jq -r ".[]" | while IFS= read -r command; do`,
+-  '  echo "::group::$command"',
+-  '  if ! bash -c "$command"; then',
++  `echo "$${COMMANDS_VAR}" | jq -c ".[]" | while IFS= read -r element; do`,
++  '  command=$(echo "$element" | jq -r .)',
++  "  title=${command%%$'\\n'*}",
++  '  echo "::group::$title"',
++  '  if ! bash -e -c "$command" </dev/null; then',
+   '    echo "::endgroup::"',
+-  '    echo "::error::${{ matrix.name }}: $command"',
++  '    echo "::error::${{ matrix.name }}: $title"',
+   "    exit 1",
+   "  fi",
+   '  echo "::endgroup::"',
+diff --git a/tests/contract/declared-commands.test.ts b/tests/contract/declared-commands.test.ts
+new file mode 100644
+index 0000000000..07b52196df
+--- /dev/null
++++ b/tests/contract/declared-commands.test.ts
+@@ -0,0 +1,65 @@
++/**
++ * What a check's or a deployment's `commands` do when the generated step runs them,
++ * in a real `bash`. The workflows are read from `dist/`, so `bun run synth` first.
++ */
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { readFileSync } from "node:fs";
++
++type Workflow = { jobs: Record<string, { steps: { name?: string; run?: string }[] }> };
++
++const carriers = [
++  { file: "atomaton-check.yml", job: "checks-w1", step: "Run this check's commands" },
++  { file: "atomaton-deploy.yml", job: "deploy-w1", step: "Run this deployment's commands" },
++];
++
++describe.each(carriers)("the commands step of $file", (carrier) => {
++  function run(commands: string[]): { status: number | null; stdout: string } {
++    const workflow = Bun.YAML.parse(readFileSync(`dist/.github/workflows/${carrier.file}`, "utf8")) as Workflow;
++    const body = workflow.jobs[carrier.job]?.steps.find((step) => step.name === carrier.step)?.run;
++    if (!body) throw new Error(`no step named "${carrier.step}"`);
++    // How GitHub starts a step that names `shell: bash`, as both of these do.
++    return spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", body.replaceAll("${{ matrix.name }}", "probe")], {
++      encoding: "utf8",
++      env: { PATH: process.env.PATH, ATOMATON_COMMANDS: JSON.stringify(commands) },
++    });
++  }
++
++  test("a multi-line element runs in one shell", () => {
++    const element = [
++      "set -o pipefail",
++      "value=carried",
++      'if [ -n "$value" ]; then',
++      '  echo "if saw $value"',
++      "fi",
++      "cat <<EOF",
++      "heredoc saw $value",
++      "EOF",
++      "false | true",
++      'echo "pipefail was lost"',
++    ].join("\n");
++
++    const result = run([element]);
++
++    expect(result.stdout).toBe(
++      ["::group::set -o pipefail", "if saw carried", "heredoc saw carried", "::endgroup::", "::error::probe: set -o pipefail", ""].join("\n"),
++    );
++    expect(result.status).toBe(1);
++  });
++
++  test("a failing line in the middle of an element stops it and the elements after it", () => {
++    const result = run(["echo started\nfalse\necho reached", "echo second"]);
++
++    expect(result.stdout).toBe(
++      ["::group::echo started", "started", "::endgroup::", "::error::probe: echo started", ""].join("\n"),
++    );
++    expect(result.status).toBe(1);
++  });
++
++  test("a command that reads standard input does not swallow the elements after it", () => {
++    const result = run(["cat >/dev/null", "echo second"]);
++
++    expect(result.stdout).toContain("::group::echo second\nsecond\n");
++    expect(result.status).toBe(0);
++  });
++});
