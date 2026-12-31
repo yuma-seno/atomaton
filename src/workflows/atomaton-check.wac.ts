@@ -335,8 +335,11 @@ function runCredentialledChecks() {
 /** One check's problem should not hide another's, so no wave stops at the first failure. */
 const CHECK_MATRIX = { failFast: false, permissions: { contents: "read" } } as const;
 
-/** The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`. */
-const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY } as const;
+/**
+ * The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`.
+ * They run its code on the default branch's run, so they may only read the cache (#2503).
+ */
+const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY, cacheMode: "read" } as const;
 
 /** What a check that named no secret runs: the pull request's tree, and no credential slot. */
 function plainCheckSteps(): readonly unknown[] {
@@ -448,6 +451,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     "timeout-minutes": 30,
     permissions: { contents: "read" },
     machinery: EXPORTED_MACHINERY,
+    "cache-mode": "read",
     // Runs the end-to-end suite of the tree under test, as this user; see `DefinedJobProps.keptReads`.
     keptReads: false,
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },

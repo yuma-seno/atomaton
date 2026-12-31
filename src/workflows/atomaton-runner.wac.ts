@@ -18,7 +18,13 @@ import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
-import { CacheAction } from "./actions/cache.ts";
+import {
+  fetchRerankerStep,
+  restoreNpmCache,
+  restoreRerankerCache,
+  saveNpmCache,
+  saveRerankerCache,
+} from "./runner/caches.ts";
 import { projectSetupStep, systemSetupSteps } from "./actions/environment-setup.ts";
 import { fontSteps } from "./runner/fonts.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
@@ -386,23 +392,7 @@ ${ghEtagStoreCommand()}
   //
   // MCP サーバーパッケージのキャッシュ + グローバルインストール
   // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化
-  new CacheAction({
-    name: "Cache MCP server package downloads",
-    with: {
-      path: "~/.npm",
-      key:
-        "mcp-npm-${{ hashFiles('" +
-        MACHINERY_DIR +
-        "/" +
-        TOOL_PACKAGES_FILE +
-        "', '" +
-        MACHINERY_DIR +
-        "/" +
-        CONFIG_FILE_PATH +
-        "') }}",
-      "restore-keys": "mcp-npm-",
-    },
-  }),
+  restoreNpmCache,
   new TypedOutputsStep({
     name: "Install MCP server packages",
     shell: "bash",
@@ -532,18 +522,7 @@ fi
   // `config.yaml` would throw the model away every time an unrelated setting
   // changed.
   rerankerModelStep,
-  new CacheAction({
-    name: "Cache the reranker model",
-    with: {
-      path: `${TOOL_CACHE_INPUT}/${MODEL_CACHE_DIR}`,
-      key: rerankerModelStep.outputs.cache_key,
-      // A model that changed still starts from the last one's directory rather
-      // than an empty one. transformers.js keys its own files by model name, so
-      // the old weights are inert rather than wrong -- and the next save replaces
-      // the entry.
-      "restore-keys": "atomaton-reranker-",
-    },
-  }),
+  restoreRerankerCache,
   // Hooks are the one part of the tool tree that has to be directly executable.
   // The generated `tools.yaml` names a `before_tool` hook by path and Atoma spawns it as a
   // program, so it runs via its shebang and needs its exec bit. Everything else
@@ -575,6 +554,11 @@ fi
   // The first of the two setup stages, the one with sudo. The other follows the user
   // separation below.
   ...systemSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
+  // Saved here, while nothing of the pull request's tree has run; nothing saves after it
+  // does (#2503).
+  saveNpmCache,
+  fetchRerankerStep,
+  saveRerankerCache,
   // After the environment setup, so a font a project installs itself is seen before
   // the run is told it is missing.
   ...fontSteps,
