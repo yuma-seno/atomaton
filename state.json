@@ -52924,7 +52924,10 @@
       "readAt": "2026-12-31T14:02:05.702Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T14:10:02Z"
+      },
       "number": 2522,
       "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない（テスト先行）",
       "state": "OPEN",
