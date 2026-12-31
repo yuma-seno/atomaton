@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T14:56:51.930Z",
+  "generatedAt": "2026-12-31T14:59:07.230Z",
   "fullReadAt": "2026-12-31T14:13:51.926Z",
-  "runNumber": "4986",
+  "runNumber": "4982",
   "truncated": [],
   "issues": [
     {
@@ -249,11 +249,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T14:33:39Z",
+          "updatedAt": "2026-12-31T14:58:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -263,7 +263,7 @@
             "login": "yuma-seno",
             "at": "2026-12-31T14:12:34Z"
           },
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2523
           ]
@@ -614,15 +614,38 @@
                     "login": "yuma-seno",
                     "at": "2026-12-31T09:17:36Z"
                   },
-                  "agent": "atomaton",
                   "parent": 2479,
                   "children": [
+                    {
+                      "number": 2519,
+                      "title": "段 3-3b-3: 集約・人への返事・patrol の書き込みは書く直前に組み立て直し、残りを洗い出す",
+                      "url": "https://github.com/yuma-seno/atomaton/issues/2519",
+                      "state": "open",
+                      "subtreeState": "open",
+                      "labels": [
+                        "atomaton/sub-issue"
+                      ],
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": null,
+                      "parent": 2493,
+                      "children": [],
+                      "progress": {
+                        "done": 0,
+                        "total": 0
+                      },
+                      "updatedAt": "2026-12-31T09:26:50Z",
+                      "prs": []
+                    },
                     {
                       "number": 2518,
                       "title": "段 3-3b-2: 停止・クローズ・マージの書き込みは書く直前に組み立て直す",
                       "url": "https://github.com/yuma-seno/atomaton/issues/2518",
-                      "state": "running",
-                      "subtreeState": "running",
+                      "state": "done",
+                      "subtreeState": "done",
                       "labels": [
                         "atomaton/in-progress",
                         "atomaton/sub-issue",
@@ -641,7 +664,7 @@
                         "done": 0,
                         "total": 0
                       },
-                      "updatedAt": "2026-12-31T14:56:14Z",
+                      "updatedAt": "2026-12-31T14:58:41Z",
                       "prs": [
                         {
                           "number": 2527,
@@ -667,30 +690,6 @@
                           ]
                         }
                       ]
-                    },
-                    {
-                      "number": 2519,
-                      "title": "段 3-3b-3: 集約・人への返事・patrol の書き込みは書く直前に組み立て直し、残りを洗い出す",
-                      "url": "https://github.com/yuma-seno/atomaton/issues/2519",
-                      "state": "open",
-                      "subtreeState": "open",
-                      "labels": [
-                        "atomaton/sub-issue"
-                      ],
-                      "author": {
-                        "login": "github-actions",
-                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                      },
-                      "commenters": [],
-                      "lastHumanComment": null,
-                      "parent": 2493,
-                      "children": [],
-                      "progress": {
-                        "done": 0,
-                        "total": 0
-                      },
-                      "updatedAt": "2026-12-31T09:26:50Z",
-                      "prs": []
                     },
                     {
                       "number": 2517,
@@ -750,10 +749,10 @@
                     }
                   ],
                   "progress": {
-                    "done": 1,
+                    "done": 2,
                     "total": 3
                   },
-                  "updatedAt": "2026-12-31T12:56:49Z",
+                  "updatedAt": "2026-12-31T14:58:14Z",
                   "prs": []
                 },
                 {
