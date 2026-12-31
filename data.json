@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T23:30:49.687Z",
+  "generatedAt": "2026-12-31T23:33:20.349Z",
   "fullReadAt": "2026-12-31T23:10:11.532Z",
   "runNumber": "5049",
   "truncated": [],
@@ -440,10 +440,9 @@
               "number": 2480,
               "title": "段 3-4: 古い判定を消す（handbackStands・ENDED_TAG の外向けの読み手・保留の畳み込み）",
               "url": "https://github.com/yuma-seno/atomaton/issues/2480",
-              "state": "running",
-              "subtreeState": "running",
+              "state": "done",
+              "subtreeState": "done",
               "labels": [
-                "atomaton/in-progress",
                 "atomaton/sub-issue"
               ],
               "author": {
@@ -462,7 +461,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-31T23:30:13Z",
+              "updatedAt": "2026-12-31T23:33:18Z",
               "prs": [
                 {
                   "number": 2542,
@@ -965,10 +964,10 @@
             }
           ],
           "progress": {
-            "done": 3,
+            "done": 4,
             "total": 4
           },
-          "updatedAt": "2026-12-31T20:56:51Z",
+          "updatedAt": "2026-12-31T23:32:49Z",
           "prs": []
         },
         {
