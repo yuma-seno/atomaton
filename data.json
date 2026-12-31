@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T16:23:43.914Z",
+  "generatedAt": "2026-12-31T16:27:39.058Z",
   "fullReadAt": "2026-12-31T16:15:34.288Z",
   "runNumber": "4999",
   "truncated": [],
@@ -299,14 +299,12 @@
               "number": 2522,
               "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない（テスト先行）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2522",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-31T16:23:13Z",
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-31T16:27:36Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -316,7 +314,7 @@
                 "login": "yuma-seno",
                 "at": "2026-12-31T14:10:02Z"
               },
-              "agent": "engineer",
+              "agent": "reviewer",
               "issues": [
                 2501
               ]
