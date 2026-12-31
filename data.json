@@ -1,65 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T19:35:32.833Z",
+  "generatedAt": "2026-12-31T19:36:02.514Z",
   "fullReadAt": "2026-12-31T19:09:44.123Z",
   "truncated": [],
   "issues": [
-    {
-      "number": 2536,
-      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T19:35:01Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T19:33:34Z",
-      "prs": [
-        {
-          "number": 2537,
-          "title": "PR の run が head ブランチを checkout できないときは LLM を起動せず失敗する (#2536)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2537",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-31T19:19:35Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2536
-          ]
-        }
-      ]
-    },
     {
       "number": 2526,
       "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
@@ -1668,6 +1613,59 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2536,
+      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T19:35:01Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T19:35:30Z",
+      "prs": [
+        {
+          "number": 2537,
+          "title": "PR の run が head ブランチを checkout できないときは LLM を起動せず失敗する (#2536)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2537",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-31T19:19:35Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2536
+          ]
+        }
+      ]
     },
     {
       "number": 2380,
