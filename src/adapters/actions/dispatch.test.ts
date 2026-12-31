@@ -235,6 +235,17 @@ describe("the answers-request check (#285)", () => {
     expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/900"))).toBe(true);
   });
 
+  // The run may be on its way, and the marker is what ties its claim to the request.
+  test("a start whose answer was lost keeps its marker", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      thread: [threadRule(300, [WAITING])],
+      start: { code: 1, stderr: "HTTP 502: Bad Gateway" },
+    });
+    expect(outcome).toBe("failed");
+    expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+  }, 60_000);
+
   test("a reviewer's own verdict on the quoted ask is refused — the #282 repro", () => {
     // The racing validations' thread, in order: the `waiting` ending that opened the
     // pull request (the ask both validations quote), the first run's claim of it, and

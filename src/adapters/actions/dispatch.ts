@@ -1544,7 +1544,7 @@ function dispatchStandingAt(d: RunnerDispatch, log: (message: string) => void): 
 function refuseRejectedDispatch(
   d: RunnerDispatch,
   markerId: string | undefined,
-  failed: { readonly cause: string; readonly attempts: number },
+  failed: { readonly cause: string; readonly attempts: number; readonly maybeStarted?: boolean },
 ): "failed" {
   const log = d.log ?? ((message: string) => console.error(message));
   const ending = d.refusalEnding;
@@ -1557,8 +1557,10 @@ function refuseRejectedDispatch(
   // run may be working after all, where "failed" would be false (see that check below). No
   // caller passes both today; this is where the two must not meet.
   // A claim's marker stands for a request recorded elsewhere, so left behind it would hold
-  // that request as taken for a run that is not coming.
-  if (markerId !== undefined && (ending !== undefined || d.claim !== undefined)) {
+  // that request as taken for a run that is not coming. Not when a run may have started:
+  // it claims the marker, and only the marker ties that claim to the request (#2478). If
+  // none did, the patrol restarts over it.
+  if (markerId !== undefined && (d.claim === undefined ? ending !== undefined : !failed.maybeStarted)) {
     gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
   }
   if (ending === undefined) {
