@@ -68,6 +68,11 @@ the conditional comment poll do, or when it belongs with a write there, as the
 pull request searches do. Gathering the reads is a separate question this rule
 does not cover.
 
+The reading calls can be imported anywhere, so they refuse an argv that would write
+when they run, and `tests/contract/read-calls.test.ts` finds one spelled at a call
+site. A workflow step does not post a comment from its shell either: it runs
+`post-notice-comment.ts`.
+
 There is no port layer over GitHub as a whole. A mediation that needs testing takes
 only the functions it uses as an argument, and its test passes fakes —
 `QueuePorts` in `merge-queue.ts` is the shape.
