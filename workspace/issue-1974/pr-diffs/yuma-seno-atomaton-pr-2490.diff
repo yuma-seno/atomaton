@@ -1,0 +1,48 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 92db5731f..0cd919914 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -235,6 +235,17 @@ describe("the answers-request check (#285)", () => {
+     expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/900"))).toBe(true);
+   });
+ 
++  // The run may be on its way, and the marker is what ties its claim to the request.
++  test("a start whose answer was lost keeps its marker", () => {
++    const { outcome, ghCalls } = runAnswers({
++      target: 300,
++      thread: [threadRule(300, [WAITING])],
++      start: { code: 1, stderr: "HTTP 502: Bad Gateway" },
++    });
++    expect(outcome).toBe("failed");
++    expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
++  }, 60_000);
++
+   test("a reviewer's own verdict on the quoted ask is refused — the #282 repro", () => {
+     // The racing validations' thread, in order: the `waiting` ending that opened the
+     // pull request (the ask both validations quote), the first run's claim of it, and
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index a718acab0..645a21a82 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -1544,7 +1544,7 @@ function dispatchStandingAt(d: RunnerDispatch, log: (message: string) => void):
+ function refuseRejectedDispatch(
+   d: RunnerDispatch,
+   markerId: string | undefined,
+-  failed: { readonly cause: string; readonly attempts: number },
++  failed: { readonly cause: string; readonly attempts: number; readonly maybeStarted?: boolean },
+ ): "failed" {
+   const log = d.log ?? ((message: string) => console.error(message));
+   const ending = d.refusalEnding;
+@@ -1557,8 +1557,10 @@ function refuseRejectedDispatch(
+   // run may be working after all, where "failed" would be false (see that check below). No
+   // caller passes both today; this is where the two must not meet.
+   // A claim's marker stands for a request recorded elsewhere, so left behind it would hold
+-  // that request as taken for a run that is not coming.
+-  if (markerId !== undefined && (ending !== undefined || d.claim !== undefined)) {
++  // that request as taken for a run that is not coming. Not when a run may have started:
++  // it claims the marker, and only the marker ties that claim to the request (#2478). If
++  // none did, the patrol restarts over it.
++  if (markerId !== undefined && (d.claim === undefined ? ending !== undefined : !failed.maybeStarted)) {
+     gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+   }
+   if (ending === undefined) {
