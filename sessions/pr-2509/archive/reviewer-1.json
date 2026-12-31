@@ -1,0 +1,65 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2500: 使い回しのセルフホスト runner では、ジョブを止める\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2262\n\n## 背景\n#2262 の設計の 5 です（持ち主が了承済み）。使い捨てでない runner では、前のジョブの PR のコードが残せるものを防げないので、設定の誤りを検出して止めます。設計の全文は #2262 のコメント 6 です。\n\n## やること\n- 全ジョブの冒頭で、ジョブの作業ディレクトリの外に目印ファイルを置き、すでにあれば理由と直し方を出して失敗させる。\n- 全ジョブに共通する最初のステップが 1 か所にあるかは未確認です（候補: `src/workflows/actions/base.ts` の `DefinedJob`/`startJob`、`machinery-checkout.ts` の `machinerySteps`）。付け忘れが落ちる契約テストを付ける。\n- 同じジョブ内の再実行や GitHub ホストの runner で誤って止まらないことを確かめる。\n- `docs/how-to/run-on-a-self-hosted-runner.md`（127 行付近）を合わせる。\n- `src/**` を直す。`.github/workflows/` は生成物、`package.json` の version は触らない。\n\n## 受け入れ条件\n- 目印がある状態でステップを実行すると失敗し、ない状態では目印を置いて通る（テストで確認）。\n- 生成される全ジョブにこのステップがある。\n\n## 依存\nなし。\n\n## 閉じる条件\nこの Issue の PR が親のブランチ（`atomaton/issue-2262`）にマージされ、上の条件がマージ後の先頭で確かめられること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2500",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T07:54:23Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #2509: 使い回しのセルフホスト runner では、全ジョブを最初のステップで止める\n**Linked Issue:** #2500\n\n/reviewer\n\nPart of #2500\nTests only — implementation to follow.\n\n使い捨てでない runner では、前のジョブの PR のコードが残したものを後のジョブが防げません。そこで、全ジョブの最初のステップで `$HOME/.atomaton-runner-used` を置き、すでにあれば理由と直し方を出して失敗させます (#2500、設計は #2262 の 5)。このコミットはテストだけなので、CI は赤くなります。\n\nテストが固定する挙動は次の 3 つです。\n\n- 生成される全ジョブ（再利用ワークフローを呼ぶだけのジョブを除く）の最初に、同じ内容のステップが無条件で 1 回だけあります。2 回あると、自分で置いた目印でジョブが止まります。\n- 目印がなければ置いて通り、あれば失敗して理由と直し方を出します。\n- agent の `run` ジョブでは、道具の確認がこのステップの次に来ます。\n\nGitHub ホストの runner はジョブごとに新しい VM なので、止まらない想定です。実機では確かめていません。\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/52927061416)_\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_opened",
+        "id": "pr-2509",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T08:14:08Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/tests/contract/reused-runner.test.ts b/tests/contract/reused-runner.test.ts\nnew file mode 100644\nindex 0000000000..391e7221a2\n--- /dev/null\n+++ b/tests/contract/reused-runner.test.ts\n@@ -0,0 +1,70 @@\n+/**\n+ * reused-runner.test.ts — every generated job stops on a runner that has already run one.\n+ *\n+ * A job without the step is not an error to GitHub: it runs on whatever an earlier job\n+ * left. So the generated workflows are read job by job.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+\n+interface Step {\n+  name?: string;\n+  uses?: string;\n+  if?: string;\n+  run?: string;\n+}\n+interface Job {\n+  uses?: string;\n+  steps?: Step[];\n+}\n+\n+const WORKFLOWS = \"dist/.github/workflows\";\n+const STEP = \"Refuse a runner that has already run a job\";\n+\n+const jobs = readdirSync(WORKFLOWS)\n+  .filter((name) => name.endsWith(\".yml\"))\n+  .sort()\n+  .flatMap((file) => {\n+    const workflow = Bun.YAML.parse(readFileSync(`${WORKFLOWS}/${file}`, \"utf8\")) as { jobs?: Record<string, Job> };\n+    return Object.entries(workflow.jobs ?? {}).map(([name, job]) => ({ key: `${file}:${name}`, job }));\n+  })\n+  // A job that calls a reusable workflow has no `steps:`; the job it calls is read on its own.\n+  .filter(({ job }) => job.uses === undefined);\n+\n+const script = jobs[0]?.job.steps?.[0]?.run ?? \"\";\n+\n+function run(home: string): { code: number; out: string } {\n+  // The flags GitHub starts a `shell: bash` step with.\n+  const done = Bun.spawnSync([\"bash\", \"--noprofile\", \"--norc\", \"-eo\", \"pipefail\", \"-c\", script], { env: { HOME: home } });\n+  return { code: done.exitCode, out: done.stdout.toString() };\n+}\n+\n+describe(\"a reused runner\", () => {\n+  test(\"every job starts with the check, unconditionally and only once\", () => {\n+    expect(jobs.length).toBeGreaterThan(0);\n+    for (const { key, job } of jobs) {\n+      const steps = job.steps ?? [];\n+      expect(steps[0]?.name, `${key}: first step`).toBe(STEP);\n+      expect(steps[0]?.run, `${key}: same script everywhere`).toBe(script);\n+      expect(steps[0]?.if, `${key}: unconditional`).toBeUndefined();\n+      // A second copy would stop the job on the file its own first copy wrote.\n+      expect(steps.filter((step) => step.name === STEP).length, `${key}: once`).toBe(1);\n+    }\n+  });\n+\n+  test(\"a fresh runner is marked and passes; a marked one is refused with the reason and the fix\", () => {\n+    const home = mkdtempSync(join(tmpdir(), \"reused-runner-\"));\n+    try {\n+      expect(run(home).code).toBe(0);\n+      expect(existsSync(join(home, \".atomaton-runner-used\"))).toBe(true);\n+      const again = run(home);\n+      expect(again.code).toBe(1);\n+      expect(again.out).toContain(\"already run\");\n+      expect(again.out).toContain(\"discarded after one job\");\n+    } finally {\n+      rmSync(home, { recursive: true, force: true });\n+    }\n+  });\n+});\ndiff --git a/tests/contract/runner-preflight-and-warnings.test.ts b/tests/contract/runner-preflight-and-warnings.test.ts\nindex 586f864b75..1b3195d92b 100644\n--- a/tests/contract/runner-preflight-and-warnings.test.ts\n+++ b/tests/contract/runner-preflight-and-warnings.test.ts\n@@ -17,11 +17,11 @@ function workflow(file: string): Workflow {\n   return Bun.YAML.parse(readFileSync(`dist/.github/workflows/${file}`, \"utf8\")) as Workflow;\n }\n \n-describe(\"the agent job's first step checks the image\", () => {\n+describe(\"the agent job checks the image before its work\", () => {\n   const steps = workflow(\"atomaton-runner.yml\").jobs.run!.steps!;\n \n-  test(\"it is the first step and lists every missing tool at once\", () => {\n-    const first = steps[0]!;\n+  test(\"it follows the reused-runner check and lists every missing tool at once\", () => {\n+    const first = steps[1]!;\n     expect(first.run).toContain(\"command -v\");\n     for (const tool of [\"sudo\", \"useradd\", \"visudo\", \"setfacl\", \"git\", \"gh\", \"jq\", \"curl\", \"node\", \"npm\", \"pip3\"]) {\n       expect(first.run, tool).toMatch(new RegExp(`\\\\b${tool}\\\\b`));\n```",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_diff",
+        "id": "pr-2509-diff",
+        "author": "github",
+        "created_at": "2026-12-31T08:34:12Z",
+        "sha": "9d0e715f"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: CI concluded failure.\nFailing run: https://github.com/yuma-seno/atomaton/actions/runs/52929790316\nTo re-check, re-run this validation, not the run above (re-running that alone does not update the pull request's `atomaton-check`): https://github.com/yuma-seno/atomaton/actions/runs/52932011088",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 8248959199,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T08:34:12Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "faa5dd10b9235b23912df6a9739181ec1423fdbd74397c7f8979cfde46a406f1",
+      "event_count": 4,
+      "agent": "reviewer"
+    }
+  }
+}
