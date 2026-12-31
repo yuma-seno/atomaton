@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T06:12:12.227Z",
-  "fullReadAt": "2026-12-31T05:12:52.952Z",
-  "runNumber": "4905",
+  "generatedAt": "2026-12-31T06:17:49.138Z",
+  "fullReadAt": "2026-12-31T06:17:49.138Z",
   "truncated": [],
   "issues": [
     {
@@ -28767,6 +28766,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2491,
+      "title": "Take Atomaton v0.45.54 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2491",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-31T06:16:36Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2489,
       "title": "release: v0.45.54",
