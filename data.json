@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T20:23:48.641Z",
+  "generatedAt": "2026-12-31T20:32:23.882Z",
   "fullReadAt": "2026-12-31T20:11:11.364Z",
-  "runNumber": "5030",
+  "runNumber": "2350",
   "truncated": [],
   "issues": [
     {
@@ -98,9 +98,9 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "FAILURE",
               "labels": [],
-              "updatedAt": "2026-12-31T20:23:13Z",
+              "updatedAt": "2026-12-31T20:31:09Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -435,6 +435,7 @@
                 "login": "yuma-seno",
                 "at": "2026-12-31T20:11:06Z"
               },
+              "agent": "atomaton",
               "parent": 2475,
               "children": [
                 {
@@ -749,8 +750,29 @@
                 "done": 3,
                 "total": 3
               },
-              "updatedAt": "2026-12-31T20:17:03Z",
-              "prs": []
+              "updatedAt": "2026-12-31T20:31:53Z",
+              "prs": [
+                {
+                  "number": 2541,
+                  "title": "段 3-3: 外に書く直前に組み立て直し、古い姿は型エラーにする (#2479)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2541",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-31T20:31:51Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2479
+                  ]
+                }
+              ]
             },
             {
               "number": 2480,
