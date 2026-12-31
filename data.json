@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T07:55:44.663Z",
+  "generatedAt": "2026-12-31T07:57:01.275Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
-  "runNumber": "2322",
+  "runNumber": "4910",
   "truncated": [],
   "issues": [
     {
@@ -1817,6 +1817,30 @@
       ]
     },
     {
+      "number": 2498,
+      "title": "ワークフローの検査（actionlint）で、ジョブの `cache-mode` を通す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2498",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T07:56:39Z",
+      "prs": []
+    },
+    {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
@@ -2389,28 +2413,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2498,
-      "title": "ワークフローの検査（actionlint）で、ジョブの `cache-mode` を通す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2498",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T07:53:05Z",
-      "prs": []
     },
     {
       "number": 2406,
