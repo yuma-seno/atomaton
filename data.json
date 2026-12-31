@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T12:59:41.360Z",
+  "generatedAt": "2026-12-31T13:01:26.475Z",
   "fullReadAt": "2026-12-31T12:18:10.493Z",
-  "runNumber": "4975",
+  "runNumber": "4976",
   "truncated": [],
   "issues": [
     {
@@ -584,9 +584,10 @@
                       "number": 2518,
                       "title": "段 3-3b-2: 停止・クローズ・マージの書き込みは書く直前に組み立て直す",
                       "url": "https://github.com/yuma-seno/atomaton/issues/2518",
-                      "state": "open",
-                      "subtreeState": "open",
+                      "state": "running",
+                      "subtreeState": "running",
                       "labels": [
+                        "atomaton/in-progress",
                         "atomaton/sub-issue",
                         "atomaton/launched"
                       ],
@@ -602,7 +603,7 @@
                         "done": 0,
                         "total": 0
                       },
-                      "updatedAt": "2026-12-31T12:56:48Z",
+                      "updatedAt": "2026-12-31T13:01:01Z",
                       "prs": []
                     },
                     {
