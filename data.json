@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T07:58:00.502Z",
+  "generatedAt": "2026-12-31T07:58:55.391Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
-  "runNumber": "4909",
+  "runNumber": "4912",
   "truncated": [],
   "issues": [
     {
@@ -1900,9 +1900,10 @@
           "number": 2500,
           "title": "使い回しのセルフホスト runner では、ジョブを止める",
           "url": "https://github.com/yuma-seno/atomaton/issues/2500",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -1918,16 +1919,17 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T07:55:14Z",
+          "updatedAt": "2026-12-31T07:58:39Z",
           "prs": []
         },
         {
           "number": 2499,
           "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
           "url": "https://github.com/yuma-seno/atomaton/issues/2499",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -1943,7 +1945,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T07:55:05Z",
+          "updatedAt": "2026-12-31T07:58:30Z",
           "prs": []
         },
         {
