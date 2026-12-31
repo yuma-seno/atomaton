@@ -1,11 +1,119 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T10:08:51.223Z",
+  "generatedAt": "2026-12-31T10:10:24.906Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
   "runNumber": "4948",
   "truncated": [],
   "issues": [
+    {
+      "number": 2508,
+      "title": "checks の複数行のコマンドが、行ごとに別のシェルで実行される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2508",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T10:10:01Z",
+      "prs": [
+        {
+          "number": 2510,
+          "title": "checks / deploy の複数行コマンドを 1 要素 1 シェルで実行する (#2508)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2510",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T10:09:19Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2508
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2516,
+      "title": "delegate_large と delegate_readonly_large の models.yaml（claude-code）を sonnet に揃える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2516",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T09:43:24Z",
+      "prs": [
+        {
+          "number": 2520,
+          "title": "delegate_large / delegate_readonly_large の claude-code モデルを sonnet に揃える (#2516)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2520",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-31T10:10:22Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2516
+          ]
+        }
+      ]
+    },
     {
       "number": 2380,
       "title": "PR の CI（Atomaton Check）を 1 回 2〜3 分に縮めるため、時間のかかっている所を調べて案を出す",
@@ -156,59 +264,6 @@
           "agent": "reviewer",
           "issues": [
             2380
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2516,
-      "title": "delegate_large と delegate_readonly_large の models.yaml（claude-code）を sonnet に揃える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2516",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T09:43:24Z",
-      "prs": [
-        {
-          "number": 2520,
-          "title": "delegate_large / delegate_readonly_large の claude-code モデルを sonnet に揃える (#2516)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2520",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T10:08:29Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            2516
           ]
         }
       ]
@@ -478,11 +533,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T09:44:57Z",
+          "updatedAt": "2026-12-31T10:09:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -546,60 +601,6 @@
           "agent": "reviewer",
           "issues": [
             2511
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2508,
-      "title": "checks の複数行のコマンドが、行ごとに別のシェルで実行される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2508",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T08:17:42Z",
-      "prs": [
-        {
-          "number": 2510,
-          "title": "checks / deploy の複数行コマンドを 1 要素 1 シェルで実行する (#2508)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2510",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T09:46:43Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2508
           ]
         }
       ]
