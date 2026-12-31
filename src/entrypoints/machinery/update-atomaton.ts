@@ -541,7 +541,7 @@ export function branchDisagreementComment(target: string, branch: string, openPr
  * The comment is posted once per (target, branch), not once per run (#1223): the notice
  * re-dispatches this update hourly for as long as the branch stands, and the identical
  * report on top of the first one is noise a person reads every hour until they delete
- * the branch. `alreadyReported` below reads the thread before the write.
+ * the branch. `unsaidOn` below reads the thread before the write.
  *
  * Neither is an Actions button or a scheduled run, which has no thread at all. Then the
  * WARN the caller has already logged is the whole of what this run can say, and nothing

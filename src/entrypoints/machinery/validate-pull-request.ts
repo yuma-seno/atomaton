@@ -555,13 +555,16 @@ function reportAdoptUnstarted(repo: string, number: string, why: string): void {
     "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
     `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
   let mention = "";
+  let view: Fresh<NodeThread> | undefined;
   try {
-    if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
+    view = restandThread(repo, Number(number));
+    if (view.comments.some((comment) => (comment.body ?? "").includes(said))) return;
     mention = mentionPrefix(resolveNotify(repo, Number(number)));
   } catch (error) {
     log(`WARN posting without a mention or a duplicate check: ${(error as Error).message}`);
   }
-  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
+  const body = withLLMContext("include", `${mention}${said}`);
+  const posted = view ? commentFromViewWithId(view, body) : commentOnWithIdDetailed(repo, number, body);
   if (!posted.ok) log(`WARN could not tell anyone on #${number}: ${posted.stderr}`);
 }
 
