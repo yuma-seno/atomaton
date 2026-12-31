@@ -151665,6 +151665,53 @@
       ]
     },
     {
+      "path": "sessions/issue-2492/reviewer.json",
+      "agent": "reviewer",
+      "messages": 72,
+      "calls": 31,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "load_skill": 4,
+        "grep": 7,
+        "read": 16,
+        "get_pr_reviews": 1,
+        "check_merge_readiness": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-31T08:27:50Z",
+          "ended": "2026-12-31T08:28:53Z",
+          "seconds": 63,
+          "ended_because": "completed",
+          "messages": 72,
+          "compactions": 0,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 7,
+              "read": 16
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2496/atomaton.json",
       "agent": "atomaton",
       "messages": 78,
@@ -152025,6 +152072,50 @@
             },
             "shell": {
               "bash": 6
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2511/atomaton.json",
+      "agent": "atomaton",
+      "messages": 36,
+      "calls": 16,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "read": 10,
+        "grep": 3,
+        "search_issues": 1,
+        "get_issue_comments": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-31T08:27:32Z",
+          "ended": "2026-12-31T08:28:36Z",
+          "seconds": 64,
+          "ended_because": "completed",
+          "messages": 36,
+          "compactions": 0,
+          "iterations": 10,
+          "server_calls": {
+            "files": {
+              "grep": 3,
+              "read": 10
+            },
+            "github": {
+              "get_issue_comments": 1
+            },
+            "search": {
+              "search_issues": 1
             }
           },
           "loop_recoveries": 0
