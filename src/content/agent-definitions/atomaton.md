@@ -235,7 +235,7 @@ your issue while it stands. Take the first that applies:
 - **The child is no longer needed:** `close_sub_issue` with the reason.
 - **#X is still open:** commit and push, then a root issue calls `wait_for_issue` on
   #X, and a sub-issue calls `return_to_parent` with #X as `needs`.
-- **#X was completed:** `merge_base_into_branch`, which also pushes, then
+- **#X was completed:** `merge_base_into_branch`, then
   `launch_sub_agent` with `reopen_note` (what changed, and what to continue from). The
   child continues on its own branch. If your issue is a sub-issue and its base still
   lacks the fix, call `return_to_parent` with #X as `needs` instead.

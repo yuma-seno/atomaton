@@ -2605,16 +2605,48 @@ describe("mcp/github.ts", () => {
   }, 60_000);
 
   /**
-   * #1603. A child that only has to take its parent's later work in has nothing to
-   * commit, and `merge_base_into_branch` needs a branch: the no-change call makes it.
+   * #2523. A branch with no commit of its own stays on origin and keeps the sub-issue from
+   * being closed, so a call with nothing to commit makes none.
    */
-  test("a stacked run with nothing to commit gets its branch, then takes the parent's later work in", async () => {
-    const { root, seed, work } = makeStackedRunFixture();
+  test("a stacked run with nothing to commit gets no branch", async () => {
+    const { root, work } = makeStackedRunFixture();
     const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
     try {
       // A stacked start: detached on the parent's tip.
       git(work, "fetch", "origin", "refs/heads/atomaton/issue-149:refs/remotes/origin/atomaton/issue-149");
       git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
+
+      const answer = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 60, method: "tools/call", params: { name: "commit_and_push", arguments: { message: "nothing" } } },
+        stackedRunEnv(dir),
+        work,
+      );
+
+      expect(answer.result.isError, answer.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(answer.result.content[0].text)).toMatchObject({ committed: false, pushed: false });
+      expect(git(work, "ls-remote", "--heads", "origin", "refs/heads/atomaton/issue-1")).toBe("");
+      expect(git(work, "branch", "--list", "atomaton/issue-1")).toBe("");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  test("commits on the detached HEAD are not nothing: they are carried onto the branch", async () => {
+    const { root, seed, work } = makeStackedRunFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+    try {
+      git(work, "fetch", "origin", "refs/heads/atomaton/issue-149:refs/remotes/origin/atomaton/issue-149");
+      git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
+      writeFileSync(join(work, "touched.ts"), "committed on no branch\n");
+      git(work, "commit", "-am", "on a detached HEAD");
+      // The parent moves on, so the new branch is not cut where the commit was made.
+      git(seed, "checkout", "atomaton/issue-149");
+      writeFileSync(join(seed, "sibling.ts"), "a sibling's work\n");
+      git(seed, "add", ".");
+      git(seed, "commit", "-m", "a sibling lands");
+      git(seed, "push", "origin", "atomaton/issue-149");
       const env = stackedRunEnv(dir);
       env.FAKE_GH_RESPONSES = JSON.stringify([
         {
@@ -2626,18 +2658,16 @@ describe("mcp/github.ts", () => {
       const call = (id: number, name: string, args: object) =>
         sendRequest("github.ts", { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, env, work);
 
-      const started = await call(60, "commit_and_push", { message: "start the branch" });
-      expect(JSON.parse(started.result.content[0].text)).toMatchObject({ committed: false, pushed: true });
+      const refused = await call(64, "merge_base_into_branch", {});
+      expect(refused.result.isError).toBe(true);
+      expect(refused.result.content[0].text).toContain("commit_and_push");
 
-      git(seed, "checkout", "atomaton/issue-149");
-      writeFileSync(join(seed, "sibling.ts"), "a sibling's work\n");
-      git(seed, "add", ".");
-      git(seed, "commit", "-m", "a sibling lands");
-      git(seed, "push", "origin", "atomaton/issue-149");
+      const published = await call(65, "commit_and_push", { message: "publish" });
 
-      const merged = await call(61, "merge_base_into_branch", {});
-      expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ status: "merged", branch: "atomaton/issue-1" });
-      expect(readFileSync(join(work, "sibling.ts"), "utf8")).toBe("a sibling's work\n");
+      expect(published.result.isError, published.result.content?.[0]?.text).toBeFalsy();
+      git(work, "fetch", "origin", "refs/heads/atomaton/issue-1:refs/remotes/origin/atomaton/issue-1");
+      expect(git(work, "show", "origin/atomaton/issue-1:touched.ts")).toBe("committed on no branch");
+      expect(git(work, "show", "origin/atomaton/issue-1:sibling.ts")).toBe("a sibling's work");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -2645,8 +2675,8 @@ describe("mcp/github.ts", () => {
   }, 60_000);
 
   /**
-   * #2332. A child with no branch of its own takes its parent's work in with one call, and
-   * moves no branch but its own.
+   * #2332, #2523. A child with no branch of its own takes its parent's work in with one call,
+   * and neither makes a branch nor moves one.
    */
   describe("merge_base_into_branch on a stacked run with no branch of its own", () => {
     /** The child of #149, with #149's branch on origin. */
@@ -2678,7 +2708,7 @@ describe("mcp/github.ts", () => {
       git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
     }
 
-    test("detached on the parent's tip: the parent's later work arrives on the child's branch", async () => {
+    test("detached on the parent's tip: the later work arrives without a branch, and the next commit cuts one", async () => {
       const { root, seed, work } = makeStackedRunFixture();
       const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
       try {
@@ -2688,14 +2718,28 @@ describe("mcp/github.ts", () => {
         git(seed, "add", ".");
         git(seed, "commit", "-m", "a sibling lands");
         git(seed, "push", "origin", "atomaton/issue-149");
+        const parentTip = git(seed, "rev-parse", "HEAD");
 
         const merged = await mergeBase(dir, work);
 
         expect(merged.result.isError, merged.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ branch: "atomaton/issue-1" });
-        expect(git(work, "branch", "--show-current")).toBe("atomaton/issue-1");
+        expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ status: "up_to_date", base: "atomaton/issue-149" });
+        expect(git(work, "rev-parse", "HEAD")).toBe(parentTip);
         expect(readFileSync(join(work, "sibling.ts"), "utf8")).toBe("a sibling's work\n");
+        expect(remoteTip(work, "atomaton/issue-1")).toBe("");
+        expect(git(work, "branch", "--list", "atomaton/issue-1")).toBe("");
+
+        writeFileSync(join(work, "touched.ts"), "the run's work\n");
+        const committed = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "commit_and_push", arguments: { message: "the work" } } },
+          childEnv(dir),
+          work,
+        );
+
+        expect(committed.result.isError, committed.result.content?.[0]?.text).toBeFalsy();
         expect(remoteTip(work, "atomaton/issue-1")).toBe(git(work, "rev-parse", "HEAD"));
+        expect(git(work, "rev-parse", "HEAD^")).toBe(parentTip);
       } finally {
         removeTemp(root);
         removeTemp(dir);
@@ -2725,7 +2769,7 @@ describe("mcp/github.ts", () => {
           expect(merged.result.isError, merged.result.content?.[0]?.text).toBeFalsy();
           expect(remoteTip(work, "main")).toBe(main);
           expect(git(work, "rev-parse", "main")).toBe(main);
-          expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ branch: "atomaton/issue-1" });
+          expect(remoteTip(work, "atomaton/issue-1")).toBe("");
           expect(readFileSync(join(work, "parent-only.ts"), "utf8")).toBe("the parent's work\n");
         } finally {
           removeTemp(root);
@@ -2735,7 +2779,7 @@ describe("mcp/github.ts", () => {
       60_000,
     );
 
-    test("uncommitted work is refused before any branch is made", async () => {
+    test("uncommitted work is refused, and no branch is made", async () => {
       const { root, work } = makeStackedRunFixture();
       const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
       try {
@@ -7802,9 +7846,12 @@ describe("mcp/atomaton.ts", () => {
       frozen?: boolean;
       /** A `!stop` typed on the child itself, which no request on the parent lifts. */
       stopTypedOnChild?: boolean;
+      /** The parent is itself a sub-issue of #2 and has no branch of its own yet. */
+      parentWithoutBranch?: boolean;
     }) {
       const { root, seed, work } = makeRemoteBranchFixture();
-      git(seed, "push", "origin", "HEAD:refs/heads/atomaton/issue-3");
+      const onOrigin = opts.parentWithoutBranch ? "atomaton/issue-2" : "atomaton/issue-3";
+      git(seed, "push", "origin", `HEAD:refs/heads/${onOrigin}`);
       const log = join(root, "gh.log");
       const needs = opts.needs ?? { state: "closed", reason: "completed" };
       const rules: FakeGhRule[] = [
@@ -7817,14 +7864,16 @@ describe("mcp/atomaton.ts", () => {
         linkHistoryRule(20, null),
         nothingUnder(7),
         ...launchableParent(3),
-        ...parentChain(7, 3),
+        ...(opts.parentWithoutBranch ? parentChain(7, 3, 2) : parentChain(7, 3)),
         // Unless it is open to begin with, the child reads closed until it is reopened.
         ...(opts.staleRead ? [{ ...stateOf(7, "closed", "not_planned"), after: ["issue", "reopen"], attempt: 1 }] : []),
         ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
         stateOf(20, needs.state, needs.reason),
         { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
-        { match: ["api", "compare/atomaton/issue-3...abc123"], stdout: opts.compare ?? "behind" },
-        { match: ["matching-refs/heads/atomaton/issue-3"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-3", object: { sha: "aaa" } }]) },
+        { match: ["api", `compare/${onOrigin}...abc123`], stdout: opts.compare ?? "behind" },
+        { match: [`matching-refs/heads/${onOrigin}`], stdout: JSON.stringify([{ ref: `refs/heads/${onOrigin}`, object: { sha: "aaa" } }]) },
+        ...(opts.parentWithoutBranch ? [{ match: ["matching-refs/heads/atomaton/issue-3"], stdout: "[]" }] : []),
+        { match: [`head=owner:${onOrigin}`], stdout: "[]" },
         { match: ["head=owner:atomaton/issue-3"], stdout: "[]" },
         { match: ["run", "list"], stdout: "[]" },
         { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
@@ -7901,6 +7950,13 @@ describe("mcp/atomaton.ts", () => {
         removeTemp(root);
       }
     }
+
+    test("from a parent sub-issue with no branch of its own, it is judged on the branch above and started", async () => {
+      const r = await launch({ note: "go on", parentWithoutBranch: true });
+      expect(r.failed, r.text).toBe(false);
+      expect(r.started).toBeGreaterThan(r.reopened);
+      expect(r.calls.some((c) => c.join(" ").includes("compare/atomaton/issue-2...abc123"))).toBe(true);
+    }, 30_000);
 
     test("under a freeze it is not opened, and nothing is written", async () => {
       const r = await launch({ note: "#20 landed.", frozen: true });
