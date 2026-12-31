@@ -23,7 +23,8 @@ import { parseRunTitle } from "../../domain/work/run-title.ts";
 import { actorOfUserType } from "./actor.ts";
 import { authorCanWrite } from "./author-can-write.ts";
 import { awaitedOn } from "./awaited-issues.ts";
-import type { Comment } from "./comment-list.ts";
+import { listComments, type Comment } from "./comment-list.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
 import { issueLinks } from "./issue-links.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
@@ -42,8 +43,17 @@ import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { readTargetState } from "./target-state.ts";
 import type { TargetState } from "../../domain/work/closed-target.ts";
 
-/** A standing read after the caller's last write: what may move a label or start a run. */
-export type Fresh<T> = T & { readonly fresh: true };
+export type { Fresh };
+
+/** A node's comments, read now. */
+export interface NodeThread extends NodeRef {
+  readonly comments: Comment[];
+}
+
+/** `listComments`, as a view a write may be decided from. Throws where it does. */
+export function restandThread(repo: string, number: string | number): Fresh<NodeThread> {
+  return { repo, number: String(number), comments: listComments(repo, number), fresh: true };
+}
 
 /** What a turn-label write is decided from: whether the node is open, and what it wears. */
 export interface NodeWear {

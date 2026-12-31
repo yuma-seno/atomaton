@@ -9,6 +9,7 @@
 import { isMerged } from "../../domain/work/closed-target.ts";
 import type { ChainNode } from "../../domain/work/start-blocker.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { ghRead } from "./gh.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { PARENT_ISSUE_TAG, STOP_TAG } from "./tags.ts";
@@ -50,6 +51,11 @@ export function readStartChain(repo: string, number: number, ownRun?: number): C
     chain.push({ number: 0, read: false, of: "parent", why: `the parent of #${last.number} could not be read: ${last.parent.why}` });
   }
   return chain;
+}
+
+/** `readStartChain` as a view a write may be decided from. */
+export function restandStartChain(repo: string, number: number, ownRun?: number): Fresh<NodeRef & { readonly chain: ChainNode[] }> {
+  return { repo, number: String(number), chain: readStartChain(repo, number, ownRun), fresh: true };
 }
 
 /** A pull request's parent: the tag in its body, and none is a root. */
