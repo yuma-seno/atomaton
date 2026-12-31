@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T17:44:50.631Z",
+  "generatedAt": "2026-12-31T17:51:54.196Z",
   "fullReadAt": "2026-12-31T17:11:09.997Z",
   "runNumber": "5007",
   "truncated": [],
@@ -617,18 +617,18 @@
                           "state": "OPEN",
                           "turnState": "running",
                           "draft": false,
-                          "checks": "SUCCESS",
+                          "checks": "PENDING",
                           "labels": [
                             "atomaton/in-progress"
                           ],
-                          "updatedAt": "2026-12-31T17:20:49Z",
+                          "updatedAt": "2026-12-31T17:51:30Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                           },
                           "commenters": [],
                           "lastHumanComment": null,
-                          "agent": "reviewer",
+                          "agent": "engineer",
                           "issues": [
                             2519
                           ]
@@ -28911,20 +28911,20 @@
       "title": "Take Atomaton v0.45.55 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2533",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-31T17:44:11Z",
+      "updatedAt": "2026-12-31T17:51:50Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
       "lastHumanComment": null,
-      "agent": "engineer",
+      "agent": "reviewer",
       "issues": []
     },
     {
