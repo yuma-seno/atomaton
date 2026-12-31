@@ -868,6 +868,20 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     { match: ["issue", "comment"], stdout: "" },
   ];
 
+  test("leaves the command its marker was dispatched for, without reading it again (#2478)", () => {
+    const served = { id: 40, body: "/engineer go", user: { type: "User", login: "octocat" } };
+    const marker = `${DISPATCH_TAG.write("engineer")}\n<!-- atomaton:dispatches=40 -->`;
+    const claimed = claimOnMarkerBody(marker, { ask: 55, run: 7 });
+    const thread = (body: string) => JSON.stringify([served, { id: 55, body, user: { type: "Bot" } }]);
+    const r = run([
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: thread(marker) },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+      { match: ["api", "issues/5/comments", "--paginate"], stdout: thread(claimed) },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call.join(" ").includes("issues/comments/40"))).toBe(false);
+  });
+
   test("an older command this claim proves nobody will take up is left, with a notice", () => {
     const r = run(base([OLDER, claimedMarker]));
     expect(r.status).toBe(0);

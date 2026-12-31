@@ -259,8 +259,11 @@ function closeOlderCommands(
   comments: readonly { id: number; body: string; human: boolean }[],
   log: (message: string) => void,
 ): void {
+  // The request the claimed marker was dispatched for is the one this run executes.
+  const served = requestOfAsk(comments, ask);
   for (const comment of comments) {
     if (comment.id >= ask) break;
+    if (comment.id === served) continue;
     // The cheap half of the take-down's own checks, from the listing this run already
     // has: a comment carrying no command is never a candidate. The take-down repeats
     // them on a fresh read, because this listing is already seconds old.
@@ -371,6 +374,18 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
 }
 
 /**
+ * The request a claimed ask stands for: the comment a dispatch marker records dispatching
+ * (#2478), else the ask itself. A marker dispatched for the body is left alone: an ask-less
+ * run mints the same record when a person starts it by hand, and that run must not back off.
+ */
+function requestOfAsk(comments: readonly { id: number; body: string; human?: boolean }[], ask: number): number {
+  const marker = comments.find((comment) => comment.id === ask);
+  if (marker === undefined || marker.human === true || !DISPATCH_TAG.hasProse(marker.body)) return ask;
+  const link = DISPATCHES_TAG.readProse(marker.body);
+  return link?.kind === "comment" ? link.id : ask;
+}
+
+/**
  * Whether this run holds the turn for its ask: the claim is posted, visible, and
  * no older claim on the same ask exists.
  *
@@ -390,15 +405,6 @@ export function raceOutcome(
   mine: { id: number; ask: number },
   runFinished?: (run: number) => boolean,
 ): "held" | "backed-off" {
-  // A marker stands for the request it records dispatching, so a claim on either takes both
-  // (#2478). A marker dispatched for the body is left alone: an ask-less run mints the same
-  // record when a person starts it by hand, and that run must not back off.
-  const requestOfAsk = (ask: number): number => {
-    const marker = comments.find((comment) => comment.id === ask);
-    if (marker === undefined || marker.human === true || !DISPATCH_TAG.hasProse(marker.body)) return ask;
-    const link = DISPATCHES_TAG.readProse(marker.body);
-    return link?.kind === "comment" ? link.id : ask;
-  };
   const myClaimAt = comments.find((comment) => comment.id === mine.id)?.updatedAt ?? "";
   for (const comment of comments) {
     // Prose only: a comment quoting a took tag in a fenced sample has not claimed
@@ -409,7 +415,7 @@ export function raceOutcome(
     // of the same request may be an edit of an older marker, so it is ordered by when it
     // was written.
     const sameAsk = claim.ask === mine.ask;
-    if (sameAsk ? comment.id > mine.id : requestOfAsk(claim.ask) !== requestOfAsk(mine.ask)) continue;
+    if (sameAsk ? comment.id > mine.id : requestOfAsk(comments, claim.ask) !== requestOfAsk(comments, mine.ask)) continue;
     // An ending answering this ask under that run is the work already done, whichever
     // claim came first, and taking it over would do it again (#1194). It is looked for
     // anywhere on the thread.
