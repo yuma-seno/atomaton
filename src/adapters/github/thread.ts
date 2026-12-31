@@ -77,6 +77,7 @@ import {
   type ThreadHold,
   type TurnEvent,
   type TurnReaders,
+  dispatchedFor,
 } from "../../domain/work/thread.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
@@ -744,6 +745,8 @@ export interface MarkerCheck {
     /** The other peer marker's id, which is the one that wins when this one is not senior. */
     readonly other: number;
   };
+  /** An older marker that already dispatched this agent for the served request (#2478). */
+  carried?: number;
 }
 
 /**
@@ -807,6 +810,17 @@ export function checkDispatchMarker(
     .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...shapeComment(comment) }));
 
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
+  // An older marker that already dispatched this agent for the same request.
+  const own = comments.find((comment) => String(comment.id) === marker);
+  const agent = own === undefined ? "" : readers.requestedAgent(own.body ?? "");
+  const carried = entries.find(
+    (entry) =>
+      entry.id < Number(marker) &&
+      !entry.quoted &&
+      dispatchedFor(entry, readers) === servedAsk &&
+      servedAsk !== undefined &&
+      readers.requestedAgent(entry.body) === agent,
+  );
   const shaped = shapedThread(entries, readers);
   const waiting = entries.find((entry) => entry.id === shaped.waitingAsk && entry.id !== servedAsk);
   const newestEvent = newestEventEntry(shaped.comments, readers);
@@ -817,6 +831,7 @@ export function checkDispatchMarker(
       : { outstanding: { ask: waiting.id, agent: readers.requestedAgent(waiting.body), human: waiting.isHuman } }),
     held: newestEvent !== undefined && readers.isMachineryHold(newestEvent.body),
     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
+    ...(carried === undefined ? {} : { carried: carried.id }),
   };
 }
 

@@ -317,6 +317,29 @@ describe("claim-turn.ts on a dispatch marker", () => {
   const listing = (body: string) =>
     JSON.stringify([{ id: 55, body, user: { type: "Bot" } }]);
 
+  // The order of two claims on two markers comes from GitHub's `updated_at`, so both
+  // directions are run: with the field dropped on the way in, a run backs off in either.
+  test.each([
+    ["first: this run backs off", "2026-12-31T00:00:01Z", "claimed=false"],
+    ["later: this run holds", "2026-12-31T00:00:03Z", "claimed=true"],
+  ])("a newer marker for the same request, claimed %s", (_, otherAt, expected) => {
+    const mine = `${MARKER}\n<!-- atomaton:dispatches=40 -->`;
+    const comment = (id: number, body: string, updated_at: string) => ({ id, body, updated_at, user: { type: "Bot" } });
+    const other = comment(60, claimOnMarkerBody(mine, { ask: 60, run: 9 }), otherAt);
+    const thread = (own: string, at: string) => JSON.stringify([comment(55, own, at), other]);
+    const r = run([
+      { match: ["api", "actions/runs/9"], stdout: '{"status":"in_progress"}' },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: thread(mine, "2026-12-31T00:00:00Z") },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        stdout: thread(claimOnMarkerBody(mine, { ask: 55, run: 7 }), "2026-12-31T00:00:02Z"),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain(expected);
+  });
+
   test("appends the claim to the marker and posts no second comment", () => {
     const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
     const r = run([

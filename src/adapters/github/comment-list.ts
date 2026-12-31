@@ -20,6 +20,8 @@ export interface Comment {
   body?: string;
   /** When the comment was written, as GitHub reports it. Present on every comment the API returns. */
   created_at?: string;
+  /** When the body was last written; an edit moves it. */
+  updated_at?: string;
   user?: { login?: string; type?: string };
 }
 

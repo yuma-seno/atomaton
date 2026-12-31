@@ -433,6 +433,13 @@ export function isRequest(
   return readers.requestedAgent(body) !== "" || readers.isDispatchMarker(body);
 }
 
+/** The comment a dispatch marker records dispatching for, or undefined when this is no such marker. */
+export function dispatchedFor(entry: ThreadEntry, readers: Pick<TurnReaders, "isDispatchMarker" | "dispatches">): number | undefined {
+  if (entry.isHuman || !readers.isDispatchMarker(entry.body)) return undefined;
+  const link = readers.dispatches(entry.body);
+  return link?.kind === "comment" ? link.id : undefined;
+}
+
 /**
  * One comment as the ask check reads it: a body, whose it is, and its GitHub id.
  *
@@ -556,8 +563,12 @@ export function askSuperseded(
   const answeredAsks = new Set<number>();
   const claimedAsks = new Set<number>();
   const asks: { id: number; marker: boolean }[] = [];
+  // The markers that dispatched this agent for the quoted ask. The run claims and answers
+  // the marker, so what answers one of them has answered the ask (#2478).
+  const carriers = new Set<number>();
   for (const entry of comments) {
     if (entry.quoted) continue;
+    if (dispatchedFor(entry, readers) === askId && readers.requestedAgent(entry.body) === agent) carriers.add(entry.id);
     if (isRequest(entry.body, readers)) {
       asks.push({ id: entry.id, marker: readers.isDispatchMarker(entry.body) });
     }
@@ -566,7 +577,7 @@ export function askSuperseded(
     const answer = readers.answeredAsk(entry.body);
     if (answer !== undefined && answer > 0) {
       answeredAsks.add(answer);
-      if (answer === askId) {
+      if (answer === askId || carriers.has(answer)) {
         answeredHere = readers.ending(entry.body) || undefined;
         answeredBy = readers.endingAgent(entry.body);
       }
@@ -580,6 +591,7 @@ export function askSuperseded(
   // keeps the fix cycle (the engineer's claimed-and-answered marker) going.
   const quoted = asks.find((ask) => ask.id === askId);
   if (quoted?.marker === true && !claimedAsks.has(askId)) return "run-coming";
+  if ([...carriers].some((id) => !claimedAsks.has(id) && !answeredAsks.has(id))) return "run-coming";
 
   if (answeredHere === "handed-off") return "handed-off";
   if (answeredHere === "waiting") return "waiting";
@@ -671,6 +683,8 @@ export function askStanding(
     const superseded = readers.supersededAsk(entry.body);
     if (superseded !== undefined) supersededAsks.add(superseded);
     if (entry.quoted) continue;
+    // A dispatched request was taken up: its run claims the marker, not the request.
+    if (dispatchedFor(entry, readers) === askId) claimedAsks.add(askId);
     const claim = readers.claim(entry.body);
     if (claim !== undefined) claimedAsks.add(claim.ask);
     const answer = readers.answeredAsk(entry.body);
