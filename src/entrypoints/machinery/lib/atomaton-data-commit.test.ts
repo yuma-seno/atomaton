@@ -7,7 +7,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, removeTemp } from "../testing/harness.ts";
+import { hermeticEnv, removeTemp, repositoryAt, serveAsRepository } from "../testing/harness.ts";
 import type { DataChanges } from "./atomaton-data.ts";
 
 let root: string;
@@ -78,7 +78,7 @@ function commit(cwd: string, changes: DataChanges): Promise<void> {
     if (why !== undefined) { process.stderr.write(why); process.exit(1); }
   `;
   return new Promise((resolve, reject) => {
-    const proc = spawn("bun", ["-e", script], { cwd, env: hermeticEnv(), stdio: ["ignore", "ignore", "pipe"] });
+    const proc = spawn("bun", ["-e", script], { cwd, env: { ...hermeticEnv(), ...repositoryAt(root) }, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     proc.stderr.on("data", (chunk) => (stderr += chunk));
     proc.on("close", (code) => (code === 0 ? resolve() : reject(new Error(stderr))));
@@ -92,6 +92,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "atomaton-data-commit-"));
   origin = join(root, "origin.git");
   git(root, "init", "--quiet", "--bare", "--initial-branch=main", origin);
+  serveAsRepository(root, origin);
 });
 
 afterEach(() => removeTemp(root));
@@ -179,7 +180,7 @@ function read(cwd: string, pathspecs: string[]): Promise<{ result: unknown; stde
     process.stdout.write(JSON.stringify(tip.kind === "fetched" ? readDataFiles(${JSON.stringify(pathspecs)}) : tip));
   `;
   return new Promise((resolve, reject) => {
-    const proc = spawn("bun", ["-e", script], { cwd, env: { ...hermeticEnv(), GIT_NO_LAZY_FETCH: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+    const proc = spawn("bun", ["-e", script], { cwd, env: { ...hermeticEnv(), ...repositoryAt(root), GIT_NO_LAZY_FETCH: "1" }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     proc.stdout.on("data", (chunk) => (stdout += chunk));

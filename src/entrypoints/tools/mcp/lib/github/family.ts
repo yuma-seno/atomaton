@@ -4,7 +4,7 @@
  * Git and not the API on purpose: the point of the tool is to look around a tree without
  * spending the token's hourly request budget.
  */
-import { gitRun } from "../../../../../adapters/github/gh.ts";
+import { dataRepo } from "../../../../../adapters/github/git-network.ts";
 import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
 import { renderIssueFamily } from "../../../../../domain/record/issue-family.ts";
 import {
@@ -19,9 +19,9 @@ function readDashboardData(): DashboardData | string {
   const source = `${DASHBOARD_DATA_PATH} on the ${DASHBOARD_BRANCH} branch`;
   const tracking = `refs/remotes/origin/${DASHBOARD_BRANCH}`;
   // The full refspec, so that a single-branch clone gets the tracking ref too.
-  const fetched = gitRun("fetch", "--depth=1", "origin", `+refs/heads/${DASHBOARD_BRANCH}:${tracking}`);
+  const fetched = dataRepo().git(["fetch", "--depth=1", "origin", `+refs/heads/${DASHBOARD_BRANCH}:${tracking}`]);
   if (fetched.code !== 0) return `Could not fetch ${source}: ${fetched.stderr || fetched.stdout}`;
-  const shown = gitRun("show", `${tracking}:${DASHBOARD_DATA_PATH}`);
+  const shown = dataRepo().git(["show", `${tracking}:${DASHBOARD_DATA_PATH}`]);
   if (shown.code !== 0) return `Could not read ${source}: ${shown.stderr || shown.stdout}`;
   let data: DashboardData;
   try {

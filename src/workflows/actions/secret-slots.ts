@@ -29,7 +29,7 @@ import {
   SECRET_SLOTS,
 } from "../../domain/delivery/declared-secrets.ts";
 import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
-import { scriptFile, type MachineryTree } from "./script-call.ts";
+import { machineryRoot, scriptFile } from "./script-call.ts";
 import { ref as readSecretNamesRef } from "../../entrypoints/machinery/read-secret-names.ts";
 import { TypedOutputsStep } from "./base.ts";
 
@@ -39,77 +39,48 @@ export const SECRET_NAMES_STEP_ID = "secret-names";
 /**
  * The step that publishes which secrets this destination may reach.
  *
- * Place it after checkout — it needs a git remote — and before the step whose
- * `env:` uses the slots. Step-level `env:` is evaluated when that step runs, not
- * when the job starts, which is what lets a step output key a secret and is why
- * no separate job is needed.
+ * Place it after the machinery checkout and before the step whose `env:` uses the
+ * slots. Step-level `env:` is evaluated when that step runs, not when the job starts,
+ * which is what lets a step output key a secret and is why no separate job is needed.
  *
- * It reads the declaration from the DEFAULT BRANCH, not from the checkout. On a
- * pull request run the checkout is `refs/pull/N/head`, so reading it there would
- * let a pull request decide which of the repository's secrets are handed to the
- * run that reviews it — and `merge.governed_paths` does not cover that, because it
- * blocks the merge and this happens before the merge.
+ * It reads the declaration from the machinery's checkout, which is the DEFAULT BRANCH,
+ * never from the work tree. On a pull request run the work tree is `refs/pull/N/head`,
+ * so reading it there would let a pull request decide which of the repository's secrets
+ * are handed to the run that reviews it — and `merge.governed_paths` does not cover
+ * that, because it blocks the merge and this happens before the merge. There is no tree
+ * argument for that reason, and no fetch: no checkout holds a credential to fetch with.
  *
  * Only the declaration is treated this way. The commands a run executes still
  * come from the branch under test, which is the point of testing it. What
  * changes hands is a privilege, and a privilege comes from the branch a person
  * already approved.
  *
- * `$RUNNER_TEMP` rather than the workspace, so the file cannot be one the
- * checkout brought with it.
- *
- * ## Why the fetch writes its own ref instead of using FETCH_HEAD
- *
- * This used to be `git fetch ... || true` followed by
- * `git show "FETCH_HEAD:<CONFIG_FILE>"`. `actions/checkout` has
- * already written a FETCH_HEAD for the pull request's own ref by the time this
- * step runs, so a failed fetch did not reach the fall-back: the `git show`
- * succeeded against the pull request's own file, the run took its declaration
- * from the branch under review, and nothing warned because nothing had failed.
- *
- * The `|| true` was there so a fetch failure would not fail the run. It degraded
- * open instead of safely, on the one guarantee this step provides. Fetching into
- * a ref this step owns removes the thing there was to fall back to.
- *
- * The rationale lives here rather than in the emitted shell: an adopter reading
- * the generated workflow needs to know what the line does, not which bug it
- * replaced.
- *
  * ## A script the machinery root does not hold
  *
  * The path is the deployed one, derived from the script's own `ref` and resolved
- * against the `tree` the caller names, so the only way to miss it is a machinery
+ * against the machinery's checkout, so the only way to miss it is a machinery
  * root older than this text. That degrades exactly the way an unreadable
  * declaration does above -- no credentials reach the run, a warning says what was
  * searched, and the run is not failed. One failure shape per log, not two.
  */
-export function secretNamesStep(tree: MachineryTree): TypedOutputsStep<"names"> {
+export function secretNamesStep(): TypedOutputsStep<"names"> {
   const trustedConfig = "$RUNNER_TEMP/atomaton-declared-secrets.yaml";
   return new TypedOutputsStep(
     {
       name: "Resolve which repository secrets may reach this run",
       id: SECRET_NAMES_STEP_ID,
       shell: "bash",
-      env: { ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}" },
-      run: `DEFAULT_BRANCH="\${ATOMATON_DEFAULT_BRANCH:-main}"
+      run: `DECLARED="${machineryRoot("exported")}/${CONFIG_FILE}"
 TRUSTED_CONFIG="${trustedConfig}"
 
-# Fetched into a ref this line owns, and read back from that same ref, so a
-# failed fetch has nothing to fall back to. Shallow: one commit of one branch is
-# all this needs. \`+\` so a re-run overwrites rather than refusing.
-if git fetch --quiet --depth=1 origin "+\$DEFAULT_BRANCH:refs/atomaton/trusted-config" 2>/dev/null \\
-  && git show "refs/atomaton/trusted-config:${CONFIG_FILE}" > "$TRUSTED_CONFIG" 2>/dev/null; then
-  echo "Read the credential declaration from \${DEFAULT_BRANCH}."
+if cp "$DECLARED" "$TRUSTED_CONFIG" 2>/dev/null; then
+  echo "Read the credential declaration from the default branch."
 else
-  # Either the branch has no config.yaml or the fetch failed, and this cannot
-  # tell which. It does not need to: both answers are "declare nothing", which is
-  # the safe one. Naming both is the honest message -- asserting the first would
-  # be asserting something this could not determine.
   echo '{}' > "$TRUSTED_CONFIG"
-  echo "::warning::Could not read ${CONFIG_FILE} from \${DEFAULT_BRANCH} (absent, or the fetch failed); this run reaches no declared credentials."
+  echo "::warning::The default branch has no readable ${CONFIG_FILE}; this run reaches no declared credentials."
 fi
 
-SCRIPT=${scriptFile(tree, readSecretNamesRef)}
+SCRIPT=${scriptFile("exported", readSecretNamesRef)}
 if [ ! -f "$SCRIPT" ]; then
   # Nothing would read the declaration file on this path, so the empty answer goes
   # where this step's answers go: the output the slots read.

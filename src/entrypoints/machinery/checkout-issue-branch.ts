@@ -32,6 +32,7 @@
  * step had before this file: a branch name is data, and nothing here is a shell.
  */
 import { gitRun } from "../../adapters/github/gh.ts";
+import { gitFetch } from "../../adapters/github/git-network.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeGitHubEnv } from "./lib/step-output.ts";
 
@@ -50,7 +51,7 @@ function main(): number {
     return 0;
   }
 
-  const fetched = gitRun("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  const fetched = gitFetch(`refs/heads/${branch}:refs/remotes/origin/${branch}`);
   if (fetched.code !== 0) {
     console.error(`::error::could not fetch ${branch} from origin: ${fetched.stderr || fetched.stdout}`);
     return 1;

@@ -36,6 +36,7 @@
  * never shell text, so a name that got past that is still only a string to git.
  */
 import { gitRun } from "../../adapters/github/gh.ts";
+import { gitFetch } from "../../adapters/github/git-network.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeGitHubEnv } from "./lib/step-output.ts";
 
@@ -50,7 +51,7 @@ function main(): number {
 
   // The remote-tracking ref as well, so a later `sync_branch` compares against something
   // current rather than against nothing.
-  const fetched = gitRun("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  const fetched = gitFetch(`refs/heads/${branch}:refs/remotes/origin/${branch}`);
   if (fetched.code !== 0) {
     console.log(`::warning::could not fetch ${branch} from origin; this run stays on the detached checkout`);
     return 0;

@@ -15,6 +15,7 @@
  * .../actions/workflows/<file>/dispatches` starts the same run without the words the
  * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
+import { workTreeGit } from "./work-tree-git.ts";
 import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
@@ -324,8 +325,8 @@ function runDispatch(argv: string[]): RunResult {
  * came back 502 may well have been applied, and a second attempt would apply it twice.
  * A token-bearing READ is `ghReadAs`, which retries.
  *
- * The environment is built for one process and dies with it, the same rule
- * `gitRunWith` states: assigning `GH_TOKEN` into `process.env` would leave every
+ * The environment is built for one process and dies with it: assigning `GH_TOKEN`
+ * into `process.env` would leave every
  * later `gh` in this script acting as the token, which is a decision the caller
  * makes per call or not at all.
  */
@@ -550,52 +551,10 @@ export function nothingToCommit(result: RunResult): boolean {
   return /nothing to commit|no changes added to commit/i.test(`${result.stdout} ${result.stderr}`);
 }
 
-/** Run a `git` command. */
+/** Run a `git` command on the work tree, as `work-tree-git.ts` says it is run. */
 export function gitRun(...args: string[]): RunResult {
-  return run(["git", ...args]);
-}
-
-/** What a caller of `gitRunWith` may add to one invocation. */
-export interface GitRunOptions {
-  /** Variables added to the inherited environment, for this one process. */
-  env: Record<string, string>;
-  /** Text for the command's stdin, for the commands that take one (`hash-object --stdin`). */
-  stdin?: string;
-}
-
-/**
- * Run one `git` command with variables added to its environment.
- *
- * Two callers, and both build a tree out of plumbing rather than checking anything out:
- * `mcp/attachments.ts`, publishing drafts onto an orphan branch, and
- * `adapters/github/base-edit.ts`, committing an amendment onto the base branch's own
- * tree without a switch. That means `GIT_INDEX_FILE` has to point at a temporary index
- * — and it must NOT mean assigning to `process.env`, because that variable would stay
- * set for every later `git` in the same server process: the next tool call's `git` would
- * read and write an index holding only those files, and the run's own checkout would be
- * the thing that broke. The environment is built for one process and dies with it.
- *
- * It lives here rather than as a local `Bun.spawnSync` in that server because it is
- * `gitRun` with one more thing added, and a second copy of the spawn-and-trim would
- * be a second place for the two to disagree about what a `RunResult` is.
- *
- * The environment is ADDED to rather than replacing it. A command that had to restate
- * PATH, HOME and whatever `actions/checkout` left in `.git/config` is a command that
- * will eventually restate one of them wrongly.
- */
-export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult {
-  const proc = Bun.spawnSync({
-    cmd: ["git", ...args],
-    stdout: "pipe",
-    stderr: "pipe",
-    ...(options.stdin !== undefined ? { stdin: Buffer.from(options.stdin) } : {}),
-    env: { ...process.env, ...options.env },
-  });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
-  };
+  const { cmd, env } = workTreeGit(args);
+  return run(cmd, env);
 }
 
 /**

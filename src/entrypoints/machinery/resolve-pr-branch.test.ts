@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { parseGithubOutput, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { dirname, join } from "node:path";
+import { parseGithubOutput, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
 
 /**
  * The branch a `pr` run may push to.
@@ -35,6 +35,7 @@ describe("resolve-pr-branch.ts", () => {
     const remote = join(root, "remote.git");
     const seed = join(root, "seed");
     git(root, "init", "--bare", "--initial-branch=main", remote);
+    serveAsRepository(root, remote);
     git(root, "init", "--initial-branch=main", seed);
     git(seed, "config", "user.name", "Atomaton Test");
     git(seed, "config", "user.email", "atomaton@example.com");
@@ -73,7 +74,7 @@ describe("resolve-pr-branch.ts", () => {
     try {
       const r = runWithFakeGh(scriptPath("resolve-pr-branch.ts"), args, {
         rules,
-        env: { GITHUB_OUTPUT: output },
+        env: { GITHUB_OUTPUT: output, ...repositoryAt(dirname(cwd)) },
         cwd,
       });
       return { ...r, branch: parseGithubOutput(readFileSync(output, "utf8")).branch ?? "" };

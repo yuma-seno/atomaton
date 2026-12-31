@@ -443,3 +443,37 @@ describe("starting the next agent", () => {
     }
   });
 });
+
+/** The work tree's `.git` can name programs to run, and no token may sit where a tool can read it. */
+describe("the runner's git", () => {
+  test("no checkout leaves its token on disk", () => {
+    const checkouts = (runnerSteps() as { uses?: string; with?: Record<string, unknown> }[]).filter((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkouts.length, "the work tree and the machinery, at least").toBeGreaterThanOrEqual(2);
+    expect(checkouts.map((step) => step.with?.["persist-credentials"])).toEqual(checkouts.map(() => false));
+  });
+
+  test("no step runs a work-tree command of git as the runner user", () => {
+    const bare = runnerSteps().flatMap((step) =>
+      (step.run ?? "")
+        .split("\n")
+        .filter((line) => /(^\s*|\$\(|&& |\|\| |; |\bif )git (status|add|commit|checkout|merge|diff|stash)\b/.test(line))
+        .map((line) => `${step.name}: ${line.trim()}`),
+    );
+    expect(bare).toEqual([]);
+  });
+
+  // The fake sudo of these tests switches no user, so only the order can be pinned.
+  test("the untrusted user can reach the work tree before any step runs git as it", () => {
+    const steps = runnerSteps() as { name?: string; run?: string }[];
+    const names = steps.map((step) => step.name);
+    const setupAt = names.indexOf("Put the tool servers on users without sudo");
+    const setup = steps[setupAt]!.run!;
+    const openedAt = setup.indexOf('open_way "$(dirname "$GITHUB_WORKSPACE")"');
+    expect(setup).toContain('sudo setfacl -m "u:atomaton-untrusted:x" "$1"');
+    expect(openedAt).toBeGreaterThan(-1);
+    expect(openedAt, "before later steps are told to use that user").toBeLessThan(setup.indexOf("ATOMATON_UNTRUSTED_USER="));
+    expect(setupAt).toBeLessThan(names.indexOf("Restore the work an unfinished run left"));
+  });
+});

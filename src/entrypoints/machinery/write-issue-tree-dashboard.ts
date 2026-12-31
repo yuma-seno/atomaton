@@ -85,7 +85,8 @@ import { parseArgs } from "node:util";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { replayedParents } from "../../adapters/github/link-history.ts";
-import { ghGraphqlRead, ghGraphqlReadLookups, gitRun, type RunResult } from "../../adapters/github/gh.ts";
+import { ghGraphqlRead, ghGraphqlReadLookups, type RunResult } from "../../adapters/github/gh.ts";
+import { dataRepo } from "../../adapters/github/git-network.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import type {
@@ -619,14 +620,12 @@ function log(message: string): void {
  */
 export function publishDashboard(
   build: (published: (path: string) => string | undefined) => { files: Record<string, string>; message: string } | undefined,
-  repoDir = ".",
   pause: (attempt: number) => void = () => Bun.sleepSync(Math.floor(Math.random() * PUSH_WAIT_MAX_MS)),
   { createBranch = true }: { createBranch?: boolean } = {},
 ): string | undefined {
   const worktreeDir = mkdtempSync(`${tmpdir()}/atomaton-dashboard-wt-`);
-  const inRepo = (...args: string[]): RunResult => gitRun("-C", repoDir, ...args);
-  /** Every command in the worktree, via `-C` so nothing here depends on the caller's cwd. */
-  const inTree = (...args: string[]): RunResult => gitRun("-C", worktreeDir, ...args);
+  const inRepo = (...args: string[]): RunResult => dataRepo().git(args);
+  const inTree = (...args: string[]): RunResult => dataRepo().git(args, { cwd: worktreeDir });
   try {
     const listed = inRepo("ls-remote", "--exit-code", "origin", DASHBOARD_BRANCH);
     // `--exit-code` makes 2 mean "no such branch"; anything else non-zero is a failure to
@@ -709,7 +708,6 @@ export interface WriteDashboardOptions {
   /** The patrol's: read everything, if the last read of everything is old. */
   rebuildIfStale?: boolean;
   read?: GraphqlReader;
-  repoDir?: string;
   clock?: () => number;
   pause?: (attempt: number) => void;
 }
@@ -762,7 +760,6 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
         : `dashboard: after run ${runNumber} (${count} issues)`;
       return { files: filesOf(next, data), message };
     },
-    options.repoDir,
     options.pause,
   );
   if (!why) log(`wrote ${DASHBOARD_BRANCH} (${count} issues)`);
@@ -773,7 +770,6 @@ export interface WriteHumanCommentOptions {
   repo: string;
   node: number;
   comment: HumanComment;
-  repoDir?: string;
   clock?: () => number;
   pause?: (attempt: number) => void;
 }
@@ -792,7 +788,6 @@ export function writeHumanComment(options: WriteHumanCommentOptions): string | u
       const data = renderData(snapshotOf(next), repo, undefined, clock(), next.fullReadAt);
       return { files: filesOf(next, data), message: `dashboard: a comment on #${node}` };
     },
-    options.repoDir,
     options.pause,
     { createBranch: false },
   );
