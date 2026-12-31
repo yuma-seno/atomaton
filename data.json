@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T10:36:51.204Z",
+  "generatedAt": "2026-12-31T10:49:17.815Z",
   "fullReadAt": "2026-12-31T10:14:39.466Z",
+  "runNumber": "4954",
   "truncated": [],
   "issues": [
     {
@@ -240,6 +241,32 @@
       "parent": null,
       "children": [
         {
+          "number": 2501,
+          "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2501",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T10:48:54Z",
+          "prs": []
+        },
+        {
           "number": 2504,
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2504",
@@ -309,30 +336,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-31T07:54:35Z",
-          "prs": []
-        },
-        {
-          "number": 2501,
-          "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2501",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:54:28Z",
           "prs": []
         },
         {
@@ -436,7 +439,7 @@
         "done": 2,
         "total": 6
       },
-      "updatedAt": "2026-12-31T10:26:14Z",
+      "updatedAt": "2026-12-31T10:45:08Z",
       "prs": []
     },
     {
@@ -1704,10 +1707,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T10:36:36Z",
+          "labels": [],
+          "updatedAt": "2026-12-31T10:39:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
