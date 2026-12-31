@@ -9,11 +9,14 @@ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
 import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse-comment-command.ts";
+import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
 import { ref as guardCommentRef } from "../entrypoints/machinery/guard-comment-during-run.ts";
 import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-command-on-closed.ts";
 import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
 import { ref as resolveResumeAgentRef } from "../entrypoints/machinery/resolve-resume-agent.ts";
 import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree.ts";
+import { ref as freezeTreeRef } from "../entrypoints/machinery/freeze-tree.ts";
+import { ref as unfreezeTreeRef } from "../entrypoints/machinery/unfreeze-tree.ts";
 import { ref as closeWithRemoveBranchRef } from "../entrypoints/machinery/close-with-remove-branch.ts";
 import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
@@ -78,6 +81,39 @@ const parseCommandStep = new TypedOutputsStep(
   },
   ["parsed", "matched", "agent", "control", "session_mode", "error", "commands"] as const,
 );
+
+/**
+ * A comment carrying a command, on a frozen tree, does nothing at all.
+ *
+ * A comment with no command is not asked about here: only the guard would write anything
+ * about it, and it asks just before it deletes (`guard-comment-during-run.ts`), so that
+ * ordinary talk costs no walk up the parents.
+ */
+const freezeGuardStep = new TypedOutputsStep(
+  {
+    name: "Leave a frozen tree alone",
+    id: "freeze",
+    if:
+      `${parseCommandStep.rawOutputs.agent} != '' || ${parseCommandStep.rawOutputs.control} != '' || ` +
+      `${parseCommandStep.rawOutputs.error} != ''`,
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+      CONTROL: parseCommandStep.outputs.control,
+    },
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${NUMBER}", control: "\${CONTROL}" })}\n`,
+  },
+  ["frozen"] as const,
+);
+
+/** Every step after the freeze check goes through here, so that none of them can miss it. */
+function unlessFrozen(steps: TypedOutputsStep<string>[]): TypedOutputsStep<string>[] {
+  const open = `${freezeGuardStep.rawOutputs.frozen} != 'true'`;
+  for (const { step } of steps) step.if = step.if === undefined ? open : `(${step.if}) && ${open}`;
+  return steps;
+}
 
 /**
  * The guard, and the commands it must not eat.
@@ -225,7 +261,7 @@ const closeWithRemoveBranchStep = new TypedOutputsStep({
 });
 
 /**
- * `/stop`: take the comment out of the thread and leave the request the run polls for.
+ * `!stop`: leave the request the run polls for, and close the work under the issue.
  *
  * See `request-stop.ts`. Nothing here waits for the run to actually stop -- that is a
  * different job on a different machine, and the notice saying it stopped is posted by
@@ -238,17 +274,44 @@ const stopStep = new TypedOutputsStep({
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
-    COMMENT_ID: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
     COMMENTER: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
-    // The comment is about to be deleted, so its text has to travel with the step: the
-    // receipt names the commands after the `/stop` and preserves the rest (#297).
+    // The receipt names the commands after the `!stop`, which nothing else reads (#297).
     ATOMATON_COMMENT_BODY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.body),
   },
   run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, requestStopRef, {
     number: "\${NUMBER}",
-    "comment-id": "\${COMMENT_ID}",
     commenter: "\${COMMENTER}",
   })}\n`,
+});
+
+/**
+ * `!freeze` and `!unfreeze`. The closed guard refuses a freeze of what is closed and lets an
+ * unfreeze through: a tree whose top was closed while frozen still has to be lifted.
+ */
+const freezeStep = new TypedOutputsStep({
+  name: "Freeze this issue and the work under it",
+  if: `${parseCommandStep.rawOutputs.control} == 'freeze' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    GITHUB_REPOSITORY: "${{ github.repository }}",
+    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+    COMMENT_ID: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
+  },
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeTreeRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}" })}\n`,
+});
+
+const unfreezeStep = new TypedOutputsStep({
+  name: "Lift the freeze and start what it stopped",
+  if: `${parseCommandStep.rawOutputs.control} == 'unfreeze'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    GITHUB_REPOSITORY: "${{ github.repository }}",
+    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+    COMMENT_ID: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
+  },
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, unfreezeTreeRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}" })}\n`,
 });
 
 /**
@@ -273,21 +336,13 @@ const resumeStep = new TypedOutputsStep(
 );
 
 /**
- * `/resume`: bring back the rest of what a stop held.
+ * `!resume`: lift the stop on the typed node, and decide whether it gets the dispatch below.
  *
- * The node the comment was typed on goes through the ordinary dispatch below, like
- * every other command. This starts its descendants, because a stop reaches the work
- * under an issue and a resume that did not would leave a chain half-running — and
- * would hand somebody the checklist the work tree exists to remove.
- *
- * It also decides whether the typed node gets that dispatch at all: a node with unfinished
- * work under it is put back to waiting, and `hold` says so (#2084).
- *
- * Best-effort: it starts runs and reports, and never fails the job. The run the person
- * asked for is already on its way by the time this matters.
+ * A node with unfinished work under it is put back to waiting, and `hold` says so (#2084).
+ * Only the typed node is woken: see `resume-subtree.ts`.
  */
 const resumeSubtreeStep = new TypedOutputsStep({
-  name: "Resume the work this issue was stopped with",
+  name: "Lift the stop on this issue",
   id: "resume-subtree",
   if: `${parseCommandStep.rawOutputs.control} == 'resume' && ${guardStep.rawOutputs.blocked} != 'true' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
   shell: "bash",
@@ -295,7 +350,6 @@ const resumeSubtreeStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     GITHUB_REPOSITORY: "${{ github.repository }}",
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
-    NOTIFY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
     ASK: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
     ASKED_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
   },
@@ -303,7 +357,6 @@ const resumeSubtreeStep = new TypedOutputsStep({
     number: "\${NUMBER}",
     ask: "\${ASK}",
     "asked-at": "\${ASKED_AT}",
-    notify: "\${NOTIFY}",
   })}\n`,
 }, ["hold"] as const);
 
@@ -494,18 +547,23 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
       // Parse first: the guard below has to know whether this is the one command it
       // must let through.
       parseCommandStep,
-      guardStep,
-      closedGuardStep,
-      targetStep,
-      stopStep,
-      upgradeStep,
-      closeWithRemoveBranchStep,
-      resumeStep,
-      resumeSubtreeStep,
-      dispatchStep,
-      commandErrorStep,
-      prValidationStep,
-      humanCommentStep,
+      freezeGuardStep,
+      ...unlessFrozen([
+        guardStep,
+        closedGuardStep,
+        targetStep,
+        stopStep,
+        freezeStep,
+        unfreezeStep,
+        upgradeStep,
+        closeWithRemoveBranchStep,
+        resumeStep,
+        resumeSubtreeStep,
+        dispatchStep,
+        commandErrorStep,
+        prValidationStep,
+        humanCommentStep,
+      ]),
     ],
   )
     // A pull request's command does NOT start the runner here. It goes through

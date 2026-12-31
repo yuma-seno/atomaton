@@ -63,6 +63,7 @@ import {
   type MergeReadiness,
 } from "../../domain/delivery/merge-readiness.ts";
 import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
+import { freezeOn } from "./freeze-gate.ts";
 
 function log(message: string): void {
   console.error(`[atomaton-merge] ${message}`);
@@ -124,7 +125,8 @@ export interface MergeExecution {
   readiness: MergeReadiness;
   /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
   queueBlockers?: readonly Blocker[];
-  stage: "not-ready" | "refused" | "merged" | "held";
+  /** `frozen`: a freeze holds it. Nothing was written, and the caller writes nothing either. */
+  stage: "not-ready" | "refused" | "merged" | "held" | "frozen";
   /** Set on a refusal because the head is not `expectedHead`. */
   headMoved?: true;
   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
@@ -166,6 +168,13 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   const { standing, declared, refs, comments } = mergeInputOn(repo, number, request.throwOnFailure);
   const verdict = verdictOn(standing);
   const readiness = decideMergeReadiness(standing, declared, actor);
+  // Ahead of every other answer: the callers write on each of them.
+  const freeze = freezeOn(repo, number);
+  if (freeze.kind === "frozen") {
+    const detail = `#${freeze.node} is frozen, so #${number} is not merged`;
+    log(`refusing #${number} (as ${actor}): ${detail}`);
+    return { standing, declared, refs, readiness, stage: "frozen", detail };
+  }
   // Ahead of the verdict, which would be about a commit the caller did not ask for.
   if (request.expectedHead !== undefined && refs.headRefOid !== request.expectedHead) {
     const detail = `#${number} is at ${refs.headRefOid}, not ${request.expectedHead}`;
@@ -202,6 +211,14 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   if (!readiness.ready) {
     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
     return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+  }
+
+  // Here and not beside the freeze check: a pull request that is not ready is refused for
+  // its own reasons, and only a merge must wait for a chain that can be read.
+  if (freeze.kind === "unknown") {
+    const detail = `whether a freeze holds #${number} could not be read, so it is not merged: ${freeze.why}`;
+    log(`refusing #${number} (as ${actor}): ${detail}`);
+    return { standing, declared, refs, readiness, stage: "refused", detail };
   }
 
   // A merge commit, so the commit that is released is the commit that was reviewed.

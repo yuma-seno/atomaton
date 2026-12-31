@@ -111,6 +111,9 @@ function startRun(issue: number, name: string, notify: string, dispatchedBy: str
     notify,
     dispatchedBy,
   });
+  if (outcome === "refused-frozen") {
+    throw new Error(`${name} was not started on #${issue}: it is under a freeze.`);
+  }
   if (outcome === "refused-closed") {
     // The start chain refused: the sub-issue or something above it is closed, merged or
     // under a standing `!stop` (#1806 -- a stop on the parent was reported as "not open"

@@ -53,6 +53,8 @@ export interface RequestEntry {
   readonly dispatches?: true;
   /** The comment id an `atomaton:dispatches` marker says it dispatched for. */
   readonly dispatchedFor?: number;
+  /** The command comment `atomaton:frozen-command` says a freeze did not accept. */
+  readonly frozenCommand?: number;
   /** The ask an `atomaton:took` claim took up. */
   readonly tookAsk?: number;
   /** The ask an `atomaton:handover` record says its run died without claiming (#847). */
@@ -64,9 +66,11 @@ export interface RequestEntry {
  * `entries` are oldest first.
  */
 export function requestOf(entries: readonly RequestEntry[]): Request | undefined {
+  // A command a freeze did not accept is no request, or it would hide the wait before it.
+  const notAccepted = new Set(entries.map((entry) => entry.frozenCommand));
   let index = -1;
   for (let i = entries.length - 1; i >= 0; i--) {
-    if (makesRequest(entries[i]!)) {
+    if (makesRequest(entries[i]!) && !notAccepted.has(entries[i]!.id)) {
       index = i;
       break;
     }

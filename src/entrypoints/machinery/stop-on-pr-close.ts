@@ -63,7 +63,7 @@
  *   stop-on-pr-close.ts --number N --merged true|false
  */
 import { parseArgs } from "node:util";
-import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
+import { STOP_BY_MERGE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { openClaimStopState } from "../../adapters/github/thread.ts";
 import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { looksTransient } from "../../adapters/github/gh.ts";
@@ -81,6 +81,12 @@ export interface StopOnPrCloseArgs {
 
 export const ref = defineScript<StopOnPrCloseArgs>(import.meta.url);
 
+export function stopOnPrCloseBody(args: { number: number; merged: boolean; receipt: boolean }): string {
+  // A merge ends the run and holds nothing: without the tag this would read as a `!stop`
+  // on the merged pull request, and its post-merge would start nothing.
+  return args.merged ? `${closeRequest(args)}\n${STOP_BY_MERGE_TAG.write("merged")}` : closeRequest(args);
+}
+
 /**
  * The whole comment, tags included.
  *
@@ -93,7 +99,7 @@ export const ref = defineScript<StopOnPrCloseArgs>(import.meta.url);
  * who merged or closed the pull request is the one the run's own report will mention,
  * so the notice would be the same news twice — see `domain/work/stop-receipt.ts`.
  */
-export function stopOnPrCloseBody(args: { number: number; merged: boolean; receipt: boolean }): string {
+function closeRequest(args: { number: number; merged: boolean; receipt: boolean }): string {
   if (!args.receipt) return stopRequestTagsOnly();
   return withLLMContext(
     "exclude",

@@ -20,12 +20,15 @@ import { join } from "node:path";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ciDispatchArgs } from "./dispatch-targets.ts";
 import {
+  githubWrites,
+  importable,
   makeConfigDir,
   removeTemp,
   runWithFakeGh,
   scriptPath,
   type FakeGhRule,
 } from "../../entrypoints/machinery/testing/harness.ts";
+import { rootPullReads } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
 
 const SHA = "4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192";
 const BRANCH = "atomaton/issue-832";
@@ -315,5 +318,36 @@ console.log(JSON.stringify(started));
     ]);
     expect(answer.dispatched).toBe(true);
     expect(answer.calls).toEqual([]);
+  });
+});
+
+describe("the dispatches of a frozen pull request start nothing", () => {
+  const FREEZE = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
+
+  test("dispatchPrValidation and dispatchMergeQueue return true and start no workflow on a frozen pull request", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-targets-frozen-"));
+    const shim = join(dir, "shim.ts");
+    writeFileSync(
+      shim,
+      `import { dispatchMergeQueue, dispatchPrValidation } from "${importable(join(import.meta.dir, "dispatch-targets.ts"))}";
+console.log(JSON.stringify({
+  validation: dispatchPrValidation("o/r", 7, "atomaton/issue-7"),
+  queue: dispatchMergeQueue("o/r", "main", 7),
+}));
+`,
+    );
+    try {
+      const r = runWithFakeGh(shim, [], {
+        rules: [
+          { match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify([FREEZE]) },
+          ...rootPullReads(7),
+          { match: ["workflow", "run"], stdout: "" },
+        ],
+      });
+      expect(JSON.parse(r.stdout.trim() || "{}")).toEqual({ validation: true, queue: true });
+      expect(githubWrites(r.ghCalls)).toEqual([]);
+    } finally {
+      removeTemp(dir);
+    }
   });
 });

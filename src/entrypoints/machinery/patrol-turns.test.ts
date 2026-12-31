@@ -9,7 +9,7 @@ import { eventOf, shapedThread, type IdentifiedComment } from "../../domain/work
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-import { TOOK_TAG, withLLMContext, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
+import { FREEZE_STOP_TAG, TOOK_TAG, withLLMContext, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import {
@@ -22,6 +22,7 @@ import {
 import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 import {
   commentWrites,
+  githubWrites,
   linkHistoryRule,
   makeConfigDir,
   removeTemp,
@@ -644,6 +645,15 @@ describe("a waiting request that expired", () => {
     expect(r.status).toBe(0);
     expect(returnedBodies(r.ghCalls)).toEqual([]);
     expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
+  });
+
+  test("a frozen node is told nothing and returned to nobody", () => {
+    // escalate() asks `leftFrozen` before the notice: the Bot's freeze mark on the node
+    // means no comment, no label, no dispatch.
+    const freeze = { id: 920, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" }, created_at: hoursAgo(0.05) };
+    const r = run(PASS, rules([markerVisible(), park(900, 3), freeze]));
+    expect(r.status).toBe(0);
+    expect(githubWrites(r.ghCalls)).toEqual([]);
   });
 
   test("is not returned by a pass that only reads it, when the patrol leaves it alone", () => {
@@ -2077,6 +2087,22 @@ describe("a closed node that still wears a turn label (#2008)", () => {
   });
 });
 
+describe("a frozen closed node that still wears a turn label", () => {
+  test("keeps it", () => {
+    const r = run(PASS, [
+      { match: ["api", "issues?state=closed", "labels=atomaton%2Fin-progress"], stdout: JSON.stringify([{ number: 9 }]) },
+      { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]) },
+      {
+        match: ["api", "issues/9"],
+        stdout: JSON.stringify({ state: "closed", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
+      },
+      ...rules([]),
+    ]);
+    expect(r.status).toBe(0);
+    expect(removedLabels(r.ghCalls)).toEqual([]);
+  });
+});
+
 describe("a low API quota defers the pass", () => {
   const quota = (remaining: number) => ({
     match: ["api", "rate_limit"],
@@ -2478,6 +2504,16 @@ describe("a `!stop` that did not take effect", () => {
     expect(body.split("\n").some((line) => line.startsWith("/"))).toBe(false);
   });
 
+  test("a frozen node's overdue run is not cancelled", () => {
+    // cancelUnstoppedRun asks `leftFrozen` before `gh run cancel`: the Bot's freeze mark on
+    // the node leaves the run alone, and nothing is written.
+    const freeze = { id: 920, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" }, created_at: hoursAgo(0.05) };
+    const r = run(PASS, rules([claim, receipt(20), freeze], [runRead("in_progress"), { match: ["run", "cancel"] }]));
+    expect(r.status).toBe(0);
+    expect(cancels(r.ghCalls)).toEqual([]);
+    expect(githubWrites(r.ghCalls)).toEqual([]);
+  });
+
   test.each([
     ["the stop is younger than 15 minutes", [claim, receipt(10)], runRead("in_progress")],
     ["the stop is older than the run", [claim, receipt(90)], runRead("in_progress")],
@@ -2707,3 +2743,32 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
     });
   }
 });
+
+describe("the patrol around a freeze", () => {
+  const bot = (id: number, body: string, hours: number) => ({ id, body, user: { type: "Bot" }, created_at: hoursAgo(hours) });
+  const freeze = bot(920, "<!-- atomaton:freeze=requested -->", 3);
+
+  test("tells a run the freeze missed to stop", () => {
+    const claim = bot(900, "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:took=900 run=42 -->", 4);
+    const runRead: FakeGhRule = {
+      match: ["api", "actions/runs/42"],
+      stdout: JSON.stringify({ status: "in_progress", run_started_at: hoursAgo(4) }),
+    };
+
+    const r = run(PASS, rules([claim, freeze], [runRead]));
+
+    expect(r.status).toBe(0);
+    expect(posted(r.ghCalls).map((body) => FREEZE_STOP_TAG.readProse(body))).toEqual([{ freeze: 920, agent: "reviewer" }]);
+  });
+
+  test("starts nothing for a command typed during the freeze, once `!unfreeze` has refused it", () => {
+    const command = { id: 930, body: "/engineer", user: { type: "User", login: "alice" }, created_at: hoursAgo(2) };
+    const refused = bot(940, "<!-- atomaton:ended=refused answers=930 run=0 -->", 1);
+    const lifted = bot(950, "<!-- atomaton:unfreeze=requested -->", 1);
+
+    // Without the refusal the pass takes the command up, which is what makes its silence mean something.
+    expect(dispatches(run(PASS, rules([freeze, command, lifted, markerVisible()])).ghCalls)).toHaveLength(1);
+    expect(dispatches(run(PASS, rules([freeze, command, refused, lifted, markerVisible()])).ghCalls)).toEqual([]);
+  });
+});
+

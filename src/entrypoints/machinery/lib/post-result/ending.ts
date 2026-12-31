@@ -25,7 +25,7 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
  * the successor the ending promised will not come. The endings under each are in
  * `docs/reference/glossary.md`'s table.
  *
- * `stopped` is the only value with a reader — `lastEnding` compares against it —
+ * `stopped` is the only value with a reader — the ending read compares against it —
  * so the rest collapse to "not interrupted". Kept as its own function so the
  * projection is visible rather than inlined into a tag write.
  *

@@ -78,7 +78,10 @@ import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../d
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW,
   MERGE_QUEUE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { heldFromAutoWake } from "../github/awaited-issues.ts";
+import { readStartChain } from "../github/start-chain.ts";
+import { startBlocker } from "../../domain/work/start-blocker.ts";
 import { readTargetState } from "../github/target-state.ts";
+import { leftFrozen } from "../github/freeze-gate.ts";
 
 // Every workflow name this module starts is a constant in
 // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
@@ -153,6 +156,8 @@ export function dispatchPrValidation(
     onRefused?: (cause: string) => void;
   } = {},
 ): boolean {
+  // `true` when frozen: there is no refusal for a caller to report or hand to a person.
+  if (leftFrozen(repo, prNumber, "validating")) return true;
   // Before the dispatch, and inside a function whose verdict it cannot move: a pull
   // request that edits a workflow is checked against the base branch's definitions, and
   // this is the one entrance every such pull request passes through — a person's and an
@@ -587,8 +592,12 @@ export function dispatchCi(repo: string, prHead: string, branch: string): boolea
   return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
 }
 
-/** Walk the queue of `base`, after an approved head got its verdict. */
-export function dispatchMergeQueue(repo: string, base: string): boolean {
+/**
+ * Walk the queue of `base`, after the approved head of pull request `number` got its
+ * verdict. `true` without starting it when that pull request is frozen.
+ */
+export function dispatchMergeQueue(repo: string, base: string, number: number): boolean {
+  if (leftFrozen(repo, number, `walking the merge queue of ${base} for`)) return true;
   return dispatchWorkflow(
     `dispatchMergeQueue: walking the merge queue of ${base}`,
     MERGE_QUEUE_WORKFLOW,
@@ -908,6 +917,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
       return "Sub-issues are still working under that issue, so nobody was started on it. The agent that takes it up when they finish reads its thread.";
     case "refused-busy":
       return "Work under the issue is running, so nothing was started on it.";
+    case "refused-frozen":
+      return "The issue is under a freeze, so nobody was started.";
     case "refused-closed":
       return "The issue is closed, so nothing was started on it and nothing will be.";
     case "refused-unreadable":
@@ -996,6 +1007,14 @@ function dispatchDirective(
     continuesChain?: boolean;
   },
 ): DispatchOutcome {
+  // Judged before the directive is written, so that a refused start leaves no request on the
+  // thread. An unreadable node is left to `dispatchRunner`.
+  const chain = readStartChain(repo, number);
+  const verdict = startBlocker(chain, Number.NEGATIVE_INFINITY);
+  if (verdict.kind === "blocked") {
+    log(`${request.context}: #${verdict.node} is ${verdict.reason}, so ${agent} was not started on #${number}`);
+    return verdict.reason === "frozen" ? "refused-frozen" : "refused-closed";
+  }
   // `dispatches=self` (#1299): this comment is both the marker and the request it
   // dispatches — the caller wrote the directive and hands its id over as the marker, so
   // there is no older request behind it to consume.
@@ -1016,6 +1035,7 @@ function dispatchDirective(
     notify: request.notify ?? "",
     repo,
     markerCommentId,
+    chain,
     directive: request.directive,
     ...(request.continuesChain === true ? { continuesChain: true } : {}),
     log,

@@ -43,9 +43,9 @@ import { commentOn, commentOnVerified } from "./ops/comment.ts";
 import { closeIssue } from "./ops/issue.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
-import { listComments, runInFlight, shapeComment } from "./thread.ts";
+import { runInFlight } from "./thread.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
-import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
+import { PARENT_ISSUE_TAG, STOP_FROM_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
 import { requesterLookup } from "./notify.ts";
 import { receiptRepeatsRunReport, sameLogin } from "../../domain/work/stop-receipt.ts";
 import {
@@ -54,7 +54,6 @@ import {
   MAX_DEPTH,
   nodesToClose,
   nodesToStop,
-  stopReachedNotice,
   subtree,
   type NodeState,
   type RunHolding,
@@ -305,74 +304,6 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
 }
 
 /**
- * How the last run on `number` ended, or that the thread could not be read at all.
- *
- * Three answers, and they used to be two. `undefined` meant both "nothing on this
- * thread says" — an issue whose runs all predate `ENDED_TAG`, or one that never ran —
- * and "the read failed". `/resume` folded the second into the first: a node whose thread
- * could not be read was reported as not interrupted, on the strength of a read that never
- * happened (#1047). A union rather than an `undefined` with a flag beside it, so a caller
- * cannot reach the ending without having answered whether there is one to read.
- */
-export type LastEnding =
-  /** The thread was read: `ending` is the newest verb, or `undefined` when nothing says. */
-  | { readonly readable: true; readonly ending: string | undefined }
-  /** The thread was not read, so nothing follows about how the last run on it ended. */
-  | { readonly readable: false; readonly problem: string };
-
-/**
- * How the last run on `number` ended, from the most recent comment that says.
- *
- * A stop that arrived before the run began leaves no ending: `!stop` records the ask as a
- * wrapped-up handover (`request-stop.ts`). That record answers `stopped` too, when a stop
- * request lies between the ask and it. The same record without one is a start that failed
- * for another reason, and no stop held it.
- *
- * Read newest first, and `ending: undefined` when the thread was read and nothing says.
- * `/resume` treats that as "nothing interrupted here", which is the answer that starts no
- * work it was not asked for; a thread that could not be read is not that answer, and
- * comes back as itself.
- *
- * The comments arrive as whole objects and are read through `shapeComment`
- * (`thread.ts`) — the one shaping — because the walk needs all three facts a body
- * alone cannot give: whose words it is (the notice quoting a removed comment carries
- * that comment verbatim, and an `atomaton:ended` tag inside it is the DELETED
- * author's), whether the author is the machinery at all (a person explaining the
- * format writes prose, not an ending), and where the body's fences are.
- *
- * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
- * the splitting of those pages is `comment-list.ts`'s `listComments` — the one reader of
- * "every comment on this node" (it used to be nine). A thread past 100 comments must
- * still name its ending. The reader throws on a failed read and this function answers
- * it as itself: that policy is this function's, the I/O is the reader's.
- */
-export function lastEnding(repo: string, number: number): LastEnding {
-  let entries: (ReturnType<typeof shapeComment> & { id: number })[];
-  try {
-    entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-  } catch (e) {
-    return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
-  }
-  for (let i = entries.length - 1; i >= 0; i -= 1) {
-    const entry = entries[i]!;
-    if (entry.quoted === true) continue;
-    // `readProse`: a person quoting `atomaton:ended` in a fenced sample is writing
-    // about endings, not ending anything (#304).
-    const ended = ENDED_TAG.readProse(entry.body);
-    if (ended) return { readable: true, ending: ended.verb };
-    const ask = HANDOVER_TAG.readProse(entry.body)?.ask;
-    if (!ask) continue;
-    const asked = entries.findIndex((e) => e.id === ask);
-    // Quotations are not skipped here: the receipt for a `!stop` can quote the removed
-    // comment, and its own stop tag is still the machinery's.
-    if (asked >= 0 && entries.slice(asked + 1, i).some((e) => STOP_TAG.hasProse(e.body))) {
-      return { readable: true, ending: "stopped" };
-    }
-  }
-  return { readable: true, ending: undefined };
-}
-
-/**
  * What became of a node's person-facing receipt.
  *
  * Four answers, because a caller acts differently on each and two of them used to be one
@@ -511,8 +442,8 @@ export interface SubtreeClose extends SubtreeStop {
 }
 
 /**
- * Ask every running node under `root` to stop, post the root's comment, and — for the
- * close path — close what the stop covered.
+ * Ask every running node under `root` to stop, post the root's comment, and close what
+ * the stop covered.
  *
  * Two orders matter here, and both are the opposite of what they were:
  *
@@ -529,8 +460,7 @@ export interface SubtreeClose extends SubtreeStop {
  * receipt has been read back (for the text it preserves) and that read-back is what the
  * caller's fatal check reads.
  *
- * Shared by stop and close, which differ in the notice a descendant reads and in whether
- * the descendants are closed — not in who they tell, or in how they decide whether to.
+ * Called only by `closeSubtreeUnder`.
  */
 function across(args: {
   repo: string;
@@ -538,10 +468,6 @@ function across(args: {
   /** The subtree, root included. */
   all: readonly WorkNode[];
   request: SubtreeStopRequest;
-  /** What a reached descendant reads: `stopReachedNotice` or `closeReachedNotice`. */
-  reached: (root: number) => string;
-  /** Close the open descendants, after every stop request has gone out. */
-  closes: boolean;
   problems: string[];
 }): SubtreeClose {
   const { repo, root, all, request, problems } = args;
@@ -573,8 +499,8 @@ function across(args: {
         aRunReports: true,
       });
     const body = quiet
-      ? stopRequestTagsOnly()
-      : withLLMContext("exclude", [STOP_TAG.write("requested"), args.reached(root)].join("\n"));
+      ? stopRequestTagsOnly(root)
+      : withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_FROM_TAG.write(root), closeReachedNotice(root)].join("\n"));
     if (commentOn(repo, node.number, body)) {
       stopped.push(node.number);
       propagation.reached.push(node.number);
@@ -585,17 +511,15 @@ function across(args: {
     }
   }
 
-  if (args.closes) {
-    for (const node of nodesToClose(descendants(all, root))) {
-      // A pull request is closed through its own command; `gh issue close` refuses one.
-      const closeIt = node.kind === "pr"
-        ? closePullRequest(repo, node.number)
-        : closeIssue(repo, node.number);
-      if (closeIt.code === 0) propagation.closed.push(node.number);
-      else {
-        propagation.unclosed.push(node.number);
-        problems.push(`could not close #${node.number}`);
-      }
+  for (const node of nodesToClose(descendants(all, root))) {
+    // A pull request is closed through its own command; `gh issue close` refuses one.
+    const closeIt = node.kind === "pr"
+      ? closePullRequest(repo, node.number)
+      : closeIssue(repo, node.number);
+    if (closeIt.code === 0) propagation.closed.push(node.number);
+    else {
+      propagation.unclosed.push(node.number);
+      problems.push(`could not close #${node.number}`);
     }
   }
 
@@ -655,31 +579,6 @@ function across(args: {
 }
 
 /**
- * Ask every run in `root`'s subtree to stop, and leave the receipt where the person
- * will look.
- *
- * The root's comment is posted whether or not a run holds it: it is the answer to what
- * the person did, and a parent whose chain runs on its children has no run of its own
- * to speak for it — unless the person who acted is the one a run's own report will
- * reach, in which case the stop goes out there without the receipt around it.
- *
- * Descendants are told where the stop came from. Nobody typed anything on them, and an
- * unexplained stop on an issue somebody is watching reads as a malfunction.
- */
-export function requestStopAcross(repo: string, root: number, request: SubtreeStopRequest): SubtreeStop {
-  const { nodes, problems } = readWorkTree(repo, root);
-  return across({
-    repo,
-    root,
-    all: subtree(nodes, root),
-    request,
-    reached: stopReachedNotice,
-    closes: false,
-    problems,
-  });
-}
-
-/**
  * Close everything under `root`, having asked every run in it to stop.
  *
  * The root itself is not closed here: this runs on the `issues: closed` event, so it
@@ -693,8 +592,6 @@ export function closeSubtreeUnder(repo: string, root: number, request: SubtreeSt
     root,
     all: subtree(nodes, root),
     request,
-    reached: closeReachedNotice,
-    closes: true,
     problems,
   });
 }

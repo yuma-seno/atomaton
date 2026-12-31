@@ -13,7 +13,7 @@ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { fakeGhEnv, rootPullReads } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, runComing } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
@@ -3577,7 +3577,7 @@ describe("mcp/github.ts", () => {
           // body is what it left out, not merely that the call was invalid.
           expect(text).toContain("needs a body");
           expect(text).toContain("nothing was created");
-          expect(existsSync(log), "the refusal is before any gh call").toBe(false);
+          expect(existsSync(log) ? readFileSync(log, "utf8") : "", "only the hold is read").not.toMatch(/"create"|POST/);
         } finally {
           removeTemp(dir);
         }
@@ -5018,7 +5018,8 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           NUMBER: "21",
           FAKE_GH_LOG: log,
-          FAKE_GH_RESPONSES: JSON.stringify([{ match: ["issue", "create"], stdout: "https://github.com/o/r/issues/7" }]),
+          FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/7" }]),
         },
       );
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
@@ -5315,6 +5316,7 @@ describe("mcp/github.ts", () => {
               match: ["actions/workflows/atomaton-check.yml/runs"],
               stdout: JSON.stringify({ workflow_runs: [] }),
             },
+            ...rootPullReads(802, "owner/repo"),
             {
               match: ["rules/branches/main"],
               stdout: JSON.stringify([
@@ -5768,7 +5770,7 @@ describe("mcp/github.ts", () => {
       const base = "atomaton/issue-299";
 
       // The gate reads of the post-merge test above, with the branch behind its base.
-      async function mergeBehind(options: { mergeState?: string; red?: boolean; comment: FakeGhRule }) {
+      async function mergeBehind(options: { mergeState?: string; red?: boolean; frozen?: boolean; comment: FakeGhRule }) {
         const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-queue-"));
         const ghLog = join(dir, "gh.log");
         const configDir = makeConfigDir({ merge: { policy: "auto" } });
@@ -5788,6 +5790,7 @@ describe("mcp/github.ts", () => {
               ATOMATON_MACHINERY_ROOT: configDir,
               FAKE_GH_LOG: ghLog,
               FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
                 // First: the posted body is prose, and could match another rule's needles.
                 options.comment,
                 {
@@ -5816,7 +5819,10 @@ describe("mcp/github.ts", () => {
                   stdout: JSON.stringify(options.red ? [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "atomaton-check" }] } }] : []),
                 },
                 { match: ["pulls/802/files"], stdout: "" },
-                { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+                {
+                  match: ["api", "issues/802/comments", "--paginate"],
+                  stdout: JSON.stringify(options.frozen ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : []),
+                },
                 ...parentChain(300, 299),
                 { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" },
               ]),
@@ -5857,6 +5863,14 @@ describe("mcp/github.ts", () => {
         expect(dispatches).toHaveLength(1);
         expect(dispatches[0]).toContain("atomaton-merge-queue.yml");
         expect(dispatches[0]).toContain(`base=${base}`);
+      });
+
+      test("merge_pr on a frozen pull request merges, queues and writes nothing", async () => {
+        const { result, comments, dispatches, merges } = await mergeBehind({ frozen: true, comment: posted });
+        expect(result.content[0].text).toContain("merge_pr wrote nothing");
+        expect(comments).toEqual([]);
+        expect(dispatches).toEqual([]);
+        expect(merges).toEqual([]);
       });
 
       test("merge_pr refuses a conflicting pull request and does not queue it", async () => {
@@ -5940,6 +5954,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               nothingUnder(300),
               // The merge gate. The base branch is an issue branch, so the merge's
               // own CD dispatch is skipped (a sub-issue's merge never deploys).
@@ -6022,7 +6037,7 @@ describe("mcp/github.ts", () => {
         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
         // The hand-off reads the merged pull request from what the gate read.
-        expect(ghCallsIn(ghLog)).toEqual({ total: 32, "pr view": 1, graphql: 10, comments: 6 });
+        expect(ghCallsIn(ghLog)).toEqual({ total: 38, "pr view": 1, graphql: 10, comments: 8 });
       } finally {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });
@@ -6050,6 +6065,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The merge gate. The base branch is an issue branch, so the merge's
               // own CD dispatch is skipped (a sub-issue's merge never deploys).
               {
@@ -6148,6 +6164,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               ...first,
               ...issueLinksGraphql(300, { parent: 299, children: [{ number: 301 }] }),
               ...issueLinksGraphql(301, { parent: 300 }),
@@ -6278,6 +6295,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The branch gate (#1760) reads the issue's branches first: none is left.
               { match: ["matching-refs"], stdout: "[]" },
               // First: the fake takes the first matching rule, and a GraphQL query's own text
@@ -6378,6 +6396,7 @@ describe("mcp/github.ts", () => {
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
               // The branch gate (#1760) reads the issue's branches first: none is left.
+              ...rootPullReads(802, "owner/repo"),
               { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-300", object: { sha: "abc123" } }]) },
               // First: the fake takes the first matching rule, and a GraphQL query's own text
               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
@@ -6465,6 +6484,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The branch gate (#1760) reads the issue's branches first: none is left.
               { match: ["matching-refs"], stdout: "[]" },
               // First: the fake takes the first matching rule, and a GraphQL query's own text
@@ -6564,6 +6584,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The branch gate (#1760) reads the issue's branches first: none is left.
               { match: ["matching-refs"], stdout: "[]" },
               // First, for the reason the test above gives: a GraphQL query's own text
@@ -8018,6 +8039,8 @@ describe("mcp/atomaton.ts", () => {
 
     async function launch(opts: {
       note?: string;
+      /** A `!stop` closed the child: it needs no other issue. */
+      stopped?: boolean;
       /** The child is open, its earlier run ended: not an unfinished one. */
       open?: boolean;
       /** How the needed issue reads; completed by default. */
@@ -8032,12 +8055,19 @@ describe("mcp/atomaton.ts", () => {
       staleRead?: boolean;
       /** Launch from the record held for CI, once CI is green, instead of from the tool call. */
       afterCi?: boolean;
+      /** A freeze was accepted on the child. */
+      frozen?: boolean;
+      /** A `!stop` typed on the child itself, which no request on the parent lifts. */
+      stopTypedOnChild?: boolean;
     }) {
       const { root, seed, work } = makeRemoteBranchFixture();
       git(seed, "push", "origin", "HEAD:refs/heads/atomaton/issue-3");
       const log = join(root, "gh.log");
       const needs = opts.needs ?? { state: "closed", reason: "completed" };
       const rules: FakeGhRule[] = [
+        ...(opts.frozen || opts.stopTypedOnChild
+          ? [{ match: ["api", "issues/7/comments", "--paginate"], stdout: JSON.stringify([...unfinished, { id: 70, user: { type: "Bot" }, body: `<!-- atomaton:${opts.frozen ? "freeze" : "stop"}=requested -->` }]) }]
+          : []),
         { match: ["graphql", "number=20"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
           __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: opts.noPr ? [] : [mergedPr] }, timelineItems: { nodes: [] },
         } } } }) },
@@ -8057,7 +8087,7 @@ describe("mcp/atomaton.ts", () => {
         { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
         { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
           bot(900, "<!-- atomaton:dispatch=engineer -->"),
-          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
+          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : opts.stopped ? [launched, bot(2, "<!-- atomaton:unfinished=0 -->")] : unfinished),
         ]) },
         { match: ["label", "create"] },
         { match: ["issue", "reopen"] },
@@ -8129,6 +8159,22 @@ describe("mcp/atomaton.ts", () => {
       }
     }
 
+    test("under a freeze it is not opened, and nothing is written", async () => {
+      const r = await launch({ note: "#20 landed.", frozen: true });
+      expect(r.text).toContain("#7 is frozen");
+      expect(r.reopened).toBe(-1);
+      expect(r.closed).toBeUndefined();
+      expect(r.writes).toBe("");
+    }, 30_000);
+
+    test("under a `!stop` typed on the child it is not opened, and nothing is written", async () => {
+      const r = await launch({ note: "#20 landed.", stopTypedOnChild: true });
+      expect(r.text).toContain("`!stop` holds #7");
+      expect(r.reopened).toBe(-1);
+      expect(r.closed).toBeUndefined();
+      expect(r.writes).toBe("");
+    }, 30_000);
+
     test("it is opened and then started, with the note on its thread and its branch left as it is", async () => {
       const r = await launch({ note: "#20 landed; go on from the parser." });
       expect(r.text).not.toContain("Error");
@@ -8139,6 +8185,15 @@ describe("mcp/atomaton.ts", () => {
       expect(r.writes).toContain("go on from the parser");
       expect(r.closed).toBeUndefined();
       // The child's run resumes the branch it finds; nothing here makes or removes one.
+      expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
+    }, 30_000);
+
+    test("one a stop closed is opened and started on the same branch, with no other issue to look for", async () => {
+      const r = await launch({ stopped: true, note: "go on from the parser", needs: { state: "open" } });
+      expect(r.failed).toBe(false);
+      expect(r.reopened).toBeGreaterThanOrEqual(0);
+      expect(r.started).toBeGreaterThan(r.reopened);
+      expect(r.writes).toContain("atomaton:unfinished-lifted=reopened");
       expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
     }, 30_000);
 
@@ -12442,6 +12497,14 @@ describe("return_to_parent", () => {
     }, 30_000);
   }
 
+  test("under a freeze it writes nothing", async () => {
+    const frozen = comments(3, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:freeze=requested -->" }]);
+    const r = await call("return_to_parent", returning, [frozen, issueState(5), ...returnRules()]);
+    expect(r.result.content[0].text).toContain("is frozen");
+    expect(r.closes).toEqual([]);
+    expect(r.writes).toEqual([]);
+  }, 30_000);
+
   test("the unfinished mark is still read when the summary leaves a code block open", async () => {
     const r = await call("return_to_parent", { needs: 20, summary: "Half:\n```\nnever closed" }, returnRules());
     expect(r.result.isError, r.text).toBeFalsy();
@@ -12538,11 +12601,27 @@ describe("return_to_parent", () => {
     });
   }
 
+  test("a parent with a sub-issue `!stop` closed is not concluded, even with force", async () => {
+    const stopped = { ...unfinishedMark, body: "<!-- atomaton:unfinished=0 -->" };
+    const r = await call("request_close_issue", { summary: "Done.", force: true }, parentRules([launched, stopped]), onParent);
+    expect(r.result.isError).toBe(true);
+    expect(r.text).toContain("#5 (stopped)");
+    expect(r.writes).toEqual([]);
+  });
+
   test("a parent with an unfinished sub-issue opens no pull request", async () => {
     const r = await call("create_pr", { title: "Deliver", reviewer: "" }, parentRules([unfinishedMark]), onParent);
     expect(r.result.isError).toBe(true);
     expect(r.text).toContain("#5 (needs #20)");
     expect(r.calls.some((c) => c[0] === "pr" && c[1] === "create")).toBe(false);
+  });
+
+  test("under a `!stop` it writes nothing", async () => {
+    const stopped = comments(3, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:stop=requested -->" }]);
+    const r = await call("return_to_parent", returning, [stopped, issueState(5), ...returnRules()]);
+    expect(r.result.content[0].text).toContain("return_to_parent wrote nothing: a `!stop` holds #3");
+    expect(r.closes).toEqual([]);
+    expect(r.writes).toEqual([]);
   });
 
   test("close_sub_issue withdraws an unfinished sub-issue, leaving the reason and the record", async () => {
@@ -12637,6 +12716,12 @@ describe("wait_for_issue", () => {
       removeTemp(configDir);
     }
   }
+
+  test("under a freeze it parks nothing", async () => {
+    const r = await wait(20, [thread(5, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:freeze=requested -->" }]), issueState(5, OPEN), issueState(20, OPEN), ...resumeOf5]);
+    expect(r.text).toContain("is frozen");
+    expect(r.writes).toEqual([]);
+  });
 
   test("parks the run's issue on an open one, and completing that one resumes it", async () => {
     const r = await wait(20, [issueState(20, OPEN), ...resumeOf5]);

@@ -40,6 +40,7 @@ import { postTurnComment, recordEndingComment } from "../../../adapters/github/e
 import { launchRefusal } from "../lib/launch-readiness.ts";
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
+import { refuseWhileHeld } from "../lib/held-writes.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
 import { getPatrolMode, getReloadLimit } from "../../../adapters/runner/config.ts";
 import { isPrRun, nodeNumber, nodeType, refusePrRun } from "../../../adapters/runner/run-node.ts";
@@ -590,7 +591,7 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
   return { text: reloadAccepted(next, limit), meta: { session_ends: true } };
 }
 
-const { tools: TOOLS, dispatch } = buildMcpTools([
+const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "launch_sub_agent",
     description:
@@ -645,6 +646,8 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
     handler: handleReloadEnvironment,
   }),
 ]);
+
+const dispatch = refuseWhileHeld(rawDispatch, []);
 
 async function main(): Promise<void> {
   log("Starting atomaton-mcp-server (stdio transport)");

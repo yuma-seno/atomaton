@@ -51,7 +51,7 @@ describe("report-cancelled-run.ts", () => {
   };
   const outputOf = (file: string) => readFileSync(file, { encoding: "utf8", flag: "a+" });
   const bodyOf = (r: { ghCalls: string[][] }) => {
-    const call = r.ghCalls.find((c) => c.includes("-f")) ?? [];
+    const call = r.ghCalls.find((c) => c.includes("--method")) ?? [];
     return (call[call.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
   };
 

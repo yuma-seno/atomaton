@@ -47,8 +47,8 @@ export { mostRecentAgent, mostRecentAgentOn };
  *
  * `mostRecentAgent`'s `""` is "nobody ran here"; a read that never happened used to arrive
  * as the same `""`, and this script POSTS that answer on the issue — so a thread nobody
- * read was reported as a confirmed "no previous run" (#1047). The shape is
- * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a
+ * read was reported as a confirmed "no previous run" (#1047). The shape is a union, as the
+ * ending read in `work-tree.ts` gave it: a union rather than a value with a flag beside it, so a
  * caller cannot reach the answer without saying whether there was one to read, and a
  * failure carries the same `could not read the thread on #N` wording that one grep finds
  * in both.

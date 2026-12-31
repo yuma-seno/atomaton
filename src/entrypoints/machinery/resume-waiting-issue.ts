@@ -30,6 +30,7 @@
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
 import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
@@ -89,6 +90,8 @@ export function settleWaiter(
       console.error(`#${closed} is unfinished. #${waiting} goes on waiting.`);
       return "nothing";
     }
+    // The workflow asked about the closed issue only. The patrol takes this up after the freeze.
+    if (leftFrozen(repo, waiting, "handing over")) return "nothing";
     const notify = resolveNotify(repo, waiting);
     const text =
       `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +

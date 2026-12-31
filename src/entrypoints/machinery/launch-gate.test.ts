@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { githubWrites, importable, linkHistoryRule, runWithFakeGh } from "./testing/harness.ts";
 import type { Comment } from "../../adapters/github/thread.ts";
 import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG } from "../../adapters/github/tags.ts";
 import type { LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
@@ -260,6 +264,17 @@ describe("the patrol reads the verdict job, not the run", () => {
     verdictOf: (run) => verdictOfRun(run, jobs),
     failureSummary: () => "",
     startCi: () => ({ started: true }),
+    frozen: () => false,
+  });
+
+  test("a frozen parent's held launch does nothing: no child starts and the record stays", () => {
+    // The freeze check (`io.frozen()`) comes before any start; with it true the same red
+    // that launches on the test above launches nothing.
+    const w = world([held()]);
+    const io = { ...patrolWith(w, [{ name: "atomaton-check", conclusion: "success" }, { name: "launch-gate", conclusion: "failure" }]), frozen: () => true };
+    expect(patrolLaunchGate("o/r", 1, 3, Date.now(), io)).toBeUndefined();
+    expect(w.launched).toEqual([]);
+    expect(w.started).toEqual([]);
   });
 
   test("a run red only because the launch job fell over launches the children and does not wake the parent", () => {
@@ -291,5 +306,37 @@ describe("the patrol reads the verdict job, not the run", () => {
   test("a CI without a verdict job is judged by its run", () => {
     expect(verdictOfRun(finishedRun, [{ name: "build", conclusion: "success" }])).toBe("failure");
     expect(verdictOfRun({ ...finishedRun, conclusion: "cancelled" }, [])).toBe("");
+  });
+});
+
+describe("the patrol's own wiring asks about a freeze", () => {
+  test("a held launch on a frozen parent writes nothing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-frozen-"));
+    const shim = join(dir, "shim.ts");
+    // No tries are left, so a launch the gate lets through is given up on in writing.
+    writeFileSync(
+      shim,
+      `import { patrolLaunchGate } from "${importable(join(import.meta.dir, "launch-gate.ts"))}";
+patrolLaunchGate("o/r", 1, 0);
+`,
+    );
+    const thread = [held(), bot(2, "<!-- atomaton:freeze=requested -->")];
+    try {
+      const r = runWithFakeGh(shim, [], {
+        env: { GITHUB_REPOSITORY: "o/r" },
+        rules: [
+          { match: ["api", "repos/o/r/issues/1/comments"], stdout: JSON.stringify(thread) },
+          { match: ["api", "repos/o/r/issues/1"], notMatch: ["comments"], stdout: '{"state":"open"}' },
+          linkHistoryRule(1, null),
+          { match: ["git/ref/heads"], stdout: SHA },
+          { match: ["actions/workflows"], stdout: '{"workflow_runs":[]}' },
+          { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+        ],
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(githubWrites(r.ghCalls)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

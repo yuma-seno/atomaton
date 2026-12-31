@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule, unlinkedIssue } from "./testing/harness.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule, unlinkedIssue } from "./testing/harness.ts";
+import { LLM_CONTEXT_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
+import { stopOnPrCloseBody } from "./stop-on-pr-close.ts";
 import { wasLaunched } from "../../domain/work/thread.ts";
 
 const subIssuesOf = (children: number[]): string =>
@@ -33,7 +34,7 @@ const subIssuesOf = (children: number[]): string =>
  */
 function run(
   body: string,
-  rules: { match: string[]; stdout?: string; code?: number }[],
+  rules: { match: string[]; notMatch?: string[]; stdout?: string; code?: number }[],
   options: { thread?: (string | { body: string; type: string })[]; payload?: string } = {},
 ) {
   const configDir = makeConfigDir({});
@@ -77,6 +78,15 @@ function run(
 
 const open = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "open" }) };
 const closed = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) };
+
+/** Pull request 20 as GitHub reads it once merged. */
+const MERGED_PR = [
+  {
+    match: ["api", "repos/owner/repo/issues/20"],
+    notMatch: ["comments"],
+    stdout: JSON.stringify({ state: "closed", pull_request: { merged_at: "2026-01-01T00:00:00Z" } }),
+  },
+];
 
 /** A PR body from an issue run: the two tags `create_pr` injects. */
 const PARENT = "<!-- atomaton:parent-issue=17 -->";
@@ -326,6 +336,44 @@ describe("dispatch-post-merge.ts", () => {
     expect(r.output).toContain("reinvoked=false");
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
+
+  // #2071: a stopped parent gets no run, and no request is left on its thread.
+  test("does not write a request on a parent a person stopped", () => {
+    const r = run(BODY, [
+      {
+        match: ["api", "issues/17/comments", "--paginate"],
+        stdout: JSON.stringify([
+          { id: 70, body: "<!-- atomaton:stop=requested -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+          { id: 71, body: "<!-- atomaton:ended=stopped answers=1 run=9 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:01:00Z" },
+        ]),
+      },
+      ...unlinkedIssue(17),
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.ghCalls.some((c) => c.includes("POST") && c.join(" ").includes("issues/17/comments"))).toBe(false);
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+  }, 30_000);
+
+  // Reopened and merged by a person after a `!stop` closed it, or stopped and then merged.
+  test("says the work is stopped, and stands the aggregation down, for a `!stop` on the merged pull request", () => {
+    const r = run(BODY, [...MERGED_PR, { match: ["issue", "comment"] }, { match: ["workflow", "run"] }, open], {
+      thread: [STOP_TAG.write("requested")],
+    });
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+    expect(commentWrites(r.ghCalls).map((write) => write.body).join("\n")).toContain("the work is stopped");
+  }, 30_000);
+
+  // The merge itself asks a run on the pull request to stop; that is not a `!stop`.
+  test("does not read the stop a merge posts as holding the work", () => {
+    const r = run(BODY, [...MERGED_PR, { match: ["issue", "comment"] }, { match: ["workflow", "run"] }, open], {
+      thread: [stopOnPrCloseBody({ number: 20, merged: true, receipt: false })],
+    });
+    expect(commentWrites(r.ghCalls).map((write) => write.body).join("\n")).not.toContain("the work is stopped");
+  }, 30_000);
 
   // No origin agent tagged: the aggregate job is the fallback, so this stands down and
   // lets it run -- the same fallback `mergePr`'s `close-directly` case is.

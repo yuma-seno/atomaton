@@ -120,21 +120,21 @@ describe("post-merge re-invocation", () => {
    * stopped only because an unrelated issue closed. `issues: closed` stops a run;
    * `pull_request: closed` did not, for either outcome.
    *
-   * No `if`, and no `needs`, and each half of that is load-bearing:
+   * No gate but the freeze, for two reasons:
    *
    *   - a merge gate would leave the close-that-merged-nothing unstopped, and both are a
    *     `closed` an in-flight run has to hear about;
    *   - a `needs` would make the stop wait on the parent resolution, which has nothing to
    *     do with whether a run is polling — and a skipped dependency would skip the stop.
    *
-   * The `if` is asserted to be absent rather than checked for content, so a later edit
-   * that adds a gate has to come here and say why.
+   * The `if` is asserted whole, so a later edit that adds a gate has to come here and
+   * say why.
    */
   test("a closed pull request asks its run to stop, whichever way it closed", () => {
     const stop = jobs()["stop-run"];
     expect(stop, "a closed pull request must be able to stop the run on it").toBeDefined();
-    expect(stop?.if, "both outcomes of `closed` can leave a run working").toBeUndefined();
-    expect(needs(stop), "whether a run is polling is nothing the jobs above answer").toEqual([]);
+    expect(stop?.if, "both outcomes of `closed` can leave a run working").toBe("needs.freeze-guard.outputs.frozen != 'true'");
+    expect(needs(stop), "only a freeze holds the stop back: a frozen pull request is written to by nothing").toEqual(["freeze-guard"]);
     const run = (stop?.steps ?? []).map((step) => step.run ?? "").join("\n");
     expect(run, "the poster is what writes the tag the running job polls for").toContain(
       "stop-on-pr-close.ts",

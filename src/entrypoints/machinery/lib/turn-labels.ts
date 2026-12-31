@@ -76,6 +76,7 @@ import { getLabel } from "../../../adapters/runner/config.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
 import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
+import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
 
 /**
  * How long the read-back waits, before each further attempt, for the move to be
@@ -106,6 +107,12 @@ export function applyTurnLabels(
      * caller whose own verdict is what left the head's required check failing.
      */
     handoffCheck?: boolean;
+    /**
+     * Ask whether a freeze holds the node, and write nothing if so. Asked only once there
+     * is a label to move, so a node already labelled right costs no read. An option and
+     * not the default: a run's own moves would otherwise pay for the walk every time.
+     */
+    unlessFrozen?: boolean;
   } = {},
 ): void {
   const inProgress = getLabel("in_progress");
@@ -195,6 +202,8 @@ export function applyTurnLabels(
     if (state.known && handoff) ensureMergeableAtHandoff(state.kind, repo, number);
     return;
   }
+
+  if (options.unlessFrozen && leftFrozen(repo, Number(number), "relabelling")) return;
 
   // Created if missing, so a renamed label or a fresh config still lands. A failure is not
   // fatal here: a label already defined under this name is the ordinary case, and one that

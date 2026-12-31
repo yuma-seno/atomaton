@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
 import { patrolRecords } from "./patrol-turns.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
-import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { FREEZE_STOP_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { commentWrites, githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The claim's race check (#285): two runs reaching for one ask are separated by
@@ -321,10 +321,12 @@ describe("claim-turn.ts on a dispatch marker", () => {
   test("a pull request merged before the claim: the claim is released, no agent turn, nothing is posted", () => {
     const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
     const r = run([
+      // The freeze check reads the thread once, ahead of the claim.
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(MARKER) },
       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
       {
         match: ["api", "repos/owner/repo/issues/5"],
         notMatch: ["comments", "PATCH"],
@@ -354,17 +356,23 @@ describe("claim-turn.ts on a dispatch marker", () => {
       created_at: at,
     });
 
-    function chainRun(event: { closed?: number; stop?: { node: number; at: string } }) {
-      const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
+    function chainRun(event: { closed?: number; stop?: { node: number; at: string } }, marker = MARKER) {
+      const claimed = claimOnMarkerBody(marker, { ask: 55, run: 7 });
       const stateOf = (n: number) =>
         JSON.stringify({ state: event.closed === n ? "closed" : "open", labels: [] });
-      const threadOf = (n: number) => JSON.stringify(event.stop?.node === n ? [{ id: 55, body: claimed, user: { type: "Bot" } }, STOP(event.stop.at)] : []);
+      const threadOf = (n: number) =>
+        JSON.stringify([
+          ...(n === 5 ? [{ id: 55, body: claimed, user: { type: "Bot" } }] : []),
+          ...(event.stop?.node === n ? [STOP(event.stop.at)] : []),
+        ]);
       return run([
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+        // The freeze check reads the thread once, ahead of the claim.
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(marker) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(marker) },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
         { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
         { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
         { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
         { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
@@ -390,9 +398,13 @@ describe("claim-turn.ts on a dispatch marker", () => {
       test(`${name} stopped after the ask: the claim is released and nothing is posted`, () => {
         noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T10:05:00Z" } }));
       });
-      test(`${name} stopped before the ask: the run goes on`, () => {
-        const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } });
+      test(`${name} stopped before a person's ask: the run goes on`, () => {
+        const asked = `${MARKER}\n${PERSON_ASKED_TAG.write(Date.parse("2026-12-18T10:00:00Z"))}`;
+        const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }, asked);
         expect(r.output).toContain("claimed=true");
+      });
+      test(`${name} stopped before the machinery's own ask: the claim is released and nothing is posted`, () => {
+        noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }));
       });
     }
   });
@@ -522,6 +534,19 @@ describe("claim-turn.ts on a dispatch marker", () => {
     expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
   });
 
+  // That record is what lifts a stop for this run and the hand-offs after it.
+  test("a claim on a person's ask records when they made it", () => {
+    const ask = { id: 55, body: "/engineer", user: { type: "User" }, created_at: "2026-12-18T10:00:00Z" };
+    const withClaim = JSON.stringify([ask, { id: 77, body: claimCommentBody({ ask: 55, run: 7 }) }]);
+    const r = run([
+      { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "77" },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([ask]) },
+      { match: ["api", "issues/5/comments", "--paginate"], stdout: withClaim },
+    ]);
+    const posted = r.ghCalls.find((c) => c.includes("POST")) ?? [];
+    expect(posted.join(" ")).toContain(PERSON_ASKED_TAG.write(Date.parse(ask.created_at)));
+  });
+
   /**
    * The back-offs that would leave this run's own claim up if a take-back were swallowed.
    * `claimed=false` skips the runner's "Close the claim of a run that left no ending", and
@@ -557,11 +582,13 @@ describe("claim-turn.ts on a dispatch marker", () => {
     // The same fixture with the release landing is "a pull request merged before the claim".
     test("a claim released because the node closed, whose release fails", () => {
       failsRed(runTolerant([
+        // The freeze check reads the thread once, ahead of the claim.
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(MARKER) },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 1, stdout: "" },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, ...failed },
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
         {
           match: ["api", "repos/owner/repo/issues/5"],
           notMatch: ["comments", "PATCH"],
@@ -874,5 +901,74 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     expect(deletes(r.ghCalls)).toEqual([]);
     // Not even read: the listing the race check already has settles it.
     expect(r.ghCalls.some((call) => call.some((arg) => arg.includes("issues/comments/40")))).toBe(false);
+  });
+});
+
+describe("claim-turn.ts on a frozen tree", () => {
+  const MARKER = [
+    LLM_CONTEXT_TAG.write("exclude"),
+    DISPATCH_TAG.write("engineer"),
+    "Atomaton: `engineer` starting on this issue.",
+  ].join("\n");
+
+  test("a claim under a frozen ancestor posts no claim, only the record `!unfreeze` starts it from", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-frozen-"));
+    const outputFile = join(dir, "github_output");
+    const threadOf = (n: number) =>
+      JSON.stringify(
+        n === 4 ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : n === 5 ? [{ id: 55, body: MARKER, user: { type: "Bot" } }] : [],
+      );
+    try {
+      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7", "--agent", "engineer"], {
+        rules: [
+          { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
+          { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
+          { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
+          ...parentChain(5, 4, 3),
+          ...[5, 4, 3].map((n) => ({ match: ["api", `repos/owner/repo/issues/${n}`], notMatch: ["comments", "PATCH", "--jq"], stdout: JSON.stringify({ state: "open", labels: [] }) })),
+          // Refused, so that a claim the gate lets through fails at once instead of being waited for.
+          { match: ["api", "issues/comments/55", "--method", "PATCH"], code: 1, stdout: "HTTP 403" },
+          { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+        ],
+        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+      });
+      expect(commentWrites(r.ghCalls).map((write) => [write.number, FREEZE_STOP_TAG.readProse(write.body)])).toEqual([
+        ["5", { freeze: 1, agent: "engineer" }],
+      ]);
+      expect(githubWrites(r.ghCalls)).toHaveLength(1);
+      expect(r.status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a freeze that lands between the claim and its second look still leaves the record", () => {
+    const marker = { id: 55, body: MARKER, user: { type: "Bot" } };
+    const claimed = { id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } };
+    const freeze = [{ id: 60, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }];
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-frozen-"));
+    try {
+      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7", "--agent", "engineer"], {
+        rules: [
+          { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([marker]) },
+          { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([marker]) },
+          { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([claimed]) },
+          { match: ["api", "issues/4/comments", "--paginate"], attempt: 1, stdout: "[]" },
+          { match: ["api", "issues/4/comments", "--paginate"], stdout: JSON.stringify(freeze) },
+          ...parentChain(5, 4),
+          ...[5, 4].map((n) => ({ match: ["api", `repos/owner/repo/issues/${n}`], notMatch: ["comments", "PATCH", "--jq"], stdout: JSON.stringify({ state: "open", labels: [] }) })),
+          { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+          { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "77" },
+          { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+        ],
+        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: join(dir, "github_output") },
+      });
+      expect(r.status).toBe(0);
+      expect(commentWrites(r.ghCalls).flatMap((write) => FREEZE_STOP_TAG.readProse(write.body) ?? [])).toEqual([
+        { freeze: 60, agent: "engineer" },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

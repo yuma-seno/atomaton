@@ -475,6 +475,11 @@ function main(): void {
       );
       return;
     }
+    // Held too: the freeze is meant, and the request stays open for after it.
+    if (outcome === "refused-frozen") {
+      console.error(`::notice::${agent} was named by the verdict on ${type} #${number} but no run was started: it is frozen.`);
+      return;
+    }
     const why =
       outcome === "unidentified"
         ? "the request it answers could not be identified, and a notice says so on the thread"

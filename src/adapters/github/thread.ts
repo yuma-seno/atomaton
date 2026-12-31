@@ -203,7 +203,7 @@ export const readers: TurnReaders = {
  * comment carries that comment's text verbatim, so an `atomaton:ended` tag inside
  * it is the DELETED author's words, and a walk that read it would take the
  * quotation for the thread's own ending. It is `tags.ts`'s `isQuotation` — the same
- * definition `shapeComment` decides `quoted` by and `lastEnding` (work-tree.ts)
+ * definition `shapeComment` decides `quoted` by and the ending read (work-tree.ts)
  * skips on — so a walk written tomorrow reaches for one definition rather than a
  * fourth copy. See `run-report.ts`, which folds on exactly these two readers.
  */
@@ -244,7 +244,7 @@ function isHumanComment(comment: Comment): boolean {
  * are dropped here and nowhere else, and the author a command's permission is asked about is carried here
  * from the same comment -- so a reader that asks "what does this body say" starts from
  * this rather than re-deriving the answer from a raw body. The readers that walk bodies
- * without an author (`lastEnding`, `mostRecentAgent`, the aggregation marker) read the
+ * without an author (the ending read, `mostRecentAgent`, the aggregation marker) read the
  * shaped list for exactly that reason: a raw body cannot answer any of the three.
  *
  * A quotation is the machinery's notice that preserves a removed person's comment

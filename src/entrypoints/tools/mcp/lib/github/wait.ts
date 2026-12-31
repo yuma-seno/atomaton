@@ -1,4 +1,5 @@
 /** wait.ts — `wait_for_issue`: parking the run's issue on an issue that already exists. */
+import { leftFrozen } from "../../../../../adapters/github/freeze-gate.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { parentChain, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { WAITING_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
@@ -52,7 +53,9 @@ export async function waitForIssueTool(args: z.infer<typeof WAIT_FOR_ISSUE_SCHEM
   const summary = args.summary.trim();
   if (!summary) mcpFail("summary must be a non-empty string");
   const awaited = args.issue;
-  const refused = refusal(own, awaited);
+  const refused = leftFrozen(REPO, own, "parking")
+    ? `#${own} is under a freeze, so it was not parked.`
+    : refusal(own, awaited);
   if (refused !== undefined) mcpFail(`${refused} Nothing was written.`);
 
   // Parked only once the waiter is on record, or nothing would ever resume it. The tag is

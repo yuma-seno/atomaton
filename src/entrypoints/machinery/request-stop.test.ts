@@ -4,21 +4,27 @@ import {
   commandsAfterStop,
   parkEndedNotice,
   parkExit,
-  stopCommentKeptNotice,
   stopRequestedNotice,
   strandedAskExit,
   strandedAskNotice,
   withdrawalNotice,
 } from "./request-stop.ts";
+import type { StopFacts } from "./lib/stop-close.ts";
 import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
 import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
-import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG, stopRequestTagsOnly } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { runComing, shapedThread, verdictHold } from "../../domain/work/thread.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
+
+/** The comment bodies a stop posted, without the mark it writes on the typed issue first. */
+const afterMark = (calls: string[][]) =>
+  commentWrites(calls)
+    .map((write) => write.body)
+    .filter((body) => body !== stopRequestTagsOnly());
 
 describe("withdrawalNotice", () => {
   // After a stop no reader takes the request for a wait: the notice points at the
@@ -48,65 +54,53 @@ describe("withdrawalNotice", () => {
   });
 });
 
+/** The facts of a stop that reached nothing else, with the holder given. */
+function facts(over: Partial<StopFacts> = {}): StopFacts {
+  return { holding: "run", reached: [], unreached: [], closed: [], unclosed: [], problems: [], ...over };
+}
+
 describe("request-stop.ts", () => {
   // The notice IS the request: the running job polls for this tag. A notice that
   // reads well and carries no tag would tell the person a stop is coming and stop
   // nothing.
   test("carries the tag the running job polls for", () => {
-    expect(STOP_TAG.has(stopRequestedNotice("octocat", [], [], "run"))).toBe(true);
+    expect(STOP_TAG.has(stopRequestedNotice("octocat", facts(), []))).toBe(true);
   });
 
-  // The receipt's own shape, as the one definition reads it. A receipt that preserved
-  // the rest of the comment carries the `quotes` marker and no ending, so the thread
-  // reads the `/reviewer` under it as somebody else's words; a receipt with nothing to
-  // preserve carries neither, and its stop tag is the machinery's own speech (#304).
-  test("a receipt that quotes the removed comment is a quotation, and one that quotes nothing is not", () => {
-    const quoted = stopRequestedNotice("octocat", [], [], "run", {
-      commands: ["/reviewer"],
-      original: "!stop\n/reviewer",
-      commentId: 77,
-    });
-    expect(quoted).toContain(QUOTES_TAG.write(77));
-    expect(isQuotation(quoted)).toBe(true);
-    expect(isQuotation(stopRequestedNotice("octocat", [], [], "run"))).toBe(false);
+  // The person's comment is no longer removed or quoted: the receipt is the machinery's
+  // own speech, so it carries no `quotes` marker and the thread does not read it as a quotation.
+  test("is not a quotation of the person's comment, and quotes nothing", () => {
+    const notice = stopRequestedNotice("octocat", facts(), ["/reviewer"]);
+    expect(notice).not.toContain(QUOTES_TAG.write(77));
+    expect(isQuotation(notice)).toBe(false);
   });
 
   // A stop must not become the next run's context, and neither must the notice
   // about it.
   test("is excluded from the agent's context", () => {
-    expect(stopRequestedNotice("octocat", [], [], "run")).toContain(LLM_CONTEXT_TAG.write("exclude"));
+    expect(stopRequestedNotice("octocat", facts(), [])).toContain(LLM_CONTEXT_TAG.write("exclude"));
   });
 
   // A receipt, not a call to action. The run posts its own result comment seconds
   // later and mentions them there; a mention here would be a second notification for
   // one event, saying what the other one is about to say.
-  test("names whose comment it was, and notifies nobody", () => {
-    const notice = stopRequestedNotice("octocat", [], [], "run");
-    expect(notice).toContain("octocat's");
+  test("notifies nobody", () => {
+    const notice = stopRequestedNotice("octocat", facts(), []);
     expect(notice).not.toContain("@octocat");
-    expect(stopRequestedNotice("", [], [], "run")).toContain("The `!stop` comment");
+    expect(stopRequestedNotice("", facts(), ["/reviewer"])).toContain("The comment");
   });
 
-  /**
-   * The comment is still there when this is posted, and the receipt must not say
-   * otherwise: the receipt is where the deleted comment's own text is preserved, so the
-   * removal happens after it. Saying "was removed" here was a claim about the future
-   * written in the past tense, and when the post then failed the claim was the only
-   * thing written down.
-   */
-  test("does not say the comment was removed before it has been", () => {
-    const notice = stopRequestedNotice("octocat", [], [], "run");
+  // The person's `!stop` comment is left on the thread: the receipt says nothing about removing it.
+  test("does not say the stop comment is or was removed", () => {
+    const notice = stopRequestedNotice("octocat", facts(), []);
+    expect(notice).not.toContain("removed");
     expect(notice).not.toContain("was removed");
-    expect(notice).toContain("is removed once this receipt is posted");
-    // The failure has a comment of its own, posted after the attempt.
-    expect(stopCommentKeptNotice("octocat")).toContain("could not be removed");
-    expect(stopCommentKeptNotice("octocat")).not.toContain(STOP_TAG.write("requested"));
   });
 
   // The lag is what people will misread: a stop is picked up on the next poll and
   // taken at the next turn, so the agent can finish a tool call and start another.
   test("says the stop is not immediate, and that the run will report", () => {
-    const notice = stopRequestedNotice("octocat", [], [], "run");
+    const notice = stopRequestedNotice("octocat", facts(), []);
     expect(notice).toContain("current step");
     expect(notice).toContain("report here");
     // The run saves the session; until it has, this cannot say so.
@@ -117,17 +111,17 @@ describe("request-stop.ts", () => {
   // A stop reaches the work under the issue it was typed on, so the notice names
   // what it reached. It used to name the opposite -- the work it could NOT reach,
   // with instructions to go and stop each piece by hand.
-  test("names the work under this issue that the stop also reached", () => {
-    const notice = stopRequestedNotice("octocat", [12, 13], [], "run");
-    expect(notice).toContain("#12, #13");
-    expect(notice).toContain("also reached");
+  test("names the work under this issue that the stop also reached and closed", () => {
+    const notice = stopRequestedNotice("octocat", facts({ reached: [12], closed: [13] }), []);
+    expect(notice).toContain("The runs on #12 were also asked to stop.");
+    expect(notice).toContain("Closed under this issue, with every branch kept: #13. This issue stays open.");
     expect(notice).not.toContain("does not reach");
     // One command brings all of it back, which is the half that makes the reach fair.
     expect(notice).toContain("`!resume`");
   });
 
   test("says nothing about other work when the stop reached none", () => {
-    expect(stopRequestedNotice("octocat", [], [], "run")).not.toContain("also reached");
+    expect(stopRequestedNotice("octocat", facts(), [])).not.toContain("also asked to stop");
   });
 });
 
@@ -140,16 +134,15 @@ describe("stopRequestedNotice on a comment that also carried commands", () => {
   const extra = { commands: ["/reviewer"], original: "/stop\n/reviewer", commentId: 77 };
 
   test("names what it carried, and says it did not run", () => {
-    const notice = stopRequestedNotice("octocat", [], [], "run", extra);
-    expect(notice).toContain("It also carried `/reviewer`");
+    const notice = stopRequestedNotice("octocat", facts(), extra.commands);
+    expect(notice).toContain("octocat's comment also carried `/reviewer`");
     expect(notice).toContain("not acted on");
     expect(notice).toContain("once the run has reported");
     // The tag is on the receipt; whether that tag is READ is a separate question, and the
     // one that was wrong -- see "is a stop the running job acts on" below.
     expect(STOP_TAG.has(notice)).toBe(true);
-    // Preserved before the removal, not because of it: the quote is the copy that
-    // survives if the delete happens and the reason it can happen at all.
-    expect(notice).toContain(QUOTES_TAG.write(77));
+    // The person's comment is left on the thread, so nothing is quoted from it.
+    expect(notice).not.toContain(QUOTES_TAG.write(77));
   });
 
   /**
@@ -160,42 +153,13 @@ describe("stopRequestedNotice on a comment that also carried commands", () => {
    * let this through.
    */
   test("is a stop the running job acts on", () => {
-    const notice = stopRequestedNotice("octocat", [], [], "run", extra);
+    const notice = stopRequestedNotice("octocat", facts(), extra.commands);
     const since = new Date("2026-09-06T12:00:00Z");
     expect(stopRequested([{ body: notice, created_at: "2026-09-06T12:00:30Z" }], since)).toBe(true);
   });
 
-  test("keeps the words, tagged as a quotation", () => {
-    const original = "/stop\n/reviewer\n\nLook at the tests first, then the error paths.";
-    const notice = stopRequestedNotice("octocat", [], [], "run", { commands: ["/reviewer"], original, commentId: 77 });
-    expect(notice).toContain(QUOTES_TAG.write(77));
-    expect(notice).toContain("<details>");
-    expect(notice).toContain("Look at the tests first, then the error paths.");
-    // The receipt is not model context; the quotation inside it must not become context
-    // either, and the quoted command lines must not read as fresh requests.
-    expect(LLM_CONTEXT_TAG.has(notice)).toBe(true);
-  });
-
-  /**
-   * The quotation is the copy that has to survive the removal, so it goes out whether or
-   * not the removal then succeeds: the receipt is posted BEFORE the delete (there is no
-   * other order that preserves the words), and a receipt that withheld the copy until it
-   * knew the outcome could never be the place the copy lives.
-   */
-  test("quotes the comment the receipt is about to replace", () => {
-    const notice = stopRequestedNotice("octocat", [], [], "run", extra);
-    expect(notice).toContain(QUOTES_TAG.write(77));
-    expect(notice).toContain("<details>");
-    // The person still has to know the second command did not run.
-    expect(notice).toContain("/reviewer");
-  });
-
   test("says each one, for more than two commands", () => {
-    const notice = stopRequestedNotice("octocat", [], [], "run", {
-      commands: ["/reviewer", "/engineer"],
-      original: "/stop\n/reviewer\n/engineer",
-      commentId: 78,
-    });
+    const notice = stopRequestedNotice("octocat", facts(), ["/reviewer", "/engineer"]);
     expect(notice).toContain("`/reviewer`, `/engineer`");
     expect(notice).toContain("each of them");
   });
@@ -402,7 +366,7 @@ describe("strandedAskNotice", () => {
  * path contains the issue's.
  */
 describe("request-stop.ts on a request no run ever took up (#987)", () => {
-  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
+  const ARGS = ["--number", "987", "--commenter", "octocat"];
   const NOW = Date.now();
   const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
@@ -495,7 +459,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
    * Both spellings — the receipt is posted through `gh api --method POST` because its body
    * is read back, and the ending after it through `gh issue comment`.
    */
-  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);
+  const posted = (r: ReturnType<typeof stop>) => afterMark(r.ghCalls);
 
   test("settles the wait as a handover that never completed, and gives the node back", () => {
     const r = stop([ask(90)], []);
@@ -668,7 +632,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
  * with two endings, and the machinery's the one that was false.
  */
 describe("request-stop.ts and a park a resumed run took back up (#1210)", () => {
-  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
+  const ARGS = ["--number", "987", "--commenter", "octocat"];
   const NOW = Date.now();
   const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
   const ASK = 500;
@@ -751,7 +715,7 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
       rmSync(configDir, { recursive: true, force: true });
     }
   }
-  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);
+  const posted = (r: ReturnType<typeof stop>) => afterMark(r.ghCalls);
   const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];
 
   test("the stop reaches the run that holds the node, and writes no ending of its own", () => {
@@ -812,7 +776,7 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
  * the thread, which the park ends anyway.
  */
 describe("request-stop.ts and the handover judgment (#998)", () => {
-  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
+  const ARGS = ["--number", "987", "--commenter", "octocat"];
   const NOW = Date.now();
   const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
   const ASK = 500;
@@ -868,7 +832,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       rmSync(configDir, { recursive: true, force: true });
     }
   }
-  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);
+  const posted = (r: ReturnType<typeof stop>) => afterMark(r.ghCalls);
   /** Every turn-label write the run made, in either direction. */
   const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];
 
@@ -969,7 +933,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       { comments: [], code: 1 },
       [],
     );
-    expect(r.status).toBe(0);
+    // Whether a run is under way there was not read, so the step is red.
+    expect(r.status).toBe(1);
     expect(posted(r)).toHaveLength(1);
     expect(moved(r)).toEqual([]);
   });
@@ -1047,7 +1012,7 @@ describe("request-stop.ts and the person who typed it", () => {
   ]);
   const OF_OCTOCAT = {
     match: ["api", "issues/900"],
-    stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:notify=octocat -->", labels: [] }),
+    stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:notify=octocat -->", labels: [{ name: "atomaton/in-progress" }] }),
   };
   const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
   const NO_LINKS = {
@@ -1067,6 +1032,7 @@ describe("request-stop.ts and the person who typed it", () => {
     }),
   };
   const RULES = [
+    { match: ["api", "issues/900/comments"], stdout: RUNNING_THREAD },
     OF_OCTOCAT,
     NO_PRS,
     NO_LINKS,
@@ -1082,7 +1048,7 @@ describe("request-stop.ts and the person who typed it", () => {
     try {
       return runWithFakeGh(
         scriptPath("request-stop.ts"),
-        ["--number", "900", "--comment-id", "7001", "--commenter", commenter],
+        ["--number", "900", "--commenter", commenter],
         { cwd: configDir, env: { GITHUB_REPOSITORY: "owner/repo", ...env }, rules: [...COMMENT_READBACK_RULES, ...RULES] },
       );
     } finally {
@@ -1093,18 +1059,16 @@ describe("request-stop.ts and the person who typed it", () => {
   /** The comment writes, whichever spelling each one used — see `commentWrites`. */
   const posts = (r: ReturnType<typeof stop>) => {
     const writes = commentWrites(r.ghCalls);
-    return { calls: writes.map((write) => write.number), bodies: writes.map((write) => write.body) };
+    const after = writes.filter((write) => write.body !== stopRequestTagsOnly());
+    return { calls: after.map((write) => write.number), bodies: after.map((write) => write.body) };
   };
 
   test("the person the run will report to is sent the stop request without the receipt", () => {
     const r = stop("octocat");
     // A suppressed receipt is not a failed post: the stop landed, and the step says so.
-    expect(r.status).toBe(0);
-    expect(posts(r).calls).toHaveLength(1);
-    expect(posts(r).bodies[0]).toContain(STOP_TAG.write("requested"));
-    // The line GitHub draws, with none of the receipt's news — that is the run's to say.
-    expect(posts(r).bodies[0]).toContain("Atomaton: stop requested.");
-    expect(posts(r).bodies[0]).not.toContain("was removed");
+    expect(r.status, r.stderr).toBe(0);
+    // The mark is the whole of it: the rest of the news is the run's to say.
+    expect(commentWrites(r.ghCalls).map((write) => write.body)).toEqual([stopRequestTagsOnly()]);
   });
 
   test("anybody else still gets the receipt", () => {
@@ -1135,7 +1099,7 @@ describe("request-stop.ts and the person who typed it", () => {
  * `!stop` on a node with nothing running, so the receipt is posted in full — the
  * suppression branch would not exercise the post at all.
  */
-describe("request-stop.ts, the receipt, and the delete", () => {
+describe("request-stop.ts, the mark, and the person's comment", () => {
   const IDLE_THREAD = "[]";
   const NODE = JSON.stringify({ state: "open", labels: [] });
   const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
@@ -1173,7 +1137,7 @@ describe("request-stop.ts, the receipt, and the delete", () => {
     try {
       return runWithFakeGh(
         scriptPath("request-stop.ts"),
-        ["--number", "900", "--comment-id", "7001", "--commenter", "octocat"],
+        ["--number", "900", "--commenter", "octocat"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -1185,69 +1149,28 @@ describe("request-stop.ts, the receipt, and the delete", () => {
     }
   }
 
-  const deletes = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call.includes("--method") && call.includes("DELETE"));
+  const deletes = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call.includes("--method") && call.includes("DELETE") && call.join(" ").includes("comments"));
 
-  test("the receipt is posted, read back, and only then is the comment removed", () => {
+  test("the typed issue is marked and read back, and the person's comment stays", () => {
     const r = stop();
-    expect(r.status).toBe(0);
-    const postAt = r.ghCalls.findIndex((call) => call.includes("POST") && call.join(" ").includes("/comments"));
-    // The read-back is a GET of the comment the post returned, by its id: the fake answers
-    // with what was just written, which is the check `commentOnVerified` makes.
-    const readAt = r.ghCalls.findIndex((call) => call.join(" ").includes("/issues/comments/900001"));
-    const deleteAt = r.ghCalls.findIndex((call) => call.includes("--method") && call.includes("DELETE"));
-    expect(postAt).toBeGreaterThan(-1);
-    expect(readAt).toBeGreaterThan(postAt);
-    expect(deleteAt).toBeGreaterThan(readAt);
-    // And the body read back is the receipt itself, not merely a comment that exists.
-    const posted = commentWrites(r.ghCalls).map((write) => write.body).join("\n");
-    expect(posted).toContain(STOP_TAG.write("requested"));
-    expect(posted).toContain("is removed once this receipt is posted");
+    expect(r.status, r.stderr).toBe(0);
+    expect(commentWrites(r.ghCalls)[0]!.body).toBe(stopRequestTagsOnly());
+    expect(r.ghCalls.findIndex((call) => call.join(" ").includes("/issues/comments/900001"))).toBeGreaterThan(-1);
+    expect(deletes(r)).toEqual([]);
   });
 
-  /**
-   * The failure this exists for: nothing was posted on the root, so there is no
-   * preserved copy of the comment anywhere. Deleting it anyway loses the words the
-   * receipt was going to keep.
-   */
-  test("a receipt that did not land leaves the comment where it is, and fails the step", () => {
+  test("a mark that did not land fails the step, and nothing else is written", () => {
     const r = stop([{ match: ["--method", "POST", "comments"], code: 1, stdout: "gh: server error" }]);
-    expect(deletes(r)).toEqual([]);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain("::error::");
+    expect(r.stderr).toContain("::error::the stop mark on #900 did not land");
+    expect(r.ghCalls.some((call) => call.includes("close"))).toBe(false);
   });
 
-  /**
-   * A post that answered zero is not the same as a receipt on the thread. The read-back is
-   * what tells them apart, and it is what the delete waits for.
-   */
-  test("a receipt that did not read back as written is not taken as landed", () => {
+  test("a mark that did not read back as written is not taken as landed", () => {
     const r = stop([{ match: ["api", "issues/comments/", ".body"], stdout: "a different body entirely" }]);
-    expect(deletes(r)).toEqual([]);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain("::error::");
-    // The receipt answered with an id, so it may be on the thread saying the removal
-    // follows it. That is a claim about the comment, and the comment stayed: the thread is
-    // told so, and the step does not report "nothing was posted" over a post that happened.
-    expect(r.stderr).toContain("did not read back as it was written");
-    expect(r.stderr).not.toContain("nothing was posted");
-    const bodies = commentWrites(r.ghCalls).map((write) => write.body);
-    expect(bodies.some((body) => body.includes("could not be removed"))).toBe(true);
-  });
-
-  /**
-   * And the other half of the same order: the receipt said the removal follows it, so a
-   * removal that did not happen has to be said on the thread too. A log line nobody reads
-   * is not a correction.
-   */
-  test("a removal that failed is corrected on the thread", () => {
-    const r = stop([{ match: ["--method", "DELETE"], code: 1, stdout: "gh: forbidden" }]);
-    expect(r.status).toBe(0);
-    const bodies = commentWrites(r.ghCalls).map((write) => write.body);
-    expect(bodies.join("\n")).toContain("could not be removed");
-    // Not a second stop request: the first one already went out.
-    expect(bodies.find((body) => body.includes("could not be removed")) ?? "").not.toContain(
-      STOP_TAG.write("requested"),
-    );
+    expect(r.stderr).toContain("::error::the stop mark on #900 did not land");
+    expect(r.ghCalls.some((call) => call.includes("close"))).toBe(false);
   });
 });
 
@@ -1306,7 +1229,7 @@ describe("request-stop.ts and the waits under the node it was typed on", () => {
   function stop(overrides: { match: string[]; code?: number }[] = []) {
     const configDir = makeConfigDir({});
     try {
-      return runWithFakeGh(scriptPath("request-stop.ts"), ["--number", "900", "--comment-id", "7001", "--commenter", "octocat"], {
+      return runWithFakeGh(scriptPath("request-stop.ts"), ["--number", "900", "--commenter", "octocat"], {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: [
@@ -1323,6 +1246,7 @@ describe("request-stop.ts and the waits under the node it was typed on", () => {
           { match: ["run", "list"], stdout: "[]" },
           { match: ["--method", "DELETE"] },
           { match: ["issue", "comment"] },
+          { match: ["issue", "close"] },
           { match: ["api", "labels"] },
           { match: ["label"] },
         ],
@@ -1334,7 +1258,7 @@ describe("request-stop.ts and the waits under the node it was typed on", () => {
 
   test("ends a descendant's park and gives it back to the person, and leaves a working one to its run", () => {
     const r = stop();
-    expect(r.status).toBe(0);
+    expect(r.status, r.stderr).toBe(0);
     const writes = commentWrites(r.ghCalls);
     const endings = writes.filter((write) => ENDED_TAG.readProse(write.body) !== undefined);
     // Two per parked node: the park's ending, then the withdrawal of its request.
@@ -1359,7 +1283,6 @@ describe("request-stop.ts and the waits under the node it was typed on", () => {
     const r = stop([{ match: ["POST", "issues/901/labels"], code: 1 }]);
     expect(r.status).toBe(1);
     expect(commentWrites(r.ghCalls).some((write) => LAUNCH_GATE_DONE_TAG.readProse(write.body) !== undefined)).toBe(true);
-    expect(r.ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/7001"))).toBe(true);
   });
 
   test("releases a descendant's launch waiting for CI", () => {

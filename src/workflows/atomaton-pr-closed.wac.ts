@@ -7,6 +7,7 @@ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
+import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
 import { ref as resolveOrchestratorParentRef } from "../entrypoints/machinery/resolve-orchestrator-parent.ts";
 import { ref as aggregateSubIssuesRef } from "../entrypoints/machinery/aggregate-sub-issues.ts";
 import { ref as parsePrMetadataRef } from "../entrypoints/machinery/parse-pr-metadata.ts";
@@ -66,18 +67,20 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 // links an issue (#150).
 //
 // Job graph:
+//   freeze-guard (first: every job below needs it, or a job that does, and is skipped
+//          when a freeze holds the pull request)
 //   parse (BOTH outcomes -- it carries no merge gate any more, because the
 //          rejection side reads its output too)
 //     \-> resolve-parent --> notify-parent (merged)
 //                        \-> aggregate-sub-issues (merged)
-//   reinvoke-origin-agent (merged; no `needs` -- it reads the merged node's thread and
+//   reinvoke-origin-agent (merged; needs only freeze-guard -- it reads the merged node's thread and
 //          body itself, and carries its merge gate itself for the reason recorded on it)
 //   dispatch-rejected (NOT merged, and the pull request's head branch is this
 //          repository's -- the membership gate that keeps a fork's forged body
 //          from starting anything)
-//   stop-run (BOTH outcomes; no `needs` -- a closed pull request may still have a run
+//   stop-run (BOTH outcomes; needs only freeze-guard -- a closed pull request may still have a run
 //          working on it, whoever closed it, and that run has to be told)
-//   strip-turn-labels (BOTH outcomes; no `needs` -- a closed pull request carries
+//   strip-turn-labels (BOTH outcomes; needs only freeze-guard -- a closed pull request carries
 //          neither turn label, whoever closed it, #352)
 
 const parseMetadataStep = new TypedOutputsStep(
@@ -93,6 +96,35 @@ const parseMetadataStep = new TypedOutputsStep(
   },
   ["parent_number"] as const,
 );
+
+const freezeGuardStep = new TypedOutputsStep(
+  {
+    name: "Leave a frozen tree alone",
+    id: "freeze",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
+    },
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${PR_NUMBER}" })}\n`,
+  },
+  ["frozen"] as const,
+);
+
+/** Every job below needs this one, or a job that does: a frozen pull request is left alone. */
+const freezeGuardJob = new DefinedJob(
+  "freeze-guard",
+  {
+    ghCalls: "data-branch",
+    "runs-on": runsOn("default"),
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+    outputs: { frozen: freezeGuardStep.outputs.frozen },
+  },
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), freezeGuardStep],
+);
+
+const notFrozen = JobCondition.isNot(freezeGuardJob.rawOutputs.frozen, "true");
 
 const parseJob = new DefinedJob(
   "parse",
@@ -118,6 +150,8 @@ const parseJob = new DefinedJob(
     outputs: {
       parent_issue: parseMetadataStep.outputs.parent_number,
     },
+    if: notFrozen,
+    needs: [freezeGuardJob],
   },
   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), parseMetadataStep],
 );
@@ -212,7 +246,8 @@ const reinvokeJob = new DefinedJob(
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // A merge test of its own, not the one `needs: parse` used to lend it.
-    if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true),
+    if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true).and(notFrozen),
+    needs: [freezeGuardJob],
     outputs: {
       reinvoked: reinvokeStep.outputs.reinvoked,
     },
@@ -363,8 +398,9 @@ const stopRunJob = new DefinedJob(
     ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-    // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
-    // job reads nothing the jobs above it produce.
+    // No outcome test: both outcomes of `closed` can leave a run working.
+    if: notFrozen,
+    needs: [freezeGuardJob],
   },
   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnPrCloseStep],
 );
@@ -401,8 +437,9 @@ const stripTurnLabelsJob = new DefinedJob(
     ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-    // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
-    // whoever closed it, and the job reads nothing the jobs above produce.
+    // No outcome test: both outcomes of `closed` carry the labels off, whoever closed it.
+    if: notFrozen,
+    needs: [freezeGuardJob],
   },
   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
 );
@@ -421,6 +458,7 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
   // pull request; everything else in these jobs writes comments and reads.
   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
 }).addJobs([
+  freezeGuardJob,
   parseJob,
   resolveParentJob,
   new DefinedJob(

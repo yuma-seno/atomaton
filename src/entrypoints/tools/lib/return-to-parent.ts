@@ -6,6 +6,7 @@
  */
 import { dispatchOrchestratorIfSubIssueReady, type DispatchGateResult } from "../../../adapters/aggregation.ts";
 import { postTurnCommentDetailed } from "../../../adapters/github/ending-comment.ts";
+import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
 import { gitRun, mustSucceed } from "../../../adapters/github/gh.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { closeIssue } from "../../../adapters/github/ops/issue.ts";
@@ -87,6 +88,10 @@ function refusalForNeeds(repo: string, issue: number, needs: number): string | u
 
 export async function returnToParent(request: ReturnRequest): Promise<ReturnResult> {
   const { repo, issue, needs, summary, pr } = request;
+  // Asked of the pull request when the run is on one: its chain runs through the issue.
+  if (leftFrozen(repo, pr ?? issue, "returning")) {
+    return { outcome: "refused", message: `#${issue} is under a freeze, so it was not returned. Nothing was written.` };
+  }
   const refusal = refusalForIssue(repo, issue) ?? refusalForNeeds(repo, issue, needs);
   if (refusal !== undefined) return { outcome: "refused", message: `${refusal} Nothing was written.` };
   const links = issueLinks(repo, issue);

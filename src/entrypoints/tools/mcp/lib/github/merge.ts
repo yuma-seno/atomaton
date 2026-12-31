@@ -71,6 +71,7 @@ export async function mergePr(args: { report?: string } = {}): Promise<string | 
         }
       : {}),
   };
+  if (execution.stage === "frozen") return JSON.stringify({ merged: false, reason: execution.detail });
   if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
   if (execution.stage === "not-ready") {
     // Not the verdict's own list: `behind` hides a red check, and the caller has to hear
@@ -129,6 +130,6 @@ function enqueue(num: number, refs: PullRequestRefs, report: string): { text: st
   logDispatch("pr", "", { number: num, elsewhere: true });
   logOp("merge_pr", { number: num, queued: true });
   // A start that fails is picked up by the patrol, so the record alone is enough to end on.
-  if (!dispatchMergeQueue(REPO, base)) log(`merge_pr: the queue of ${base} could not be started`);
+  if (!dispatchMergeQueue(REPO, base, num)) log(`merge_pr: the queue of ${base} could not be started`);
   return { text: JSON.stringify({ merged: false, queued: true, base }), meta: { session_ends: true } };
 }
