@@ -638,6 +638,76 @@ describe("a waiting request that expired", () => {
     // The first pass waits out the marker read-back delays.
   }, 30_000);
 
+  /** The claim path's marker for request 900, whose run died before claiming it (#2478). */
+  const unclaimed = {
+    id: 901,
+    body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:dispatches=900 -->\nAtomaton: `reviewer` starting on this issue.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(2.9),
+  };
+
+  /**
+   * A pass over `thread` where the read-back of the posted marker shows it: the node read
+   * answers `thread` alone, and the comment list answers the pass's own restart marker too.
+   */
+  function restarting(thread: unknown[], attempt: number, extra: FakeGhRule[] = [], late: unknown[] = []) {
+    const configDir = makeConfigDir({ patrol: { mode: "on" } });
+    const posted = { ...markerVisible(), body: restartMarker("reviewer", 900, attempt), created_at: hoursAgo(0) };
+    const readBack: FakeGhRule = { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([...thread, ...late, posted]) };
+    try {
+      return runWithFakeGh(scriptPath("patrol-turns.ts"), PASS, {
+        cwd: configDir,
+        rules: [readBack, ...withNodeThreads(rules(thread, extra))],
+      });
+    } finally {
+      removeTemp(configDir);
+    }
+  }
+
+  test("is restarted when the run its marker started died before claiming it", () => {
+    const r = restarting([request(900, 3), unclaimed], 1);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls)[0]).toContain("atomaton:dispatches=900");
+  });
+
+  test("is not restarted over a marker another dispatcher posted after the pass read the thread", () => {
+    const r = restarting([request(900, 3)], 1, [], [{ ...unclaimed, created_at: hoursAgo(0) }]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("is restarted a second time when the first restart's run died too", () => {
+    const restart = { id: 902, body: restartMarker("reviewer", 900, 1), user: { type: "Bot" }, created_at: hoursAgo(2) };
+    const r = restarting([request(900, 3), unclaimed, restart], 2);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls)[0]).toContain("attempt 2 of 3");
+  });
+
+  test("on a commit's checks is started directly when the run judged for it died before claiming it", () => {
+    const head = "abc1234def";
+    const conditioned = {
+      ...request(900, 3),
+      body: request(900, 3).body.replace("to=agent", "to=agent when=checks@abc1234"),
+    };
+    const r = restarting(
+      [conditioned, unclaimed],
+      1,
+      [
+        // The head carries the verdict the dead run was started on.
+        {
+          match: ["api", `commits/${head}/check-runs`],
+          stdout: JSON.stringify({ check_runs: [{ id: 1, name: "atomaton-check", status: "completed", conclusion: "success", external_id: MIRROR_EXTERNAL_ID }] }),
+        },
+        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {} }]) },
+        {
+          match: ["pr", "view"],
+          stdout: JSON.stringify({ headRefOid: head, headRefName: "atomaton/issue-1", baseRefName: "main", state: "OPEN", body: "", labels: [] }),
+        },
+      ],
+    );
+    expect(dispatched(r.ghCalls)).toContain("atomaton-runner.yml");
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+  });
+
   test("is left waiting inside the grace", () => {
     const r = run(PASS, rules([request(900, 0.1)]));
     expect(r.status).toBe(0);

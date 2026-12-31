@@ -238,7 +238,13 @@ export interface RunnerDispatch {
    * being a bot is what keeps `isHuman` false, so the line is not read as a person's
    * request and does not reset the attempt count.
    */
-  restart?: { ask: number; attempt: number; limit: number };
+  restart?: {
+    ask: number;
+    attempt: number;
+    limit: number;
+    /** The newest comment id in the thread the patrol judged: no run is coming for a marker up to it (#2478). */
+    judgedThrough: number;
+  };
   /**
    * A person's comment started this dispatch, though no comment it names says so:
    * `/resume` restarting the nodes below the one it was typed on. Such a start is the
@@ -986,7 +992,7 @@ function refuseOutstandingRequest(
   let check: MarkerCheck | undefined;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils);
+      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils, d.restart?.judgedThrough);
     } catch (e) {
       removeMarker();
       log(`${d.context}: could not read the thread on #${d.number}, so ${d.agent} was not started: ${e}`);
@@ -1008,12 +1014,17 @@ function refuseOutstandingRequest(
       const reposted = postDispatchMarker(d);
       if (reposted !== undefined) {
         try {
-          if (checkDispatchMarker(repoPath, d.number, reposted).markerVisible) {
+          const again = checkDispatchMarker(repoPath, d.number, reposted, undefined, d.fulfils, d.restart?.judgedThrough);
+          if (again.markerVisible) {
             // The repost is visible, so the thread has caught up. The first marker, if it
             // exists at all, is a duplicate of this one -- remove it so the thread does not
             // say two agents were asked for.
             removeMarker();
-            return undefined;
+            // The first marker carrying the request is this dispatch's own word.
+            if (again.carried === undefined || String(again.carried) === markerId) return undefined;
+            gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${reposted}`);
+            log(`${d.context}: the marker #${again.carried} already dispatched ${d.agent} for this request, so it was not started again`);
+            return "refused-peer";
           }
         } catch (e) {
           log(`${d.context}: could not read the thread on #${d.number} after reposting the marker: ${e}`);
@@ -1032,6 +1043,15 @@ function refuseOutstandingRequest(
     );
   }
 
+  if (check.carried !== undefined) {
+    removeMarker();
+    log(
+      `${d.context}: the marker #${check.carried} already dispatched ${d.agent} for this request, ` +
+        "so it was not started again and this dispatch's marker was removed",
+    );
+    return "refused-peer";
+  }
+
   // A peer's marker standing at the end of the thread is a TIE, not an ask to defer to
   // (#1196) — and it is decided here, before the standing-ask judgement below, for a
   // reason that judgement cannot: it would read the peer's marker as an ask with no run
@@ -1043,15 +1063,6 @@ function refuseOutstandingRequest(
   // thread is the only fact they share; see `checkDispatchMarker` for why age is the
   // discriminator and how the ids carry it. The callers that pass no `peerMark` never
   // reach this: nothing on their threads is a peer.
-  if (check.carried !== undefined) {
-    removeMarker();
-    log(
-      `${d.context}: the marker #${check.carried} already dispatched ${d.agent} for this request, ` +
-        "so it was not started again and this dispatch's marker was removed",
-    );
-    return "refused-peer";
-  }
-
   if (check.peer !== undefined) {
     if (check.peer.senior) {
       log(

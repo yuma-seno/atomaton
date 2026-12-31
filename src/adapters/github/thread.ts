@@ -800,6 +800,8 @@ export function checkDispatchMarker(
   peersWith?: (body: string, at: string) => boolean,
   /** The request this dispatch is serving: waiting is not outstanding when it is the one waiting. */
   servedAsk?: number,
+  /** The newest comment a restart judged: a marker that old has no run coming, so it carries nothing. */
+  deadThrough = 0,
 ): MarkerCheck {
   const comments = listComments(repo, number);
 
@@ -815,6 +817,7 @@ export function checkDispatchMarker(
   const agent = own === undefined ? "" : readers.requestedAgent(own.body ?? "");
   const carried = entries.find(
     (entry) =>
+      entry.id > deadThrough &&
       entry.id < Number(marker) &&
       !entry.quoted &&
       dispatchedFor(entry, readers) === servedAsk &&
