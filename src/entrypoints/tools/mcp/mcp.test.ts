@@ -5545,6 +5545,34 @@ describe("mcp/github.ts", () => {
         expect(text).not.toContain("not shown");
       });
 
+      test("get_job_log saves a long log whole and returns its end; a log under the threshold comes back as it is", async () => {
+        const read = async (lines: string[], args: Record<string, unknown> = {}) => {
+          const r = await call("get_job_log", { job_id: 7, ...args }, [{ match: ["actions/jobs/7/logs"], stdout: lines.join("\n") }]);
+          return r.result.content[0].text as string;
+        };
+        const lines = Array.from({ length: 300 }, (_, i) => `line ${i + 1} ${"x".repeat(20)}`);
+        const text = await read(lines);
+        const path = /saved at (\S+\.log)/.exec(text)?.[1] ?? "";
+        try {
+          expect(path, text.slice(0, 200)).not.toBe("");
+          expect(readFileSync(path, "utf8")).toBe(lines.join("\n"));
+          expect(text.length).toBeLessThan(3_600);
+          expect(text).toContain("300 lines");
+          expect(text).toContain(`${Buffer.byteLength(lines.join("\n"))} bytes`);
+          expect(text).toContain("line 300 ");
+          // An earlier window still ends where it was asked to.
+          const earlier = await read(lines, { end_line: 100 });
+          expect(earlier).toContain("line 100 ");
+          expect(earlier).not.toContain("line 101 ");
+          expect(earlier).toContain(path);
+
+          const short = lines.slice(0, 100);
+          expect(await read(short)).toBe(`job 7 log, lines 1-100 of 100\n${short.join("\n")}`);
+        } finally {
+          if (path) rmSync(path, { force: true });
+        }
+      });
+
       test("get_job_log strips terminal escape sequences", async () => {
         const r = await call("get_job_log", { job_id: 5 }, [
           { match: ["actions/jobs/5/logs"], stdout: "2024-01-01T00:00:00.0000000Z \x1b[31merror\x1b[0m: bad\nplain" },

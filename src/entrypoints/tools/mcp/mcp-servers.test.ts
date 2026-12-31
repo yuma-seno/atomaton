@@ -31,6 +31,38 @@ describe("mcp/shell.ts", () => {
     expect(result.signal).toBeUndefined();
   });
 
+  // A result is resent on every later inference, so a long stream goes to a file.
+  // The file persists on `atomaton-data`, so it is the redacted text that is saved.
+  test("saves a long output to a file, redacted, and returns an excerpt naming it", async () => {
+    const secret = "ghp_" + "a".repeat(36);
+    const response = await sendRequest("shell.ts", {
+      jsonrpc: "2.0", id: 4, method: "tools/call",
+      params: {
+        name: "bash",
+        arguments: {
+          command: "echo $PLANTED; for i in $(seq 1 2000); do echo line-$i; done; echo short >&2",
+          environment_variables: { PLANTED: secret },
+          timeout_seconds: 20,
+        },
+      },
+    });
+    const result = JSON.parse(response.result.content[0].text);
+    const path = /saved at (\S+\.log)/.exec(result.stdout)?.[1] ?? "";
+    try {
+      expect(path, result.stdout.slice(0, 200)).toStartWith(`${WORKSPACE_PATH}/`);
+      expect(result.output_truncated).toBe(true);
+      expect(result.stdout.length).toBeLessThan(2_600);
+      expect(result.stdout).toContain("line-2000");
+      expect(result.stdout).not.toContain("line-1000\n");
+      expect(result.stderr).toBe("short\n");
+      const saved = readFileSync(path, "utf8");
+      expect(saved).toContain("line-1000\n");
+      expect(saved).not.toContain(secret);
+    } finally {
+      if (path) rmSync(path, { force: true });
+    }
+  });
+
   // The output goes into the session on the `atomaton-data` branch and can be
   // quoted into an issue comment, neither of which GitHub Actions masks. So it
   // has to leave this process already redacted.
