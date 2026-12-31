@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:04:05.163Z",
+  "generatedAt": "2026-12-31T09:05:27.223Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
-  "runNumber": "4916",
+  "runNumber": "4933",
   "truncated": [],
   "issues": [
     {
@@ -42,11 +42,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "PENDING",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-31T09:02:20Z",
+          "updatedAt": "2026-12-31T09:04:23Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -762,7 +762,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T09:03:06Z",
+              "updatedAt": "2026-12-31T09:04:55Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1208,11 +1208,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T09:03:35Z",
+          "updatedAt": "2026-12-31T09:04:14Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1308,9 +1308,16 @@
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "atomaton",
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-31T09:04:56Z"
+              },
               "parent": 2475,
               "children": [
                 {
@@ -1420,7 +1427,7 @@
                 "done": 1,
                 "total": 3
               },
-              "updatedAt": "2026-12-31T08:54:49Z",
+              "updatedAt": "2026-12-31T09:04:56Z",
               "prs": []
             },
             {
