@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:10:48.501Z",
+  "generatedAt": "2026-12-31T08:15:02.836Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
   "runNumber": "4914",
   "truncated": [],
@@ -794,7 +794,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T08:10:13Z",
+      "updatedAt": "2026-12-31T08:10:50Z",
       "prs": []
     },
     {
@@ -826,11 +826,13 @@
           "title": "ワークフローの検査で、ジョブの `cache-mode` を通す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2506",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-31T07:59:24Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T08:13:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -900,6 +902,54 @@
       "parent": null,
       "children": [
         {
+          "number": 2500,
+          "title": "使い回しのセルフホスト runner では、ジョブを止める",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2500",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T08:14:31Z",
+          "prs": [
+            {
+              "number": 2509,
+              "title": "使い回しのセルフホスト runner では、全ジョブを最初のステップで止める",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2509",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-31T08:14:28Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2500
+              ]
+            }
+          ]
+        },
+        {
           "number": 2499,
           "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
           "url": "https://github.com/yuma-seno/atomaton/issues/2499",
@@ -930,11 +980,13 @@
               "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
               "url": "https://github.com/yuma-seno/atomaton/pull/2507",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-31T08:02:21Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-31T08:13:41Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -946,32 +998,6 @@
               ]
             }
           ]
-        },
-        {
-          "number": 2500,
-          "title": "使い回しのセルフホスト runner では、ジョブを止める",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2500",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:58:39Z",
-          "prs": []
         },
         {
           "number": 2505,
@@ -1409,13 +1435,14 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T08:10:09Z",
+          "updatedAt": "2026-12-31T08:14:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2217
           ]
@@ -22233,51 +22260,6 @@
       },
       "updatedAt": "2026-12-17T09:00:37Z",
       "prs": []
-    },
-    {
-      "number": 1564,
-      "title": "更新: トークンの権限で削除が拒否されたパスを検出して、フォローアップ Issue で案内する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1564",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T08:14:41Z",
-      "prs": [
-        {
-          "number": 1566,
-          "title": "更新: 権限で拒否された放棄パスの削除を検出し、フォローアップ Issue で案内する (#1564)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1566",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T08:10:16Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1564
-          ]
-        }
-      ]
     },
     {
       "number": 1233,
