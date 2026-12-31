@@ -1,0 +1,108 @@
+src/workflows/atomaton-runner.wac.ts:166:  concurrency: {
+src/workflows/atomaton-runner.wac.ts-167-    group: "atomaton-${{ inputs.type }}-${{ inputs.number }}",
+src/workflows/atomaton-runner.wac.ts-168-    "cancel-in-progress": false,
+src/workflows/atomaton-runner.wac.ts-169-  },
+src/workflows/atomaton-runner.wac.ts-170-  permissions: ATOMATON_WORKFLOW_PERMISSIONS,
+--
+src/workflows/runner/prepare.ts:139: * being with an agent. Per-node concurrency serialises two runs on one node, so the
+src/workflows/runner/prepare.ts-140- * race check inside cannot itself race; a run that finds an older claim on its ask
+src/workflows/runner/prepare.ts-141- * backs off, and every step that would take the turn is gated on that here.
+src/workflows/runner/prepare.ts-142- *
+src/workflows/runner/prepare.ts-143- * After `buildContextStep` and gated on `hasTurn`, so the claim exists exactly when
+ * around it evaluates unpredictably (actionlint's `if-cond` rule reports the
+ * shape as "always evaluated to true"), and the mixed form is what a first cut
+ * here wrote: `${{ inputs.reload_count != '0' }}` spliced into the template made
+ * the whole condition a non-empty string, i.e. always true, i.e. no no-op
+ * protection at all. `inputs` is readable bare in a step's `if:` — the same
+ * file's `inputs.type == 'issue'` has always worked — so the wrap buys nothing.
+ */
+export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0' || inputs.ask != '')`;
+
+/**
+ * Claim the turn: the one comment that names which run took up which ask (#285).
+ *
+ * `claim-turn.ts` posts `atomaton:took=<ask> run=<run>` at start — the identity the
+ * run watch compares its gates against and the guard's shaping reads as the ball
+ * being with an agent. Per-node concurrency serialises two runs on one node, so the
+ * race check inside cannot itself race; a run that finds an older claim on its ask
+ * backs off, and every step that would take the turn is gated on that here.
+ *
+ * After `buildContextStep` and gated on `hasTurn`, so the claim exists exactly when
+ * a turn does; the unclaimed window this adds (the context fetch, seconds) is the
+ * one the guard already treats as nobody's ball.
+ */
+export const claimTurnStep = new TypedOutputsStep(
+  {
+    name: "Claim the turn",
+    id: "claim",
+    if: hasTurn,
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      NUMBER: "${{ inputs.number }}",
+      ASK: "${{ inputs.ask }}",
+      RUN_ID: "${{ github.run_id }}",
+      // The agent this run is, and the node's kind. An ask-less run -- a body-started
+      // one -- mints its own ask from a dispatch marker (#636), and both are needed to
+      // write that marker: the tag names the agent the thread routes to and the line
+src/entrypoints/machinery/claim-turn.ts
+3: * claim-turn.ts — claim the turn: which run took up which ask (#285).
+4: *
+5: * The runner records the turn at start — either by appending a claim line to the
+6: * ask comment when the ask is the machinery's own dispatch marker, or by writing
+7: * one comment when it is somebody else's:
+8: *
+9: *     <!-- atomaton:llm-context=exclude -->
+10: *     <!-- atomaton:took=<ask comment id> run=<run id> -->
+11: *     Atomaton: claimed this turn.
+12: *
+13: * That comment (or that line) is the turn's identity from the taking side. The run watch
+14: * compares it against the endings by run id ("did THIS run take a turn", "did THIS
+15: * run report"), and `standNode` reads it, while the run lives, as the ball being with an agent.
+16: * What the claim replaces is estimation: a marker or a command inside a run's
+17: * lifetime used to be attributed by timestamp, and two runs close together were
+18: * attributed to the wrong one — #281's both halves.
+19: *
+20: * ## The race, and why it cannot happen here
+21: *
+22: * Two runs reaching for one ask is a dispatch-level failure (the ordering check or
+23: * the ask check should have stopped the second dispatch), so this is defence in
+24: * depth — but it is depth that cannot itself race, because the runner runs under
+25: * `atomaton-<type>-<number>` concurrency with `cancel-in-progress: false`: two runs
+26: * on one node are serialised, so the second claims only after the first has
+27: * finished. The check still runs, because queues are exactly when identity
+28: * mistakes are made: post the claim, wait until the listing shows it (GitHub does
+29: * not guarantee read-after-write — the same instrument `postDispatchMarker` runs),
+30: * then read the thread again and look for ANOTHER claim on the same ask with a
+31: * smaller comment id. Found one, this run backs off: it removes its own claim and
+32: * writes `claimed=false`, and the workflow steps that would take the turn are
+33: * gated off it. The other run — its claim is older — holds the turn, and a backed
+34: * off run leaves no ending, because it took no turn the thread names.
+35: *
+36: * ## The dead-claim exception (heal-on-read)
+37: *
+38: * An older claim blocks only while its RUN can still be working. A claim whose run
+39: * has finished and never answered is a dead claim — the state a cancelled or
+40: * vanished run leaves — and backing off to it would wedge the ask: no run claims
+41: * it, no ending answers it, and the outside sweep that used to release it is gone.
+42: * So the comparison consults the run (`adapters/github/run-status.ts`): a
+43: * `completed` run's claim is skipped, a live or unreadable one still blocks — the
+44: * conservative side is the one that does not release a working run's turn. On the
+45: * marker the same exception takes the dead line over, because a marker holds one
+46: * line and a dead one would keep every future dispatch out. The cancelled run's
+47: * own inside report (`report-cancelled-run.ts`) is what makes this rare: most
+48: * stopped runs close their claims themselves.
+49: *
+50: * The exception is for a claim whose run finished WITHOUT answering. A run that wrote
+51: * its ending did answer, and that ask is concluded: a second run reaching it — the
+52: * duplicate a lost dispatch response leaves behind (#1194) — backs off rather than
+53: * taking the claim over, because the work the first run reported is the work it would
+54: * otherwise repeat.
+55: *
+56: * ## Why a marker is claimed in place
+57: *
+58: * A dispatch marker is the machinery's own comment, and its id IS the ask
+59: * (`dispatch.ts` passes `ask = markerId`). The claim used to be a second comment
+60: * beside it, which left every dispatch as two comments on the same node — one
+61: * saying "an agent is starting" and one saying "the agent took it". Appending
+62: * the took line to the marker says both in one comment, and every reader of the

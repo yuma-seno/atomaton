@@ -1,0 +1,68 @@
+.github/atomaton/skills/docs/customer-doc/SKILL.md:188:docx holding a placeholder as a plain run, as two runs, inside a content control
+.github/atomaton/skills/security/on-demand-audit/SKILL.md:263:areas, and two runs filing it twice produces two issues that then both need closing;
+docs/concepts/memory.md:12:- Two runs finishing at once do not overwrite each other: the save retries its push.
+docs/contributing/architecture.md:325:sessions/issue-909/engineer.json   2 runs, 772s   completed, completed
+docs/how-to/release-on-tag.md:22:A release answers two questions, in two runs: what this release is (the version and its tag), and what that tag points at (build and publish). One arm that does both cannot rebuild a release whose 
+docs/reference/commands-and-labels.md:74:| `atomaton/in-progress` | `chain.labels.in_progress` | At the start of a run, once it has claimed the node's turn (the runner's `taking` step). | When the turn goes back to a person, when 
+src/adapters/actions/ci-run.ts:99: * ## The two runs do not check out the same tree, and that is why this is right
+src/adapters/actions/dispatch.test.ts:358:    // the dispatch goes, and the two runs' claims for one ask are separated by id
+src/adapters/actions/dispatch.ts:139:   * of the wait (#283's two runs on one head).
+src/adapters/adapters.test.ts:585: * which answered `fatal: invalid refspec`. Two runs lost their commits to it (#247,
+src/adapters/aggregation.ts:476:  // first, and dispatches the atomaton a second time. Two runs aggregate the
+src/adapters/aggregation.ts:477:  // same completion, post two final reports, and start two runs.
+src/adapters/github/duplicate-issue.ts:7: * this feature existed — two runs on one defect, and a person reading two threads to
+src/adapters/github/duplicate-issue.ts:75: * A listing rather than `--search`: two runs can report one defect seconds apart, and
+src/adapters/github/issue-index.ts:38: * is on this branch. Two runs racing means the later one wins, which costs nothing:
+src/adapters/github/tags.ts:275: * than being folded into "some run is working". Two runs reaching for one ask are
+src/adapters/github/tags.ts:810: * does not change between two runs, so without the record the thread collects the same
+src/adapters/runner/run-node.ts:15: *     joins its parent issue's conversation so the two runs share one session; a
+src/content/skills/docs/customer-doc/SKILL.md:188:docx holding a placeholder as a plain run, as two runs, inside a content control
+src/content/skills/docs/customer-doc/scripts/customer-doc.mjs:251: * whose placeholder Word split across two runs, comes back as `unfilled` instead
+src/content/skills/security/on-demand-audit/SKILL.md:263:areas, and two runs filing it twice produces two issues that then both need closing;
+src/domain/delivery/merge-readiness.ts:308: * A head commit normally carries one or two runs, so this only matters when a
+src/domain/delivery/wave-plan.ts:110: * declared number: two runs selecting the same entries publish the same plan, so a
+src/domain/record/metrics-report.ts:50:/** "1 run", "2 runs" — the report is read by a person, and a count of one must not be plural. */
+src/domain/record/metrics.test.ts:312:   * one of two runs invites reading it as the fleet's cache rate, which it is not.
+src/domain/record/metrics.test.ts:316:    expect(report).toContain("1 of 2 runs");
+src/domain/record/metrics.test.ts:350:    expect(report).toContain("over 2 runs that reported them");
+src/domain/work/closed-target.ts:612: * one anyway risks two runs on one node.
+src/domain/work/filed-issue.ts:138: * Not the wording, which differs between any two runs describing one defect. Coarse as
+src/domain/work/node-standing.test.ts:4:  twoRunsOf,
+src/domain/work/node-standing.test.ts:385:describe("twoRunsOf", () => {
+src/domain/work/node-standing.test.ts:386:  test("two agent runs executing at once", () => {
+src/domain/work/node-standing.test.ts:387:    expect(twoRunsOf([agentRun(), agentRun({ id: 10 })])).toEqual([9, 10]);
+src/domain/work/node-standing.test.ts:391:    expect(twoRunsOf([agentRun(), agentRun({ id: 10, running: false }), agentRun({ id: 11, live: false })])).toBeUndefined();
+src/domain/work/node-standing.ts:54:  /** A queued run is coming, not two runs at once. */
+src/domain/work/node-standing.ts:314:/** Two agent runs executing on one node at once, which the patrol reports. */
+src/domain/work/node-standing.ts:315:export function twoRunsOf(runs: readonly RunRecord[]): readonly (number | undefined)[] | undefined {
+src/domain/work/thread.test.ts:725:  // to carry, and validation starting a different agent would put two runs on a node.
+src/domain/work/turn.test.ts:380: * dispatch that can deliver, and the two runs cancel each other on
+src/domain/work/turn.ts:477: * dispatch answers whatever the pull request's thread still asks for (#1230). Two runs
+src/entrypoints/defaults.yaml:47:    # which has no line range and no content search: measured over two runs, 37 of 63
+src/entrypoints/machinery/claim-turn.test.ts:12: * The claim's race check (#285): two runs reaching for one ask are separated by
+src/entrypoints/machinery/claim-turn.test.ts:28:    // The acceptance condition: two runs processing one ask, one proceeds.
+src/entrypoints/machinery/claim-turn.test.ts:60:  test("two runs for one push comment race on it the way they race on a command", () => {
+src/entrypoints/machinery/claim-turn.test.ts:514:  // #1194, the end condition: a dispatch whose response was lost leaves two runs for one
+src/entrypoints/machinery/claim-turn.ts:17: * lifetime used to be attributed by timestamp, and two runs close together were
+src/entrypoints/machinery/claim-turn.ts:22: * Two runs reaching for one ask is a dispatch-level failure (the ordering check or
+src/entrypoints/machinery/claim-turn.ts:25: * `atomaton-<type>-<number>` concurrency with `cancel-in-progress: false`: two runs
+src/entrypoints/machinery/claim-turn.ts:68: * id for both runs, so the marker can carry only one took line. Two runs on one
+src/entrypoints/machinery/lib/atomaton-data.test.ts:255:   * The defect palm #1313 reports: two runs on one issue's tree run at the same time,
+src/entrypoints/machinery/lib/conflict-markers.ts:75: * filesystem returned would differ between two runs about the same tree, and the
+src/entrypoints/machinery/lib/publish-matrix.test.ts:89:   * fill from the front. A run that selected only the declared wave 2 runs it as `w1`.
+src/entrypoints/machinery/patrol-turns.test.ts:891:   * request was collected separately. Two runs, and only one of them able to merge.
+src/entrypoints/machinery/reconcile-github-session.test.ts:150:   * event that vanished from GitHub between two runs is marked deleted, because
+src/entrypoints/machinery/stop-on-close.test.ts:304:   * closed and the machinery announced stopping two runs — on #445 and #446, pull
+src/entrypoints/machinery/update-atomaton.test.ts:243:   * Two runs for one release is this script's ordinary case — the release applies it
+src/entrypoints/machinery/update-atomaton.ts:671: * alone — two runs for one release produce the same tree, and the stand-down above
+src/entrypoints/machinery/update-atomaton.ts:966:  // destructive for one somebody has. Two runs for one release are the ordinary case
+src/entrypoints/machinery/update-atomaton.ts:1047:  // tree was applied, committed and pushed, and two runs for one release is this script's
+src/entrypoints/machinery/write-issue-tree-dashboard.test.ts:420:    title: "closed between two runs",
+src/entrypoints/machinery/write-issue-tree-dashboard.test.ts:479:    expect(result.stdout).toContain("closed between two runs");
+src/entrypoints/machinery/write-issue-tree-dashboard.ts:759:      // only when — a close between two runs is the case that has no number.
+src/entrypoints/tools/mcp/files.ts:7: * The official server has no line range and no content search. Measured across two runs
+src/entrypoints/tools/mcp/mcp.test.ts:4309:   * without the title check, two agents filing one defect start two runs on one
+src/workflows/atomaton-check.wac.ts:692: * Serialised per parent and never cancelled, so two runs of one commit finishing together
+src/workflows/atomaton-sub-issue-closed.wac.ts:165: * two runs left it stale for as long as nothing else happened. Closing is the moment
+src/workflows/runner/loop.ts:285: * Two runs in `atomaton-validate-<number>` cancel each other on that group, so arming
+src/workflows/runner/prepare.ts:139: * being with an agent. Per-node concurrency serialises two runs on one node, so the

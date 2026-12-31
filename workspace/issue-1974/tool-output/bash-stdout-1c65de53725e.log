@@ -1,0 +1,93 @@
+}
+
+export type ReturnResult =
+  | { readonly outcome: "refused"; readonly message: string }
+  | { readonly outcome: "returned"; readonly aggregation: DispatchGateResult };
+
+/** Why `issue` may not be returned at all, or `undefined`. Throws when it cannot be read. */
+function refusalForIssue(repo: string, issue: number): string | undefined {
+  const parent = parentIssueOf(repo, issue);
+  if (!parent.known) return parent.why;
+  if (parent.parent === 0) {
+    return `#${issue} is a root issue, with no parent to return to. To wait for another issue here, use wait_for_issue.`;
+  }
+  if (!wasLaunchedByAgentOn(repo, issue)) {
+    return (
+      `No agent launched #${issue}, so closing it would not wake its parent. ` +
+      "Call the person this work belongs to, say what it needs, and end."
+    );
+  }
+
+  const dirty = gitRun("status", "--porcelain");
+  mustSucceed(dirty, "read the work tree");
+  if (dirty.stdout.trim() !== "") return "There are uncommitted changes. Call commit_and_push first.";
+  const pushed = gitRun("branch", "-r", "--contains", "HEAD");
+  mustSucceed(pushed, "look for HEAD on the remote");
+  if (pushed.stdout.trim() === "") return "There are commits that were not pushed. Call commit_and_push first.";
+
+  if (openSiblings({ repo, parent: issue }).remaining > 0) {
+    return `A sub-issue of #${issue} that was launched is still open. Return once it has finished.`;
+  }
+  return undefined;
+}
+
+/** The top of the tree `issue` is in. Throws when a parent cannot be read. */
+function rootOf(repo: string, issue: number): number {
+  let root = issue;
+  for (const hop of parentChain(issue, (n) => ({ data: null, parent: parentIssueOf(repo, n) }))) {
+    if (!hop.parent.known) throw new Error(hop.parent.why);
+    root = hop.number;
+  }
+  return root;
+}
+
+/** Why `issue` cannot wait for `needs`, or `undefined`. Throws when it cannot be read. */
+function refusalForNeeds(repo: string, issue: number, needs: number): string | undefined {
+  const state = readTargetState(needs, repo);
+  if (!state.known) return `Could not read #${needs}: ${state.why}`;
+  if (state.kind === "pr") return `#${needs} is a pull request. \`needs\` is the issue that has to be done first.`;
+  if (state.state === "abandoned") return `#${needs} was closed without being completed, so nothing will deliver it.`;
+  const parent = parentIssueOf(repo, needs);
+  if (!parent.known) return parent.why;
+  if (parent.parent !== 0) return `#${needs} is a sub-issue of #${parent.parent}. \`needs\` has to be a root issue.`;
+  if (needs === rootOf(repo, issue)) {
+    return `#${needs} is the root of #${issue}'s own tree, which cannot be done before #${issue}.`;
+  }
+  return undefined;
+}
+
+export async function returnToParent(request: ReturnRequest): Promise<ReturnResult> {
+  const { repo, issue, needs, summary, pr } = request;
+  const refusal = refusalForIssue(repo, issue) ?? refusalForNeeds(repo, issue, needs);
+  if (refusal !== undefined) return { outcome: "refused", message: `${refusal} Nothing was written.` };
+  const links = issueLinks(repo, issue);
+  if (links.unavailable !== undefined) {
+    return { outcome: "refused", message: `Could not read the links of #${issue}: ${links.unavailable}. Nothing was written.` };
+  }
+
+  // The marker goes first: whatever fails after it, the issue already reads as unfinished
+  // once it is closed, so nothing reopens it or deletes its work.
+  const said = `Atomaton: this issue goes back to its parent unfinished. It needs #${needs} first, and its branch is kept.`;
+  const ending = turnCommentBody({
+    ended: "done",
+    audience: "model",
+    agent: runAgent(),
+    // A pull request run holds no claim on the issue it delivers.
+    ...(pr === undefined ? endingIdentity() : {}),
+    mark: UNFINISHED_TAG.write(needs),
+    body: `${said}\n\n${summary}`,
+  });
+  const posted = postTurnCommentDetailed({
+    number: String(issue),
+    repo,
+    body: ending,
+    sessionEnds: pr === undefined,
+  });
+  if (!posted.ok) throw new Error(`could not comment on #${issue}: ${posted.error}`);
+
+  for (const open of links.pullRequests.filter((p) => p.state === "open")) {
+    // No `--delete-branch`: the branch is what the work is picked up from.
+    mustSucceed(closePullRequest(repo, open.number), `close pull request #${open.number}`);
+  }
+  mustSucceed(closeIssue(repo, issue, { reason: "not planned" }), `close issue #${issue}`);
+

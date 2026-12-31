@@ -1,0 +1,206 @@
+function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): void {
+  const worn = turnLabelsWorn(node);
+  try {
+    let phase = patrolPhase(patrolled, verdict, runs);
+    // Work still open under the node holds it as running (#1850, #2060), as the other label
+    // writers have it. Asked only where the person's label would be newly written.
+    if (phase === "with-person" && !sameLabels(worn, turnLabelsFor(phase))) {
+      const beside = standingBeside(patrolled.thread, { repo, number: node.number, siblings: true });
+      phase = projectTurnLabels(beside, "giving-back").phase;
+    }
+    // Only a difference is written. A write refused (a rate limit among them) is left for
+    // the next pass, which computes the same phase again: nothing is recorded.
+    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, restandWear(repo, node.number));
+  } catch (error) {
+    console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
+  }
+}
+
+/** The labels a standing asks for; `undefined` when it says nothing. */
+function patrolPhase(patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): TurnLabelPhase | undefined {
+  const { standing, found, thread } = patrolled;
+  const records = patrolRecords(thread.comments);
+  const move = labelPhase({
+    open: found.open,
+    standing,
+    thread,
+    escalated: records.escalated,
+    held: verdict === "waiting-on-children" || holdInForce(patrolled),
+    retry: (turn, due) =>
+      turn.holder === "person" && due.kind === "redispatch" && !records.escalated
+        ? restartFacts(found.thread, false, found.number, due.ask, records, runs)
+        : undefined,
+  });
+  return move.write ? move.phase : undefined;
+}
+
+/** The turn labels the listing says the node wears. */
+export function turnLabelsWorn(node: OpenNode): string[] {
+  const turn = new Set(turnLabelsFor("running").concat(turnLabelsFor("with-person"), turnLabelsFor("waiting-for-retry")));
+  return (node.labels ?? []).map((l) => l.name ?? "").filter((name) => turn.has(name));
+}
+
+/** The turn labels a phase puts on a node: one, or none. */
+export function turnLabelsFor(phase: TurnLabelPhase): string[] {
+  switch (phase) {
+    case "running":
+      return [getLabel("in_progress")];
+    case "with-person":
+      return [getLabel("waiting_for_person")];
+    case "waiting-for-retry":
+      return [getLabel("waiting_for_retry")];
+    default:
+      return [];
+  }
+}
+
+function sameLabels(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((name) => b.includes(name));
+}
+
+/**
+ * How long one pass visits nodes before it stops itself, under the job's `timeout-minutes`:
+ * a killed job skips everything after the loop. The variable is the tests' way to run out.
+ */
+function budgetMs(): number {
+  return Number(process.env.ATOMATON_PATROL_BUDGET_MS ?? 15 * 60_000);
+}
+
+function main(): void {
+  const deadline = Date.now() + budgetMs();
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: { repo: { type: "string" } },
+  });
+  const repo = (values.repo ?? process.env.REPO ?? "").trim();
+  if (!repo) {
+    console.error("usage: patrol-turns.ts --repo OWNER/REPO");
+    process.exit(2);
+  }
+
+  if (getPatrolMode() === PATROL_OFF) {
+    log("`patrol.mode` is off, so this pass started nothing.");
+    return;
+  }
+
+  // Before the first listing: a pass that waits costs the one `rate_limit` read, which
+  // is free, and the next pass (half an hour on) looks again.
+  const deferred = deferReason("this patrol pass");
+  if (deferred !== undefined) {
+    log(deferred);
+    return;
+  }
+
+  const nodes = openNodes(repo);
+  // Read at most once for the whole pass, and only when a node needs it: a pass that stops
+  // at every holder asks GitHub nothing.
+  let listing: LiveRunListing | undefined;
+  const runs = () => (listing ??= listLiveRuns(repo));
+  const remembered = rememberingRuns(repo, "finished");
+  const tally: Record<Verdict, number> = {
+    skipped: 0,
+    redispatched: 0,
+    escalated: 0,
+    "waiting-on-children": 0,
+    refused: 0,
+    cancelled: 0,
+  };
+  const order = rotatedForRun(nodes, Number(process.env.GITHUB_RUN_NUMBER ?? 0));
+  const unreached = visitUntil(order, deadline, Date.now, (node) => {
+    // A launch held for CI that nothing settled. Its own pass and its own records: the
+    // turn state machine below never sees it, and it never writes a turn event.
+    if (node.pull_request === undefined) {
+      try {
+        const settled = patrolLaunchGate(repo, node.number, PATROL_ATTEMPT_LIMIT);
+        if (settled !== undefined) log(`#${node.number}: launch held for CI: ${settled}`);
+      } catch (error) {
+        console.error(`[patrol-turns] #${node.number}: launch gate: ${(error as Error).message}`);
+      }
+    }
+    let patrolled: Patrolled | undefined;
+    let verdict: Verdict = "skipped";
+    try {
+      patrolled = readPatrolled(repo, node.number, runs, remembered);
+      if (patrolled !== undefined) verdict = patrolNode(repo, node, patrolled, runs);
+      tally[verdict] += 1;
+    } catch (error) {
+      // One node that could not be read is not the pass: the next node may be the one
+      // that needed starting, and a patrol that stopped at the first flaky read would
+      // never finish a sweep on a large repository.
+      console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
+    }
+    // No turn label and no comment: nothing ever started here, and there is nothing to strip.
+    if (turnLabelsWorn(node).length === 0 && node.comments === 0) return;
+    // Only a node the pass wrote on is read again.
+    if (verdict !== "skipped" && verdict !== "waiting-on-children") {
+      try {
+        patrolled = readPatrolled(repo, node.number, runs, remembered);
+      } catch (error) {
+        console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
+        return;
+      }
+    }
+    if (patrolled !== undefined) reconcileLabels(repo, node, patrolled, verdict, runs);
+  });
+  if (unreached > 0) log(`out of time: ${unreached} open node(s) not reached, left for later runs.`);
+  try {
+    for (const node of closedNodesWearingTurnLabels(repo)) stripClosedNode(node, repo);
+  } catch (error) {
+    console.error(`[patrol-turns] closed nodes' labels not listed, left for the next pass: ${(error as Error).message}`);
+  }
+  log(
+    `${nodes.length} open node(s): ${tally.skipped} left alone, ` +
+      `${tally["waiting-on-children"]} waiting on their children, ` +
+      `${tally.redispatched} re-dispatched, ${tally.escalated} escalated, ${tally.refused} refused, ${tally.cancelled} cancelled.`,
+  );
+}
+
+if (import.meta.main) main();
+51: *   parent again, whose runs can only hand off on the parent, while the child's own
+52: *   request goes on being collected on the child: one piece of work runs twice and only
+151:import { liveRunForNode } from "../../adapters/github/node-lock.ts";
+290:const STALL_REFUSALS_IN_LOG = "If GitHub refused to start it, the reason is in the logs of the patrol's runs.";
+579:    `Atomaton: \`!stop\` did not take effect — [run ${runId}](https://github.com/${repo}/actions/runs/${runId}) ` +
+637: *   - no run for the node is queued or running, a validation included (`liveRunForNode`);
+638: *   - nothing is still running on the head commit. CI that runs past `PATROL_STALL_MS` is
+654:function patrolUnvalidatedHead(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict | undefined {
+656:  const parked = patrolParkedValidation(repo, node, standing, runs);
+664:  // waited for no longer than the clock would: the window is for runs that may still start.
+668:  const live = liveRunForNode(repo, number, undefined, runs());
+673:  if (live.live) return "skipped";
+726:function patrolParkedValidation(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+739:  const live = liveRunForNode(repo, number, undefined, runs());
+740:  if (!live.read || live.live) return "skipped";
+772:function patrolQueuedPull(repo: string, node: OpenNode, { found, thread: folded }: Patrolled, runs: () => LiveRunListing): Verdict | undefined {
+780:  const live = liveRunForNode(repo, number, undefined, runs());
+781:  if (!live.read || live.live) return "skipped";
+895:    `repos/${repo}/actions/workflows/${PR_ENTRY_WORKFLOW}/runs?branch=${encodeURIComponent(branch)}&per_page=1`,
+897:    '.workflow_runs[0] | select(.conclusion == "startup_failure") | .html_url',
+936:function patrolStrandedIssueHold(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict | undefined {
+942:  const live = liveRunForNode(repo, number, undefined, runs());
+947:  if (live.live) return "skipped";
+984:function patrolUntakenIssue(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict | undefined {
+992:  const live = liveRunForNode(repo, node.number, undefined, runs());
+993:  if (!live.read || live.live || runOutcomeFor(runs(), node.number, openedAt) !== undefined) return "skipped";
+1028:function readPatrolled(repo: string, number: number, runs: () => LiveRunListing, remembered: LiveRun): Patrolled | undefined {
+1029:  const view = restandSnapshot(repo, number, runsFromListing(repo, number, runs, remembered));
+1044:function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict {
+1056:  const untaken = patrolUntakenIssue(repo, node, runs);
+1063:    const restarted = patrolUnvalidatedHead(repo, node, patrolled, runs);
+1065:    const queued = patrolQueuedPull(repo, node, patrolled, runs);
+1068:    const released = patrolStrandedIssueHold(repo, node, patrolled, runs);
+1094:  return redispatch(repo, node, patrolled, due.ask, records, runs);
+1104:  runs: () => LiveRunListing,
+1119:  const live = liveRunForNode(repo, number, undefined, runs());
+1120:  if (!live.read || live.live) return "skipped";
+1146:  const decision = restartDecision(restartFacts(found.thread, !found.open, number, ask, records, runs));
+1327:function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): void {
+1330:    let phase = patrolPhase(patrolled, verdict, runs);
+1346:function patrolPhase(patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): TurnLabelPhase | undefined {
+1357:        ? restartFacts(found.thread, false, found.number, due.ask, records, runs)
+1424:  const runs = () => (listing ??= listLiveRuns(repo));
+1449:      patrolled = readPatrolled(repo, node.number, runs, remembered);
+1450:      if (patrolled !== undefined) verdict = patrolNode(repo, node, patrolled, runs);
+1463:        patrolled = readPatrolled(repo, node.number, runs, remembered);
+1469:    if (patrolled !== undefined) reconcileLabels(repo, node, patrolled, verdict, runs);
+1471:  if (unreached > 0) log(`out of time: ${unreached} open node(s) not reached, left for later runs.`);
