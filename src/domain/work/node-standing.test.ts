@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   standNode,
-  twoRunsOf,
   type ChildNode,
   type Due,
   type NodeComment,
@@ -379,15 +378,5 @@ describe("standNode", () => {
     ],
   ])("%s reads only what it needs", (_name, facts, reads) => {
     expect(stand(facts)).toMatchObject({ reads, standing: { kind: "settled" } });
-  });
-});
-
-describe("twoRunsOf", () => {
-  test("two agent runs executing at once", () => {
-    expect(twoRunsOf([agentRun(), agentRun({ id: 10 })])).toEqual([9, 10]);
-  });
-
-  test("a queued or finished run is not a second one", () => {
-    expect(twoRunsOf([agentRun(), agentRun({ id: 10, running: false }), agentRun({ id: 11, live: false })])).toBeUndefined();
   });
 });

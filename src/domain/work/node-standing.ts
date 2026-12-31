@@ -310,9 +310,3 @@ function judgeHandover(node: NodeSnapshot, comments: readonly NodeComment[], ind
   if (comments.slice(launched + 1).some((c) => c.escalated)) return PERSON;
   return { turn: PERSON.turn, due: { kind: "notify", comment: comments[launched]!.id } };
 }
-
-/** Two agent runs executing on one node at once, which the patrol reports. */
-export function twoRunsOf(runs: readonly RunRecord[]): readonly (number | undefined)[] | undefined {
-  const running = runs.filter((run) => run.live && run.running && run.workflow === "agent");
-  return running.length > 1 ? running.map((run) => run.id) : undefined;
-}
