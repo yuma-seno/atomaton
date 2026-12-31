@@ -120,6 +120,12 @@ describe("resolve-pr-branch.ts", () => {
     }
   });
 
+  test("an answer that names no head branch fails the run", () => {
+    const r = run([headRule("")]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("names no head branch");
+  });
+
   /**
    * A fork's head branch is a branch of the FORK. Resolving it against this
    * repository would check out a branch of the same name here -- `main`, for a

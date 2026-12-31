@@ -51,9 +51,9 @@ export const resolveIssueBranchStep = new TypedOutputsStep(
  * is to push a fix onto a red pull request was the one that could not. Observed
  * twice: #247, and the run that filed #803.
  *
- * Best-effort, exactly like the issue's own resolution: an empty output means
- * there is no branch this run may push to, it stays on the detached checkout, and
- * the tool that needs a branch says so.
+ * The step fails when it cannot name the branch. An empty output from a step that
+ * succeeded means there is none to have (a fork, or a closed pull request whose
+ * branch is gone), and the run stays on the detached checkout.
  */
 export const resolvePrBranchStep = new TypedOutputsStep(
   {

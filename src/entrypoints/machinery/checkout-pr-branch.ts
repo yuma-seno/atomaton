@@ -24,19 +24,20 @@
  * fetched here is what makes the two agree by construction. `$GITHUB_SHA` stays avoided
  * for the same reason: it names the job-start snapshot too.
  *
- * ## Best effort, both halves
+ * ## A branch that cannot be checked out fails the run
  *
- * No branch resolved, or a fetch that fails, leaves the run detached rather than stopping
- * it before the agent has said anything: the tool that needs a branch then refuses with a
- * message naming what is missing. A run that cannot push is a lost fix; a run that cannot
- * speak at all is a lost run.
+ * Detached, the agent would do all its work and only then find `commit_and_push` refused.
+ * So a fetch or a checkout that fails exits non-zero, before the agent starts. No branch
+ * name is not a failure here: `resolve-pr-branch.ts` passes one on empty only where there
+ * is no branch to have, and fails its own step otherwise.
  *
  * The name comes from `resolve-pr-branch.ts`, which has already put it through
  * `git check-ref-format --branch` and the `origin` read. Here it is an argv element and
  * never shell text, so a name that got past that is still only a string to git.
  */
-import { gitRun } from "../../adapters/github/gh.ts";
+import { gitRemoteRead, gitRun } from "../../adapters/github/gh.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { recordSetupFailure } from "./lib/setup-failure.ts";
 import { writeGitHubEnv } from "./lib/step-output.ts";
 
 export const ref = defineScript(import.meta.url);
@@ -50,15 +51,15 @@ function main(): number {
 
   // The remote-tracking ref as well, so a later `sync_branch` compares against something
   // current rather than against nothing.
-  const fetched = gitRun("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  const fetched = gitRemoteRead("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
   if (fetched.code !== 0) {
-    console.log(`::warning::could not fetch ${branch} from origin; this run stays on the detached checkout`);
-    return 0;
+    recordSetupFailure(`could not fetch ${branch} from origin: ${fetched.stderr || fetched.stdout}`);
+    return 1;
   }
   const labelled = gitRun("checkout", "-B", branch, `refs/remotes/origin/${branch}`);
   if (labelled.code !== 0) {
-    console.log(`::warning::could not check out ${branch}; this run stays on the detached checkout`);
-    return 0;
+    recordSetupFailure(`could not check out ${branch}: ${labelled.stderr || labelled.stdout}`);
+    return 1;
   }
   writeGitHubEnv({ BRANCH: branch });
   console.log(`on the pull request's head branch: ${branch}`);
