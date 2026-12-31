@@ -1,1 +1,0 @@
-{"runId":"52962425799","attempt":"1","workflow":"Atomaton Patrol","job":"prune-rescue","at":"2026-12-31T12:12:48.795Z","counts":{"api repos/:repo/git/matching-refs/heads/atomaton/rescue/":1,"api repos/:repo/issues/:n":2}}
