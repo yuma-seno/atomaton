@@ -200,9 +200,13 @@ export function gitFetch(...args: string[]): RunResult {
       ...specs.map((spec, i) => `+${spec.src}:refs/fetched/${i}`),
     ]));
     if (fetched.code !== 0) return fetched;
+    // The private repository belongs to another user than the one fetching, and some git
+    // versions' `upload-pack` refuses that. A `-c` on the fetch does not reach it: git
+    // drops it from the environment of the `upload-pack` it starts. git hands this value
+    // to a shell.
+    const safe = `safe.directory=${repo.dir}`.replaceAll("'", `'\\''`);
     return gitRun(
-      "-c", `safe.directory=${repo.dir}`,
-      "fetch", "--no-tags", "--update-shallow", ...flags, repo.dir,
+      "fetch", "--no-tags", "--update-shallow", `--upload-pack=git -c '${safe}' upload-pack`, ...flags, repo.dir,
       ...specs.map((spec, i) => {
         const dst = spec.dst ?? `refs/remotes/origin/${spec.src.replace(/^refs\/heads\//, "")}`;
         return `${spec.force || spec.dst === undefined ? "+" : ""}refs/fetched/${i}:${dst}`;

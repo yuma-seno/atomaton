@@ -82,6 +82,24 @@ describe("git that talks to the remote", () => {
     });
   });
 
+  // The private repository belongs to another user than the one fetching from it, which
+  // the fake `sudo` cannot make true, so git is told to assume it. Only a git whose
+  // `upload-pack` checks ownership can fail here: Ubuntu 24.04's 2.43.0 does, 2.53 does not.
+  test("fetches from a private repository that another user owns", () => {
+    withRepo((repo) => {
+      const config = join(repo.root, "gitconfig");
+      // What the runner's system config holds: the work tree, and nothing else.
+      writeFileSync(config, `[safe]\n\tdirectory = ${repo.work}\n`);
+      const fetched = call(repo, "git-network", "gitFetch", ["refs/heads/main"], {
+        GIT_CONFIG_GLOBAL: config,
+        // A runner image may mark every directory safe in the system config.
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_TEST_ASSUME_DIFFERENT_OWNER: "1",
+      });
+      expect(fetched.code, fetched.stderr).toBe(0);
+    });
+  });
+
   test("lists this repository's refs, whatever the tree calls origin", () => {
     withRepo((repo) => {
       const tip = git(repo.seed, "rev-parse", "HEAD");
