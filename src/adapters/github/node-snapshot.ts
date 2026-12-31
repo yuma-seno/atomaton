@@ -40,9 +40,26 @@ import {
 import { AGGREGATED_TAG, AWAITS_TAG, DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, MERGED_DIRECTIVE_OPENING, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
 import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { readTargetState } from "./target-state.ts";
+import type { TargetState } from "../../domain/work/closed-target.ts";
 
 /** A standing read after the caller's last write: what may move a label or start a run. */
 export type Fresh<T> = T & { readonly fresh: true };
+
+/** What a turn-label write is decided from: whether the node is open, and what it wears. */
+export interface NodeWear {
+  /** Empty for the repository of the checkout `gh` runs in. */
+  readonly repo: string;
+  readonly number: string;
+  readonly state: TargetState;
+}
+
+/**
+ * `NodeWear`, read now. Not `restand`: a label write brings its own side of the turn, so it
+ * needs no thread and no judgment, and this costs the one read the writer made itself.
+ */
+export function restandWear(repo: string, number: string | number): Fresh<NodeWear> {
+  return { repo, number: String(number), state: readTargetState(number, repo), fresh: true };
+}
 
 /** One of `runs` that is not over, if any. Throws when that cannot be read. */
 export type LiveRun = NodeSnapshot["liveRun"];

@@ -32,6 +32,7 @@ import { posix } from "node:path";
 import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
 import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
 import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
+import { restandWear } from "../../../../../adapters/github/node-snapshot.ts";
 import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
@@ -534,7 +535,7 @@ function enterWait(waiting: number, on: number): { entered: boolean; error?: str
       }),
       sessionEnds: true,
     });
-    applyTurnLabels("running", REPO, String(waiting));
+    applyTurnLabels("running", restandWear(REPO, waiting));
   }
   return { entered: true };
 }
@@ -608,7 +609,7 @@ function refuseDeliveredCopy(given: string, title: string, body: string): void {
   if (node !== undefined) {
     try {
       // No hand-off check: the run is still going, and its own ending makes that one.
-      applyTurnLabels("with-person", REPO, String(node), { handoffCheck: false });
+      applyTurnLabels("with-person", restandWear(REPO, node), { handoffCheck: false });
       unmarked = "";
     } catch (error) {
       unmarked = (error as Error).message;

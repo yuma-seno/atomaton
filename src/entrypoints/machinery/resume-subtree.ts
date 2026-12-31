@@ -63,6 +63,7 @@ import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 
 export interface ResumeSubtreeArgs {
   number: string | number;
@@ -107,7 +108,7 @@ function park(repo: string, number: number, ask: number): boolean {
       "A child that nothing is running on needs its own `/<agent>`.",
   });
   if (!commentOn(repo, number, body)) return false;
-  applyTurnLabels("running", repo, String(number));
+  applyTurnLabels("running", restandWear(repo, number));
   return true;
 }
 

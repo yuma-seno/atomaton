@@ -200,6 +200,7 @@ import {
   rememberingRuns,
   runsFromListing,
   type LiveRun,
+  restandWear,
   type NodeRead,
 } from "../../adapters/github/node-snapshot.ts";
 import { handedBelow, standNode, type Standing } from "../../domain/work/node-standing.ts";
@@ -262,7 +263,7 @@ function closedNodesWearingTurnLabels(repo: string): OpenNode[] {
 /** Strips the turn labels off a closed node. A refused write is left for the next pass. */
 function stripClosedNode(node: OpenNode, repo: string): void {
   try {
-    applyTurnLabels("closed", repo, String(node.number));
+    applyTurnLabels("closed", restandWear(repo, node.number));
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: closed node's labels not stripped, left for the next pass: ${(error as Error).message}`);
   }
@@ -557,7 +558,7 @@ function escalate(args: {
   // may write a comment to cannot be told anything, which is a permission to fix rather than a
   // state to work around here.
   if (!posted) return false;
-  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
+  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, restandWear(repo, number));
   return true;
 }
 
@@ -1326,7 +1327,7 @@ function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, ver
     }
     // Only a difference is written. A write refused (a rate limit among them) is left for
     // the next pass, which computes the same phase again: nothing is recorded.
-    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, repo, String(node.number));
+    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, restandWear(repo, node.number));
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
   }

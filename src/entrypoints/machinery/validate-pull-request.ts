@@ -188,6 +188,7 @@ import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
@@ -1309,7 +1310,7 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
       body: `${mention}Atomaton: this pull request is queued to merge, but the merge queue could not be started. It is yours to take up.`,
     }),
   );
-  applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+  applyTurnLabels("with-person", restandWear(repo, number), { handoffCheck: false });
   if (!posted.ok) throw new Error(`could not hand #${number} to a person: ${posted.stderr}`);
 }
 

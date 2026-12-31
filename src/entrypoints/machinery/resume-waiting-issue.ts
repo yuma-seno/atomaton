@@ -42,6 +42,7 @@ import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 
 export interface ResumeWaitingIssueArgs {
   number: string | number;
@@ -90,7 +91,7 @@ export function settleWaiter(
     // Not through `turnCommentBody`, which strips every tag from the body it is given.
     const header = turnHeader({ ended: "done", audience: "person", answers });
     if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return "failed";
-    applyTurnLabels("with-person", repo, String(waiting));
+    applyTurnLabels("with-person", restandWear(repo, waiting));
     console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
     return "handed-over";
   }

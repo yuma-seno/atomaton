@@ -2732,7 +2732,13 @@ describe("a hand-back to a person after a request for an agent shows the person'
         created_at: hoursAgo(0.3),
       })),
     ];
+    const launched = () => [
+      ...asked(),
+      marker(930, "reviewer", 0.2),
+      { id: 931, body: TOOK_TAG.write({ ask: 930, run: 43 }), user: bot, created_at: hoursAgo(0.1) },
+    ];
     const over = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+    const alive = { match: ["api", "actions/runs/43"], stdout: JSON.stringify({ status: "in_progress", run_started_at: hoursAgo(0.1) }) };
     const noRunsSince = { match: ["api", "actions/runs?created="], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
     const writers = {
       patrol: (ghRules: FakeGhRule[]) => run(PASS, ghRules),
@@ -2751,9 +2757,12 @@ describe("a hand-back to a person after a request for an agent shows the person'
     };
 
     test.each([
+      ["while CI runs", "patrol", asked],
       ["while CI runs", "the run's end", asked],
+      ["once it is started", "patrol", launched],
+      ["once it is started", "the run's end", launched],
     ] as const)("%s, written by %s", (_, writer, thread) => {
-      const r = writers[writer]([over, noRunsSince, ...rulesWearing(thread(), [person])]);
+      const r = writers[writer]([over, alive, noRunsSince, ...rulesWearing(thread(), [person])]);
       expect(r.status, r.stderr).toBe(0);
       expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual({ added: [running], removed: [person] });
     }, 60_000);

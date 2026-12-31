@@ -123,7 +123,7 @@ export function labelPhase(args: {
   readonly held?: boolean;
   /**
    * What `restartDecision` is asked about, when a request of this node is stopped. Not
-   * called while a run is alive.
+   * called while the machinery holds the turn.
    */
   readonly retry?: (turn: Turn, due: Due) => RestartFacts | undefined;
 }): TurnLabelMove {
@@ -138,7 +138,9 @@ export function labelPhase(args: {
   }
   const { turn, due } = standing;
   if (turn.holder === "person" && args.held === true) return to("running", "the turn is held, not handed to a person");
-  const facts = turn.holder === "machine" && turn.on === "run" ? undefined : args.retry?.(turn, due);
+  // Not on the machinery's turn: a run is alive, or a newer request stands. The ending a
+  // run wrote to ask for it would read as a hand-back of the request that run answered.
+  const facts = turn.holder === "machine" ? undefined : args.retry?.(turn, due);
   if (facts !== undefined) {
     const decision = restartDecision(facts);
     return decision.action === "restart"

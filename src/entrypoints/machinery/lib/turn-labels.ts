@@ -75,6 +75,13 @@
  * both node kinds and is what these calls' tests pin — not because it changes what a pull
  * request is allowed to have written.
  *
+ * ## What the writer is handed
+ *
+ * The node's state and labels as a `Fresh` read (`restandWear`), made by the caller after its
+ * own last write and passed straight in. A writer that decides from what GitHub holds takes a
+ * `Fresh` view as an argument and makes no such read itself, so a view read earlier for
+ * something else does not type-check.
+ *
  * `with-person` also looks at the pull request's head commit (`lib/handoff-validation.ts`):
  * a required status check missing from it is a merge the person cannot make and
  * nothing else will repair (#632). That runs after the labels and cannot fail them.
@@ -89,6 +96,7 @@
 import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
+import type { Fresh, NodeWear } from "../../../adapters/github/node-snapshot.ts";
 import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
 import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
 
@@ -123,8 +131,7 @@ export type { TurnLabelPhase };
 
 export function applyTurnLabels(
   phase: TurnLabelPhase,
-  repo: string,
-  number: string,
+  node: Fresh<NodeWear>,
   options: {
     /**
      * Whether `with-person` runs the hand-off check (#632). Absent is yes; `false` is a
@@ -133,6 +140,7 @@ export function applyTurnLabels(
     handoffCheck?: boolean;
   } = {},
 ): void {
+  const { repo, number, state } = node;
   const inProgress = getLabel("in_progress");
   const waitingForPerson = getLabel("waiting_for_person");
   const waitingForRetry = getLabel("waiting_for_retry");
@@ -183,7 +191,6 @@ export function applyTurnLabels(
   // caller did before #352: a failed read is not an answer, and the release still
   // has to take its guard down. The read-back below is what decides whether the move
   // actually landed.
-  const state = readTargetState(number, repo);
   const present = state.known ? new Set(state.labels ?? []) : undefined;
 
   // A caller that arrived here after the node closed — a release following its own
@@ -249,7 +256,7 @@ export function applyTurnLabels(
 
   // A node the read already shows in the target state is left alone: there is no move to
   // make, so there is no write for GitHub to lag behind and nothing to read back. The read
-  // is this call's own, made just now, which is the same footing the removals below stand
+  // is the one the caller made for this write, which is the same footing the removals below stand
   // on — they skip a label this read says is off. Most calls land here (a watch over a
   // comment that changed nothing, a release onto a node already handed back), and each
   // would otherwise spend a label create, an add and a second read on the state it found.

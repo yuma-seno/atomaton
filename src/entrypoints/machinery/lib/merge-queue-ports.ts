@@ -18,6 +18,7 @@ import { endingIdentity } from "../../tools/lib/turn-identity.ts";
 import type { QueuePorts } from "../merge-queue.ts";
 import { resumeWaiters } from "../resume-waiting-issue.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
+import { restandWear } from "../../../adapters/github/node-snapshot.ts";
 
 const OPENED_BY = /_Opened by \[?`([^`\n]+)`/;
 
@@ -63,7 +64,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       body: `${mentionPrefix(resolveNotify(repo, number))}Atomaton: this pull request left the merge queue (${why}). It is yours to take up.`,
     });
     if (!commentOn(repo, number, body)) throw new Error(`could not hand #${number} to a person`);
-    applyTurnLabels("with-person", repo, String(number));
+    applyTurnLabels("with-person", restandWear(repo, number));
   };
 
   return {

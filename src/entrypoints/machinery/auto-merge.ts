@@ -34,6 +34,7 @@ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/upda
 import { AUTO_MERGE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface AutoMergeArgs {
@@ -53,7 +54,7 @@ export const ref = defineScript<AutoMergeArgs>(import.meta.url);
  */
 function handBack(repo: string, number: number, detail: string): void {
   console.error(`[auto-merge] #${number} is left to a person: ${detail}`);
-  applyTurnLabels("with-person", repo, String(number), { handoffCheck: false });
+  applyTurnLabels("with-person", restandWear(repo, number), { handoffCheck: false });
   commentOn(repo, number, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
 }
 

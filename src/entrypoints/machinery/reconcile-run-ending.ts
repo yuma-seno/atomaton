@@ -179,6 +179,7 @@ import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-sta
 import { restartDecision } from "../../domain/work/patrol-restart.ts";
 import { patrolRecords } from "./lib/restart-facts.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { strandedRetryFacts } from "./lib/stranded-retry.ts";
 import { labelPhase, projectTurnLabels, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
 import {
@@ -671,11 +672,11 @@ function main(): void {
   if (posted) {
     // A hand-back is the one move the children can change (#1850), so they are read here.
     const handedBack = standingBeside(standing, { repo, number, siblings: true });
-    applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, repo, String(number));
+    applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, restandWear(repo, number));
     return;
   }
   const move = reconciledMove(repo, number, watchRunId, standing, turn, runs);
-  if (move.write) applyTurnLabels(move.phase, repo, String(number));
+  if (move.write) applyTurnLabels(move.phase, restandWear(repo, number));
   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 }
 
