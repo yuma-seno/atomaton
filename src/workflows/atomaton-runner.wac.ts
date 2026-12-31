@@ -680,9 +680,10 @@ sudo visudo -cf "$SUDOERS_TMP"
 sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/atomaton-untrusted
 rm -f "$SUDOERS_TMP"
 
-# Traversal to the workspace, the temp directory and the programs the tool users run
-# is granted in the Run agent step (grant-tool-traversal.ts), from the paths actually
-# used rather than from a guess about where the runner lives.
+# Traversal to the temp directory and the programs the tool users run is granted in
+# the Run agent step (grant-tool-traversal.ts), from the paths actually used rather
+# than from a guess about where the runner lives. The way to the workspace cannot
+# wait for that step and is opened at the end of this one.
 
 # Full access inside the tree, and as a default so later files inherit it. \`X\`
 # rather than \`x\`: execute on directories, not on every file.
@@ -847,13 +848,21 @@ done
 # Git as the tool user, over a checkout the runner owns.
 #
 # \`actions/checkout\` writes this into the runner's own gitconfig, which the tool
-# users can read through the traversal granted above -- but that is a default of a
+# users can read through their traversal grants -- but that is a default of a
 # third-party action, and \`commit_and_push\` and every \`git\` the agent runs
 # depend on it. Said explicitly, at system level, so it does not.
 sudo git config --system --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
 
 # Every later step's git on the work tree runs as this user (\`work-tree-git.ts\`):
-# from here on, untrusted code may have written the tree's \`.git\`.
+# from here on, untrusted code may have written the tree's \`.git\`. So the user
+# needs its way to the tree now: a step before "Run agent" already runs git as it.
+# Top-down, and \`x\` only where it cannot already pass.
+open_way() {
+  [ "$1" = / ] && return
+  open_way "$(dirname "$1")"
+  sudo -u "${UNTRUSTED_USER}" test -x "$1" || sudo setfacl -m "u:${UNTRUSTED_USER}:x" "$1"
+}
+open_way "$(dirname "$GITHUB_WORKSPACE")"
 echo "ATOMATON_UNTRUSTED_USER=${UNTRUSTED_USER}" >> "$GITHUB_ENV"
 
 echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shell and third-party), caches in ${TOOL_CACHE}"

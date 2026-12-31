@@ -463,4 +463,17 @@ describe("the runner's git", () => {
     );
     expect(bare).toEqual([]);
   });
+
+  // The fake sudo of these tests switches no user, so only the order can be pinned.
+  test("the untrusted user can reach the work tree before any step runs git as it", () => {
+    const steps = runnerSteps() as { name?: string; run?: string }[];
+    const names = steps.map((step) => step.name);
+    const setupAt = names.indexOf("Put the tool servers on users without sudo");
+    const setup = steps[setupAt]!.run!;
+    const openedAt = setup.indexOf('open_way "$(dirname "$GITHUB_WORKSPACE")"');
+    expect(setup).toContain('sudo setfacl -m "u:atomaton-untrusted:x" "$1"');
+    expect(openedAt).toBeGreaterThan(-1);
+    expect(openedAt, "before later steps are told to use that user").toBeLessThan(setup.indexOf("ATOMATON_UNTRUSTED_USER="));
+    expect(setupAt).toBeLessThan(names.indexOf("Restore the work an unfinished run left"));
+  });
 });
