@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T05:24:06.073Z",
+  "generatedAt": "2026-12-31T05:27:08.730Z",
   "fullReadAt": "2026-12-31T05:12:52.952Z",
   "runNumber": "4901",
   "truncated": [],
@@ -1349,26 +1349,25 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-31T04:56:29Z",
+      "updatedAt": "2026-12-31T05:26:08Z",
       "prs": [
         {
           "number": 2488,
           "title": "停止と凍結の後始末: 閉じる操作もテストの「書き込み」に数え、使われないコードを消す (#2148)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2488",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T05:23:39Z",
+          "labels": [],
+          "updatedAt": "2026-12-31T05:27:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2148
           ]
