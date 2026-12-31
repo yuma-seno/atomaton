@@ -11,7 +11,7 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Last 7 days | 1,715 | 4.4% | 137 | 8,304 | 16 | 9.0 |
-| Last 30 days | 6,557 | 3.9% | 107 | 8,304 | 10 | 9.8 |
+| Last 30 days | 6,556 | 3.9% | 107 | 8,304 | 10 | 9.8 |
 | Last year | 7,803 | 4.7% | 122 | 10,246 | 11 | 10.7 |
 | All time | 7,803 | 4.7% | 122 | 10,246 | 11 | 10.7 |
 
