@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:00:25.624Z",
+  "generatedAt": "2026-12-31T18:06:02.020Z",
   "fullReadAt": "2026-12-31T17:11:09.997Z",
-  "runNumber": "5008",
+  "runNumber": "5009",
   "truncated": [],
   "issues": [
     {
@@ -608,20 +608,20 @@
                         "done": 0,
                         "total": 0
                       },
-                      "updatedAt": "2026-12-31T16:53:49Z",
+                      "updatedAt": "2026-12-31T18:05:29Z",
                       "prs": [
                         {
                           "number": 2532,
                           "title": "段 3-3b-3: 集約・人への返事・patrol の書き込みも、直前に読んだビューから決める (#2519)",
                           "url": "https://github.com/yuma-seno/atomaton/pull/2532",
-                          "state": "OPEN",
-                          "turnState": "running",
+                          "state": "MERGED",
+                          "turnState": "done",
                           "draft": false,
-                          "checks": "PENDING",
+                          "checks": "SUCCESS",
                           "labels": [
                             "atomaton/in-progress"
                           ],
-                          "updatedAt": "2026-12-31T17:59:53Z",
+                          "updatedAt": "2026-12-31T18:01:41Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -21955,112 +21955,6 @@
           "agent": "engineer",
           "issues": [
             1604
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1616,
-      "title": "途中で止まった run のコメントに、過去の報告が全部連結されて出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1616",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-17T18:01:07Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T18:01:26Z",
-      "prs": [
-        {
-          "number": 1621,
-          "title": "Show only this run's own words in a cut-short run's comment",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1621",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T17:09:24Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1616
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1615,
-      "title": "mcp/search.ts のテストが一度だけ失敗した（原因不明の不安定さ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1615",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-17T18:01:04Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T18:01:26Z",
-      "prs": [
-        {
-          "number": 1620,
-          "title": "Fix the flaky search tests: reranker can be turned off, fixed waits removed (#1615)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1620",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T17:06:22Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1615
           ]
         }
       ]
