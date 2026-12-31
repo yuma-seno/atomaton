@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2504: セキュリティの説明を、PR のコードを分ける守りに合わせる\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2262\n\n## 背景\n#2262 の仕上げです。ほかの子（#2499、#2500、#2501、#2503、#2505）はすべてマージ済みです。\n\n親のブランチは main を一部取り込めていません（`mcp.test.ts` などに衝突がある）。取り込みは親が後でまとめて行うので、この子では取り込みません。\n\n## やること\n- `docs/concepts/security.md` を、実際にマージされた内容に合わせる。何を守り、何を守らないか（書き込み権限を持つ人は信用する、など）を書く。\n- claude-code は PR の木の `.claude/settings.json` を読みます（atoma 側の修正は yuma-seno/atoma#385）。その時点で修正済みかを確かめ、atoma の固定版（`src/domain/machinery/atoma-pin.ts`。main 側が先に上げていないかも `origin/main` で確かめる）を上げるか、残る穴として書く。\n- ほかの子で直し残した食い違いを直す。\n  - `docs/how-to/set-up-ci-and-deploy.md:50` は、道具の置き場所を `setup_commands` とだけ書いている（#2505）。\n  - `src/content/skills/design/explainer-video/scripts/deps.mjs:117` のコメントも同じ（#2505）。\n  - `src/adapters/github/gh-conditional.ts:33` と `:46` のコメントは、保存先を作るステップを「the job's first step」と呼んでいるが、今は 2 番目（#2500）。\n  - `src/workflows/atomaton-runner.wac.ts` の `MODEL_CACHE_DIR` と `MACHINERY_DIR` の import が使われていない（#2503）。\n  - 同じファイルの `setfacl` のコメント（730〜734 行付近）に、agent の終了後にキャッシュを保存するという古い記述がある（#2503）。\n- 同じファイルの `~/.npm` のキャッシュキーを確かめる（#2503）。`hashFiles` が指すディレクトリが作業ツリーの外にあり、パッケージ一覧の変化がキーに反映されない可能性がある（コードからの推測）。本当なら直し、直さないなら理由を完了報告に書く。\n- この版へ上げる利用者向けの移行手順を書く。この版への更新 PR は採用先の古いスクリプトが本文を書くので、移す行の一覧が出ない（#2505）。リリースの案内がどう作られるかを調べて、そこに届く形にする。届ける手段がリポジトリの中にない場合は、文面を PR と完了報告に書く。載せる内容:\n  - sudo、グローバルなインストール、`$HOME`・`$GITHUB_ENV`・`$GITHUB_PATH` への書き込みは `environment.system_commands` に移す。`npx playwright install --with-deps` のように内部で sudo を呼ぶ行は、次の版以降の一覧にも出ない（#2505）。\n  - 使い回しの self-hosted runner は、2 つ目のジョブから止まる（#2500）。\n  - delegate の `tools.yaml` を自分で書いているリポジトリには、bun の `--config=/dev/null --no-env-file` が自動では付かない（#2499）。\n- リリース適用後に人が確かめる手順を、親の完了報告で 1 つにまとめられるように、この子の完了報告に並べる。元は PR #2522 の「マージ後の手動確認」、PR #2534 の確認手順、#2503 の完了報告（reranker モデルのキャッシュ）です。\n\n## 受け入れ条件\n- docs の記述が、親のブランチのコードと一致する。\n- 上の移行手順がある。\n- yuma-seno/atoma#385 の状態と、それに対して何をしたかが PR に書かれている。\n\n## 閉じる条件\nこの Issue の PR が親のブランチ（`atomaton/issue-2262`）にマージされていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2504",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T07:54:40Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "2bb410e758fa228254198579cf7dd0071049266366fdaf59ad980f1c7528696d",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
