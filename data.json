@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T07:59:54.257Z",
+  "generatedAt": "2026-12-31T08:02:50.347Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
-  "runNumber": "4910",
+  "runNumber": "4911",
   "truncated": [],
   "issues": [
     {
@@ -420,7 +420,7 @@
                       "labels": [
                         "atomaton/waiting-for-person"
                       ],
-                      "updatedAt": "2026-12-31T07:45:25Z",
+                      "updatedAt": "2026-12-31T08:02:17Z",
                       "author": {
                         "login": "github-actions",
                         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1847,7 +1847,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-31T07:59:24Z",
           "author": {
@@ -1919,6 +1919,54 @@
       "parent": null,
       "children": [
         {
+          "number": 2499,
+          "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2499",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T08:02:24Z",
+          "prs": [
+            {
+              "number": 2507,
+              "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2507",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-31T08:02:21Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2499
+              ]
+            }
+          ]
+        },
+        {
           "number": 2500,
           "title": "使い回しのセルフホスト runner では、ジョブを止める",
           "url": "https://github.com/yuma-seno/atomaton/issues/2500",
@@ -1942,32 +1990,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-31T07:58:39Z",
-          "prs": []
-        },
-        {
-          "number": 2499,
-          "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2499",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:58:30Z",
           "prs": []
         },
         {
