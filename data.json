@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T01:40:35.534Z",
+  "generatedAt": "2026-12-31T01:43:51.157Z",
   "fullReadAt": "2026-12-31T01:12:34.522Z",
-  "runNumber": "4886",
+  "runNumber": "4884",
   "truncated": [],
   "issues": [
     {
@@ -1134,8 +1134,28 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T01:08:40Z",
+          "updatedAt": "2026-12-31T01:43:14Z",
           "prs": [
+            {
+              "number": 2486,
+              "title": "停止が残る子は、開き直す前に断る (#2441)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2486",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-31T01:43:09Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2441
+              ]
+            },
             {
               "number": 2484,
               "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる (#2441)",
@@ -1415,7 +1435,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-31T01:39:59Z",
+                  "updatedAt": "2026-12-31T01:40:48Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
