@@ -80,36 +80,10 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
    * The settlement of a run that died before claiming, written from inside by
    * `report-pre-claim-failure.ts`. It is an ending's substitute and not an ending:
    * `endingLeftBy` counts it, because "has this run already settled" is the question
-   * that keeps two writers from posting one death twice; `lastEndingComment` and
-   * `askUnanswered` do not, because a settlement answers no ask and ends no turn.
+   * that keeps two writers from posting one death twice; `askUnanswered`
+   * does not, because a settlement answers no ask and ends no turn.
    */
   handover: (body: string) => WrappedUpHandover | undefined;
-}
-
-/** A comment as this module reads it: what it says and when it was written. */
-export interface DatedComment {
-  readonly body: string;
-  /** GitHub's `created_at`, an ISO instant — or "" when the read did not carry one. */
-  readonly createdAt: string;
-}
-
-/**
- * The thread's newest turn-ending comment, quotations stepped over — or `undefined`
- * when nothing on the thread is an ending.
- *
- * Newest first, because the newest is the only one that answers for the run just
- * finished: one turn per node means every other ending predates it.
- */
-export function lastEndingComment<T extends { readonly body: string }>(
-  comments: readonly T[],
-  readers: EndingWalkReaders,
-): T | undefined {
-  for (let index = comments.length - 1; index >= 0; index -= 1) {
-    const comment = comments[index]!;
-    if (readers.quoted(comment.body)) continue;
-    if (readers.ending(comment.body) !== "") return comment;
-  }
-  return undefined;
 }
 
 /**
@@ -145,7 +119,7 @@ export interface WatchComment extends ThreadEntry {
  * the same ask.
  *
  * Newest claim wins, which only matters when a run somehow claimed twice; quotations
- * are stepped over, the same rule `lastEndingComment` walks by.
+ * are stepped over, the same rule `endingLeftBy` walks by.
  */
 export function turnClaimedBy(
   comments: readonly { readonly body: string }[],

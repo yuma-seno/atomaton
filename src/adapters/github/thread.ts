@@ -46,7 +46,6 @@ import {
   HANDOVER_TAG,
   HOLD_TAG,
   isQuotation,
-  isResultComment,
   parksTurn,
   proseOnly,
   STOP_TAG,
@@ -80,7 +79,7 @@ import {
   type TurnReaders,
   dispatchedFor,
 } from "../../domain/work/thread.ts";
-import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
+import type { EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
 
 export { listComments, type Comment };
@@ -280,8 +279,6 @@ export function shapeComment(comment: Comment): ThreadEntry & { at?: string } {
 
 /** What the run watch asks of a node's thread, from one read of it. */
 export interface RunWatchThread {
-  /** The comments oldest first, as `needsEnding` and `lastEndingComment` fold them. */
-  dated: DatedComment[];
   /** The same comments as thread entries, carrying who wrote them and when. */
   entries: WatchComment[];
   /** The shaped thread's turn events, oldest first — what the watch reads a stuck ask from. */
@@ -291,12 +288,11 @@ export interface RunWatchThread {
 /**
  * Read a node's thread once and return every view the run watch asks from it.
  *
- * The watch asks three questions of the same listing — whether an ending is
- * missing (`needsEnding`, over the dated bodies), whether the thread is stuck at
- * an ask (over the shaped events), and whether the watched
- * run took the turn (`tookTurn`, over the shaped entries). Reading the thread once
- * per question would triple a watch's API calls and let the answers disagree as
- * the thread moves; one read returns all three views, shaped once.
+ * The watch asks several questions of the same listing — whether the thread is
+ * stuck at an ask (over the shaped events), and what the watched run claimed and
+ * answered (over the shaped entries). Reading the thread once per question would
+ * multiply a watch's API calls and let the answers disagree as the thread moves;
+ * one read returns both views, shaped once.
  *
  * `listComments`, not a read of its own: past one page `gh --paginate` writes
  * back-to-back arrays, which a whole-output `JSON.parse` throws on, and the split of
@@ -317,7 +313,6 @@ export function readRunWatchThread(
     id: comment.id,
   }));
   return {
-    dated: entries.map((entry) => ({ body: entry.body, createdAt: entry.createdAt })),
     entries,
     events: shapedThread(entries, readers).events,
   };
