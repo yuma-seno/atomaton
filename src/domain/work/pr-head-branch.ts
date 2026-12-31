@@ -49,8 +49,11 @@ export type PrHeadRefusal =
   | { kind: "origin-unreadable"; detail: string }
   /** A name git itself would not accept as a branch (`HEAD`, whitespace, `..`, ...). */
   | { kind: "not-a-branch-name"; branch: string }
-  /** A branch name this repository does not have. */
-  | { kind: "not-on-origin"; branch: string };
+  /**
+   * A branch name this repository does not have. `closed` when the pull request is merged
+   * or closed, where a deleted branch is the expected state rather than a fault.
+   */
+  | { kind: "not-on-origin"; branch: string; closed: boolean };
 
 /**
  * One sentence saying what is wrong with the pull request's head, for a log.
@@ -73,7 +76,10 @@ export function describePrHeadRefusal(number: number, refusal: PrHeadRefusal): s
     case "not-a-branch-name":
       return `pull request #${number} names '${refusal.branch}', which is not a branch name`;
     case "not-on-origin":
-      return `pull request #${number}'s head branch '${refusal.branch}' is not a branch of this repository`;
+      return (
+        `pull request #${number}'s head branch '${refusal.branch}' is not a branch of this repository` +
+        (refusal.closed ? " (the pull request is closed)" : "")
+      );
     case "origin-unreadable":
       return `pull request #${number}'s head branch could not be checked against this repository: ${refusal.detail}`;
   }

@@ -58,6 +58,7 @@ import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
 import { closeAsk, type Closing } from "../github/removed-comment.ts";
+import { pause } from "../runner/pause.ts";
 
 /**
  * The reusable workflow every agent run enters through.
@@ -981,7 +982,7 @@ function refuseOutstandingRequest(
     const delay = delays[attempt];
     if (delay === undefined) break;
     log(`${d.context}: the dispatch marker on #${d.number} is not visible yet; waiting ${delay}ms and reading again`);
-    Bun.sleepSync(delay);
+    pause(delay);
   }
 
   if (check === undefined || !check.markerVisible) {
@@ -1224,7 +1225,7 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
       `${d.context}: the comment this dispatch answers on #${d.number} is not visible yet; ` +
         `waiting ${delay}ms and reading again`,
     );
-    Bun.sleepSync(delay);
+    pause(delay);
   }
 
   if (read === undefined || (d.freshnessProbeId !== undefined && !read.probeVisible)) {

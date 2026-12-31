@@ -14,9 +14,6 @@ const COMPONENT = "src/adapters/github/ops/comment.ts";
 /** The argv of a post, as an array or as `gh(...)`'s arguments. */
 const POST_ARGV = /["'`](issue|pr)["'`]\s*,\s*["'`]comment["'`]/;
 
-/** Workflow steps that post from their own shell script, which cannot import a component. */
-const SHELL_STEPS = ["src/workflows/atomaton-manual-comment.wac.ts", "src/workflows/atomaton-pr-closed.wac.ts"];
-
 /** The comments endpoint, of one node, of one comment or of the repository. */
 const ENDPOINT = /issues\/[^\s`"']*comments/;
 
@@ -39,7 +36,7 @@ const outside = productionSources().filter((path) => path !== COMPONENT);
 
 describe("comment writes", () => {
   test("post through the component, not through their own argv", () => {
-    const offenders = outside.filter((path) => !SHELL_STEPS.includes(path) && POST_ARGV.test(codeOf(path)));
+    const offenders = outside.filter((path) => POST_ARGV.test(codeOf(path)));
     expect(offenders, `call ops/comment.ts instead: ${offenders.join(", ")}`).toEqual([]);
   });
 
@@ -55,7 +52,4 @@ describe("comment writes", () => {
     expect(offenders, `call ops/comment.ts instead: ${offenders.join(", ")}`).toEqual([]);
   });
 
-  test("still have the shell steps the exemption names", () => {
-    expect(SHELL_STEPS.filter((path) => !POST_ARGV.test(codeOf(path)))).toEqual([]);
-  });
 });

@@ -318,7 +318,7 @@ describe("generated workflows", () => {
     const exempt = new Set(["post-result-comment.ts"]);
 
     const DECIDES_INCLUSION =
-      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{/;
+      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{|handoverRecordBody\(/;
 
     const posters: string[] = [];
     for (const file of scripts) {
@@ -329,7 +329,7 @@ describe("generated workflows", () => {
       const flat = source.replace(/\s+/g, " ");
       // A close carries a comment too: `closeIssue`'s `comment` writes a body the next
       // run reads just as much as a `comment` call does.
-      if (!/gh\( ?"issue", ?"comment"|\bcloseIssue\([^;]*?\bcomment\b/.test(flat)) continue;
+      if (!/\bcommentOn\w*\(|\bcloseIssue\([^;]*?\bcomment\b/.test(flat)) continue;
       posters.push(file);
       expect(
         DECIDES_INCLUSION.test(source),
@@ -345,38 +345,25 @@ describe("generated workflows", () => {
   });
 
   /**
-   * The same rule for a notice posted from a step's own command rather than from a
-   * script: it states whether the next run should read it.
-   *
-   * Both halves matter, because notices keep moving between the two. A step that
-   * posts with no tag leaves the choice to the default, and the default is that the
-   * next run carries the notice — the failure warning, the loop-limit notice and the
-   * limit-reached notice all did, and a run that keeps appending notices to its own
-   * context is a run that fails faster each time.
-   *
-   * The tag is a value here, not a shell shape: the assertion is that the step names
-   * one, not how the `gh` call around it is written.
+   * A step's own shell cannot import `ops/comment.ts`, so a step that has a notice to post
+   * runs a script that does.
    */
-  test("every step that posts a comment inline tags it for the next run", () => {
-    const POSTS = /gh issue comment|issue close --comment/;
+  test("no step posts a comment from its own shell", () => {
     const posters: string[] = [];
+    const scripted: string[] = [];
     for (const file of files()) {
       for (const [job, definition] of Object.entries(load(file).jobs ?? {})) {
         for (const candidate of definition.steps ?? []) {
           const run = executed(candidate);
-          if (!POSTS.test(run)) continue;
-          posters.push(`${file}:${job}: ${candidate.name ?? "?"}`);
-          expect(
-            run,
-            `${file}:${job}: "${candidate.name}" posts a comment with no llm-context tag, so it joins the ` +
-              "next run's context because nobody said otherwise. Write llm-context=exclude for a notice " +
-              "addressed to a person, or llm-context=include for something the agent has to read",
-          ).toContain("llm-context=");
+          if (/gh (issue|pr) comment|issue close --comment/.test(run)) posters.push(`${file}:${job}: ${candidate.name ?? "?"}`);
+          if (run.includes("post-notice-comment.ts")) scripted.push(`${file}:${candidate.name ?? "?"}`);
         }
       }
     }
-    // A floor, not a census: zero would mean the filter stopped matching anything.
-    expect(posters.length, "steps that post a comment inline").toBeGreaterThan(0);
+    expect(posters).toEqual([]);
+    for (const step of ["atomaton-manual-comment.yml:Report invalid slash command", "atomaton-pr-closed.yml:Comment on parent issue"]) {
+      expect(scripted).toContain(step);
+    }
   });
 
   /**
@@ -2433,18 +2420,32 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     ).toEqual([]);
     expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
     for (const candidate of steps) {
+      // The one step with a token runs before any of that code, and ends before it starts.
+      if (candidate.name === "Fetch the history the secret scan reads") continue;
       expect(JSON.stringify(candidate.env ?? {}), String(candidate.name)).not.toContain("github.token");
     }
   });
 
-  // With no token left to fetch with, the history the secret scan reads has to arrive
-  // with the checkout, and so does the default branch's name.
-  test("a check without secrets gets the whole history and the default branch's name", () => {
+  test("a check without secrets checks out one commit and gets the default branch's name", () => {
     const steps = checkSteps("checks-w1");
-    expect(step(steps, "Checkout the pull request").with?.["fetch-depth"]).toBe(0);
+    expect(step(steps, "Checkout the pull request").with?.["fetch-depth"]).toBe(1);
     expect(step(steps, "Run this check's commands").env?.ATOMATON_DEFAULT_BRANCH).toBe(
       "${{ github.event.repository.default_branch }}",
     );
+  });
+
+  // A private repository's scan has no token, so its history is fetched beforehand, by
+  // the released script, without the pull request's bun configuration.
+  test("a private repository's history is fetched before the pull request's code runs", () => {
+    const steps = checkSteps("checks-w1");
+    const fetch = step(steps, "Fetch the history the secret scan reads");
+    expect(fetch.if).toBe("github.event.repository.private");
+    expect((fetch as Record<string, unknown>)["continue-on-error"]).toBe(true);
+    expect(fetch.env?.ATOMATON_FETCH_TOKEN).toBe("${{ github.token }}");
+    expect(fetch.run).toContain("bun --config=/dev/null --no-env-file run");
+    expect(fetch.run).toContain("${ATOMATON_MACHINERY_ROOT:?");
+    expect(fetch.run).toContain("scan-secrets.ts\" --fetch-only");
+    expect(at(steps, String(fetch.name))).toBeLessThan(at(steps, "Run configured environment setup"));
   });
 
   // (c) and (d) A secret reaches the job of the entry that named it, by a computed

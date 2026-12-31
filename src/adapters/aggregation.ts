@@ -55,6 +55,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
 import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
+import { pause } from "./runner/pause.ts";
 import { leftFrozen } from "./github/freeze-gate.ts";
 
 /**
@@ -212,9 +213,8 @@ export type DispatchGateResult =
    */
   | { kind: "parent-stopped" }
   /**
-   * The parent waits for an environment issue, or one closed unfixed and a person holds
-   * it, so no atomaton was started and no marker written. Whatever ends the wait has its
-   * own route: the close resumes the parent, or a person was already told.
+   * The parent waits for an environment issue, so no atomaton was started and no marker
+   * written. The close of that issue resumes the parent.
    */
   | { kind: "parent-held" };
 
@@ -293,8 +293,7 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
       );
     case "parent-held":
       return (
-        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, or one it ` +
-        `waited for closed unfixed, so no agent was started.`
+        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, so no agent was started.`
       );
   }
 }
@@ -345,7 +344,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
     remaining = counted.remaining;
     if (opts.retry) {
       for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
-        Bun.sleepSync(2000 * attempt);
+        pause(2000 * attempt);
         // The wait is for a close GitHub has not shown yet. While every counted child
         // still reads open there is none, and a full count would read all of it again.
         if (counted.held === 0 && allStillOpen(opts.repo, counted.open)) continue;
@@ -526,12 +525,21 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
     console.error(why);
     return withNotice(opts, { kind: "undetermined", why });
   }
+  // Closed for good without being completed: the parent decides whether its plan still holds.
+  const dropped = abandoned.filter((child) => !unfinished.some((u) => u.child === child));
+  const allCompleted = unfinished.length === 0 && dropped.length === 0;
+  const droppedNote =
+    dropped.length === 0
+      ? ""
+      : ` Closed as \`not planned\` or \`duplicate\`, not completed: ${dropped.map((n) => `#${n}`).join(", ")}. ` +
+        "Check whether the plan still holds without them.";
   const markerLines = [
     AGGREGATED_TAG.write(opts.closedNum),
-    unfinished.length === 0
+    allCompleted
       ? `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`
-      : `Atomaton: All sub-tasks have ended (last: #${opts.closedNum}), and these are unfinished: ` +
-        `${describeUnfinished(unfinished)}. Re-invoking the parent's agent.`,
+      : `Atomaton: All sub-tasks have ended (last: #${opts.closedNum})` +
+        (unfinished.length === 0 ? "." : `, and these are unfinished: ${describeUnfinished(unfinished)}.`) +
+        `${droppedNote} Re-invoking the parent's agent.`,
   ];
   // The dispatch tag and the request it serves (#1299). `self`, because this comment is
   // both: the aggregation is not made for an older request on the parent — the child's
@@ -555,7 +563,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // What that buys is one comment per completion instead of two, and a dispatch whose
   // refusal removes the very comment the run would have claimed — so a refused
   // aggregation leaves nothing claiming it was aggregated.
-  const ended = unfinished.length === 0 ? "are complete" : "have ended";
+  const ended = allCompleted ? "are complete" : "have ended";
   const context = `all sub-issues of #${opts.parent} ${ended}, so the agent that was on it was to be re-invoked`;
   const notify = resolveNotify(opts.repo, opts.parent);
   // GitHub's side of a failure, handed over rather than returned because `dispatchRunner`

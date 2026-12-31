@@ -293,10 +293,10 @@ ${ghEtagStoreCommand()}
   // could not. Twice: #247, and the run that filed #803.
   //
   // What a person does by hand, done here: name the branch the pull request is
-  // already from, and re-label the commit the run is on with it. Best-effort in
-  // both halves -- no branch resolved, or a fetch that fails, leaves the run
-  // detached rather than stopping it before the agent has said anything, and the
-  // tool that needs a branch then refuses with a message naming what is missing.
+  // already from, and re-label the commit the run is on with it. A failure in
+  // either step fails the job before the agent starts, because a detached run
+  // finds out only at `commit_and_push`; the pre-claim report puts it on the
+  // thread. So neither step may take `continue-on-error`.
   resolvePrBranchStep,
   new TypedOutputsStep({
     name: "Check out the pull request's head branch",
@@ -304,7 +304,7 @@ ${ghEtagStoreCommand()}
     shell: "bash",
     // The token is for the fetch: the checkout persisted none.
     env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch, GH_TOKEN: "${{ github.token }}" },
-    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+    // The fetch, the re-label and when they fail the run are `checkout-pr-branch.ts`,
     // which carries why the tip fetched there — and not `HEAD` — is the re-label target
     // (#301).
     run: scriptCommand(EXPORTED_MACHINERY, checkoutPrBranchRef),

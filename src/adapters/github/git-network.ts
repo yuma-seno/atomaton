@@ -13,7 +13,7 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { gitRun, type RunResult } from "./gh.ts";
+import { gitRun, retryGitRemoteRead, type RunResult } from "./gh.ts";
 
 const TIMEOUT_MS = 10 * 60 * 1000;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -195,10 +195,10 @@ export function gitFetch(...args: string[]): RunResult {
   const { flags, specs } = split(args);
   const repo = openBorrowingRepo();
   try {
-    const fetched = repo.git([
+    const fetched = retryGitRemoteRead("fetch", () => repo.git([
       "fetch", "--no-tags", ...flags, "origin",
       ...specs.map((spec, i) => `+${spec.src}:refs/fetched/${i}`),
-    ]);
+    ]));
     if (fetched.code !== 0) return fetched;
     return gitRun(
       "-c", `safe.directory=${repo.dir}`,
@@ -242,12 +242,12 @@ export function gitPush(...args: string[]): RunResult {
 export function gitLsRemote(...args: string[]): RunResult {
   const repo = openPrivateRepo();
   try {
-    return repo.git([
+    return retryGitRemoteRead("ls-remote", () => repo.git([
       "ls-remote",
       ...args.filter((arg) => arg.startsWith("-")),
       remoteUrl(),
       ...args.filter((arg) => !arg.startsWith("-")),
-    ]);
+    ]));
   } finally {
     repo.dispose();
   }

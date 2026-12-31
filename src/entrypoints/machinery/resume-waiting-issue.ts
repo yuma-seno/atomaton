@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * resume-waiting-issue.ts — an environment issue closed, so the issues that waited for it
- * are started again, or handed to a person.
+ * are started again.
  *
  * `create_root_issue` takes `waiting_issue` and writes `WAITING_ISSUE_TAG` into the new
  * issue's body — or, when the report was added to an issue that already existed, onto the
@@ -10,16 +10,18 @@
  * closes, this reads the tags back. Nothing else records the edge: it is not a parent
  * link, so no aggregation sees it.
  *
- * Closed as `completed`, each open waiter is resumed once per wait (`RESUMED_BY_TAG`; a
- * reopen and a second close would otherwise resume it twice).
+ * Each open waiter is resumed once per wait (`RESUMED_BY_TAG`; a reopen and a second close
+ * would otherwise resume it twice), however the awaited issue closed. The directive names
+ * the ones not completed, and the resumed agent decides whether to go on without them.
+ * One exception: an unfinished sub-issue is closed but will be reopened, so it is still
+ * awaited.
  *
- * Closed any other way, the environment was NOT fixed, and resuming would send the waiter
- * into the same wall: a waiter still parked on it is handed to a person, whatever else it
- * waits for, and `UNFIXED_TAG` keeps the machinery from waking it afterwards.
+ * A close that was not completed resumes only a waiter still parked on it: one a person or
+ * a run has taken since is not waiting any more.
  *
- * On `completed`, a waiter that still waits on another environment issue is left alone:
- * that one's close wakes it. One whose sub-issues are still working is refused by the
- * dispatch, and the close is noted on its thread.
+ * A waiter that still waits on another environment issue is left alone: that one's close
+ * wakes it. One whose sub-issues are still working is refused by the dispatch, and the close
+ * is noted on its thread.
  *
  * Not gated on who closed it: agents close environment issues about as often as people do.
  * A person's close starts the workflow that runs this; an agent's does not, so the closing
@@ -29,22 +31,18 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
-import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
-import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+import { heldFromAutoWake, parkedAwaiting, unreportedAwaitedOn } from "../../adapters/github/awaited-issues.ts";
 import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
-import { resolveNotify } from "../../adapters/github/notify.ts";
 import { workingChildren } from "../../adapters/github/sibling-check.ts";
-import { AWAITS_TAG, RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { AWAITS_TAG, RESUMED_BY_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
-import { turnHeader } from "../../adapters/github/turn-comment.ts";
-import { unfinishedNeeds } from "../../adapters/github/unfinished.ts";
+import { standingUnfinishedMarker } from "../../adapters/github/unfinished.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { applyTurnLabels } from "./lib/turn-labels.ts";
 
 export interface ResumeWaitingIssueArgs {
   number: string | number;
@@ -53,22 +51,34 @@ export interface ResumeWaitingIssueArgs {
 export const ref = defineScript<ResumeWaitingIssueArgs>(import.meta.url);
 
 /** What settling one waiter came to. `nothing`: there was nothing to do; `failed`: it could not be done. */
-export type Settled = "resumed" | "handed-over" | "nothing" | "failed";
+export type Settled = "resumed" | "nothing" | "failed";
+
+/** What the resumed agent is told about the issues it waited for. */
+function describeClosed(completed: readonly number[], dropped: readonly number[]): string {
+  const list = (issues: readonly number[]) => issues.map((n) => `#${n}`).join(", ");
+  if (dropped.length === 0) {
+    return (
+      `This issue was waiting for ${list(completed)}, which has been closed as completed. ` +
+      "Check that the change it made is in place, then continue the work that was held."
+    );
+  }
+  return (
+    `This issue was waiting for ${list([...dropped, ...completed])}. ` +
+    `Closed as \`not planned\` or \`duplicate\`, not completed: ${list(dropped)}. ` +
+    (completed.length === 0 ? "" : `Closed as completed: ${list(completed)}. `) +
+    "Do not assume that what was not completed is in place: read why it was closed, then either continue the held " +
+    "work without it or change the plan. Where that choice is a person's, ask them."
+  );
+}
 
 /**
- * Resume one waiter of the closed issue, or hand it to a person.
+ * Resume one waiter of the closed issue.
  *
  * `fromPatrol`: the caller comes back, so a waiter the dispatch would refuse as busy is left
  * without asking. The refusal writes a notice that drops `RESUMED_BY_TAG`, so every pass
  * would add another. Working sub-issues still go to the dispatch: they end in a tagged note.
  */
-export function settleWaiter(
-  repo: string,
-  closed: number,
-  reason: string,
-  waiting: number,
-  { fromPatrol = false } = {},
-): Settled {
+export function settleWaiter(repo: string, closed: number, waiting: number, { fromPatrol = false } = {}): Settled {
   const state = readTargetState(waiting, repo);
   if (!state.known) {
     console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
@@ -78,45 +88,51 @@ export function settleWaiter(
     console.error(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
     return "nothing";
   }
-  // Before the other work is looked at: a child or another environment issue finishing
-  // later would otherwise wake the waiter into the same wall, and nobody would be told.
-  if (reason !== "completed") {
-    if (!parkedAwaiting(repo, waiting, closed)) {
-      console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
-      return "nothing";
-    }
-    // Returned unfinished, not given up: the waiter goes on waiting for it.
-    if (unfinishedNeeds(repo, closed) !== undefined) {
-      console.error(`#${closed} is unfinished. #${waiting} goes on waiting.`);
-      return "nothing";
-    }
-    // The workflow asked about the closed issue only. The patrol takes this up after the freeze.
-    if (leftFrozen(repo, waiting, "handing over")) return "nothing";
-    const notify = resolveNotify(repo, waiting);
-    const text =
-      `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +
-      `as ${reason}, not completed. Nothing will resume this issue: it is yours to decide what happens next.`;
-    const answers = openClaimOn(repo, waiting)?.ask ?? 0;
-    // Not through `turnCommentBody`, which strips every tag from the body it is given.
-    const header = turnHeader({ ended: "done", audience: "person", answers });
-    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return "failed";
-    applyTurnLabels("with-person", repo, String(waiting));
-    console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
-    return "handed-over";
-  }
-
-  // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
   if (heldFromAutoWake(repo, waiting)) {
-    console.error(`#${waiting} is held by another environment issue or by a person. Left alone.`);
+    console.error(`#${waiting} is still waiting for another environment issue. Left alone.`);
     return "nothing";
   }
 
-  // Only since the latest park on it: a reopened issue can be waited for, and closed, again.
+  const completed: number[] = [];
+  const dropped: number[] = [];
+  for (const awaited of new Set([...unreportedAwaitedOn(repo, waiting), closed])) {
+    const outcome = readTargetState(awaited, repo);
+    if (!outcome.known) {
+      console.error(`::error::Could not read #${awaited}, which #${waiting} waits for: ${outcome.why}`);
+      return "failed";
+    }
+    if (outcome.state === "open") {
+      console.error(`#${awaited} is open again. #${waiting} goes on waiting.`);
+      return "nothing";
+    }
+    if (outcome.state !== "abandoned") {
+      completed.push(awaited);
+      continue;
+    }
+    // Returned unfinished, not given up: the waiter goes on waiting for it.
+    if (standingUnfinishedMarker(repo, awaited) !== undefined) {
+      console.error(`#${awaited} is unfinished. #${waiting} goes on waiting.`);
+      return "nothing";
+    }
+    dropped.push(awaited);
+  }
+  if (dropped.includes(closed) && !parkedAwaiting(repo, waiting, closed)) {
+    console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
+    return "nothing";
+  }
+
+  // Only since the latest park: a reopened issue can be waited for, and closed, again.
   const thread = listComments(repo, waiting);
   const parked = thread.findLastIndex(
-    (c) => actorOfUserType(c.user?.type) !== "person" && AWAITS_TAG.readProse(c.body ?? "") === closed,
+    (c) => actorOfUserType(c.user?.type) !== "person" && AWAITS_TAG.readProse(c.body ?? "") !== undefined,
   );
-  if (thread.slice(parked + 1).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
+  // Any resume after the latest park covers every issue awaited there: it starts only once
+  // all of them are closed. With no park on record, only this issue's own resume counts.
+  const resumed = thread.slice(parked + 1).some((c) => {
+    const by = RESUMED_BY_TAG.read(c.body ?? "");
+    return by !== undefined && (parked >= 0 || by === closed);
+  });
+  if (resumed) {
     console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
     return "nothing";
   }
@@ -130,7 +146,8 @@ export function settleWaiter(
     console.error(`Work under #${waiting} is running. Left for a later pass.`);
     return "nothing";
   }
-  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
+  const what = describeClosed(completed, dropped);
+  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed, what);
   console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
   // The directive is taken down with the refusal (#2073), and the close would then be on
   // no thread the waiting issue's next agent reads.
@@ -140,7 +157,7 @@ export function settleWaiter(
       waiting,
       withLLMContext(
         "include",
-        `${RESUMED_BY_TAG.write(closed)}\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,
+        `${RESUMED_BY_TAG.write(closed)}\nAtomaton: ${what}\n\nNo agent was started, because sub-issues here are still working.`,
       ),
     );
     return noted ? "nothing" : "failed";
@@ -164,7 +181,7 @@ export function resumeWaiters(repo: string, closed: number): boolean {
     console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
     return false;
   }
-  const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
+  const issue = JSON.parse(read.stdout) as { body?: string | null };
 
   // A comment counts only from the machinery and only on its first line: a person's
   // comment, or one that quotes the wire form, must not start an agent.
@@ -189,7 +206,7 @@ export function resumeWaiters(repo: string, closed: number): boolean {
   for (const waiting of waiters) {
     // One waiter's failed read must not strand the rest.
     try {
-      if (settleWaiter(repo, closed, issue.state_reason ?? "no reason", waiting) === "failed") failed = true;
+      if (settleWaiter(repo, closed, waiting) === "failed") failed = true;
     } catch (error) {
       console.error(`::error::Could not settle waiting issue #${waiting}: ${(error as Error).message}`);
       failed = true;

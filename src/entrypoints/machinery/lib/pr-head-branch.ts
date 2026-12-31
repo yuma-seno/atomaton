@@ -42,10 +42,11 @@ export interface PrHead {
 export interface PrHeadView {
   headRefName?: unknown;
   isCrossRepository?: unknown;
+  state?: unknown;
 }
 
 /** The fields `resolvePrHeadBranch` asks of a pull request. */
-const PR_HEAD_FIELDS = "headRefName,isCrossRepository";
+const PR_HEAD_FIELDS = "headRefName,isCrossRepository,state";
 
 /**
  * Read the head branch out of the answer to `PR_HEAD_FIELDS`.
@@ -125,7 +126,9 @@ export function resolvePrHeadBranch(repo: string, number: number): PrHeadResolut
     return { branch: "", refusal: { kind: "origin-unreadable", detail: onOrigin.why } };
   }
   if (!onOrigin.present) {
-    return { branch: "", refusal: { kind: "not-on-origin", branch: head.branch } };
+    const state = read.value?.state;
+    const closed = state === "MERGED" || state === "CLOSED";
+    return { branch: "", refusal: { kind: "not-on-origin", branch: head.branch, closed } };
   }
   return { branch: head.branch, refusal: null };
 }

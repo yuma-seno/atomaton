@@ -11,6 +11,7 @@ import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { savePrDiff } from "./pr-diff.ts";
+import { saveOutput, savedNote } from "../saved-output.ts";
 import { decideMergeReadiness, formatBlockers, type MergeDeclaration } from "../../../../../domain/delivery/merge-readiness.ts";
 import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/merge-standing.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
@@ -256,13 +257,18 @@ export function getWorkflowRun(a: z.infer<typeof GET_WORKFLOW_RUN_SCHEMA>): stri
   });
 }
 
+/** A job log longer than this many characters is saved to a file, and this much of it returned. */
+const JOB_LOG_SAVE_OVER = 4_000;
+const JOB_LOG_SHOWN = 3_000;
+
 /**
  * The end of a job's log, which is where a failure is, with the way to read what precedes it.
  *
  * A log is cut from the FRONT (`write-a-tool.md` rule 3). The window is whole lines ending
  * at `end_line`, so the marker can name the exact `end_line` that continues backwards;
- * a character cut could not be addressed by an argument. The per-line timestamp GitHub
- * prefixes is dropped: it is ~28 characters of every line and the run page has the times.
+ * a character cut could not be addressed by an argument. A long log is also saved whole
+ * (`lib/saved-output.ts`), its line numbers the same as these, and the window narrows.
+ * The per-line timestamp GitHub prefixes is dropped: it is ~28 characters of every line and the run page has the times.
  * Not `ghJsonOrThrow`: the body is text.
  */
 export function getJobLog(a: z.infer<typeof GET_JOB_LOG_SCHEMA>): string {
@@ -274,24 +280,28 @@ export function getJobLog(a: z.infer<typeof GET_JOB_LOG_SCHEMA>): string {
     .split("\n")
     .map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
   const total = lines.length;
+  const whole = lines.join("\n");
+  const saved = whole.length > JOB_LOG_SAVE_OVER ? saveOutput("job-log", whole) : undefined;
+  const budget = saved?.saved ? JOB_LOG_SHOWN : TOOL_OUTPUT_BUDGET;
   const end = Math.min(a.end_line ?? total, total);
   let used = 0;
   let start = end;
   while (start > 0) {
     const length = (lines[start - 1] ?? "").length + 1;
-    if (used + length > TOOL_OUTPUT_BUDGET && start < end) break;
+    if (used + length > budget && start < end) break;
     used += length;
     start -= 1;
   }
   // A single line past the budget is cut on its own: the window is never empty.
-  const body = capText(lines.slice(start, end).join("\n"), TOOL_OUTPUT_BUDGET, "tail").text;
+  const body = capText(lines.slice(start, end).join("\n"), budget, "tail").text;
   const header = `job ${a.job_id} log, lines ${start + 1}-${end} of ${total}`;
   const before =
     start > 0
       ? `\n[lines 1-${start} not shown; get_job_log(job_id: ${a.job_id}, end_line: ${start}) reads the part before this]`
       : "";
   const after = end < total ? `\n[lines ${end + 1}-${total} follow this window]` : "";
-  return `${header}${before}\n${body}${after}`;
+  const where = saved ? `\n[${savedNote(saved)}]` : "";
+  return `${header}${before}${where}\n${body}${after}`;
 }
 
 export function getPrReviews(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {

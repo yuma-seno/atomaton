@@ -58,6 +58,7 @@ import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
+import { pause } from "../../adapters/runner/pause.ts";
 
 export interface DispatchAgentArgs {
   /** The agent to start. Validated here, because it usually comes from another agent's output. */
@@ -222,7 +223,7 @@ function refusalHandover(repo: string, number: number, refusal: { answers: numbe
     }
     const delay = READ_DELAYS_MS[attempt];
     if (delay === undefined) return { ask: refusal.answers, run: refusal.run };
-    Bun.sleepSync(delay);
+    pause(delay);
   }
 }
 

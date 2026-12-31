@@ -21,7 +21,7 @@ The accepted keys are those in `entryKeys` of `.github/atomaton-runtime/config-d
 | Key | `checks.jobs` | `deploy.on_merge` | `deploy.on_tag` | `deploy.on_demand` | Default | Meaning |
 | --- | --- | --- | --- | --- | --- | --- |
 | `name` | yes | yes | yes | yes | none | Job name. Lowercase letters, digits and single hyphens (`cloud-names`). In `deploy.on_demand` it is also the target you run by name. |
-| `commands` | yes | yes | yes | yes | none | Shell commands, run in order; the first failure stops the entry. |
+| `commands` | yes | yes | yes | yes | none | Shell commands, run in order; the first failure stops the entry. See [`commands`](#commands). |
 | `runs_on` | yes | yes | yes | yes | `ubuntu-latest` | A runner label, or a list of labels one runner must have. One runner per entry; for several, write several entries. |
 | `secrets` | yes | yes | yes | yes | none | Repository secret names this entry receives. The secret must already exist in the repository. |
 | `wave` | yes | yes | yes | yes | `1` | Which batch the entry runs in. Whole number from 1 to 5, numbered without gaps. |
@@ -29,6 +29,10 @@ The accepted keys are those in `entryKeys` of `.github/atomaton-runtime/config-d
 | `extras` | yes | no | no | no | none | Names from `environment.extras` this entry's job installs, after `system_commands` and before `setup_commands`. See [config.md](config.md#environmentextras). |
 | `tags` | no | no | yes, required | no | none | Tags that release the entry: a literal tag, or a prefix and a `*` (`v*`). |
 | `branches` | no | yes | yes | no | the default branch | Branch patterns, literal or a prefix and a `*`. See below. |
+
+## `commands`
+
+In `checks.jobs` and in a `deploy` list, each element runs whole in its own `bash -e`. An element may span several lines (a YAML `|` block): variables, `set`, `if` and heredocs carry from line to line, and a failing line stops the entry. Nothing carries between elements: a variable or a `set` in one is not there in the next. A command reads an empty standard input. The log groups each element under its first line.
 
 ## `runs_on`
 
@@ -49,6 +53,17 @@ In `checks.jobs`, `secrets` decides which tree the commands run in:
 
 - An entry that names no secret runs in the pull request's tree, with no secret slot in the job. A command such as `bun test` reads the change in place.
 - An entry that names a secret runs in the default branch's tree and receives those secrets and no others. The pull request arrives as a path to read at `$ATOMATON_PR_TREE`: data, never something to execute.
+
+### How much history a check without secrets has
+
+Its working tree is a checkout of one commit (`fetch-depth: 1`), with no tags and no other branches. What a command can read beyond that depends on the repository:
+
+| | Public repository | Private repository |
+|---|---|---|
+| Before your command | one commit | history of HEAD and of the base branch; file contents only for HEAD and this branch's commits |
+| Fetching more | `git fetch --tags --unshallow origin` in the command | not possible: the job holds no token |
+
+On a private repository the job fetches that history before any of the pull request's code runs, for the secret scan, with a token that only that step holds. A command that needs tags, other branches or old file contents there (`git describe`, `git blame`) belongs in [`your_workflow`](#your_workflow), where your own checkout decides the depth.
 
 The check commands themselves are read from the default branch, so a pull request cannot add a check, rename one or widen what one reaches. A deployment's `secrets` work the same way: the entry receives its own and no others. Inside a deployment, `$ATOMATON_DEPLOY_TARGET` holds the entry's name, so one script can serve several entries. For a check that needs a real credential, see [config.md](config.md#checks).
 

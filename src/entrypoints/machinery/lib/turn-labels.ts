@@ -76,6 +76,7 @@ import { getLabel } from "../../../adapters/runner/config.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
 import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
+import { pause } from "../../../adapters/runner/pause.ts";
 import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
 
 /**
@@ -236,7 +237,7 @@ export function applyTurnLabels(
     const delay = VERIFY_DELAYS_MS[attempt];
     if (delay === undefined) break;
     console.error(`::warning::${why}; trying the move again`);
-    Bun.sleepSync(delay);
+    pause(delay);
   }
 
   // Somebody has to be told: the node is left wearing a state no reader can act on,

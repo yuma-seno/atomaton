@@ -210,9 +210,17 @@ at `$ATOMATON_PR_TREE`: read it, and do not execute it.
 
 An entry that names **no** secret is the other way round — the pull request is its
 working tree, so `bun test` reads the change in place with no credential in reach:
-no `GH_TOKEN`, and on a private repository no `git fetch` either (the whole history
-is already checked out). That is where a check that runs the project's own code
-belongs, which is why most entries say nothing about secrets at all.
+no `GH_TOKEN`. That is where a check that runs the project's own code belongs, which
+is why most entries say nothing about secrets at all.
+
+**That working tree is a checkout of one commit** (`fetch-depth: 1`): no tags, no
+other branches. The secret scan fetches the history it reads by itself. A command
+of yours that reads history (`git log`, `git blame`, `git describe`, a merge base)
+has to fetch it, and can only on a public repository:
+`git fetch --tags --unshallow origin`. On a private repository nothing can be
+fetched; the job holds the history of HEAD and of the base branch (put there for the
+scan), with no tags, no other branches, and file contents only for HEAD and this
+branch's commits. A check that needs more belongs in `your_workflow`.
 
 **A CI script that such an entry runs goes under `$ATOMATON_MACHINERY_ROOT`**, which
 is your default branch: `"${ATOMATON_MACHINERY_ROOT:-.}/scripts/lint.sh"`. A relative
