@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T10:06:38.118Z",
+  "generatedAt": "2026-12-31T10:08:51.223Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
+  "runNumber": "4948",
   "truncated": [],
   "issues": [
     {
@@ -193,11 +194,13 @@
           "title": "delegate_large / delegate_readonly_large の claude-code モデルを sonnet に揃える (#2516)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2520",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-31T09:43:22Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T10:08:29Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -583,7 +586,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -2094,17 +2097,15 @@
       "updatedAt": "2026-12-31T10:06:05Z",
       "prs": [
         {
-          "number": 2497,
-          "title": "読み取り関数での書き込みと、シェルからのコメント投稿を契約テストで止める (#2217)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2497",
+          "number": 2481,
+          "title": "GitHub の書き込みを概念ごとの部品にまとめ、部品の外からの書き込みを契約テストで止める (#2217)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2481",
           "state": "MERGED",
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T09:46:08Z",
+          "labels": [],
+          "updatedAt": "2026-12-31T10:07:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2116,22 +2117,23 @@
           ]
         },
         {
-          "number": 2481,
-          "title": "GitHub の書き込みを概念ごとの部品にまとめ、部品の外からの書き込みを契約テストで止める (#2217)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2481",
+          "number": 2497,
+          "title": "読み取り関数での書き込みと、シェルからのコメント投稿を契約テストで止める (#2217)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2497",
           "state": "MERGED",
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-30T18:38:38Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T10:07:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "reviewer",
           "issues": [
             2217
           ]
