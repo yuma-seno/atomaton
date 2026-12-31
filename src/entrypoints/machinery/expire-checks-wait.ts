@@ -165,7 +165,7 @@
  *     [--ask COMMENT_ID]
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
@@ -183,7 +183,7 @@ import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { claimOpenLabels, projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { recordStandingOn } from "./lib/thread-standing.ts";
+import { restandRecordStanding } from "./lib/thread-standing.ts";
 
 /** What the wait was for, and why it will never finish. */
 export type ExpiryReason = "not-armed" | "no-conclusion";
@@ -671,7 +671,8 @@ function main(): void {
   // rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
   // machinery-side stands behind whatever CI wrote) — and the node's run liveness, which
   // the thread cannot carry (#1270).
-  const standing = recordStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
+  const view = restandRecordStanding({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
+  const { standing } = view;
 
   // The run the validation was waiting on, read HERE rather than carried from the verdict:
   // the verdict's read is seconds old by now, and this write is the one that says what the
@@ -719,7 +720,7 @@ function main(): void {
     // this wait can name it and the labels follow, without a word of the notice repeated
     // — unless the park between the two expiries took a person's command down, which is
     // new information the notice never carried (#967).
-    const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, decision.claim, takenDown));
+    const recorded = commentFromView(view, checksWaitReturnRecord(head, decision.claim, takenDown));
     if (!recorded.ok) {
       console.error(
         `::warning::could not post the hand-back record on #${num}: ${recorded.stderr || recorded.stdout}. The labels are still moved to the person, but the thread carries no record of the hand-back.`,
@@ -747,9 +748,8 @@ function main(): void {
   }
   // The run the validation was waiting on, read above at the write and used here for the
   // notice's own words (#1158, #1270).
-  const posted = commentOnDetailed(
-    repo,
-    num,
+  const posted = commentFromView(
+    view,
     checksWaitExpiredNotice({
       notify,
       why,

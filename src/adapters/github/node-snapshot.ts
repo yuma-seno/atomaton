@@ -135,6 +135,20 @@ export function restandNode(
   return { repo, number: String(number), read, standing: standNode(read, Date.now()), fresh: true };
 }
 
+/** One node's read as `readThreads` gives it, as a view a write may be decided from. */
+export function restandFound(repo: string, number: number): Fresh<NodeRef & { readonly read: NodeRead | { why: string } }> {
+  return { repo, number: String(number), read: readThreads(repo, [number]).get(number)!, fresh: true };
+}
+
+/** `readNodeSnapshot`, as a view a write may be decided from. */
+export function restandSnapshot(
+  repo: string,
+  number: number,
+  options: SnapshotOptions = {},
+): Fresh<NodeRef & { readonly read: NodeSnapshotRead }> {
+  return { repo, number: String(number), read: readNodeSnapshot(repo, number, options), fresh: true };
+}
+
 export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): NodeSnapshotRead {
   try {
     const found = readThread(repo, number);

@@ -14,6 +14,7 @@ import {
 } from "../../../adapters/github/node-writes.ts";
 import { returnToAuthor, type QueuePorts } from "../merge-queue.ts";
 import type { GateDeps } from "../launch-gate.ts";
+import { postCommentVerified } from "./posted-comment.ts";
 
 // Checked by `bun run typecheck`, never run: each directive fails the typecheck if the line
 // under it starts to compile.
@@ -24,6 +25,7 @@ function onlyAFreshViewIsWritten(node: NodeRef, seen: Fresh<NodeRef>, thread: Om
   deleteCommentFromView(seen, 1);
   postTurnCommentFromView(seen, { body: "body" });
   deps.post(seen, "body");
+  void postCommentVerified({ view: seen, body: "body", what: "the comment" });
   deps.startAgent(seen, "engineer", "text");
   // @ts-expect-error a node named from an earlier read
   commentFromView(node, "body");
@@ -37,6 +39,8 @@ function onlyAFreshViewIsWritten(node: NodeRef, seen: Fresh<NodeRef>, thread: Om
   postTurnCommentFromView(node, { body: "body" });
   // @ts-expect-error
   deps.post(node, "body");
+  // @ts-expect-error
+  void postCommentVerified({ view: node, body: "body", what: "the comment" });
   // @ts-expect-error
   deps.startAgent(node, "engineer", "text");
 }

@@ -300,7 +300,7 @@ describe("mergeProgressIntoReport", () => {
       `
       const { mergeProgressIntoReport, subIssueProgressLine } = await import(${JSON.stringify(SRC)});
       process.stdout.write(JSON.stringify(
-        mergeProgressIntoReport("o/r", 5, ${child}, subIssueProgressLine(${child}, ${remaining})),
+        mergeProgressIntoReport("o/r", 5, ${child}, subIssueProgressLine(${child}, ${remaining})).merged,
       ));
     `,
       responses,
