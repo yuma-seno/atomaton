@@ -3,10 +3,8 @@ import {
   askAwaitingRun,
   askUnanswered,
   endingLeftBy,
-  lastEndingComment,
   runDied,
   turnClaimedBy,
-  type DatedComment,
 } from "./run-report.ts";
 import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
 import type { IdentifiedComment } from "./thread.ts";
@@ -26,15 +24,8 @@ import type { IdentifiedComment } from "./thread.ts";
  * quotation rule the walks share.
  */
 
-const START = "2026-10-22T10:00:00Z";
-
-function comment(body: string, createdAt: string): DatedComment {
-  return { body, createdAt };
-}
-
-function commentsWith(...bodies: string[]): DatedComment[] {
-  // Timestamped a full day BEFORE the usual run start, unless a test names its own.
-  return bodies.map((body, index) => comment(body, `2026-10-2${index}T09:00:00Z`));
+function commentsWith(...bodies: string[]): { body: string }[] {
+  return bodies.map((body) => ({ body }));
 }
 
 /**
@@ -93,7 +84,6 @@ describe("turnClaimedBy / endingLeftBy", () => {
     // excuse the run for an ending that is a deleted person's comment.
     expect(endingLeftBy(commentsWith(quotation), RUN, endingWalkReaders)).toBe(false);
     expect(turnClaimedBy(commentsWith(quotation), RUN, endingWalkReaders)).toBeUndefined();
-    expect(lastEndingComment(commentsWith(quotation), endingWalkReaders)).toBeUndefined();
   });
 
   /**
@@ -109,7 +99,6 @@ describe("turnClaimedBy / endingLeftBy", () => {
     const record = `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=${ASK} run=${RUN} -->\nAtomaton: this run stopped.`;
     expect(endingLeftBy(commentsWith(record), RUN, endingWalkReaders)).toBe(true);
     expect(endingLeftBy(commentsWith(record), OTHER, endingWalkReaders)).toBe(false);
-    expect(lastEndingComment(commentsWith(record), endingWalkReaders)).toBeUndefined();
     expect(askUnanswered(commentsWith(record), ASK, endingWalkReaders)).toBe(true);
   });
 
