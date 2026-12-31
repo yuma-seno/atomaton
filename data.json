@@ -1,65 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T10:21:33.739Z",
+  "generatedAt": "2026-12-31T10:22:00.348Z",
   "fullReadAt": "2026-12-31T10:14:39.466Z",
   "truncated": [],
   "issues": [
-    {
-      "number": 2508,
-      "title": "checks の複数行のコマンドが、行ごとに別のシェルで実行される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2508",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T10:21:06Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T10:15:31Z",
-      "prs": [
-        {
-          "number": 2510,
-          "title": "checks / deploy の複数行コマンドを 1 要素 1 シェルで実行する (#2508)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2510",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-31T10:13:38Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2508
-          ]
-        }
-      ]
-    },
     {
       "number": 2516,
       "title": "delegate_large と delegate_readonly_large の models.yaml（claude-code）を sonnet に揃える",
@@ -583,11 +528,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T09:47:50Z",
+          "updatedAt": "2026-12-31T10:21:33Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1773,6 +1718,58 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2508,
+      "title": "checks の複数行のコマンドが、行ごとに別のシェルで実行される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2508",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T10:21:06Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T10:21:53Z",
+      "prs": [
+        {
+          "number": 2510,
+          "title": "checks / deploy の複数行コマンドを 1 要素 1 シェルで実行する (#2508)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2510",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-31T10:21:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2508
+          ]
+        }
+      ]
     },
     {
       "number": 2217,
