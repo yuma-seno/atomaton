@@ -29,7 +29,7 @@ import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
 import { settleWaiter } from "../resume-waiting-issue.ts";
 
 /** What the pass did, in the patrol's words; `undefined` when no wake-up was lost. */
-export type LostWake = "redispatched" | "escalated" | "refused" | undefined;
+export type LostWake = "redispatched" | "refused" | undefined;
 
 const settledSince = (at: string | undefined, after: number): boolean => {
   const time = Date.parse(at ?? "");
@@ -45,15 +45,14 @@ function fromAwaited(repo: string, number: number): LostWake | "open" {
   for (const awaited of awaitedOn(repo, number)) {
     const read = ghRead("api", `repos/${repo}/issues/${awaited}`);
     if (read.code !== 0) throw new Error(`could not read awaited issue #${awaited}: ${read.stderr || read.stdout}`);
-    const issue = JSON.parse(read.stdout) as { state?: string; state_reason?: string | null; closed_at?: string };
+    const issue = JSON.parse(read.stdout) as { state?: string; closed_at?: string };
     if (issue.state !== "closed") {
       open = true;
       continue;
     }
     if (!settledSince(issue.closed_at, 0)) continue;
-    const settled = settleWaiter(repo, awaited, issue.state_reason ?? "no reason", number, { fromPatrol: true });
+    const settled = settleWaiter(repo, awaited, number, { fromPatrol: true });
     if (settled === "resumed") return "redispatched";
-    if (settled === "handed-over") return "escalated";
     if (settled === "failed") return "refused";
   }
   return open ? "open" : undefined;

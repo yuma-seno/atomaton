@@ -954,20 +954,26 @@ export function dispatchConfigFindingAgent(repo: string, issue: number, agent: s
 }
 
 /**
- * Start `agent` again on an issue that was waiting for `waitedFor` to close.
+ * Start `agent` again on an issue that was waiting for `waitedFor` to close. `what` tells it
+ * how the issues it waited for were closed.
  *
  * The directive carries `RESUMED_BY_TAG`, which is what the caller looks for before
  * calling this, so one environment issue resumes its waiter once however many times it
  * is closed.
  */
-export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: string, waitedFor: number): DispatchOutcome {
+export function dispatchAgentOnResumedIssue(
+  repo: string,
+  issue: number,
+  agent: string,
+  waitedFor: number,
+  what: string,
+): DispatchOutcome {
   return dispatchDirective(repo, issue, agent, {
-    context: `#${waitedFor} was completed, so ${agent} was asked to resume waiting issue #${issue}`,
+    context: `#${waitedFor} was closed, so ${agent} was asked to resume waiting issue #${issue}`,
     directive:
       `${RESUMED_BY_TAG.write(waitedFor)}\n` +
       `\`${agent}\` is asked to take up this issue again.\n\n` +
-      `This issue was waiting for #${waitedFor}, which has been closed as completed. ` +
-      "Check that the change it made is in place, then continue the work that was held.",
+      what,
   });
 }
 

@@ -181,10 +181,10 @@ describe("path 3: a waiting issue whose one event was lost", () => {
     expect(patrol(world).dispatches).toBe(1);
   });
 
-  test("an awaited issue closed unfixed is handed to a person, and nothing is started", () => {
+  test("an awaited issue closed as not planned resumes the waiter", () => {
     const pass = patrol({ ...world, extra: [closed40("not_planned")] });
-    expect(pass.dispatches).toBe(0);
-    expect(pass.ghCalls.flat().join("\n")).toContain("atomaton:unfixed=40");
+    expect(pass.dispatches).toBe(1);
+    expect(pass.ghCalls.flat().join("\n")).toContain("not completed: #40.");
   });
 
   test("the post-merge job could not post its directive: the patrol re-invokes the origin agent", () => {
@@ -247,6 +247,11 @@ describe("the patrol leaves alone", () => {
     const woken = bot(3, "<!-- atomaton:dispatch=engineer -->\nAtomaton: merged.\n<!-- atomaton:took=3 run=101 -->", 2);
     const ended = bot(4, "<!-- atomaton:ended=waiting answers=3 run=101 -->\nAtomaton: waiting.", 1);
     stays({ thread: [...parked(), woken, ended], merged: 3 });
+  });
+
+  test("a waiter handed to a person by an earlier release, when its awaited issue closed unfixed", () => {
+    const handover = bot(3, "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=40 -->\nAtomaton: yours to decide.", 2);
+    stays({ thread: [...parked(AWAITS), handover], extra: [issue40({ state: "closed", state_reason: "not_planned", closed_at: hoursAgo(3) })] });
   });
 
   test("a waiter already resumed for the closed issue", () => {
