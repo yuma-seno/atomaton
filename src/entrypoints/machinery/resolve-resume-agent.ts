@@ -20,11 +20,12 @@
  *   resolve-resume-agent.ts --number N
  */
 import { parseArgs } from "node:util";
-import { commentOn } from "../../adapters/github/comments.ts";
+import type { Fresh } from "../../adapters/github/fresh.ts";
+import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
+import { commentFromView } from "../../adapters/github/comments.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
-import { listComments } from "../../adapters/github/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -54,7 +55,7 @@ export { mostRecentAgent, mostRecentAgentOn };
  * in both.
  */
 type ResumeTarget =
-  | { readonly readable: true; readonly agent: string }
+  | { readonly readable: true; readonly view: Fresh<NodeThread>; readonly agent: string }
   | { readonly readable: false; readonly problem: string };
 
 function main(): void {
@@ -84,9 +85,8 @@ function main(): void {
     // Said on the issue, not only in the log. `!resume` produces no run when it
     // resolves to nothing, and a command that silently does nothing is
     // indistinguishable from a broken workflow.
-    commentOn(
-      repo,
-      values.number,
+    commentFromView(
+      target.view,
       withLLMContext("exclude", "Atomaton: `!resume` found no previous run on this issue to continue. Use `/<agent>` to start one."),
     );
   }
@@ -99,7 +99,8 @@ function main(): void {
 /** The read, with a failure kept as a failure rather than folded into `""`. */
 function resumeTarget(repo: string, number: string): ResumeTarget {
   try {
-    return { readable: true, agent: mostRecentAgent(listComments(repo, number), (login) => authorCanWrite(repo, login)) };
+    const view = restandThread(repo, Number(number));
+    return { readable: true, view, agent: mostRecentAgent(view.comments, (login) => authorCanWrite(repo, login)) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : error;
     return { readable: false, problem: `could not read the thread on #${number}: ${reason}` };

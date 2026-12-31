@@ -35,8 +35,10 @@
  * nothing than by posting a claim the file list never supported.
  */
 import { ghRead } from "../github/gh.ts";
-import { commentOnDetailed } from "../github/comments.ts";
-import { listComments, shapeComment } from "../github/thread.ts";
+import type { Fresh } from "../github/fresh.ts";
+import { restandThread, type NodeThread } from "../github/node-snapshot.ts";
+import { commentFromView } from "../github/comments.ts";
+import { shapeComment } from "../github/thread.ts";
 import { withLLMContext, WORKFLOW_NOTICE_TAG } from "../github/tags.ts";
 
 function log(message: string): void {
@@ -84,9 +86,10 @@ export function notifyWorkflowChanges(repo: string, prNumber: number): void {
   if (!changesWorkflows(repo, prNumber)) return;
   // `undefined` means the thread could not be read, and nothing is posted: a second copy
   // of a notice nobody can delete is the failure worth avoiding, not a missing one.
-  if (noticeAlreadyPosted(repo, prNumber) !== false) return;
+  const view = unnotified(repo, prNumber);
+  if (view === undefined) return;
 
-  const posted = commentOnDetailed(repo, prNumber, noticeBody());
+  const posted = commentFromView(view, noticeBody());
   if (!posted.ok) {
     log(`WARN could not post the workflow-change notice on #${prNumber}: ${posted.stderr || posted.stdout}`);
   }
@@ -147,11 +150,11 @@ function changesWorkflows(repo: string, prNumber: number): boolean {
  * remark has posted no notice, and reading it as one would leave the pull request that
  * changes a workflow untold (#1192).
  */
-function noticeAlreadyPosted(repo: string, prNumber: number): boolean | undefined {
+function unnotified(repo: string, prNumber: number): Fresh<NodeThread> | undefined {
   try {
-    return listComments(repo, prNumber)
-      .map(shapeComment)
-      .some((entry) => !entry.isHuman && WORKFLOW_NOTICE_TAG.hasProse(entry.body));
+    const view = restandThread(repo, prNumber);
+    const posted = view.comments.map(shapeComment).some((entry) => !entry.isHuman && WORKFLOW_NOTICE_TAG.hasProse(entry.body));
+    return posted ? undefined : view;
   } catch (error) {
     log(`WARN could not read the thread of #${prNumber}; leaving the workflow-change notice for a later entry: ${String(error)}`);
     return undefined;

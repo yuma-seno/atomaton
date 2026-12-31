@@ -18,11 +18,11 @@
  *
  * ## What it does not cover
  *
- * A caller that posts with no `--repo`, resolving the repository from the environment
- * instead, stays hand-written in its own file: one site in `request-stop.ts` deliberately
- * posts without naming one, and says so where it stands. An optional `repo` here would put
- * an argument every other caller must supply behind one every caller would have to check.
- * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be the other two: they
+ * A caller that may have no repository to name, leaving `gh` to resolve it from the
+ * environment, stays hand-written in its own file (`removed-comment.ts`, `dispatch.ts`). An
+ * optional `repo` here would put an argument every other caller must supply behind one every
+ * caller would have to check.
+ * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be two more: they
  * read the repository from `GITHUB_REPOSITORY` and pass it, because a writer that reads its
  * own write back needs a path to read (`machinery/lib/posted-comment.ts`).
  *
@@ -31,6 +31,7 @@
  * only want to post a comment were pulling that whole graph into their bundle.
  */
 import { gh, ghRead, type RunResult } from "./gh.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 
 /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
 export function commentOn(repo: string, number: number | string, body: string): boolean {
@@ -231,4 +232,30 @@ export function commentOnVerified(repo: string, number: number | string, body: s
     readOk,
     readError,
   };
+}
+
+/*
+ * The same calls for a write that is decided from a node: they take the view and write to
+ * the node that was read. The ones above stay for comments no view decides (see `fresh.ts`).
+ */
+
+export function commentFromView(view: Fresh<NodeRef>, body: string): CommentPost {
+  return commentOnDetailed(view.repo, view.number, body);
+}
+
+export function commentFromViewWithId(view: Fresh<NodeRef>, body: string): CommentPostWithId {
+  return commentOnWithIdDetailed(view.repo, view.number, body);
+}
+
+export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+  return commentOnVerified(view.repo, view.number, body);
+}
+
+export function updateCommentFromView(view: Fresh<NodeRef>, commentId: number | string, body: string): CommentPost {
+  return updateCommentDetailed(view.repo, commentId, body);
+}
+
+export function deleteCommentFromView(view: Fresh<NodeRef>, commentId: number | string): CommentPost {
+  const result = gh("api", "--method", "DELETE", `repos/${view.repo}/issues/comments/${commentId}`);
+  return { ...result, ok: result.code === 0 };
 }

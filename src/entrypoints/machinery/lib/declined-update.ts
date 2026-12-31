@@ -30,8 +30,10 @@
  * declined. The marker in the body is what the next run finds and stands down on: it
  * names the release, so a later release's decline is its own news on the same thread.
  */
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
-import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
+import { commentFromView } from "../../../adapters/github/comments.ts";
+import type { Fresh } from "../../../adapters/github/fresh.ts";
+import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
+import { shapeComment } from "../../../adapters/github/thread.ts";
 import { DECLINED_UPDATE_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { findOpenNotice } from "./notice-issue.ts";
 
@@ -101,11 +103,9 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo
   // an ask already names the thread.
   const notice = declined.source > 0 ? 0 : (findOpenNotice(repo) ?? 0);
   const target = declined.source > 0 ? declined.source : notice > 0 ? notice : declined.pr;
-  if (alreadySaid(repo, target, declined.tag)) {
-    log(`#${target} already carries the news that ${declined.tag} was declined; nothing was posted`);
-    return;
-  }
-  const said = commentOnDetailed(repo, target, declinedUpdateComment(declined.tag, declined.branch, declined.pr));
+  const view = unsaidOn(repo, target, declined.tag);
+  if (view === undefined) return;
+  const said = commentFromView(view, declinedUpdateComment(declined.tag, declined.branch, declined.pr));
   if (!said.ok) log(`WARN could not report the decline of ${declined.tag} in #${target}: ${said.stderr.trim()}`);
 }
 
@@ -119,23 +119,27 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo
  * check covers the machinery's own wrapper around a removed person's words, whose text
  * inside is theirs and not the machinery's.
  *
- * A read that fails answers "yes", which is the direction that keeps a broken read from
+ * A read that fails answers as if it had, which is the direction that keeps a broken read from
  * posting the same comment every hour — the failure this dedupe exists to prevent. The
  * cost is that the thread stays silent while the read is broken, and the WARN is what
  * says so rather than leaving it invisible.
  */
-function alreadySaid(repo: string, number: number, tag: string): boolean {
+function unsaidOn(repo: string, number: number, tag: string): Fresh<NodeThread> | undefined {
   try {
-    return listComments(repo, number).some((comment) => {
+    const view = restandThread(repo, number);
+    const said = view.comments.some((comment) => {
       const entry = shapeComment(comment);
       return !entry.isHuman && !entry.quoted && DECLINED_UPDATE_TAG.readProse(entry.body) === tag;
     });
+    if (!said) return view;
+    log(`#${number} already carries the news that ${tag} was declined; nothing was posted`);
+    return undefined;
   } catch (error) {
     log(
       `WARN could not read #${number}'s comments to check whether the decline was already reported ` +
         `(${(error as Error).message}); nothing was posted`,
     );
-    return true;
+    return undefined;
   }
 }
 

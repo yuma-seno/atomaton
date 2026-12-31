@@ -103,6 +103,8 @@
  *   update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]
  */
 import { parseArgs } from "node:util";
+import type { Fresh } from "../../adapters/github/fresh.ts";
+import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeProvenance } from "../../adapters/github/merge-execution.ts";
@@ -110,8 +112,7 @@ import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
-import { commentBodies } from "../../adapters/github/thread.ts";
+import { commentFromView, commentOnDetailed } from "../../adapters/github/comments.ts";
 import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
@@ -540,7 +541,7 @@ export function branchDisagreementComment(target: string, branch: string, openPr
  * The comment is posted once per (target, branch), not once per run (#1223): the notice
  * re-dispatches this update hourly for as long as the branch stands, and the identical
  * report on top of the first one is noise a person reads every hour until they delete
- * the branch. `alreadyReported` below reads the thread before the write.
+ * the branch. `unsaidOn` below reads the thread before the write.
  *
  * Neither is an Actions button or a scheduled run, which has no thread at all. Then the
  * WARN the caller has already logged is the whole of what this run can say, and nothing
@@ -556,27 +557,29 @@ function reportBranchDisagreement(
   const said = branchDisagreementComment(target, branch, openPr);
   const thread = source > 0 ? source : findOpenNotice(repo);
   if (thread === null || thread <= 0) return;
-  if (alreadyReported(repo, thread, said)) {
+  const unsaid = unsaidOn(repo, thread, said);
+  if (unsaid.said) {
     log(`${branch}: this stand-down is already reported on #${thread}; nothing more was posted`);
     return;
   }
-  const told = commentOnDetailed(repo, thread, said);
+  const told = unsaid.view ? commentFromView(unsaid.view, said) : commentOnDetailed(repo, thread, said);
   if (!told.ok) log(`WARN could not report the stand-down in #${thread}: ${told.stderr.trim()}`);
 }
 
 /**
  * Post `said` on `thread`, unless the identical comment is already there.
  *
- * `alreadyReported` below is the guard, and it is the same one a stand-down uses: the
+ * `unsaidOn` below is the guard, and it is the same one a stand-down uses: the
  * body is built from facts a re-dispatch keeps, so an exact match is the same report
  * arriving twice rather than a second piece of news.
  */
 function reportOnce(repo: string, thread: number, said: string): void {
-  if (alreadyReported(repo, thread, said)) {
+  const unsaid = unsaidOn(repo, thread, said);
+  if (unsaid.said) {
     log(`#${thread} already carries this report; nothing more was posted`);
     return;
   }
-  const told = commentOnDetailed(repo, thread, said);
+  const told = unsaid.view ? commentFromView(unsaid.view, said) : commentOnDetailed(repo, thread, said);
   if (!told.ok) log(`WARN could not answer in #${thread}: ${told.stderr.trim()}`);
 }
 
@@ -591,13 +594,14 @@ function reportOnce(repo: string, thread: number, said: string): void {
  * a person is worth more than the dedupe is, and the read the next hour's run makes
  * still dedupes what this one posts.
  */
-function alreadyReported(repo: string, number: number, said: string): boolean {
+function unsaidOn(repo: string, number: number, said: string): { readonly said: boolean; readonly view?: Fresh<NodeThread> } {
   try {
-    return commentBodies(repo, number).some((body) => body === said);
+    const view = restandThread(repo, number);
+    return { said: view.comments.some((comment) => (comment.body ?? "") === said), view };
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
     log(`WARN could not read #${number} to check whether the stand-down was already reported: ${why}`);
-    return false;
+    return { said: false };
   }
 }
 

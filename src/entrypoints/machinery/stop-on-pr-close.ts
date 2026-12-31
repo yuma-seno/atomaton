@@ -59,13 +59,12 @@
  */
 import { parseArgs } from "node:util";
 import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
-import { listComments } from "../../adapters/github/comment-list.ts";
-import { readNodeSnapshot } from "../../adapters/github/node-snapshot.ts";
+import type { Fresh } from "../../adapters/github/fresh.ts";
+import { restandNode, restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 import { stopAskedSinceClaim } from "../../adapters/github/thread.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/comments.ts";
 import { looksTransient } from "../../adapters/github/gh.ts";
 import { requesterLookup } from "../../adapters/github/notify.ts";
-import { standNode } from "../../domain/work/node-standing.ts";
 import { stopOnPullRequestCloseNotice } from "../../domain/work/closed-target.ts";
 import { receiptRepeatsRunReport } from "../../domain/work/stop-receipt.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -120,8 +119,8 @@ function main(): void {
   // A failed read is not "nothing is running" — the rule `guard-comment-during-run.ts`
   // follows for the same reason: the answer this could not determine must not be the one
   // that stays quiet.
-  const read = readNodeSnapshot(repo, number);
-  const standing = standNode(read, Date.now());
+  const view = restandNode(repo, number);
+  const { read, standing } = view;
   if (!read.read || standing.kind === "unreadable") {
     console.error(`::error::Could not read the thread on #${number}: ${standing.kind === "unreadable" ? standing.why : ""}`);
     process.exit(1);
@@ -168,11 +167,13 @@ function main(): void {
   const receipt = !receiptRepeatsRunReport({ actor, requester: requester(number), aRunReports: true });
   const body = stopOnPrCloseBody({ number, merged, receipt });
 
-  let posted = commentOnDetailed(repo, number, body);
+  let posted = commentFromView(view, body);
   if (!posted.ok) {
+    let again: Fresh<NodeThread>;
     let asked: boolean;
     try {
-      asked = stopAskedSinceClaim(listComments(repo, number));
+      again = restandThread(repo, number);
+      asked = stopAskedSinceClaim(again.comments);
     } catch (e) {
       console.error(`::error::Could not re-read the thread on #${number} after a failed stop post: ${(e as Error).message}`);
       process.exit(1);
@@ -183,7 +184,7 @@ function main(): void {
     }
     if (looksTransient({ code: 1, stdout: posted.stdout, stderr: posted.stderr })) {
       console.error(`::warning::the stop post failed transiently, retrying once: ${posted.stderr || posted.stdout}`);
-      posted = commentOnDetailed(repo, number, body);
+      posted = commentFromView(again, body);
     }
   }
   if (!posted.ok) {

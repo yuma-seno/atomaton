@@ -49,7 +49,6 @@ const THE_READER = "src/adapters/github/comment-list.ts";
  * things.
  */
 const NOT_A_READ: Record<string, string> = {
-  "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
   "src/adapters/github/comments.ts":
     "commentOnWithId writes a comment and returns its id, and commentOnVerified reads that one comment back -- neither lists a node's comments",
   "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",

@@ -2,8 +2,9 @@
  * definition-diff-comments.ts — the rest of a definitions' diff, as comments on the update
  * pull request.
  */
-import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/comments.ts";
-import { listComments, type Comment } from "../../../adapters/github/comment-list.ts";
+import { commentFromView, updateCommentFromView } from "../../../adapters/github/comments.ts";
+import type { Fresh } from "../../../adapters/github/fresh.ts";
+import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
 import { DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
 import { actorOfUserType } from "../../../adapters/github/actor.ts";
 import { fencedDiff } from "./definition-diff.ts";
@@ -29,21 +30,22 @@ export function postDiffComments(
   parts: readonly string[],
   log: (line: string) => void,
 ): boolean {
-  let existing: Comment[];
+  let view: Fresh<NodeThread>;
   try {
-    existing = listComments(repo, pr);
+    view = restandThread(repo, pr);
   } catch (error) {
     // Posting without knowing what is there could repeat every part.
     log(`WARN could not read the comments on #${pr}: ${(error as Error).message}`);
     return false;
   }
+  const existing = view.comments;
   let confirmed = true;
   for (const comment of existing) {
     const number = DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "");
     if (number === undefined || number <= parts.length || actorOfUserType(comment.user?.type) === "person") continue;
     const body = retired(number);
     if (comment.body?.trimEnd() === body) continue;
-    const rewritten = updateCommentDetailed(repo, comment.id, body);
+    const rewritten = updateCommentFromView(view, comment.id, body);
     if (!rewritten.ok) {
       log(`WARN could not retire part ${number} of the definitions' diff on #${pr}: ${rewritten.stderr.trim()}`);
       confirmed = false;
@@ -58,7 +60,7 @@ export function postDiffComments(
         actorOfUserType(comment.user?.type) !== "person" &&
         DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "") === number,
     );
-    const posted = stale ? updateCommentDetailed(repo, stale.id, body) : commentOnDetailed(repo, pr, body);
+    const posted = stale ? updateCommentFromView(view, stale.id, body) : commentFromView(view, body);
     if (!posted.ok) {
       log(`WARN could not post part ${number} of the definitions' diff on #${pr}: ${posted.stderr.trim()}`);
       return false;

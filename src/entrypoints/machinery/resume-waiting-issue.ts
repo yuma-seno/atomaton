@@ -29,7 +29,7 @@
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
 import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentFromView, commentOn } from "../../adapters/github/comments.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
@@ -42,6 +42,7 @@ import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandThread, restandWear } from "../../adapters/github/node-snapshot.ts";
 
 export interface ResumeWaitingIssueArgs {
   number: string | number;
@@ -86,11 +87,12 @@ export function settleWaiter(
     const text =
       `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +
       `as ${reason}, not completed. Nothing will resume this issue: it is yours to decide what happens next.`;
-    const answers = openClaimOn(repo, waiting)?.ask ?? 0;
+    const view = restandThread(repo, waiting);
+    const answers = openClaimOn(repo, waiting, () => view.comments)?.ask ?? 0;
     // Not through `turnCommentBody`, which strips every tag from the body it is given.
     const header = turnHeader({ ended: "done", audience: "person", answers });
-    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return "failed";
-    applyTurnLabels("with-person", repo, String(waiting));
+    if (!commentFromView(view, [...header, UNFIXED_TAG.write(closed), text].join("\n")).ok) return "failed";
+    applyTurnLabels("with-person", restandWear(repo, waiting));
     console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
     return "handed-over";
   }
