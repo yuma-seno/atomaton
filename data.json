@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T16:39:28.538Z",
+  "generatedAt": "2026-12-31T16:40:47.848Z",
   "fullReadAt": "2026-12-31T16:15:34.288Z",
-  "runNumber": "5001",
+  "runNumber": "5002",
   "truncated": [],
   "issues": [
     {
@@ -265,8 +265,33 @@
         "login": "yuma-seno",
         "at": "2026-12-31T07:46:41Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
+        {
+          "number": 2505,
+          "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2505",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T16:40:05Z",
+          "prs": []
+        },
         {
           "number": 2504,
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
@@ -289,30 +314,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-31T10:26:00Z",
-          "prs": []
-        },
-        {
-          "number": 2505,
-          "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2505",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T07:54:50Z",
           "prs": []
         },
         {
@@ -491,7 +492,7 @@
         "done": 3,
         "total": 6
       },
-      "updatedAt": "2026-12-31T16:38:21Z",
+      "updatedAt": "2026-12-31T16:40:18Z",
       "prs": []
     },
     {
@@ -28878,6 +28879,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2531,
+      "title": "release: v0.45.55",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2531",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-31T16:40:33Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2491,
       "title": "Take Atomaton v0.45.54 onto this tree",
