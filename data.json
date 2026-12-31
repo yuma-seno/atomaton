@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T10:14:39.466Z",
+  "generatedAt": "2026-12-31T10:20:42.139Z",
   "fullReadAt": "2026-12-31T10:14:39.466Z",
+  "runNumber": "4950",
   "truncated": [],
   "issues": [
     {
@@ -288,58 +289,8 @@
         "login": "yuma-seno",
         "at": "2026-12-31T07:46:41Z"
       },
-      "agent": "atomaton",
       "parent": null,
       "children": [
-        {
-          "number": 2499,
-          "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2499",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T10:15:35Z",
-          "prs": [
-            {
-              "number": 2507,
-              "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2507",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-31T10:13:47Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2499
-              ]
-            }
-          ]
-        },
         {
           "number": 2505,
           "title": "準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす",
@@ -437,6 +388,54 @@
           "prs": []
         },
         {
+          "number": 2499,
+          "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2499",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T10:20:39Z",
+          "prs": [
+            {
+              "number": 2507,
+              "title": "鍵を持つ bun の起動で、PR の木の bunfig.toml と .env を読ませない",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2507",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-31T10:13:47Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2499
+              ]
+            }
+          ]
+        },
+        {
           "number": 2500,
           "title": "使い回しのセルフホスト runner では、ジョブを止める",
           "url": "https://github.com/yuma-seno/atomaton/issues/2500",
@@ -486,10 +485,10 @@
         }
       ],
       "progress": {
-        "done": 1,
+        "done": 2,
         "total": 6
       },
-      "updatedAt": "2026-12-31T09:31:12Z",
+      "updatedAt": "2026-12-31T10:19:47Z",
       "prs": []
     },
     {
