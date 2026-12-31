@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T02:01:43.162Z",
+  "generatedAt": "2026-12-31T02:04:29.625Z",
   "fullReadAt": "2026-12-31T01:12:34.522Z",
   "runNumber": "4888",
   "truncated": [],
@@ -1141,11 +1141,13 @@
               "title": "停止が残る子は、開き直す前に断る (#2441)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2486",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-31T01:43:09Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-31T02:04:17Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1435,7 +1437,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-31T02:01:08Z",
+                  "updatedAt": "2026-12-31T02:04:01Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
