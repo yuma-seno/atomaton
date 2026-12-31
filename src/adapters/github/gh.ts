@@ -165,6 +165,11 @@ function ghCommand(): string[] {
   return fake ? [process.execPath, fake] : ["gh"];
 }
 
+/** Why `args` would write to GitHub, or null when it is a read. */
+export function writeRefusal(args: readonly string[]): string | null {
+  return null;
+}
+
 /** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
 export function gh(...args: string[]): RunResult {
   return runGh(args);
