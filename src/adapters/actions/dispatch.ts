@@ -959,7 +959,7 @@ function takeDownDeadCommand(d: RunnerDispatch, ask: number): void {
  * for, and the next reader would see a node with an agent working on it and nothing
  * that asked for one. So it stands down, `unconfirmed`, and the target is told.
  *
- * Returns the refusal, or `undefined` when the dispatch may proceed.
+ * Returns the refusal, or the view the dispatch goes by when it may proceed.
  */
 function refuseOutstandingRequest(
   d: RunnerDispatch,
@@ -1240,7 +1240,7 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
  * becomes visible is a read that cannot be trusted, and the answer is the one this
  * module gives every untrusted read: stand down, quietly.
  *
- * Returns the refusal, or `undefined` when the dispatch may proceed.
+ * Returns the refusal, or the view the dispatch goes by when it may proceed.
  */
 function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "unidentified" | Fresh<NodeRef> {
   return claim.kind === "comment" ? verifyCommentClaim(d, claim.id) : verifyBodyClaim(d, claim);
@@ -1336,6 +1336,7 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string
   } catch (e) {
     return refuseUnidentified(
       d,
+      undefined,
       `the thread on #${d.number} could not be read, so whether its body still asks for \`${claim.agent}\` could not be established (${(e as Error).message})`,
     );
   }
@@ -1351,6 +1352,7 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string
   if (newest === undefined || newest.agent !== claim.agent) {
     return refuseUnidentified(
       d,
+      read,
       newest === undefined
         ? `#${d.number} stands behind no request for any agent, so the \`/${claim.agent}\` line this dispatch was answering is spent — served by a dispatch before this one — or gone from the body`
         : `#${d.number}'s body asks for \`${newest.agent}\` now, not the \`${claim.agent}\` this dispatch was answering`,
@@ -1360,6 +1362,7 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string
   if (read.hold.kind === "unreadable") {
     return refuseUnidentified(
       d,
+      read,
       `where the turn on #${d.number} sits could not be read, so ${d.agent} was not started`,
     );
   }
@@ -1378,7 +1381,7 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string
  * notice is the only place a person can learn that the reviewer a pull request's body
  * named was never started.
  */
-function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
+function refuseUnidentified(d: RunnerDispatch, seen: Fresh<NodeRef> | undefined, why: string): "unidentified" {
   const log = d.log ?? ((message: string) => console.error(message));
   log(`${d.context}: ${why}; ${d.agent} was not started`);
   const body = [
@@ -1391,9 +1394,11 @@ function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
       why,
     }),
   ].join("\n");
-  const { code, stderr, stdout } = gh(
-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-  );
+  // No view where the thread read itself failed: then this only reports that failure.
+  const { code, stderr, stdout } =
+    seen === undefined
+      ? gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body)
+      : postRefusal(seen, d, body);
   if (code !== 0) {
     log(`${d.context}: could not post the unidentified-request notice on #${d.number}: ${stderr || stdout}`);
   }
