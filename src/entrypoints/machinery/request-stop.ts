@@ -105,9 +105,8 @@ import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
-import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
-import type { Comment } from "../../adapters/github/comment-list.ts";
-import { rememberingRuns, type LiveRun, restandWear } from "../../adapters/github/node-snapshot.ts";
+import { openClaimOn } from "../../adapters/github/thread.ts";
+import { rememberingRuns, restandThread, restandWear, type LiveRun, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
@@ -117,7 +116,9 @@ import { handbackStands } from "../../domain/work/handback.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentFromView, commentOn } from "../../adapters/github/comments.ts";
+import type { Fresh } from "../../adapters/github/fresh.ts";
+import { cancelRunFromView } from "../../adapters/github/node-writes.ts";
 import { requestStopAcross } from "../../adapters/github/work-tree.ts";
 import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -127,7 +128,7 @@ import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts"
 import { defineScript } from "./lib/script-ref.ts";
 import { doneBody, gateEntries } from "../../adapters/github/launch-gate-thread.ts";
 import { gateStanding, stoppedLaunchDone } from "../../domain/work/launch-gate.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { restandThreadStanding } from "./lib/thread-standing.ts";
 
 export interface RequestStopArgs {
   number: string | number;
@@ -486,6 +487,11 @@ export function stopCommentKeptNotice(commenter: string): string {
  * because the named node is read before the stop writes anything on it.
  */
 interface Waits {
+  /**
+   * The thread these were read from, absent when it could not be listed (and then none of
+   * them is set). Read before this script writes: a later read would see its own receipt.
+   */
+  view: Fresh<NodeThread> | undefined;
   park: { ask: number; run: number } | undefined;
   parkedAgent: string;
   stranded: WrappedUpHandover | undefined;
@@ -501,8 +507,8 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // failed read must not lose the rest of the stop. `parkExit` decides whether an ending
   // applies at all.
   // One listing answers every question below, all asked before anything is written.
-  let listed: Comment[] | undefined;
-  const list = () => (listed ??= listComments(repo, number));
+  let view: Fresh<NodeThread> | undefined;
+  const list = () => (view ??= restandThread(repo, number)).comments;
   let park: { ask: number; run: number } | undefined;
   let claim: ReturnType<typeof openClaimOn> = undefined;
   try {
@@ -553,7 +559,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
       ? undefined
       : { ask: claim.ask, run: claim.run, agent: mostRecentAgentOn(repo, number, list) };
 
-  return { park, parkedAgent, stranded, waiting, claim: dead };
+  return { view, park, parkedAgent, stranded, waiting, claim: dead };
 }
 
 /**
@@ -574,18 +580,20 @@ function releaseNode(
   /** Whether this stop has already left its tag on the node. */
   told: boolean,
 ): boolean {
-  const { park, parkedAgent, stranded, waiting, claim } = waits;
+  const { view, park, parkedAgent, stranded, waiting, claim } = waits;
   let ok = true;
 
   // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
   // launch waiting for CI is released here whatever the branches below
   // find. Each is best-effort and named in the follow-up receipt only when it happened.
   const released: string[] = [];
+  let launch: Fresh<NodeThread> | undefined;
   try {
-    const done = stoppedLaunchDone(gateStanding(gateEntries(listComments(repo, number))));
+    launch = restandThread(repo, number);
+    const done = stoppedLaunchDone(gateStanding(gateEntries(launch.comments)));
     if (done !== undefined) {
       const text = "A person stopped this node, so the launch waiting for CI was dropped: no child starts and no agent restarts on its result.";
-      if (commentOn(repo, number, doneBody(done, text))) released.push("the launch waiting for CI");
+      if (commentFromView(launch, doneBody(done, text)).ok) released.push("the launch waiting for CI");
       else {
         console.error(`::error::could not settle the pending launch record on #${number}`);
         ok = false;
@@ -602,7 +610,7 @@ function releaseNode(
   // goes on — the node the park held is now the person's. When the node closed
   // meanwhile, `applyTurnLabels` takes both off instead (#352). Verified like every
   // label write (#1125): a move that does not land fails this run.
-  if (park !== undefined) {
+  if (park !== undefined && view !== undefined) {
     // ## The deliberate exception to the shared handover judgment (#998)
     //
     // The park exit does NOT pass `handbackStands`. A person's `/stop` is what the
@@ -612,12 +620,7 @@ function releaseNode(
     // stale dispatch marker out-prioritize the person's stop, which is backwards. The
     // call site is where the exception is pinned, and the test that fixes it is the
     // one with a newer dispatch marker on the thread.
-    //
-    // No `--repo`, and not through `commentOn`: the repository here comes from the
-    // environment `gh` resolves it from, which is the argv this call has always run with.
-    // See `adapters/github/comments.ts` for why that is left alone rather than given an
-    // optional repo.
-    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park, parkedAgent));
+    const ending = commentFromView(view, parkEndedNotice(park, parkedAgent));
     if (ending.code !== 0) {
       // The ending IS the park's exit: without it the thread still reads parked, and the
       // labels are left where they are because moving them would say the turn is the
@@ -647,16 +650,17 @@ function releaseNode(
     // against run 0) is the check that can catch the window, and a newer event is
     // what the newest-event rule catches. A stand-down posts no notice and moves no
     // labels — the newer flow will speak for the node.
+    // Read at the judgment (#1066): the ask was found stranded on an earlier read,
+    // and a run that claimed it in the window makes "no run ever took it" false.
+    const judged = restandThreadStanding({ repo, number });
     const verdict = handbackStands({
-      // Read at the judgment (#1066): the ask was found stranded on an earlier read,
-      // and a run that claimed it in the window makes "no run ever took it" false.
-      standing: threadStandingOn({ repo, number }),
+      standing: judged.standing,
       // Nothing machinery-side stands behind the head's checks for a stranded ask.
       checksScope: "none",
       anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
     });
     if (verdict.stands) {
-      const record = gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
+      const record = commentFromView(judged, strandedAskNotice(stranded));
       if (record.code !== 0) {
         // Same rule as the park's ending: the record is the write that hands the node
         // back, and labels moved over a record that never landed would leave the guard
@@ -672,7 +676,7 @@ function releaseNode(
         // ask already settled. A queued run runs no step, which is why nothing inside it
         // could have closed the ask.
         for (const id of liveRunIdsFor(liveRuns(), number, askingRunId())) {
-          const cancel = gh("run", "cancel", String(id), "--repo", repo);
+          const cancel = cancelRunFromView(judged, id);
           if (cancel.code !== 0) console.error(`::warning::could not cancel run ${id} for #${number}: ${cancel.stderr || cancel.stdout}`);
         }
       }
@@ -683,8 +687,8 @@ function releaseNode(
 
   // The request, withdrawn last: the park's ending and the stranded record above are judged
   // against the newest comment of the thread, and this one is newer than both.
-  if (waiting !== undefined) {
-    const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
+  if (waiting !== undefined && view !== undefined) {
+    const withdrawn = commentFromView(view, withdrawalNotice(waiting.ask));
     if (withdrawn.code !== 0) {
       console.error(
         `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
@@ -694,9 +698,9 @@ function releaseNode(
   }
 
   // A run that is still going ends its own turn, and needs no stop written for it.
-  if (claim !== undefined && !told) {
+  if (claim !== undefined && !told && view !== undefined) {
     try {
-      if (liveRun([claim.run]) === undefined && !commentOn(repo, number, deadClaimNotice(claim, claim.agent))) {
+      if (liveRun([claim.run]) === undefined && !commentFromView(view, deadClaimNotice(claim, claim.agent)).ok) {
         console.error(`::error::could not leave the stop on #${number}, so the patrol may start its work again`);
         ok = false;
       }
@@ -707,7 +711,7 @@ function releaseNode(
   }
 
   // The park and the stranded ask carry their own ending comment, which is their receipt.
-  if (released.length > 0) commentOn(repo, number, stopReleasedNotice(released));
+  if (released.length > 0 && launch !== undefined) commentFromView(launch, stopReleasedNotice(released));
 
   return ok;
 }

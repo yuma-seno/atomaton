@@ -49,6 +49,7 @@
  * call, and they are still a list — `pulls/<n>/comments`, paged — read in one place for a
  * reviewer and in another for the model's context, with a different projection at each.
  */
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { ghRead, type RunResult } from "./gh.ts";
 
 /**
@@ -247,4 +248,13 @@ export function readPullRequestDiff(repo: string, number: number): PullRequestDi
   );
   if (files.code !== 0) return { known: false, why: whyNot(filesWhat, files) };
   return { known: true, diff: diffFromFiles(files.stdout) };
+}
+
+/** `readPullRequest`, as a view a write may be decided from. */
+export function restandPullRequest<T>(
+  repo: string,
+  number: number,
+  fields: PullRequestFields,
+): Fresh<NodeRef & { readonly read: PullRequestRead<T> }> {
+  return { repo, number: String(number), read: readPullRequest<T>(repo, number, fields), fresh: true };
 }
