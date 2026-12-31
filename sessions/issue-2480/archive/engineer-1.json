@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2480: 段 3-4: 古い判定を消す（handbackStands・ENDED_TAG の外向けの読み手・保留の畳み込み）\n**Labels:** atomaton/in-progress, atomaton/sub-issue\n**Sub-issue of:** #2475\n\n#2475 の 4 つの子の最後です。3-1（終わりの印）、3-2（起動の場所）、3-3（書き込み直前の組み立て直し）がマージされてから着手します。\n\n## やること\n- 段 3 に持ち越した `handbackStands` を片付ける。`a6683c54e` では試験以外の呼び手が 11 か所ある。\n- `ENDED_TAG` の外向けの読み手、`holdHealed`・`verdictHold`・park の畳み込みのうち、呼び手がなくなるものを消す。\n- #2461 の本文の「残した判定」のほかの行は、オーナーが例外として認めたもの（#2471）。回数を増やさず移せる行があれば移し、なければ残す。\n\n## 3-1（PR #2482）から残ったこと\n- `src/adapters/github/thread.ts` の `isResultComment` の import が使われていないので消す。\n- 親の受け入れ条件の表には、次の 2 点も書く。2 つの場面で API の呼び出しが +1 と +2 になったこと（合計は減少。内訳は #2482 の本文）。`create_pr` の PR がマージされずに閉じられて Issue が開いたままだと、番を判定するたびにつながりを読むこと（回数は未測定）。\n\n## 3-2（PR #2485・#2490）から残ったこと\n親の受け入れ条件 2 の表に、レビューで受け入れ済みの次の 3 点も書く。\n- 本文の依頼が同時に 2 度起動された場合は防げない。\n- claim の経路で印の投稿に失敗すると、run は起動するが記録が残らない。\n- 起動の再試行で、応答が失われた後にはっきり拒否されると、失敗の通知はその場では出ない（依頼は巡回が拾う）。\n\n## 守ること\n- 回数の条件は緩めない（2026-12-26 のオーナー決定）。`handbackStands` を移すと回数が増える箇所があれば、残す理由と回数を PR 本文に書く。\n- 回数は #2461 の本文の数え方で、着手時の base との前後を PR 本文に書く。\n- `.github/atomaton/records/thread-read-inventory.md` に削除済みの名前が残っていれば直す（#2471 の本文で指摘）。\n\n## 受け入れ条件\n1. `legacyTarget` と、呼び手のなくなった古い判定が消えている。\n2. `handbackStands` が消えているか、残す箇所ごとに理由と回数が PR 本文にある。\n3. 親 #2475 の受け入れ条件 1〜7 を、このブランチの head で 1 つずつ確かめた表が PR 本文にある（満たさないものはそう書く）。\n4. run ごとの API の回数が増えていない。\n5. `bun run lint` と `bun run test` が通る。\n\n## 閉じる条件\nこの Issue の PR が親のブランチ（`atomaton/issue-2475`）にマージされ、その head で 1〜5 が満たされ CI が緑であること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2480",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T17:26:29Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n段 3-3（#2479）が `atomaton/issue-2475` にマージされて完了しました。段 3-4（#2480）を進めてください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8265275286,
+        "author": "yuma-seno",
+        "created_at": "2026-12-31T20:58:07Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "3-4 は PR 1 本で終わる大きさなので、engineer に渡します。現在の起点は `atomaton/issue-2475` の `257a094a0` で、`handbackStands` の呼び手はまだ残っています。\n\n3-3（#2479）を閉じたときに親 #2475 の agent が起動しなかった件は、[その報告](https://github.com/yuma-seno/atomaton/issues/2479#issuecomment-8265255825)の時点で原因が確かめられていません。#2480 を閉じても親が動かなければ、#2475 に `/atomaton` とコメントしてください。\n\n/engineer\n#2480 を実装し、`atomaton/issue-2475` 向けの PR を reviewer 指定で開いてください。「やること」「守ること」「受け入れ条件」「閉じる条件」は Issue 本文のとおりです。\n\n<details><summary>着手の前提（起点、呼び手の場所、読むもの、検証）</summary>\n\n- API の回数の「前」は `257a094a0` で測ります。数え方は #2461 の本文に従います。\n- `handbackStands` の定義は `src/domain/work/handback.ts` です。呼び手があると確認できたのは `src/entrypoints/machinery/` の次のファイルです: `request-stop`、`post-result-comment`、`manage-turn-labels`、`validate-pull-request`、`patrol-turns`、`expire-checks-wait`、`dispatch-agent`、`notify-limit-reached`、`reconcile-run-ending`、`report-cancelled-run`。検索結果は途中で打ち切られたので、自分で数え直してください。\n- 親の受け入れ条件 1〜7 は #2475 の本文にあります。表に書き足す項目は、#2480 本文の 3-1 と 3-2 の節にあります。\n- 3-3 で認めた例外と対象外は #2541 の本文と、そこから参照される #2535・#2539 の本文にあります。親の条件を判定するときに読んでください。\n- 条件を満たさないものや確かめられないものは、表にそう書いてください。\n- 検証は `bun run lint` と `bun run test` です。\n\n</details>\n\n---\n_Tokens: 300956 total (297567 prompt + 3389 completion, 273633 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/53037239305) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8265400635,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T21:04:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "b157c9ab3a7166e655e735439a283550e6a72e7e1915de0e5994468a2a6e76ee",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
