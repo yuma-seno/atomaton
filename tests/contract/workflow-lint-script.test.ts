@@ -99,6 +99,18 @@ describe("lint-workflows.sh", () => {
     }
   });
 
+  test("ignores a job's `cache-mode` and no other unknown key", () => {
+    expect(lint().status).toBe(0);
+    const unknown = (key: string, section: string) => `unexpected key "${key}" for "${section}" section. expected one of "env"`;
+    for (const { args } of calls()) {
+      const ignored = args.flatMap((arg, at) => (arg === "-ignore" ? [new RegExp(args[at + 1] ?? "")] : []));
+      const isIgnored = (message: string) => ignored.some((pattern) => pattern.test(message));
+      expect(isIgnored(unknown("cache-mode", "job"))).toBe(true);
+      expect(isIgnored(unknown("cache-mod", "job"))).toBe(false);
+      expect(isIgnored(unknown("cache-mode", "workflow"))).toBe(false);
+    }
+  });
+
   test("fails when the fixture is rejected for any other reason", () => {
     expect(lint("could not read the file").status).not.toBe(0);
   });
