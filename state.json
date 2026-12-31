@@ -53250,7 +53250,10 @@
       "readAt": "2026-12-31T21:36:56.938Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T21:43:44Z"
+      },
       "number": 2540,
       "title": "docs: セキュリティの説明を PR のコードを分ける守りに合わせる (#2504)",
       "state": "OPEN",
