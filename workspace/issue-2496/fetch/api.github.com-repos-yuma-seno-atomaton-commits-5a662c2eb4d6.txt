@@ -1,0 +1,376 @@
+[
+  {
+    "sha": "ea41732e3653912c63dd93a02e667e027281a8a0",
+    "node_id": "C_kwDOUudl8toAKGVhNDE3MzJlMzY1MzkxMmM2M2RkOTNhMDJlNjY3ZTAyNzI4MWE4YTA",
+    "commit": {
+      "author": {
+        "name": "GitHub Actions",
+        "email": "action@github.com",
+        "date": "2026-12-17T12:47:45Z"
+      },
+      "committer": {
+        "name": "GitHub Actions",
+        "email": "action@github.com",
+        "date": "2026-12-17T12:47:45Z"
+      },
+      "message": "models.yaml に選択を一本化し、定義 md から provider/model/vision/tier などの欄を削除する\n\n選択を 1 か所（利用者ファイル）に置くことで、定義とプロバイダ設定の二重管理をなくす。tier 方式と ATOMA_PROVIDER は廃止。",
+      "tree": {
+        "sha": "c48a36fb56be5b46cb41b496a57dcbb0144ac561",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/c48a36fb56be5b46cb41b496a57dcbb0144ac561"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/ea41732e3653912c63dd93a02e667e027281a8a0",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ea41732e3653912c63dd93a02e667e027281a8a0",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/ea41732e3653912c63dd93a02e667e027281a8a0",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ea41732e3653912c63dd93a02e667e027281a8a0/comments",
+    "author": {
+      "login": "actions-user",
+      "id": 65916846,
+      "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+      "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/actions-user",
+      "html_url": "https://github.com/actions-user",
+      "followers_url": "https://api.github.com/users/actions-user/followers",
+      "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+      "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+      "organizations_url": "https://api.github.com/users/actions-user/orgs",
+      "repos_url": "https://api.github.com/users/actions-user/repos",
+      "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/actions-user/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "actions-user",
+      "id": 65916846,
+      "node_id": "MDQ6VXNlcjY1OTE2ODQ2",
+      "avatar_url": "https://avatars.githubusercontent.com/u/65916846?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/actions-user",
+      "html_url": "https://github.com/actions-user",
+      "followers_url": "https://api.github.com/users/actions-user/followers",
+      "following_url": "https://api.github.com/users/actions-user/following{/other_user}",
+      "gists_url": "https://api.github.com/users/actions-user/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/actions-user/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/actions-user/subscriptions",
+      "organizations_url": "https://api.github.com/users/actions-user/orgs",
+      "repos_url": "https://api.github.com/users/actions-user/repos",
+      "events_url": "https://api.github.com/users/actions-user/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/actions-user/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "dc107dc1dddf4530aff8e0a4a03a374ef1751d2e",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/dc107dc1dddf4530aff8e0a4a03a374ef1751d2e",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/dc107dc1dddf4530aff8e0a4a03a374ef1751d2e"
+      }
+    ]
+  },
+  {
+    "sha": "453bc1b2eb7be06d174ab00852e5693d42d0b82a",
+    "node_id": "C_kwDOUudl8toAKDQ1M2JjMWIyZWI3YmUwNmQxNzRhYjAwODUyZTU2OTNkNDJkMGI4MmE",
+    "commit": {
+      "author": {
+        "name": "yuma-seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-15T09:27:30Z"
+      },
+      "committer": {
+        "name": "yuma-seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-15T09:27:30Z"
+      },
+      "message": "chore: switch atomaton agents and delegates to claude-code",
+      "tree": {
+        "sha": "ae90d1ee48883e9d8a6449fdc8fe142b9b67369f",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/ae90d1ee48883e9d8a6449fdc8fe142b9b67369f"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/453bc1b2eb7be06d174ab00852e5693d42d0b82a",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/453bc1b2eb7be06d174ab00852e5693d42d0b82a",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/453bc1b2eb7be06d174ab00852e5693d42d0b82a",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/453bc1b2eb7be06d174ab00852e5693d42d0b82a/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "5dc1ba768edeaed9ee4d40c6c5cc4d12638bfbb5",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5dc1ba768edeaed9ee4d40c6c5cc4d12638bfbb5",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/5dc1ba768edeaed9ee4d40c6c5cc4d12638bfbb5"
+      }
+    ]
+  },
+  {
+    "sha": "b5dd00f977f9647bdf1e25aec3dd06e941cef5b2",
+    "node_id": "C_kwDOUudl8toAKGI1ZGQwMGY5NzdmOTY0N2JkZjFlMjVhZWMzZGQwNmU5NDFjZWY1YjI",
+    "commit": {
+      "author": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-08T13:08:07Z"
+      },
+      "committer": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-08T13:08:07Z"
+      },
+      "message": "Take Atomaton v0.36.4 onto this tree\n\nApplied by the update machinery from v0.36.3. Nothing here collided.",
+      "tree": {
+        "sha": "055b2fd89e85f946ce02553ccc8710009aa65c8f",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/055b2fd89e85f946ce02553ccc8710009aa65c8f"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/b5dd00f977f9647bdf1e25aec3dd06e941cef5b2",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b5dd00f977f9647bdf1e25aec3dd06e941cef5b2",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/b5dd00f977f9647bdf1e25aec3dd06e941cef5b2",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b5dd00f977f9647bdf1e25aec3dd06e941cef5b2/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "38c79aaefd2128ed465b3c5c06044d18f0af0f29",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/38c79aaefd2128ed465b3c5c06044d18f0af0f29",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/38c79aaefd2128ed465b3c5c06044d18f0af0f29"
+      }
+    ]
+  },
+  {
+    "sha": "90a32380ef79ceb33937cb51eae1c5c23c7276e3",
+    "node_id": "C_kwDOUudl8toAKDkwYTMyMzgwZWY3OWNlYjMzOTM3Y2I1MWVhZTFjNWMyM2M3Mjc2ZTM",
+    "commit": {
+      "author": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-11-30T15:36:24Z"
+      },
+      "committer": {
+        "name": "atomaton-engineer",
+        "email": "atomaton-engineer@users.noreply.github.com",
+        "date": "2026-11-30T15:36:24Z"
+      },
+      "message": "Build: rename the source tree's snake_case files to kebab-case\n\nThe source tree carried two filename styles: `entrypoints/machinery/`,\n`tools/hooks/` and `tools/lib/` were snake_case, while `machinery/lib/`,\n`domain/`, `shared/`, `adapters/` and `workflows/actions/` were kebab. The\nnewer trees are the kebab ones, so kebab is where the convention is already\nheading; turning the ~260 kebab files the other way would move against it.\n\n139 files move, and nothing else about them changes. Every edited line is an\nimport specifier, a path or a header comment, plus three test scanners\nwidened to recognise a hyphen in a filename. An `_` in a log prefix, a\nsession label, a hook's own output string or a YAML key is not a filename and\nis left alone -- `shell_guard:` still reads the same at runtime, which is why\nthe tests asserting on that text did not move.\n\nReferences follow in src, tests, docs and CONTRIBUTING.md, and in the five\nhand-written `.github/` files that name a `src/` or `dist/` path: the release\nbutton runs three of these scripts from this checkout, and this repository's\nown `checks` command names a fourth. Left stale, those would break the\nRelease button and this repository's own pull-request check while CI stayed\ngreen -- the failure `.github/atomaton/config.yaml` describes in the comment\ndirectly above that command.\n\nThe release artifacts keep the old names on purpose.\n`.github/atomaton-runtime/**`, `.github/workflows/atomaton-*.yml` and\n`.github/atomaton-release.json` are the last release and change when a\nrelease ships, not when a pull request merges. `deployed-config.test.ts`\nstill reads `.github/atomaton-runtime/scripts/validate_deliverable.ts` by its\ndeployed name for the same reason: the lag between this tree and the release\nis the subject of that test.\n\nConflict in `tests/contract/config-contract.test.ts` resolved as the parent\nbranch's version (#749's `AtomatonConfig` and `knownConfigKeys`) with this\nrename applied to the two script names it quotes.",
+      "tree": {
+        "sha": "f9591dacdd32f8df0947c8856873eab20b2cbdc2",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/f9591dacdd32f8df0947c8856873eab20b2cbdc2"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/90a32380ef79ceb33937cb51eae1c5c23c7276e3",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/90a32380ef79ceb33937cb51eae1c5c23c7276e3",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/90a32380ef79ceb33937cb51eae1c5c23c7276e3",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/90a32380ef79ceb33937cb51eae1c5c23c7276e3/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "bb683fb0f209c360c5bf8b90f29d24ea62ff1308",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bb683fb0f209c360c5bf8b90f29d24ea62ff1308",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/bb683fb0f209c360c5bf8b90f29d24ea62ff1308"
+      }
+    ]
+  },
+  {
+    "sha": "3adc6e788661ebb8c1037b6e1873918974b6fe65",
+    "node_id": "C_kwDOUudl8toAKDNhZGM2ZTc4ODY2MWViYjhjMTAzN2I2ZTE4NzM5MTg5NzRiNmZlNjU",
+    "commit": {
+      "author": {
+        "name": "atomaton-self-deploy",
+        "email": "atomaton-self-deploy@users.noreply.github.com",
+        "date": "2026-10-25T00:07:07Z"
+      },
+      "committer": {
+        "name": "atomaton-self-deploy",
+        "email": "atomaton-self-deploy@users.noreply.github.com",
+        "date": "2026-10-25T00:07:07Z"
+      },
+      "message": "deploy: apply v0.21.43 to .github/\n\nPrepared by self/workflows/atomaton-self-deploy.yml, dispatched by yuma-seno.\n\n.github/ was deleted and rebuilt from v0.21.43 with self/ copied over it,\nso a file the release no longer contains is gone rather than orphaned.",
+      "tree": {
+        "sha": "8ed37d1a779f2d561e35c6bfc07afcdb761373f6",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/8ed37d1a779f2d561e35c6bfc07afcdb761373f6"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/3adc6e788661ebb8c1037b6e1873918974b6fe65",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/3adc6e788661ebb8c1037b6e1873918974b6fe65",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/3adc6e788661ebb8c1037b6e1873918974b6fe65",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/3adc6e788661ebb8c1037b6e1873918974b6fe65/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "e8bb39e5d32bdbb2842507030b47326417023651",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/e8bb39e5d32bdbb2842507030b47326417023651",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/e8bb39e5d32bdbb2842507030b47326417023651"
+      }
+    ]
+  },
+  {
+    "sha": "5977c4d0f10ac6acc0d0d251570c2a68915faf48",
+    "node_id": "C_kwDOUudl8toAKDU5NzdjNGQwZjEwYWM2YWNjMGQwZDI1MTU3MGMyYTY4OTE1ZmFmNDg",
+    "commit": {
+      "author": {
+        "name": "atomaton-self-deploy",
+        "email": "atomaton-self-deploy@users.noreply.github.com",
+        "date": "2026-10-13T17:28:13Z"
+      },
+      "committer": {
+        "name": "atomaton-self-deploy",
+        "email": "atomaton-self-deploy@users.noreply.github.com",
+        "date": "2026-10-13T17:28:13Z"
+      },
+      "message": "deploy: apply v0.21.5 to .github/\n\nPrepared by self/workflows/atomaton-self-deploy.yml, dispatched by yuma-seno.\n\n.github/ was deleted and rebuilt from v0.21.5 with self/ copied over it,\nso a file the release no longer contains is gone rather than orphaned.",
+      "tree": {
+        "sha": "096172fe6b6db56ac0ab7fa7c231b6be18aadaec",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/096172fe6b6db56ac0ab7fa7c231b6be18aadaec"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/5977c4d0f10ac6acc0d0d251570c2a68915faf48",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5977c4d0f10ac6acc0d0d251570c2a68915faf48",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/5977c4d0f10ac6acc0d0d251570c2a68915faf48",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/5977c4d0f10ac6acc0d0d251570c2a68915faf48/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "b104fcb5e32cfe8a1648d970b9bce251ee33b114",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b104fcb5e32cfe8a1648d970b9bce251ee33b114",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/b104fcb5e32cfe8a1648d970b9bce251ee33b114"
+      }
+    ]
+  },
+  {
+    "sha": "b15ca50f3367fc4ef5f428309abf68b07907e529",
+    "node_id": "C_kwDOUudl8toAKGIxNWNhNTBmMzM2N2ZjNGVmNWY0MjgzMDlhYmY2OGIwNzkwN2U1Mjk",
+    "commit": {
+      "author": {
+        "name": "atomaton-self-deploy",
+        "email": "atomaton-self-deploy@users.noreply.github.com",
+        "date": "2026-10-11T17:06:50Z"
+      },
+      "committer": {
+        "name": "atomaton-self-deploy",
+        "email": "atomaton-self-deploy@users.noreply.github.com",
+        "date": "2026-10-11T17:06:50Z"
+      },
+      "message": "deploy: apply v0.21.0 to .github/\n\nPrepared by self/workflows/atomaton-self-deploy.yml, dispatched by yuma-seno.\n\n.github/ was deleted and rebuilt from v0.21.0 with self/ copied over it,\nso a file the release no longer contains is gone rather than orphaned.",
+      "tree": {
+        "sha": "eb49e7614ffe9b9644f09d2ad15a50a5ba85a03a",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/eb49e7614ffe9b9644f09d2ad15a50a5ba85a03a"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/b15ca50f3367fc4ef5f428309abf68b07907e529",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b15ca50f3367fc4ef5f428309abf68b07907e529",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/b15ca50f3367fc4ef5f428309abf68b07907e529",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b15ca50f3367fc4ef5f428309abf68b07907e529/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "2f5543679518471104a1aa39279cf85bb9b4cff9",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/2f5543679518471104a1aa39279cf85bb9b4cff9",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/2f5543679518471104a1aa39279cf85bb9b4cff9"
+      }
+    ]
+  }
+]
