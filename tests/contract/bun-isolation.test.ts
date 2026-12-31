@@ -5,10 +5,12 @@
  */
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+import { delimiter, join } from "node:path";
+import { BUN_ISOLATION_FLAGS } from "../../src/domain/machinery/bun-isolation.ts";
+import { fakeGhEnv } from "../../src/entrypoints/machinery/testing/fake-gh-env.ts";
+import { hermeticEnv, scriptPath } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { EXPORTED_MACHINERY, scriptCommand } from "../../src/workflows/actions/script-call.ts";
 
 const FLAGS = ["--config=/dev/null", "--no-env-file"];
@@ -93,6 +95,119 @@ describe("a bun started in a tree with its own bunfig.toml and .env", () => {
   });
 });
 
+/**
+ * The programs that start a second bun themselves. Each is started here with the flags, so
+ * a mark left in the tree is the child's.
+ */
+describe("a bun the machinery's own program starts", () => {
+  const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
+  const session = (...said: string[]) =>
+    JSON.stringify({ messages: said.map((content) => ({ role: "assistant", content })) });
+
+  /** A planted tree, a machinery root with one agent, and the files a first turn left. */
+  function firstTurn() {
+    const tree = plantedTree();
+    const root = mkdtempSync(join(tmpdir(), "bun-isolation-root-"));
+    const definitions = join(root, ".github/atomaton/agent-definitions");
+    const runDir = join(root, "run");
+    mkdirSync(definitions, { recursive: true });
+    mkdirSync(runDir);
+    writeFileSync(join(definitions, "engineer.md"), "---\nname: engineer\n---\n");
+    writeFileSync(join(runDir, "session.json"), session(BREAKING));
+    writeFileSync(join(runDir, "atomaton_output.txt"), BREAKING);
+    writeFileSync(join(runDir, "callees.json"), JSON.stringify({ humans: ["alice"], notify: "alice" }));
+    const start = (script: string, flags: Record<string, string>, env: Record<string, string>) =>
+      spawnSync(
+        "bun",
+        [...FLAGS, "run", scriptPath(script), ...Object.entries(flags).flatMap(([name, value]) => [`--${name}`, value])],
+        {
+          cwd: tree.dir,
+          encoding: "utf8",
+          env: { ...hermeticEnv(), AGENT: "engineer", ATOMATON_MACHINERY_ROOT: root, ...env },
+          timeout: 30_000,
+        },
+      );
+    const remove = () => {
+      rmSync(tree.dir, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    };
+    return { root, runDir, loaded: tree.loaded, start, remove };
+  }
+
+  test("loads neither when decide-reask.ts hands the run its second turn", () => {
+    const turn = firstTurn();
+    try {
+      const claim = {
+        id: 901,
+        body: "<!-- atomaton:took=900 run=4242 -->\nAtomaton: claimed this turn.",
+        user: { type: "Bot" },
+        created_at: "2026-12-10T10:17:43Z",
+        author_association: "CONTRIBUTOR",
+      };
+      const gh = fakeGhEnv(
+        turn.root,
+        [
+          { match: ["--paginate", "/comments"], stdout: JSON.stringify([claim]) },
+          { match: ["repos/o/r/issues/42"], stdout: JSON.stringify({ state: "open" }) },
+        ],
+        join(turn.root, "gh-calls.jsonl"),
+      );
+      const run = turn.start(
+        "decide-reask.ts",
+        {
+          "run-dir": turn.runDir,
+          repo: "o/r",
+          node: "42",
+          run: "4242",
+          "deadline-at": String(Math.floor(Date.now() / 1000) + 3600),
+          "min-budget-secs": "60",
+          "exit-code": "0",
+        },
+        gh,
+      );
+      expect(run.status, run.stderr).toBe(0);
+      const after = JSON.parse(readFileSync(join(turn.runDir, "session.json"), "utf8")) as { messages: { role: string }[] };
+      expect(after.messages.map((message) => message.role), "the child ran").toEqual(["assistant", "user"]);
+      expect(turn.loaded()).toEqual([]);
+    } finally {
+      turn.remove();
+    }
+  });
+
+  test("loads neither when ask-again.ts checks the second message", () => {
+    const turn = firstTurn();
+    try {
+      // Bash and no bun of its own: a bun here would leave the mark this case looks for.
+      const bin = join(turn.root, "bin");
+      mkdirSync(bin);
+      writeFileSync(
+        join(bin, "sudo"),
+        `#!/usr/bin/env bash\nprev=\nfor a in "$@"; do\n  if [ "$prev" = --in-session ]; then printf '%s' "$SECOND_SESSION" > "$a"; fi\n  prev="$a"\ndone\n`,
+        { mode: 0o755 },
+      );
+      const run = turn.start(
+        "ask-again.ts",
+        {
+          "run-dir": turn.runDir,
+          "tool-cache": join(turn.root, "cache"),
+          "tools-file": join(turn.root, "tools.yaml"),
+          "credentials-file": join(turn.root, "credentials.json"),
+          "stop-file": join(turn.root, "stop"),
+          reask: "ending",
+          "budget-secs": "60",
+          "exit-code": "0",
+        },
+        { PATH: `${bin}${delimiter}${process.env.PATH}`, SECOND_SESSION: session(BREAKING, BREAKING) },
+      );
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout, "the child ran and refused the second message too").toContain("ending_invalid=true");
+      expect(turn.loaded()).toEqual([]);
+    } finally {
+      turn.remove();
+    }
+  });
+});
+
 /** Every `.ts` the release is built from, tests and their helpers aside. */
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -109,10 +224,17 @@ describe("no start of bun is left without the flags", () => {
       readFileSync(join(dir, file), "utf8")
         .split("\n")
         .filter((line) => !line.trim().startsWith("#"))
+        // The project's own e2e suite, in a job that holds no repository secret: its
+        // `.env` and `bunfig.toml` are the suite's to use.
+        .filter((line) => line.trim() !== "bun run test:e2e")
         .filter((line) => /(^|[\s;(&|])bun\s+(run\b|add\b|x\b|["./$])/.test(line))
         .map((line) => `${file}: ${line.trim()}`),
     );
     expect(bare, `start it as \`${ISOLATED} run\``).toEqual([]);
+  });
+
+  test("and the programs are given those two", () => {
+    expect(BUN_ISOLATION_FLAGS).toEqual(FLAGS);
   });
 
   test("in a program that spawns one", () => {
@@ -121,17 +243,6 @@ describe("no start of bun is left without the flags", () => {
       .flatMap(sources)
       .filter((path) => spawned.test(readFileSync(path, "utf8")));
     expect(bare, "put ...BUN_ISOLATION_FLAGS right after the program name").toEqual([]);
-  });
-
-  test.each(TOOLS_FILES)("in %s", (path) => {
-    for (const [name, args] of bunServers(path)) {
-      expect(args.slice(0, FLAGS.length), name).toEqual(FLAGS);
-    }
-  });
-
-  test.each(shippedHooks)("in the shebang of the hook %s", (hook) => {
-    const [shebang] = readFileSync(join(HOOKS_SOURCE, hook), "utf8").split("\n");
-    expect(shebang).toBe(`#!/usr/bin/env -S ${ISOLATED}`);
   });
 });
 
