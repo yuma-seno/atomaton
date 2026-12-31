@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T01:09:22.922Z",
-  "fullReadAt": "2026-12-31T00:24:21.844Z",
-  "runNumber": "4884",
+  "generatedAt": "2026-12-31T01:12:34.522Z",
+  "fullReadAt": "2026-12-31T01:12:34.522Z",
   "truncated": [],
   "issues": [
     {
@@ -1409,11 +1408,13 @@
                   "title": "起動の判断と依頼の記録を一か所にし、同じ依頼の二重起動を止める (#2478)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2485",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
                   "checks": "PENDING",
-                  "labels": [],
-                  "updatedAt": "2026-12-31T01:01:40Z",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-31T01:11:48Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
