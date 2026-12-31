@@ -140080,19 +140080,21 @@
     {
       "path": "sessions/issue-2380/reviewer.json",
       "agent": "reviewer",
-      "messages": 71,
-      "calls": 34,
+      "messages": 59,
+      "calls": 28,
       "failed": 0,
       "refused": 0,
-      "skills": [],
+      "skills": [
+        "japanese"
+      ],
       "reported": true,
       "tools": {
-        "read": 18,
-        "grep": 12,
-        "glob": 1,
-        "check_merge_readiness": 1,
-        "get_pr": 1,
-        "delegate_readonly_large": 1
+        "read": 19,
+        "grep": 3,
+        "check_merge_readiness": 2,
+        "get_pr": 2,
+        "load_skill": 1,
+        "get_check_runs": 1
       },
       "acts": {},
       "runs": [
@@ -140118,6 +140120,28 @@
               "get_pr": 1,
               "get_pr_diff": 1,
               "get_pr_reviews": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T12:29:24Z",
+          "ended": "2026-12-31T12:33:16Z",
+          "seconds": 232,
+          "ended_because": "completed",
+          "messages": 59,
+          "compactions": 3,
+          "iterations": 19,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 11,
+              "read": 60
+            },
+            "github": {
+              "check_merge_readiness": 3,
+              "get_check_runs": 1,
+              "get_pr": 3,
+              "get_pr_diff": 1
             }
           },
           "loop_recoveries": 0
@@ -239608,6 +239632,53 @@
     },
     {
       "path": "sessions/pr-2408/archive/reviewer-4.json",
+      "agent": "reviewer",
+      "messages": 85,
+      "calls": 34,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "read": 18,
+        "grep": 12,
+        "glob": 1,
+        "check_merge_readiness": 1,
+        "get_pr": 1,
+        "delegate_readonly_large": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T16:51:01Z",
+          "ended": "2026-12-26T16:54:29Z",
+          "seconds": 208,
+          "ended_because": "completed",
+          "messages": 71,
+          "compactions": 2,
+          "iterations": 21,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "glob": 1,
+              "grep": 16,
+              "read": 63
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2408/archive/reviewer-5.json",
       "agent": "reviewer",
       "messages": 85,
       "calls": 34,
