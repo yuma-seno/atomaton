@@ -1,0 +1,1680 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261216.650
+Commit: 986ba954cf47196e0e30b8eb79190c7831863610
+Build Date: 2026-12-16T19:58:31Z
+Worker ID: {9a8af10b-afaf-4b4c-9a31-55cd2c7bab1f}
+Region: southcentralus
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261220.41.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261220.41/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261220.41
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+Download action repository 'oven-sh/setup-bun@v2' (SHA:0c5077e51419868618aeaa5fe8019c62421857d6)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: checks-w1 (test-4)
+##[group]Run echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+##[endgroup]
+##[group]Run actions/checkout@v4
+with:
+  ref: 0e5b9a70fd0ec566ebd06f111d25b2d52b40a638
+  fetch-depth: 1
+  persist-credentials: false
+  repository: yuma-seno/atomaton
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+##[endgroup]
+Syncing repository: yuma-seno/atomaton
+##[group]Getting Git version info
+Working directory is '/home/runner/work/atomaton/atomaton'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/43ce2c95-0263-447e-8843-257e4501fee0' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/atomaton/atomaton
+Deleting the contents of '/home/runner/work/atomaton/atomaton'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/atomaton/atomaton
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/atomaton/atomaton/.git/
+[command]/usr/bin/git remote add origin https://github.com/yuma-seno/atomaton
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin 0e5b9a70fd0ec566ebd06f111d25b2d52b40a638
+From https://github.com/yuma-seno/atomaton
+ * branch            0e5b9a70fd0ec566ebd06f111d25b2d52b40a638 -> FETCH_HEAD
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force 0e5b9a70fd0ec566ebd06f111d25b2d52b40a638
+Note: switching to '0e5b9a70fd0ec566ebd06f111d25b2d52b40a638'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at 0e5b9a7 test: a pull request's code must not write a cache a later run restores (#2503)
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+0e5b9a70fd0ec566ebd06f111d25b2d52b40a638
+##[group]Removing auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run actions/checkout@v4
+with:
+  ref: main
+  path: atomaton-machinery
+  persist-credentials: false
+  repository: yuma-seno/atomaton
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+##[endgroup]
+Syncing repository: yuma-seno/atomaton
+##[group]Getting Git version info
+Working directory is '/home/runner/work/atomaton/atomaton/atomaton-machinery'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/3fc94d72-0a49-4c6b-9bb5-9f1e76690454' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/atomaton/atomaton/atomaton-machinery
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/atomaton/atomaton/atomaton-machinery
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/atomaton/atomaton/atomaton-machinery/.git/
+[command]/usr/bin/git remote add origin https://github.com/yuma-seno/atomaton
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +refs/heads/main*:refs/remotes/origin/main* +refs/tags/main*:refs/tags/main*
+From https://github.com/yuma-seno/atomaton
+ * [new branch]      main       -> origin/main
+##[endgroup]
+##[group]Determining the checkout info
+[command]/usr/bin/git branch --list --remote origin/main
+  origin/main
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+Switched to a new branch 'main'
+branch 'main' set up to track 'origin/main'.
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+25b8c8f19fce72b993e4296656b0889d1d27817d
+##[group]Removing auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run rm -rf "${RUNNER_TEMP}/atomaton-machinery"
+rm -rf "${RUNNER_TEMP}/atomaton-machinery"
+mv "atomaton-machinery" "${RUNNER_TEMP}/atomaton-machinery"
+echo "ATOMATON_MACHINERY_ROOT=${RUNNER_TEMP}/atomaton-machinery" >> "$GITHUB_ENV"
+echo "machinery moved to ${RUNNER_TEMP}/atomaton-machinery; the work tree holds only the repository"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+##[endgroup]
+machinery moved to /home/runner/work/_temp/atomaton-machinery; the work tree holds only the repository
+##[group]Run if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+layout=$(printf '%s\n%s\n' "$HOME" "$GITHUB_WORKSPACE" | $sum | cut -c1-16)
+if grep -qsw avx2 /proc/cpuinfo; then cpu=avx2; else cpu=baseline; fi
+echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+##[group]Run actions/cache/restore@v4
+with:
+  path: ~/.bun/bin/bun
+  key: bun-1.4.2-Linux-X64-avx2-1941cb0a8ec71bdd
+  enableCrossOsArchive: false
+  fail-on-cache-miss: false
+  lookup-only: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+(node:2441) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Cache hit for: bun-1.4.2-Linux-X64-avx2-1941cb0a8ec71bdd
+(node:2441) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 27295523 of 35684131 (76.5%), 26.0 MBs/sec
+Received 35684131 of 35684131 (100.0%), 28.2 MBs/sec
+Cache Size: ~34 MB (35684131 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/bf4c1fef-1e1f-4483-beda-60c48767542a/cache.tzst -P -C /home/runner/work/atomaton/atomaton --use-compress-program unzstd
+Cache restored successfully
+Cache restored from key: bun-1.4.2-Linux-X64-avx2-1941cb0a8ec71bdd
+##[group]Run oven-sh/setup-bun@v2
+with:
+  bun-version: 1.4.2
+  no-cache: true
+  token: ***
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+[command]/home/runner/.bun/bin/bun --revision
+1.4.2+744846f84
+Using existing Bun installation: 1.4.2+744846f84
+##[group]Run bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/plan-environment-extras.ts"
+bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/plan-environment-extras.ts"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+  ATOMATON_EXTRAS: []
+  ATOMATON_EXTRAS_AGENT: 
+##[endgroup]
+##[group]Run bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts"
+bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+  ATOMATON_EXTRAS: []
+##[endgroup]
+Running environment setup command: bun install --frozen-lockfile
+bun install v1.4.2 (744846f84)
+
++ @github-actions-workflow-ts/actions@2.5.0
++ @github-actions-workflow-ts/cli@2.5.0
++ @github-actions-workflow-ts/lib@2.5.0
++ @modelcontextprotocol/sdk@1.29.0
++ @octokit/webhooks-types@7.6.1
++ @types/bun@1.3.14
++ playwright-core@1.66.1
++ re2js@2.13.0
++ typescript@5.9.3
++ zod@3.25.76
++ zod-to-json-schema@3.25.2
+
+142 packages installed [257.00ms]
+##[group]Run echo "$ATOMATON_COMMANDS" | jq -c ".[]" | while IFS= read -r element; do
+echo "$ATOMATON_COMMANDS" | jq -c ".[]" | while IFS= read -r element; do
+  command=$(echo "$element" | jq -r .)
+  title=${command%%$'\n'*}
+  echo "::group::$title"
+  if ! bash -e -c "$command" </dev/null; then
+    echo "::endgroup::"
+    echo "::error::test-4: $title"
+    exit 1
+  fi
+  echo "::endgroup::"
+done
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+  ATOMATON_COMMANDS: [
+  "bun run test --timings=tests/test-timings.json --shard=4/8"
+]
+  ATOMATON_DEFAULT_BRANCH: main
+##[endgroup]
+##[group]bun run test --timings=tests/test-timings.json --shard=4/8
+$ bun run synth
+$ bun run src/synth-workflows.ts && bun run src/build-dist.ts
+[github-actions-workflow-ts] wac.config.ts config file found in root dir
+[github-actions-workflow-ts] dist/.github/workflows directory not found. Creating it.
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-manual-comment.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-merge-queue.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-new-release.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-patrol.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-run-watch.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-runner.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-sub-issue-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-update.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:
+synth-workflows: generated 15 workflow file(s) from 15 source(s) in src/workflows/
+build-dist: bundled 107 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts
+build-dist: bundled 1 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/local -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/local-scripts
+build-dist: bundled 15 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools
+build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton
+build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.45.54
+build-dist: wrote .github/atomaton-release.json for v0.45.54 (202 files)
+$ ATOMATON_GH_CALLS_FILE= bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./src/entrypoints/local ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks "--timings=tests/test-timings.json" "--shard=4/8"
+bun test v1.4.2 (744846f84)
+--shard=4/8: running 51/409 test files
+
+##[group]src/adapters/actions/dispatch.test.ts:
+(pass) dispatchRunner's ops-log classification > a dispatch onto the node this run sits on is `dispatch` [185.33ms]
+(pass) dispatchRunner's ops-log classification > a dispatch onto another node from a pull request run is `dispatch-elsewhere` [179.74ms]
+(pass) dispatchRunner's ops-log classification > continuesChain records the run's own conclusion as `dispatch` wherever it lands [176.23ms]
+(pass) the answers-request check (#285) > a thread still waiting (`waiting`) is dispatched, and posts no marker [149.08ms]
+(pass) the answers-request check (#285) > a reviewer's own verdict on the quoted ask is refused — the #282 repro [70.41ms]
+(pass) the answers-request check (#285) > a green validation after a fix push dispatches the reviewer — the fix cycle (#211) [80.76ms]
+(pass) the answers-request check (#285) > a red validation after a fix push sends the engineer back — the retry [78.37ms]
+(pass) the answers-request check (#285) > a `returned` verdict the caller says nothing about is treated as standing [138.99ms]
+(pass) the answers-request check (#285) > an unclaimed dispatch marker as the quoted ask is refused — a run is already coming [65.97ms]
+(pass) the answers-request check (#285) > a person's command is dispatched — validation is what starts it [76.87ms]
+(pass) the answers-request check (#285) > a quoted ask claimed but unanswered goes — the race separates the runs at claim time [123.90ms]
+(pass) the answers-request check (#285) > a newer ask a run has claimed is refused without closing the older command [111.48ms]
+(pass) the answers-request check (#285) > a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working [109.78ms]
+(pass) the answers-request check (#285) > a thread that cannot be read is refused, not dispatched blind [66.63ms]
+(pass) the answers-request check (#285) > a thread with no turn events yet is dispatched — nothing has moved [76.44ms]
+(pass) the answers-request check (#285) > a thread longer than one page is read whole, not refused as unreadable [82.58ms]
+(pass) the answers-request check (#285) > a probe the read has not caught up with is retried, then judged on what it shows [1124.65ms]
+(pass) the answers-request check (#285) > a probe that never becomes visible stands down [7093.50ms]
+(pass) a request the pull request's body carries (#1230) > a body-named reviewer is dispatched, and the run mints its own ask [72.27ms]
+(pass) a request the pull request's body carries (#1230) > a body rewritten while CI ran starts nobody, and says so [71.00ms]
+(pass) a request the pull request's body carries (#1230) > a body that asks for nobody at all is unidentified too [71.42ms]
+(pass) a request the pull request's body carries (#1230) > a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent [73.80ms]
+(pass) a request the pull request's body carries (#1230) > a newer comment request stands the dispatch down, quietly [65.00ms]
+(pass) a request the pull request's body carries (#1230) > a turn already handed back to a person is not taken [64.13ms]
+(pass) a request the pull request's body carries (#1230) > a hand-off's marker a run claimed and did not answer is not refused as run-coming [119.53ms]
+(pass) a request the pull request's body carries (#1230) > a thread the body claim depends on cannot be read: nobody starts, and a notice says so [70.72ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a person's command the newer one superseded stays, and its author is told [92.43ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a marker ask is machinery, so nothing is removed [64.58ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > an ask the thread answered stays: the comment is the record of work that started [67.38ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a dispatch onto a closed target takes the command down after its refusal notice [99.70ms]
+(pass) the refused hand-off (#194) > a closed target's refusal carries the ending when the chain is named [55.91ms]
+(pass) the refused hand-off (#194) > a merged or closed pull request target is refused without any comment (#1688) [92.58ms]
+(pass) the refused hand-off (#194) > a start the machinery began is refused silently when the parent is closed [81.16ms]
+(pass) the refused hand-off (#194) > a start the machinery began is refused silently when the parent has a standing stop [81.20ms]
+(pass) the refused hand-off (#194) > a person's command newer than the parent's stop runs [148.90ms]
+(pass) the refused hand-off (#194) > a person's command older than the parent's stop is refused, and the person is told once [109.65ms]
+(pass) the refused hand-off (#194) > a start the machinery began, with no chain identity, is refused without any comment [48.03ms]
+(pass) the refused hand-off (#194) > a lost answer does not tell a person the run was not started [3129.38ms]
+(pass) the refused hand-off (#194) > a state read refused by a rate limit leaves the ask and writes nothing [67.61ms]
+(pass) the refused hand-off (#194) > a start refused by the same rate limit keeps the marker and settles nothing [3141.15ms]
+(pass) the refused hand-off (#194) > a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect [36.88ms]
+(pass) the refused hand-off (#194) > a 404 on the state read still ends the turn as refused [36.97ms]
+(pass) the refused hand-off (#194) > a rejected dispatch takes its phantom marker back and settles the handover [124.94ms]
+(pass) the refused hand-off (#194) > a person's prose does not stop the settlement of a refused hand-off [124.08ms]
+(pass) the refused hand-off (#194) > a transiently refused dispatch is retried, and the attempts are in the ops log [1117.72ms]
+(pass) the refused hand-off (#194) > a 404 from the start call is settled, with GitHub's own text quoted [123.49ms]
+(pass) the refused hand-off (#194) > a permanent refusal is not retried [125.01ms]
+(pass) the refused hand-off (#194) > an unconfirmable marker is taken back, and its refusal carries the ending [7163.35ms]
+(pass) the refused hand-off (#194) > a person's command still inside the grace holds the dispatch [152.15ms]
+(pass) the refused hand-off (#194) > an expired command holds no dispatch, so the dispatch goes and leaves it [101.11ms]
+(pass) the refused hand-off (#194) > a dead ask this dispatch is the run for is left on the thread, and the dispatch goes [104.61ms]
+(pass) the refused hand-off (#194) > the marker records the agent that started the run, and nothing when none did [204.47ms]
+(pass) the refused hand-off (#194) > the marker records the request the dispatch went out for [213.65ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts is started with the marker as its ask [115.00ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts leaves the command it executes alone [223.39ms]
+(pass) the refused hand-off (#194) > a dispatch marker is not an outstanding request, so nothing is settled and the dispatch goes [109.63ms]
+(pass) the refused hand-off (#194) > a person's prose neither holds nor settles the dispatch [109.61ms]
+(pass) the refused hand-off (#194) > an expired command does not refuse the dispatch over a queued run [106.81ms]
+(pass) the refused hand-off (#194) > a dispatch with no --repo goes ahead without reading the node's runs [109.36ms]
+(pass) the refused hand-off (#194) > an ending elsewhere on the thread leaves no settled record at all [102.63ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refused call hands its cause and attempt count to the caller [96.82ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a dispatch that started reports nothing [93.44ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refusal that never reached the call does not report a rejection [48.63ms]
+(pass) the dispatch's own evidence > a marker that could not be posted, and no ask of its own, dispatches nothing [102.48ms]
+(pass) the dispatch's own evidence > with no request comment on the thread there is nothing for the patrol to restart, so a person is mentioned [100.50ms]
+(pass) the dispatch's own evidence > with a request comment the patrol restarts it, so the notice mentions nobody [107.64ms]
+(pass) the dispatch's own evidence > a dispatch whose caller named the ask still goes out, with the check skipped [107.41ms]
+(pass) a frozen tree is written to by nothing (dispatchRunner's freeze gate) > a dispatch onto a node under a frozen ancestor is refused and writes nothing [83.67ms]
+(pass) a frozen tree is written to by nothing (dispatchRunner's freeze gate) > a person's command on a frozen tree is not answered with a notice either [96.02ms]
+
+##[endgroup]
+
+##[group]src/adapters/github/branch-for-commit.test.ts:
+(pass) branchForCommit on an update branch > answers the checked-out update branch and creates no other [13.64ms]
+
+##[endgroup]
+
+##[group]src/adapters/github/gh-counting.test.ts:
+(pass) the job's record > keeps the calls of a process that was killed [32.90ms]
+(pass) the job's record > counts a paginated call by its pages, and gives the caller stderr without the debug lines [24.97ms]
+(pass) the job's record > counts a call that is not paginated once, and does not turn on the debug lines for it [24.91ms]
+(pass) a refused call > names the empty bucket, once per process [42.79ms]
+(pass) a refused call > looks the buckets up as the identity that was refused [42.20ms]
+(pass) a refused call > a paginated call that is refused says so too [33.46ms]
+(pass) a refused call > a download that is refused says so too [32.94ms]
+(pass) a refused call > a call that failed for another reason looks nothing up [14.65ms]
+(pass) the quota each token has left > is read once, as the update token, when a process that used it ends [43.52ms]
+(pass) the quota each token has left > is read right after a search, whose quota refills too fast to be read later [53.00ms]
+(pass) the quota each token has left > is not read for any other call of the workflow token [22.51ms]
+(pass) the quota each token has left > is kept from the look-up a refusal makes [33.00ms]
+
+##[endgroup]
+
+##[group]src/adapters/github/merge-execution.test.ts:
+(pass) executeMerge > a pull request the gate refuses is never merged [139.68ms]
+(pass) executeMerge > a ready pull request at another head than the expected one is not merged [295.64ms]
+(pass) executeMerge > a red required check is named to the merge queue even where `behind` hides it [138.88ms]
+(pass) executeMerge > a pull request held for the merge queue is not merged, ready as it is [141.84ms]
+(pass) executeMerge > a thread that cannot be read refuses the merge, and nothing is merged [138.42ms]
+(pass) executeMerge > a ready pull request is merged, the merged branch deleted, and the deploy dispatched [204.15ms]
+(pass) executeMerge > a head that moved after the verdict is not merged [153.69ms]
+(pass) executeMerge > the machinery merges a marked release pull request the Actions bot vouched for [152.97ms]
+(pass) executeMerge > a merge made with the workflow token dispatches the deploy, machinery's included [162.19ms]
+(pass) executeMerge > a merge made with the update's token does not dispatch the deploy: its merge is a push [148.49ms]
+(pass) executeMerge > the machinery refuses a pull request with no marker, and merges nothing [142.08ms]
+(pass) executeMerge > the machinery refuses a release merged with the update's token [141.51ms]
+(pass) executeMerge > the machinery refuses when the statuses cannot be read [138.72ms]
+(pass) executeMerge > the machinery reads every page of the statuses [150.82ms]
+(pass) executeMerge > a status with no creator is refused as unread, not as somebody else's [292.29ms]
+(pass) executeMerge > statuses that are not a list are unread [146.77ms]
+(pass) executeMerge > a status only an older head carries does not vouch for this one [142.68ms]
+(pass) executeMerge > the machinery refuses a head no check has passed, and merges nothing [138.75ms]
+(pass) executeMerge > the machinery merges a definitions pull request once its head has passed, and the head it reads is the one it judges [291.86ms]
+(pass) executeMerge on a frozen tree > a pull request whose own node is frozen is not merged, and the stage says so [150.77ms]
+(pass) executeMerge on a frozen tree > a pull request whose parent chain cannot be read is not merged [154.24ms]
+
+##[endgroup]
+
+##[group]src/adapters/github/removed-comment.test.ts:
+(pass) closeAsk > a replacement leaves the command where its author wrote it, and tells them why [48.83ms]
+(pass) closeAsk > the claim site's record names the claim that replaced the ask [80.03ms]
+(pass) closeAsk > a caller-established closing removes the command, quoting what its author wrote [60.26ms]
+(pass) closeAsk > a claim that appeared since the caller decided keeps the comment [88.95ms]
+(pass) closeAsk > a comment that is already gone is a quiet no-op [26.22ms]
+(pass) closeAsk > the machinery's own comment is never a candidate [26.71ms]
+(pass) closeAsk > an ordinary remark with no command in it is never a candidate [30.36ms]
+(pass) closeAsk > a command inside a fenced sample is not a command [27.08ms]
+(pass) closeAsk > the newest request is kept when a replacement is all that would close it — a run may still come [40.07ms]
+(pass) closeAsk > a caller that knows nothing will run closes the newest one too [57.46ms]
+(pass) closeAsk > a refused DELETE is told truthfully, and quotes nothing [57.00ms]
+(pass) closeAsk > an ask a notice already recorded as superseded is kept, and no second notice is posted [39.13ms]
+(pass) closeAsk > a thread that cannot be read keeps the comment [36.85ms]
+(pass) closeAsk > a caller with no repository still reads and posts through the checkout's own [54.40ms]
+(pass) takeDownDuringPark > the newest take-down during the park, its author named [1.03ms]
+(pass) takeDownDuringPark > the newest of two take-downs, both unanswered [0.33ms]
+(pass) takeDownDuringPark > a take-down under a resumed run's claim is the resumed run's, not the park's [0.32ms]
+(pass) takeDownDuringPark > a take-down the resume followed stands down with it [0.15ms]
+(pass) takeDownDuringPark > a supersede record is a command the machinery took up, not one to re-post [0.12ms]
+(pass) takeDownDuringPark > a person's word after the notice answers it [0.39ms]
+(pass) takeDownDuringPark > a take-down before the park's ending is not this hand-back's [0.06ms]
+(pass) takeDownDuringPark > a thread whose newest event is not a park has no answer [0.07ms]
+(pass) takeDownDuringPark > an empty thread has no answer [0.01ms]
+(pass) takeDownDuringPark > a stop receipt quotes a command that was acted on, not one that was discarded [0.07ms]
+(pass) takeDownDuringPark > a quotation of a comment still on the page is not a removal [0.31ms]
+(pass) takeDownDuringPark > a notice that names nobody is answered unaddressed [0.07ms]
+
+##[endgroup]
+
+##[group]src/adapters/github/turn-comment.test.ts:
+(pass) turnCommentBody > writes the audience as llm-context and the ending as atomaton:ended [1.09ms]
+(pass) turnCommentBody > the two tags lead, in the one order every comment here uses [0.05ms]
+(pass) turnCommentBody > a comment that ends a turn hands the node back to a person, as the guard reads it [0.13ms]
+(pass) turnCommentBody > waiting parks the turn with the machinery, so a comment on it does not survive [0.05ms]
+(pass) turnCommentBody > handoff keeps the node with the agent, because the next one is on this node [0.03ms]
+(pass) turnCommentBody > turnHeader is the same two lines, for a caller building a body itself [0.02ms]
+(pass) turnCommentBody > names the agent that ended the turn, where the aggregation reads it [0.68ms]
+(pass) turnCommentBody > writes no agent tag at all when the caller has no name to give [0.07ms]
+(pass) turnCommentBody strips the tags in the caller's own text (#972) > a marker the report quotes does not reach the thread [0.05ms]
+(pass) turnCommentBody strips the tags in the caller's own text (#972) > a sample inside a fence stays, because a fence is somebody explaining the format [0.04ms]
+
+##[endgroup]
+
+##[group]src/adapters/runner/config.test.ts:
+(pass) readConfigFile > reads a config that is there [0.53ms]
+(pass) readConfigFile > a file that is not there is `missing`, not an exception [0.15ms]
+(pass) readConfigFile > a file that will not parse is `broken`, with the reason [0.35ms]
+(pass) the boundary > judges the config once, and the next reader reads the same answer [13.45ms]
+(pass) the boundary > reports an unknown key and a resolver problem without throwing [13.05ms]
+(pass) the boundary > warns about a removed setting and reports no problem for it [12.96ms]
+(pass) the boundary > a facts source that is a file fails the read, and nothing is cached [12.30ms]
+(pass) the boundary > a missing config leaves the readers that tolerate absence on their fallback [129.53ms]
+(pass) the boundary > a broken config still throws, even for a reader that tolerates absence [12.93ms]
+(pass) the boundary > a document that parses to nothing declares nothing, and is still reported [12.27ms]
+
+##[endgroup]
+
+##[group]src/domain/delivery/deliverable-integrity.test.ts:
+(pass) a sound deliverable > reports nothing [0.62ms]
+(pass) a sound deliverable > an almost-empty config is sound apart from the required agents section [0.08ms]
+(pass) keys nothing reads > a misspelled top-level key is reported [0.06ms]
+(pass) keys nothing reads > a misspelled nested key is reported with its path [0.19ms]
+(pass) keys nothing reads > a project's own label name is legal [0.08ms]
+(pass) keys nothing reads > a key inside a server entry is the core's to recognise, not this module's [0.06ms]
+(pass) keys nothing reads > a config that is not a mapping is reported once [0.02ms]
+(pass) the lists, and exactly one of them > declaring both is reported, in either section [0.11ms]
+(pass) the lists, and exactly one of them > several lists beside one your_workflow is one problem naming them all [0.06ms]
+(pass) the lists, and exactly one of them > either arm on its own is sound [0.09ms]
+(pass) the resolvers, run early > a malformed merge gate is reported [0.27ms]
+(pass) the resolvers, run early > a malformed deployment is reported [0.08ms]
+(pass) the resolvers, run early > a key in the wrong deploy list is reported [0.05ms]
+(pass) the resolvers, run early > a reserved credential name is reported wherever it is declared [0.21ms]
+(pass) names that have to resolve to a file > a config still carrying auto_triggers is told nothing reads it [0.06ms]
+(pass) names that have to resolve to a file > a per-agent iteration budget is reported as a key nothing reads [0.05ms]
+(pass) names that have to resolve to a file > a missing required agent key is reported [0.06ms]
+(pass) names that have to resolve to a file > `on_agent_issue` accepts `off` [0.05ms]
+(pass) names that have to resolve to a file > `on_agent_issue` naming neither an agent nor `off` is reported [0.05ms]
+(pass) names that have to resolve to a file > a required agent key naming no definition is reported [0.04ms]
+(pass) names that have to resolve to a file > no agent definitions at all is one problem, not one per name [0.03ms]
+(pass) names that have to resolve to a file > a mode that is not one of the two is reported [0.08ms]
+(pass) names that have to resolve to a file > a detection scope that is not one of the two is reported [0.03ms]
+(pass) names that have to resolve to a file > both scopes are sound, and so is naming neither [0.04ms]
+(pass) a removed setting > is a warning and not a problem [0.21ms]
+(pass) a removed setting > stays in the published declaration [0.41ms]
+
+##[endgroup]
+
+##[group]src/domain/delivery/setup-lines.test.ts:
+(pass) setup_commands lines that need sudo or the runner's files > lists sudo apt-get install -y ffmpeg [0.18ms]
+(pass) setup_commands lines that need sudo or the runner's files > lists apt-get update && apt-get install -y ffmpeg
+(pass) setup_commands lines that need sudo or the runner's files > lists npm install -g pnpm
+(pass) setup_commands lines that need sudo or the runner's files > lists npm i --global typescript
+(pass) setup_commands lines that need sudo or the runner's files > lists pip install edge-tts
+(pass) setup_commands lines that need sudo or the runner's files > lists python3 -m pip install edge-tts
+(pass) setup_commands lines that need sudo or the runner's files > lists cargo install cargo-nextest [0.01ms]
+(pass) setup_commands lines that need sudo or the runner's files > lists echo "FOO=1" >> "$GITHUB_ENV"
+(pass) setup_commands lines that need sudo or the runner's files > lists echo "/opt/x/bin" >> $GITHUB_PATH
+(pass) setup_commands lines that need sudo or the runner's files > lists cp .npmrc ~/.npmrc
+(pass) setup_commands lines that need sudo or the runner's files > lists mkdir -p "${HOME}/.cache/x"
+(pass) setup_commands lines that need sudo or the runner's files > leaves bun install --frozen-lockfile where it is [0.02ms]
+(pass) setup_commands lines that need sudo or the runner's files > leaves npm ci where it is
+(pass) setup_commands lines that need sudo or the runner's files > leaves pnpm install --frozen-lockfile where it is
+(pass) setup_commands lines that need sudo or the runner's files > leaves .venv/bin/pip install -r requirements.txt where it is [0.01ms]
+(pass) setup_commands lines that need sudo or the runner's files > leaves cargo build where it is [0.02ms]
+
+##[endgroup]
+
+##[group]src/domain/machinery/code-corpus.test.ts:
+(pass) what the code search reads > source, in whatever language the project is written in [0.16ms]
+(pass) what the code search reads > the deployed machinery is not the project's source [0.03ms]
+(pass) what the code search reads > lock files are not writing [0.02ms]
+(pass) what the code search reads > generated output is skipped wherever a project puts it [0.04ms]
+(pass) what the code search reads > tests are indexed on purpose [0.01ms]
+(pass) what the code search reads > binaries and images are not text [0.01ms]
+(pass) the corpus > is what git tracks, minus what is generated [0.08ms]
+(pass) the corpus > is ordered, so the same tree gives the same index [0.08ms]
+(pass) the corpus > windows separators are normalised [0.02ms]
+
+##[endgroup]
+
+##[group]src/domain/machinery/refused-paths.test.ts:
+(pass) the abandoned paths a push refused > a refusal naming an abandoned path returns it [0.12ms]
+(pass) the abandoned paths a push refused > a refusal naming a path that is not abandoned returns nothing [0.01ms]
+(pass) the abandoned paths a push refused > stderr that names no path is not a refusal of one [0.01ms]
+(pass) the abandoned paths a push refused > a line that merely mentions the path, without refusing, does not count
+(pass) the abandoned paths a push refused > a longer path is not the abandoned one [0.01ms]
+(pass) the abandoned paths a push refused > every refused path is returned [0.01ms]
+
+##[endgroup]
+
+##[group]src/domain/record/closing-report.test.ts:
+(pass) leftClosingReport > a closing message with words in it is a report [0.07ms]
+(pass) leftClosingReport > a last turn of tool calls and no words is not [0.02ms]
+(pass) leftClosingReport > something said in the middle of the work is not a report [0.02ms]
+(pass) leftClosingReport > reads the block form, and a picture alone is not words [0.04ms]
+(pass) leftClosingReport > whitespace is not words [0.01ms]
+(pass) leftClosingReport > an absent or wordless session reported nothing [0.02ms]
+(pass) leftClosingReport > it answers for a session that predates the question [0.01ms]
+(pass) lastTurnCalledTools > a final turn with only words called nothing [0.02ms]
+(pass) lastTurnCalledTools > a tool call is the last turn when the tool ended the session [0.01ms]
+(pass) lastTurnCalledTools > only the last assistant turn is read [0.01ms]
+(pass) lastTurnCalledTools > an empty tool_calls array called nothing
+(pass) lastTurnCalledTools > an absent or assistant-less session called nothing [0.01ms]
+
+##[endgroup]
+
+##[group]src/domain/record/token-line.test.ts:
+(pass) the token line > what the writer writes is what the reader reads [0.09ms]
+(pass) the token line > a run whose provider said nothing about its cache reads as unknown, not as zero [0.02ms]
+(pass) the token line > a cache that really served nothing is reported as nothing [0.02ms]
+(pass) the token line > a comment from before the field parses unchanged [0.01ms]
+(pass) the token line > a line with a missing figure is not read as a zero
+(pass) the token line > a comment with no token line at all is not a token line
+
+##[endgroup]
+
+##[group]src/domain/work/comment-command.test.ts:
+(pass) parseCommentCommand > accepts a standalone agent command followed by instructions [0.02ms]
+(pass) parseCommentCommand > accepts recover as the only command-line modifier [0.01ms]
+(pass) parseCommentCommand > rejects instructions on the command line [0.03ms]
+(pass) parseCommentCommand > parses the atomaton:dispatch= comment form [0.01ms]
+(pass) parseCommentCommand > a control command is taken out of the agent namespace [0.04ms]
+(pass) parseCommentCommand > the upgrade command parses in the bang form
+(pass) parseCommentCommand > a control command refuses an argument and points at the agent command [0.03ms]
+(pass) parseCommentCommand > `!close_with_remove_branch` is a control command, and widening the name rule leaves the others alone [0.05ms]
+(pass) parseCommentCommand > an unknown bang word is prose, not an error [0.02ms]
+(pass) parseCommentCommand > ignores a non-command comment
+(pass) parseCommentCommand > ignores an invalid (uppercase) agent name
+(pass) the freeze commands > !freeze and !unfreeze are control commands [0.02ms]
+(pass) lineForms > a bare line is itself [0.06ms]
+(pass) lineForms > a list bullet and a quote marker are stripped [0.01ms]
+(pass) lineForms > backticks around the whole line or around the name are seen through [0.01ms]
+(pass) lineForms > a blank line has no forms
+(pass) parseMangledCommand > a bare command is read as it is [0.05ms]
+(pass) parseMangledCommand > a bullet, a quote marker and backticks each still yield the directive [0.03ms]
+(pass) parseMangledCommand > finds the directive at the end of a result comment [0.03ms]
+(pass) parseMangledCommand > a command inside a sentence is still prose
+(pass) parseMangledCommand > the strict parse of a mangled line still finds nothing [0.01ms]
+(pass) commandLinesIn > finds a command on a line of its own [0.06ms]
+(pass) commandLinesIn > finds every command, in order [0.01ms]
+(pass) commandLinesIn > finds the dispatch marker the machinery writes
+(pass) commandLinesIn > finds a control command too
+(pass) commandLinesIn > finds the forms a model's markdown gives it [0.01ms]
+(pass) commandLinesIn > a command inside a sentence is prose [0.01ms]
+(pass) commandLinesIn > a command with instructions after the name is not a command
+(pass) commandLinesIn > an ordinary body has none
+(pass) commandLinesIn > handles CRLF, which a body edited in the browser comes back with [0.02ms]
+(pass) commandsIn > counts every command, in the order they appear [0.04ms]
+(pass) commandsIn > counts control commands, which are commands too [0.01ms]
+(pass) commandsIn > a command that is prose is not counted [0.01ms]
+(pass) commandsIn > a malformed command is counted, with its line [0.03ms]
+(pass) commandsIn > the dispatch marker counts, because it is a request [0.03ms]
+(pass) commandsIn > an empty body has none
+(pass) commandInBodyRefusal > nothing found, nothing said [0.02ms]
+(pass) commandInBodyRefusal > it quotes what it found and says what to do instead [0.02ms]
+(pass) commandInBodyRefusal > it says how to mention a command without it being one
+(pass) recoveryLines > both ways forward, for the agent they name [0.02ms]
+(pass) recoveryLines > each line it suggests is a command the parser accepts [0.04ms]
+(pass) recoveryLines > the recover line parses with the recover session mode
+
+##[endgroup]
+
+##[group]src/domain/work/handoff.test.ts:
+(pass) decidePostMergeHandoff > no-parent when the PR has no linked parent issue [0.02ms]
+(pass) decidePostMergeHandoff > already-closed when the parent is already closed, even if an origin agent is tagged
+(pass) decidePostMergeHandoff > reinvoke-origin-agent when an origin agent is tagged and the parent is still open [0.02ms]
+(pass) decidePostMergeHandoff > close-directly when there is no origin agent tag
+(pass) decidePostMergeHandoff > already-closed takes priority over no origin agent too
+(pass) decideRejectionHandoff > nothing (no-parent) when the pull request has no linked issue [0.02ms]
+(pass) decideRejectionHandoff > nothing (already-closed) when the issue is closed -- the person is saying it is finished
+(pass) decideRejectionHandoff > tells a person, naming the origin agent, when the issue is still open [0.01ms]
+(pass) decideRejectionHandoff > nothing (no-origin-agent) for a pull request no run of ours opened
+(pass) decideRejectionHandoff > already-closed wins over no origin agent too
+(pass) decideRejectionHandoff > the no-origin-agent default is the merge route's opposite [0.01ms]
+(pass) rejectionResumeSentence > a branch that was read is named as the confirmed resume path [0.02ms]
+(pass) rejectionResumeSentence > a branch nobody could read does not become an assertion that it exists [0.02ms]
+(pass) rejectionResumeSentence > a branch origin says is gone is said outright [0.02ms]
+(pass) rejectionResumeSentence — the assembled sentences > present ends with the close clause, once [0.02ms]
+(pass) rejectionResumeSentence — the assembled sentences > absent ends with the close clause, once
+(pass) rejectionResumeSentence — the assembled sentences > unreadable ends with the close clause, once
+(pass) parkedClaim > answers the claim a park left open, once its run is over [0.02ms]
+(pass) parkedClaim > a run that took the park over is working, and is not ended by a notice [0.01ms]
+(pass) parkedClaim > an unreadable run is not a finished one [0.01ms]
+(pass) parkedClaim > a thread that is not parked is somebody else's turn [0.02ms]
+(pass) parkedClaim > nothing to answer when there is no claim, or no thread [0.01ms]
+(pass) rejectionNotice > names the person, the pull request and the resume, and carries no tag of its own [0.04ms]
+
+##[endgroup]
+
+##[group]src/domain/work/patrol-restart.test.ts:
+(pass) restartDecision > a stranded request is restarted [0.03ms]
+(pass) restartDecision > a person's decision (closed) is not undone, even over a spent budget [0.02ms]
+(pass) restartDecision > a person's decision (stop-requested) is not undone, even over a spent budget [0.02ms]
+(pass) restartDecision > a person's decision (stopped) is not undone, even over a spent budget
+(pass) restartDecision > a person's decision (human-commented) is not undone, even over a spent budget
+(pass) restartDecision > a person's decision (cancelled) is not undone, even over a spent budget
+(pass) restartDecision > the third restart without progress goes to a person [0.02ms]
+(pass) restartDecision > six hours without progress goes to a person [0.02ms]
+(pass) restartDecision > an old request no restart was ever tried for is tried before a person is told [0.01ms]
+(pass) restartDecision > a runner that failed to start goes to a person at once [0.01ms]
+(pass) runOutcomeSince > the newest run since the request decides [0.11ms]
+(pass) runOutcomeSince > runs before the request, and other nodes' runs, do not count [0.02ms]
+(pass) runOutcomeSince > a startup failure counts for the runner only [0.02ms]
+
+##[endgroup]
+
+##[group]src/domain/work/run-report.test.ts:
+(pass) turnClaimedBy / endingLeftBy > the claim names the ask the run took, by run id [0.13ms]
+(pass) turnClaimedBy / endingLeftBy > the claim's human-readable line is not read as an ending [0.11ms]
+(pass) turnClaimedBy / endingLeftBy > the ending is the run's own, by run id [0.07ms]
+(pass) turnClaimedBy / endingLeftBy > an ended tag inside a guard quotation is the deleted author's words, not an ending [0.11ms]
+(pass) turnClaimedBy / endingLeftBy > a wrapped-up handover record is the run's own word about itself, but not an ending [0.06ms]
+(pass) turnClaimedBy / endingLeftBy > the watch notices only the claimed-and-unanswered pair [0.07ms]
+(pass) turnClaimedBy / endingLeftBy > the healed thread reads as answered — the notice is a once-per-ask event [0.04ms]
+(pass) runDied > reads GitHub's words for a run that did not finish its work [0.03ms]
+(pass) runDied > a green run — and one this file has not seen — did not die [0.02ms]
+(pass) askAwaitingRun > names a person's command placed before the run started [0.11ms]
+(pass) askAwaitingRun > the newest request is the one this run was started for [0.04ms]
+(pass) askAwaitingRun > says which kind of ask it is — a marker is the machinery's own [0.03ms]
+(pass) askAwaitingRun > a request placed after the run started belongs to a later turn [0.01ms]
+(pass) askAwaitingRun > nothing asked, or nothing to compare against, is no ask at all [0.03ms]
+(pass) askAwaitingRun > a quotation's command is the deleted author's words, and an untimed comment is not ordered at all [0.02ms]
+
+##[endgroup]
+
+##[group]src/domain/work/thread.test.ts:
+(pass) turnEvents > a person's command is the node being handed to an agent [0.05ms]
+(pass) turnEvents > an agent's result that handed off is a hand-off
+(pass) turnEvents > an agent's result that did not is the node coming back [0.02ms]
+(pass) turnEvents > a comment that is neither is not an event [0.02ms]
+(pass) turnEvents > a result that quotes a command is still a result
+(pass) turnEvents > the machinery's own waiting comment is a waiting event [0.01ms]
+(pass) turnEvents > an ending with no result tag is still an ending
+(pass) turnEvents > the events keep their order [0.01ms]
+(pass) runComing > an ask, a hand-off and a park each leave a run working or coming [0.01ms]
+(pass) runComing > an empty thread, a return and a wrap-up leave none [0.01ms]
+(pass) shapedThread > a person's comment while a claim is open is removed [0.17ms]
+(pass) shapedThread > a person's comment while the ball is with a person is kept [0.02ms]
+(pass) shapedThread > a person's comment after an unclaimed command is removed (#965) [0.09ms]
+(pass) shapedThread > a person's comment while a hand-off waits for an agent is removed [0.08ms]
+(pass) shapedThread > the machinery's hold alone is not a request, so a comment after it is kept [0.03ms]
+(pass) shapedThread > a comment after the machinery's hold has been answered is kept [0.04ms]
+(pass) shapedThread > the machinery's comments are never removed [0.03ms]
+(pass) shapedThread > only the comments that arrived mid-turn are removed [0.04ms]
+(pass) shapedThread > a comment after the claim is answered is kept [0.04ms]
+(pass) shapedThread > an ending answering another ask leaves the claim open [0.05ms]
+(pass) shapedThread > the holder is the agent while a claim is open and the person after its answer [0.07ms]
+(pass) shapedThread > a waiting ending parks the turn: the claim stays open through the wait [0.08ms]
+(pass) shapedThread > the re-invoked run's claim takes the park over, and its answer closes it [0.06ms]
+(pass) shapedThread > a notice answering the park hands the turn over, and the person's next command is kept [0.10ms]
+(pass) shapedThread > a stop receipt with no run behind it ends the park [0.04ms]
+(pass) shapedThread > the events are those of the comments that survived [0.03ms]
+(pass) latestRequest > nothing asks for an agent [0.15ms]
+(pass) latestRequest > the body's request is the answer when nobody has commented, and it says so [0.02ms]
+(pass) latestRequest > a person's later comment wins over the body's line, and names itself [0.05ms]
+(pass) latestRequest > a comment the guard is removing does not name the next agent [0.05ms]
+(pass) latestRequest > a request that arrived mid-turn is ignored [0.03ms]
+(pass) latestRequest > an ordinary comment leaves the body's request standing [0.02ms]
+(pass) latestRequest > a dispatch marker a run claimed and answered does not name the next agent [0.13ms]
+(pass) latestRequest > an unclaimed dispatch marker still stands [0.03ms]
+(pass) latestRequest > a consumed dispatch marker with no older request falls to the body [0.03ms]
+(pass) latestRequest > a marker's link spends the hand-off request it was posted for [0.08ms]
+(pass) latestRequest > a marker with no link spends nothing, so the hand-off stands again [0.05ms]
+(pass) latestRequest > a marker that dispatched the node's body spends it [0.03ms]
+(pass) latestRequest > a command posted after the body was spent names the next agent [0.05ms]
+(pass) latestRequest > the body's link is checked against the body's own agent [0.04ms]
+(pass) latestRequest > a marker that dispatched itself spends no older request [0.04ms]
+(pass) latestRequest > a marker that dispatched a person's command spends it [0.04ms]
+(pass) latestRequest > a marker that dispatched an older marker spends it [0.05ms]
+(pass) latestRequest > a link to a comment newer than the marker is ignored [0.04ms]
+(pass) latestRequest > a link to a comment asking for another agent is ignored [0.04ms]
+(pass) latestRequest > a link to a comment that is not on the thread is ignored [0.07ms]
+(pass) latestRequest > a link a person's comment carries is not a dispatch record [0.03ms]
+(pass) latestRequest > a link inside a quotation is not a dispatch record [0.06ms]
+(pass) latestRequest > a machinery comment that is not a dispatch marker carries no dispatch record [0.04ms]
+(pass) latestRequest > a machinery report quoting the body's link is not a dispatch record either [0.04ms]
+(pass) latestRequest > a marker whose run claimed it and never ended still stands [0.04ms]
+(pass) verdictHold > an empty thread is free [0.04ms]
+(pass) verdictHold > an ask nobody has taken up is free [0.02ms]
+(pass) verdictHold > a parked turn's collection is the machinery keeping its own promise [0.02ms]
+(pass) verdictHold > a claim under a park is the park, not a run in flight [0.02ms]
+(pass) verdictHold > a claim the run is still working is in flight [0.02ms]
+(pass) verdictHold > a result that names the next agent leaves the node in flight [0.02ms]
+(pass) verdictHold > a turn the run gave back is a person's [0.01ms]
+(pass) verdictHold > a person's command during a park leaves the park standing [0.02ms]
+(pass) verdictHold > a person's remark during a park leaves the park standing [0.02ms]
+(pass) verdictHold > a marker's claim closes the free state [0.01ms]
+(pass) verdictHold > the hold is only ever asked of a thread that could be read [0.02ms]
+(pass) quoted entries > a quotation does not name the next agent, even when the quoted text carries a command [0.19ms]
+(pass) quoted entries > a quotation is not an event, even when the quoted text carries an ending tag [0.09ms]
+(pass) quoted entries > a quotation is not a hold, even when the quoted text carries the tag [0.04ms]
+(pass) askSuperseded > an unanswered ask with nothing newer goes [0.14ms]
+(pass) askSuperseded > an ask answered by a hand-off is superseded (#283's hand-off ran the reviewer) [0.05ms]
+(pass) askSuperseded > a hand-off that answered ANOTHER ask leaves the quoted one waiting unless a newer ask is open [0.04ms]
+(pass) askSuperseded > a newer ask a run has claimed and not answered is refused without closing the older one [0.04ms]
+(pass) askSuperseded > the dispatched agent's own verdict already on the thread is superseded (#282) [0.05ms]
+(pass) askSuperseded > a red CI run refutes the standing verdict and the retry goes [0.02ms]
+(pass) askSuperseded > another agent's verdict on the quoted ask is the fix cycle, and goes [0.02ms]
+(pass) askSuperseded > a machinery answer with no agent on it reads as the dispatched agent's own [0.02ms]
+(pass) askSuperseded > a newer ask still open supersedes the quoted one [0.02ms]
+(pass) askSuperseded > a newer ask that has been answered does not supersede [0.02ms]
+(pass) askSuperseded > a newer ask whose own run answered it does not supersede [0.07ms]
+(pass) askSuperseded > a quotation is read as nothing [0.03ms]
+(pass) askStanding > a request with nothing after it is still the newest [0.11ms]
+(pass) askStanding > a run that took the ask leaves it claimed — it is the record of work that started [0.02ms]
+(pass) askStanding > an ending that names the ask leaves it answered [0.02ms]
+(pass) askStanding > a take-down notice's record supersedes the ask it closed [0.01ms]
+(pass) askStanding > the record is read even though the notice carrying it is a quotation [0.02ms]
+(pass) askStanding > the record outranks the derived 'a newer command took the turn' [0.02ms]
+(pass) askStanding > a claim on the ask is still the stronger record [0.02ms]
+(pass) askStanding > an ending on the ask is stronger than the supersession record too [0.02ms]
+(pass) askStanding > a record naming another ask leaves this one alone [0.02ms]
+(pass) askStanding > a newer command on the same node is the reason the older one is behind [0.01ms]
+(pass) askStanding > a newer dispatch marker is a newer request too [0.02ms]
+(pass) askStanding > a newer command that has since been answered is still what took the turn [0.02ms]
+(pass) askStanding > no newer request, but the thread acted: it moved past the command [0.01ms]
+(pass) askStanding > a claim on another ask after it is the machinery moving on [0.01ms]
+(pass) askStanding > a quotation after it is read as nothing — the notice preserving a removed command is not a command [0.02ms]
+(pass) askStanding > an ask somebody else's run answered does not make this one answered [0.02ms]
+(pass) a handover that never completed > it is a turn event of its own — not the turn's ending [0.02ms]
+(pass) a handover that never completed > every reader of the ball puts it with the person [0.09ms]
+(pass) a handover that never completed > a person's comment after the record is the person's, not an interruption [0.03ms]
+(pass) a handover that never completed > the ask it failed to hand over is still the newest request, not a newer one [0.02ms]
+
+##[endgroup]
+
+##[group]src/domain/work/workspace-size.test.ts:
+(pass) overLimitNotice > the measured workspace says nothing [0.07ms]
+(pass) overLimitNotice > exactly at each limit is still nothing [0.06ms]
+(pass) overLimitNotice > each limit says which one it is [0.10ms]
+(pass) overLimitNotice > several files over the single-file limit read as several [0.02ms]
+(pass) overLimitNotice > two limits reached at once are both named [0.02ms]
+(pass) overLimitNotice > it names the consequence, the largest files, and what to do [0.03ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/checkout-branch.test.ts:
+To /tmp/atomaton-checkout-8e113Y/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-8e113Y/remote.git
+   45549c8..d80d74b  main -> main
+Cloning into '/tmp/atomaton-checkout-8e113Y/work'...
+done.
+HEAD is now at 45549c8 the commit a job-start snapshot would hold
+(pass) the branch a `pr` run pushes to > re-labels the tip this step fetched, not the commit the job started on (#301) [197.54ms]
+To /tmp/atomaton-checkout-WL4FO7/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-WL4FO7/remote.git
+   45549c8..d80d74b  main -> main
+Cloning into '/tmp/atomaton-checkout-WL4FO7/work'...
+done.
+HEAD is now at 45549c8 the commit a job-start snapshot would hold
+(pass) the branch a `pr` run pushes to > with no branch resolved it stays detached and says so [76.55ms]
+To /tmp/atomaton-checkout-JQaPP0/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-JQaPP0/remote.git
+   45549c8..d80d74b  main -> main
+Cloning into '/tmp/atomaton-checkout-JQaPP0/work'...
+done.
+HEAD is now at 45549c8 the commit a job-start snapshot would hold
+(pass) the branch a `pr` run pushes to > a branch this repository does not have leaves the run detached rather than dead [90.06ms]
+To /tmp/atomaton-checkout-zfnx8d/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-zfnx8d/remote.git
+   45549c8..d80d74b  main -> main
+To /tmp/atomaton-checkout-zfnx8d/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+Cloning into '/tmp/atomaton-checkout-zfnx8d/work'...
+done.
+HEAD is now at 45549c8 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a resumed branch is checked out and published [113.95ms]
+To /tmp/atomaton-checkout-4tlc1Y/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-4tlc1Y/remote.git
+   45549c8..d80d74b  main -> main
+Cloning into '/tmp/atomaton-checkout-4tlc1Y/work'...
+done.
+HEAD is now at 45549c8 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > the base branch is checked out without being published as BRANCH [107.73ms]
+To /tmp/atomaton-checkout-yFIy6R/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-yFIy6R/remote.git
+   45549c8..d80d74b  main -> main
+To /tmp/atomaton-checkout-yFIy6R/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+Cloning into '/tmp/atomaton-checkout-yFIy6R/work'...
+done.
+HEAD is now at 45549c8 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a stacked start is detached on the parent's tip and publishes no BRANCH [117.21ms]
+To /tmp/atomaton-checkout-3XO3ea/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-3XO3ea/remote.git
+   45549c8..d80d74b  main -> main
+To /tmp/atomaton-checkout-3XO3ea/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+Cloning into '/tmp/atomaton-checkout-3XO3ea/work'...
+done.
+HEAD is now at 45549c8 the commit a job-start snapshot would hold
+Switched to branch 'atomaton/issue-9'
+To /tmp/atomaton-checkout-3XO3ea/remote.git
+   d80d74b..35c9fd6  atomaton/issue-9 -> atomaton/issue-9
+Switched to branch 'main'
+To /tmp/atomaton-checkout-3XO3ea/remote.git
+   d80d74b..e699535  main -> main
+(pass) the branch an `issue` run starts from > a sub-issue starts on a parent branch that conflicts with main, and origin is left alone [170.32ms]
+To /tmp/atomaton-checkout-7bAAJV/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-7bAAJV/remote.git
+   4329e18..b31da9e  main -> main
+To /tmp/atomaton-checkout-7bAAJV/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+Cloning into '/tmp/atomaton-checkout-7bAAJV/work'...
+done.
+HEAD is now at 4329e18 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a resume wins over the base, so a run never re-starts on the base [122.34ms]
+To /tmp/atomaton-checkout-OMwwOj/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-OMwwOj/remote.git
+   4329e18..b31da9e  main -> main
+Cloning into '/tmp/atomaton-checkout-OMwwOj/work'...
+done.
+HEAD is now at 4329e18 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > with neither, the run stays where it is and nothing is published [72.03ms]
+To /tmp/atomaton-checkout-aIjAiQ/remote.git
+ * [new branch]      main -> main
+To /tmp/atomaton-checkout-aIjAiQ/remote.git
+   4329e18..b31da9e  main -> main
+Cloning into '/tmp/atomaton-checkout-aIjAiQ/work'...
+done.
+HEAD is now at 4329e18 the commit a job-start snapshot would hold
+(pass) the branch an `issue` run starts from > a resolved branch that origin does not have fails the step [90.49ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/dispatch-agent.test.ts:
+(pass) dispatch-agent.ts > an open target is dispatched, with every field the runner takes [78.26ms]
+(pass) dispatch-agent.ts > --fulfils names the request on the marker, and an absent one names nothing [165.59ms]
+(pass) dispatch-agent.ts > reads the thread under the run's own repository when no --repo is given [79.31ms]
+(pass) dispatch-agent.ts > a request already outstanding is refused, and the marker is removed [156.92ms]
+(pass) dispatch-agent.ts > a closed target is refused, and the refusal is not a failure [53.47ms]
+(pass) dispatch-agent.ts > a refused hand-off writes the refused ending and releases the node [106.70ms]
+(pass) dispatch-agent.ts > a dispatch GitHub rejects fails the step [79.48ms]
+(pass) dispatch-agent.ts > a rejected dispatch takes its marker back and settles the handover with the cause [193.59ms]
+(pass) dispatch-agent.ts > a rate limit is retried until the dispatch takes, and nothing is posted [1105.54ms]
+(pass) dispatch-agent.ts > a transient refusal that outlasts the bound is left for the patrol, and nothing is posted [3106.40ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a name that is not an agent name [21.42ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a type that is neither issue nor pr [21.50ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a number that is not one [21.17ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > no context for a person to read [21.26ms]
+(pass) dispatch-agent.ts > what it refuses to dispatch > a --fulfils that is not a comment id [21.07ms]
+(pass) a verdict that started nobody (#1230) > a request the thread has moved past leaves the step green and starts nothing [71.70ms]
+(pass) a verdict that started nobody (#1230) > a body that no longer asks for the agent posts the notice and fails the step [76.69ms]
+(pass) a verdict that started nobody (#1230) > the same dispatch goes out when the body still asks for that agent [78.98ms]
+(pass) a verdict that started nobody (#1230) > a claim that names no request is refused as unusable arguments [21.29ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > a run that claimed the ask after the record stands the label move down (#1040's corner) [163.05ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > a newer dispatch on the thread stands the label move down [162.30ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > a refusal that wrote no record stands the label move down [3178.02ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > an unconfirmed dispatch whose record is the newest word moves the labels [8258.61ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > a word that lands between the poll and the judgment stands the label move down [3179.22ms]
+(pass) dispatch-agent.ts and the handover judgment (#998) > an unconfirmed dispatch with a newer claim on the ask moves nothing [8208.98ms]
+(pass) dispatch-agent.ts --to-parent (#1551) > a closed sub-issue's hand-off reaches its open parent [140.94ms]
+(pass) dispatch-agent.ts --to-parent (#1551) > a closed parent is still refused, on the parent, carrying the chain identity [115.01ms]
+(pass) dispatch-agent.ts --to-parent (#1551) > an open sub-issue's hand-off stays on the sub-issue [174.61ms]
+(pass) dispatch-agent.ts --to-parent (#1551) > a closed root issue's hand-off stays on the issue and is refused there [107.13ms]
+(pass) dispatch-agent.ts --to-parent (#1551) > a root issue's hand-off stays on the issue [122.12ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/fetch-events.test.ts:
+(pass) fetch-events.ts > fetches issue events (body + comments) sorted by created_at [66.94ms]
+(pass) fetch-events.ts > a diff arrives byte for byte, tags and all [65.25ms]
+(pass) fetch-events.ts > a diff under the limit carries no truncation marker [64.53ms]
+(pass) fetch-events.ts > a diff exactly at the limit carries no truncation marker [63.37ms]
+(pass) fetch-events.ts > a sub-issue's body event names its parent [75.67ms]
+(pass) fetch-events.ts > a root issue carries no parent line [68.48ms]
+(pass) fetch-events.ts > a parent that could not be read adds no line and does not fail the run [66.34ms]
+(pass) fetch-events.ts > a degraded context endpoint costs context, not the run [64.76ms]
+(pass) fetch-events.ts > a thread that could not be read is not a thread without comments [65.10ms]
+(pass) fetch-events.ts > a missing pull request still fails, and names the call [27.20ms]
+(pass) fetch-events.ts > keeps Issue-local context when linked PR search fails [65.53ms]
+(pass) fetch-events.ts > a candidate that only mentions the issue number is not a linked PR [110.41ms]
+(pass) fetch-events.ts > a candidate that quotes the tag inside a fence is not a linked PR [66.50ms]
+(pass) fetch-events.ts > Issue and linked PR runs produce the same serial context and canonical key [313.19ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/inject-loop-continuation.test.ts:
+(pass) inject-loop-continuation.ts > appends the note for the recorded verdict as one user turn [8.27ms]
+(pass) inject-loop-continuation.ts > a session carrying no verdict is left alone [7.59ms]
+(pass) inject-loop-continuation.ts > a missing session file is reported and tolerated [7.57ms]
+(pass) inject-loop-continuation.ts > refuses to guess when given no session path [7.26ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/lib/atomaton-data.test.ts:
+(pass) saveWorkspace > saves the snapshot when a clone in the workspace holds a promisor file this user cannot read [110.34ms]
+(pass) saveWorkspace > keeps the rest of the workspace when one file cannot be read, and names it [104.62ms]
+(pass) saveWorkspace > carries the rest of the workspace unchanged, executable files included [107.88ms]
+(pass) saveWorkspace > carries a symlink as a symlink, dangling or not [106.13ms]
+(pass) saveWorkspace > replaces a gitlink the previous snapshot left at the same path [146.83ms]
+(pass) saveWorkspace > leaves the previous snapshot alone when the workspace cannot be read at all [119.85ms]
+(pass) saveWorkspace > a sibling's mid-run save survives this run's save, and a quiet branch still replaces [256.87ms]
+(pass) saveWorkspace > a sibling's non-ASCII files survive the merge branch too [183.08ms]
+(pass) listSessionRefs > lists a node's sessions by path, and not the archive a later run replaced [186.86ms]
+(pass) listSessionRefs > a node with no session is an empty list, not a failure [190.58ms]
+(pass) listSessionRefs > a store nobody could reach is a failure, not an empty list [57.64ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/lib/handoff-validation.test.ts:
+(pass) handoffValidationNeeded > a required context with no run on the head starts a validation (#632) [0.15ms]
+(pass) handoffValidationNeeded > a required context held at action_required starts a validation [0.15ms]
+(pass) handoffValidationNeeded > a required context this repository never mirrored is answered by its own run [0.02ms]
+(pass) handoffValidationNeeded > the same context still running dispatches [0.02ms]
+(pass) handoffValidationNeeded > a stale failing mirror is not overridden by a green re-run of the job [0.04ms]
+(pass) handoffValidationNeeded > a passing run that is not this repository's mirror still satisfies the context [0.06ms]
+(pass) handoffValidationNeeded > one stale failing mirror among passing ones still starts a validation [0.03ms]
+(pass) handoffValidationNeeded > every required context passing starts nothing [0.03ms]
+(pass) handoffValidationNeeded > a check run of another name does not stand in for a required context [0.02ms]
+(pass) handoffValidationNeeded > an issue is never looked at: nothing merges it
+(pass) handoffValidationNeeded > a closed pull request is not validated [0.02ms]
+(pass) handoffValidationNeeded > a draft is not validated
+(pass) handoffValidationNeeded > a head commit that is about to change is not validated [0.03ms]
+(pass) handoffValidationNeeded > the verdicts in which the commit is final are the ones validated [0.02ms]
+(pass) handoffValidationNeeded > required contexts that cannot be read start nothing [0.02ms]
+(pass) handoffValidationNeeded > a repository that cannot require checks starts nothing [0.01ms]
+(pass) handoffValidationNeeded > a base branch that requires no status checks starts nothing
+(pass) handoffValidationNeeded > every required context is asked for, not only the first [0.02ms]
+(pass) the validation started at a handoff > dispatches nobody: the verdict lands with the person holding the turn [0.22ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/lib/session-append.test.ts:
+inject-example: appended
+(pass) appendSessionMessage > the message is appended, and the file reads back holding it [0.32ms]
+(pass) appendSessionMessage > a script with nothing to say leaves the file exactly as it was [0.18ms]
+inject-example: /tmp/atomaton-append-tem9WD/session.json does not exist; nothing to do
+(pass) appendSessionMessage > a session that was never written is a no-op, and is not created [0.11ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/merge-queue.test.ts:
+(pass) merge queue > a frozen pull request at the head is left queued and untouched, and the next one is merged [0.54ms]
+(pass) merge queue > three queued are all merged in order, and a duplicate run does nothing [0.11ms]
+(pass) merge queue > a run that overlaps one still handling a merge merges nothing twice [0.22ms]
+(pass) merge queue > a run holding a queue read before another run merged it ends quietly [0.17ms]
+(pass) merge queue > an approval whose own run was cancelled while pending is merged by the run that replaced it [0.20ms]
+(pass) merge queue > a pull request whose turn was taken after the approval is not merged [0.09ms]
+(pass) merge queue > a merge GitHub keeps refusing goes to a person, and the next one is merged [0.14ms]
+(pass) merge queue > a merge refused once is judged again and merged [0.09ms]
+(pass) merge queue > an update carries the approval, validates once and stops [0.23ms]
+(pass) merge queue > behind a head that is waiting on CI, the next one is neither updated nor merged [0.11ms]
+(pass) merge queue > a base that moves while CI runs is merged in again, and the pull request still merges [0.14ms]
+(pass) merge queue > a parent's branch is queued and merged the same way as the default branch [0.10ms]
+(pass) merge queue > a conflict is not carried [0.13ms]
+(pass) merge queue > red CI goes back to the author once and the next one proceeds [0.07ms]
+(pass) merge queue > a head that moved after the queue was read is not merged [0.16ms]
+(pass) merge queue > a returned pull request goes to a person when its author is not started: no-author [0.08ms]
+(pass) merge queue > a returned pull request goes to a person when its author is not started: failed [0.02ms]
+(pass) merge queue > a returned pull request goes to a person when its author is not started: refused-busy [0.01ms]
+(pass) merge queue > a returned pull request goes to a person when its author is not started: refused-unreadable [0.02ms]
+(pass) merge queue > a returned pull request goes to a person when its author is not started: refused-outstanding [0.02ms]
+(pass) merge queue > a returned pull request goes to a person when its author is not started: refused-closed [0.01ms]
+(pass) merge queue > a returned pull request goes to a person when its author is not started: unconfirmed
+(pass) merge queue > a peer's dispatch of the author is enough [0.08ms]
+(pass) merge queue > a validation that fails to start leaves the pull request queued under its new head [0.16ms]
+(pass) merge queue > a departure that cannot be recorded leaves the pull request queued [0.09ms]
+(pass) merge queue > a failure midway is not swallowed and nothing behind it is touched [0.09ms]
+(pass) a pull request the machinery merges, in the queue > release, update and agent pull requests are each taken up from behind and merged [0.23ms]
+(pass) a pull request the machinery merges, in the queue > the status follows the queue's own merge of the base, and no head somebody pushed [0.11ms]
+(pass) a pull request the machinery merges, in the queue > a new head that no longer meets the job's conditions is a person's [0.08ms]
+(pass) a pull request the machinery merges, in the queue > a conflict is a person's, since no author can be started [0.06ms]
+(pass) a pull request the machinery merges, in the queue > red CI is a person's, since no author can be started [0.02ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/patrol-runner-health.test.ts:
+(pass) patrol-runner-health.ts > a queued run with no job gets one jobless-run notice, and a second pass leaves it alone [116.64ms]
+(pass) patrol-runner-health.ts > a new jobless run is appended to the standing notice [131.26ms]
+(pass) patrol-runner-health.ts > a stalled run with jobs is still a runner-wait notice [57.15ms]
+(pass) patrol-runner-health.ts > a mix is sorted into the two notices [73.86ms]
+(pass) patrol-runner-health.ts > an open runner-wait notice for jobless runs only is closed and replaced by the jobless notice [64.76ms]
+(pass) patrol-runner-health.ts > a jobs read that fails leaves the run on the runner-wait side [57.62ms]
+(pass) patrol-runner-health.ts > a standing notice with one stuck and one recovered run > the recovered run leaves the list and the ID line, by an edit that mentions nobody [139.08ms]
+(pass) patrol-runner-health.ts > a standing notice with one stuck and one recovered run > a queued run that now has a job, or that was deleted, is removed too [289.97ms]
+(pass) patrol-runner-health.ts > a standing notice with one stuck and one recovered run > a run that cannot be read stays [274.58ms]
+(pass) patrol-runner-health.ts > a standing notice with one stuck and one recovered run > a stuck run that fell out of the listing keeps the notice open [121.76ms]
+(pass) patrol-runner-health.ts > a standing notice with one stuck and one recovered run > when every listed run has recovered, the list is emptied and the notice closed [129.85ms]
+(pass) syncWaitingNotice > mentions the owner when it opens the notice [0.32ms]
+(pass) syncWaitingNotice > does not mention the owner again when it rewrites a standing notice [0.04ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/read-callees.test.ts:
+(pass) read-callees.ts > writes the thread's people, the owner first, and separates bots out [42.63ms]
+(pass) read-callees.ts > the owner is callable even when the thread has never seen them [42.28ms]
+(pass) read-callees.ts > a failed read with nobody to own the work is empty [42.94ms]
+(pass) callablePeople > one account is listed once, under the owner's spelling [0.21ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/release-verify-entry.test.ts:
+(pass) the verification entry a release appoints > the release's own field is the answer [0.36ms]
+(pass) the verification entry a release appoints > a field the tree wrote into its own manifest does not name the program [0.22ms]
+(pass) the verification entry a release appoints > a release published before the field existed is a refusal, not an empty path [0.22ms]
+(pass) the verification entry a release appoints > a program outside the roots the first stage compares is refused [0.17ms]
+(pass) the verification entry a release appoints > a program the release does not ship is refused [0.18ms]
+(pass) the verification entry a release appoints > a release that cannot be read is refused with the reader's reason [0.18ms]
+(pass) the verification entry a release appoints > a tree that cannot say which release it is has no program to ask for [0.20ms]
+(pass) the verification entry a release appoints > the release downloaded is the one the tree names [0.21ms]
+(pass) the release extracted for the job that runs it > the runtime root and the manifest are written, and nothing else the release ships [0.47ms]
+(pass) the release extracted for the job that runs it > a listed path that climbs out of the directory is not written [0.15ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/rescue-work-tree.test.ts:
+(pass) rescue-work-tree.ts > an unfinished run's work is on the rescue branch, and the next run starts with it [238.18ms]
+(pass) rescue-work-tree.ts > a stopped run's changes are restored by the run started after it [192.68ms]
+(pass) rescue-work-tree.ts > an ending of "" keeps the work [105.65ms]
+(pass) rescue-work-tree.ts > an ending of "failed" keeps the work [106.37ms]
+(pass) rescue-work-tree.ts > an ending of "runtime" keeps the work [105.47ms]
+(pass) rescue-work-tree.ts > an ending of "iterations" keeps the work [110.33ms]
+(pass) rescue-work-tree.ts > an ending of "loop" keeps the work [105.94ms]
+(pass) rescue-work-tree.ts > an ending of "stopped" keeps the work [109.62ms]
+(pass) rescue-work-tree.ts > the periodic save holds the work when no later step ever runs [598.75ms]
+(pass) rescue-work-tree.ts > a job that never restored leaves an earlier run's branch alone [53.88ms]
+(pass) rescue-work-tree.ts > a failed restore keeps the branch and turns saving off [121.53ms]
+(pass) rescue-work-tree.ts > a branch that moved on is merged, and a conflict is left marked and named [260.39ms]
+(pass) rescue-work-tree.ts > a merge under way comes back as a merge, with its conflicts still unresolved [325.06ms]
+(pass) rescue-work-tree.ts > saving runs nothing the work tree's repository configures, and follows no link out of it [110.40ms]
+(pass) rescue-work-tree.ts > saving starts no git inside a submodule or a nested repository [175.55ms]
+(pass) rescue-work-tree.ts > a merge whose changes could not all be saved does not undo them in the next commit [389.48ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/restore-agent-session.test.ts:
+(pass) restore-agent-session.ts > uses context directories and allocates per-agent archive sequence numbers [0.17ms]
+(pass) restore-agent-session.ts > restores only the canonical context-scoped session [0.08ms]
+(pass) restore-agent-session.ts > keeps a store that could not be read apart from a store with no session in it [0.06ms]
+(pass) restore-agent-session.ts > a failed read stops the step and leaves the session it could not read alone [19.90ms]
+(pass) restore-agent-session.ts > a repository with no session branch yet starts fresh rather than failing [18.40ms]
+(pass) restore-agent-session.ts > a stored session is written out and read back [20.08ms]
+(pass) restore-agent-session.ts > recovery refuses to archive over a read it could not make [19.30ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/stop-close.test.ts:
+(pass) request-stop.ts closes the subtree it was typed on > closes the open pull request before the sub-issue, the sub-issue not planned, the typed issue never [499.07ms]
+(pass) request-stop.ts closes the subtree it was typed on > a sub-issue that could not be closed is named in the receipt, and the step fails [466.62ms]
+(pass) request-stop.ts closes the subtree it was typed on > a sub-issue filed while the tree was being closed is closed too [675.17ms]
+(pass) request-stop.ts closes the subtree it was typed on > a frozen sub-tree under the typed issue is closed: the stop ends the freeze [501.40ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/update-superseded.test.ts:
+(pass) older update pull requests, once a new one is open > an older one is closed with a link to the new one, and nothing else is touched [248.80ms]
+(pass) older update pull requests, once a new one is open > one with a person's commit stays open and is only told of the new one [257.16ms]
+(pass) older update pull requests, once a new one is open > one with the engineer's commit stays open and is only told of the new one [256.93ms]
+(pass) older update pull requests, once a new one is open > one with a commit a person rewrote stays open and is only told of the new one [263.26ms]
+(pass) older update pull requests, once a new one is open > one with commits that cannot be read stays open and is only told of the new one [8295.37ms]
+(pass) older update pull requests, once a new one is open > the news on one that stays open is said once [523.25ms]
+(pass) older update pull requests, once a new one is open > the follow-up issue of a closed one is closed with a link to the new one [272.13ms]
+(pass) older update pull requests, once a new one is open > the follow-up issue stands when the pull request could not be closed [254.15ms]
+(pass) older update pull requests, once a new one is open > closing one declines that version only: a newer release is still taken [509.45ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/machinery/write-issue-tree-dashboard.test.ts:
+(pass) checksOf > GitHub's combined verdict is the pull request's [0.06ms]
+(pass) checksOf > a head with nothing reported is none [0.02ms]
+(pass) issuesForPr > the atomaton branch names the issue it delivers [0.14ms]
+(pass) issuesForPr > the branch wins over the body, so a sub-issue's PR is not also its parent's [0.03ms]
+(pass) issuesForPr > closing keywords in the body link the issues when the branch names none [0.08ms]
+(pass) issuesForPr > `Part of #N`, which create_pr writes, links the issue [0.02ms]
+(pass) issuesForPr > a bare #mention without a keyword links nothing [0.01ms]
+(pass) repoCoordinates > OWNER/REPO splits; anything else refuses [0.07ms]
+(pass) agentOf > the newest footer names the agent [0.11ms]
+(pass) agentOf > a claim posted after the run does not hide it [0.02ms]
+(pass) agentOf > a thread with no run in it names nobody [0.02ms]
+(pass) agentOf > only a well-formed agent name is read out of a footer [0.01ms]
+(pass) commentersOf > most recent first, and the opener is not a commenter of their own thread [0.10ms]
+(pass) commentersOf > two is what the row has room for, and each person once [0.04ms]
+(pass) commentersOf > a comment whose author is gone is skipped, avatar and all [0.03ms]
+(pass) issueDataOf and prDataOf > an issue carries its author, its commenters and the agent that last ran [0.18ms]
+(pass) issueDataOf and prDataOf > a pull request carries its title, labels, checks and agent [0.08ms]
+(pass) issueDataOf and prDataOf > a deleted account's author is nobody, not an empty login [0.02ms]
+(pass) lastHumanComment of an issue > a person's comment behind three bot comments is found [0.97ms]
+(pass) lastHumanComment of an issue > a thread of the machinery's and bots' comments has none [0.10ms]
+(pass) lastHumanComment of an issue > of several people's comments the newest is taken [0.07ms]
+(pass) lastHumanComment of an issue > a read of everything pages back past a window of bots [0.09ms]
+(pass) lastHumanComment of an issue > a write around a node that cannot see far enough keeps what the state had [0.23ms]
+(pass) lastHumanComment of an pull request > a person's comment behind three bot comments is found [0.11ms]
+(pass) lastHumanComment of an pull request > a thread of the machinery's and bots' comments has none [0.03ms]
+(pass) lastHumanComment of an pull request > of several people's comments the newest is taken [0.02ms]
+(pass) lastHumanComment of an pull request > a read of everything pages back past a window of bots [0.03ms]
+(pass) lastHumanComment of an pull request > a write around a node that cannot see far enough keeps what the state had [0.04ms]
+(pass) collectIssues > a pull request lands on the issue its branch names, with its own row's facts [0.35ms]
+(pass) collectIssues > a pull request naming an issue the walk did not fetch is not on the page [0.07ms]
+(pass) collectIssues > a person's re-parenting after work started does not move the issue on the page [0.15ms]
+(pass) collectIssues > an issue's own state comes through as the page's machine state [0.06ms]
+(pass) the page a close writes > with no --run-number the data names no run [48.85ms]
+(pass) the page a close writes > --stdout prints the page, with the data in it [47.60ms]
+(pass) the page a close writes > --stdout --json prints data.json, with the closed node done [45.62ms]
+(pass) collecting everything > each page asks for no more than costs one point, and the recent page two [0.60ms]
+(pass) collecting everything > more than 400 closed issues lose no parent, child or pull request [4.42ms]
+(pass) collecting everything > a walk that hits its bound says so [0.47ms]
+(pass) collecting everything > a pull request naming no known issue is listed apart [0.24ms]
+(pass) collecting everything > a pull request that needs a person shows on its issue's and the parent's row [0.19ms]
+(pass) a write around one node > reads the node, its pull requests, parent and children by number when the recent page does not bring them [3.03ms]
+(pass) a write around one node > an issue the run just made comes with its parent [1.02ms]
+(pass) a write around one node > never sends more than MAX_REQUESTS, and a parent it could not read stays as it was [2.18ms]
+(pass) a write around one node > a reader past the bound refuses [0.07ms]
+(pass) a write around a node, and the patrol's read of everything > a write around the node gives the data.json a read of everything gives [5.15ms]
+(pass) a write around a node, and the patrol's read of everything > what no run looked at is put right by the patrol's read of everything [3.35ms]
+(pass) publishing > a refused push is rebuilt on the new tip, never written over it [173.06ms]
+(pass) publishing > a branch that cannot be asked about is not created [52.91ms]
+[dashboard] read around #2: 3 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (3 issues)
+[dashboard] read everything: 3 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (3 issues)
+[dashboard] read around #2: 3 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (3 issues)
+[dashboard] everything was read at 2026-12-13T12:00:00.000Z, less than 45 minutes ago: nothing to do
+[dashboard] wrote atomaton-dashboard (0 issues)
+[dashboard] read everything: 3 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (3 issues)
+(pass) writing the branch > a run never reads everything, even with no state.json; the patrol reads everything at once, then once in 45 minutes [272.05ms]
+[dashboard] read everything: 3 issues and 0 pull requests
+[dashboard] wrote atomaton-dashboard (3 issues)
+(pass) writing the branch > a tree closed a while ago leaves data.json and stays in state.json [93.50ms]
+[dashboard] read around #3: 3 issues and 0 pull requests
+[dashboard] wrote atomaton-dashboard (3 issues)
+(pass) writing the branch > a branch written before state.json is not read back: data.json is built from what the run read [121.25ms]
+[dashboard] read around #1: 3 issues and 0 pull requests
+[dashboard] wrote atomaton-dashboard (3 issues)
+[dashboard] read around #2: 4 issues and 0 pull requests
+[dashboard] wrote atomaton-dashboard (4 issues)
+[dashboard] read around #1: 4 issues and 0 pull requests
+[dashboard] wrote atomaton-dashboard (5 issues)
+(pass) writing the branch > a refused push lands the same reading on the new tip, without reading GitHub again [192.36ms]
+(pass) writing the branch > ten writers at once all land, and the item read last wins [1218.34ms]
+[dashboard] read everything: 2 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (2 issues)
+(pass) writing a person's comment from its event > the time lands in all three files, on an issue or a pull request, and no item counts as read again [174.49ms]
+[dashboard] read everything: 2 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (2 issues)
+(pass) writing a person's comment from its event > an older comment, or one on a node the state does not hold, writes nothing [172.20ms]
+[dashboard] read everything: 2 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (2 issues)
+(pass) writing a person's comment from its event > with no branch, or a state.json that cannot be read, nothing is written; the next one over a good state is [290.84ms]
+[dashboard] read everything: 2 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (2 issues)
+[dashboard] read around #1: 2 issues and 0 pull requests
+[dashboard] wrote atomaton-dashboard (2 issues)
+(pass) writing a person's comment from its event > a run's write that began reading before the comment and lands after it keeps the comment [181.57ms]
+[dashboard] read everything: 2 issues and 1 pull requests
+[dashboard] wrote atomaton-dashboard (2 issues)
+(pass) writing a person's comment from its event > the command writes it without calling gh, so no GraphQL and no REST [159.81ms]
+(pass) writing a person's comment from its event > ten comments posted at once all land [4029.47ms]
+
+##[endgroup]
+
+##[group]src/entrypoints/tools/mcp/lib/fetch-body.test.ts:
+(pass) saving a fetched body > the file is the response itself, and the position named holds the very next character [1.20ms]
+(pass) saving a fetched body > a body with no line breaks at all is saved as the one line it is [0.58ms]
+(pass) saving a fetched body > a head that reaches a line start names the line alone [0.19ms]
+(pass) saving a fetched body > a cut that lands on a line break names the next line, not a column past the end [0.15ms]
+(pass) saving a fetched body > a head that reaches the end of the file names nothing to continue [0.18ms]
+(pass) saving a fetched body > a cut is never made through a character [0.63ms]
+(pass) saving a fetched body > a second call overwrites the same file, and a different request gets its own [0.23ms]
+(pass) saving a fetched body > past the workspace's file ceiling the file stops and says what it dropped [2.21ms]
+(pass) saving a fetched body > a body the file holds says the response is there in full, and one past the ceiling does not [0.30ms]
+
+##[endgroup]
+
+##[group]src/shared/fence.test.ts:
+(pass) where the code is > a fence nested in a longer one is one code block [0.11ms]
+(pass) where the code is > a closer has to be at least as long as its opener [0.04ms]
+(pass) where the code is > a fence never closed runs to the end [0.02ms]
+(pass) where the code is > tildes and backticks do not close one another [0.02ms]
+(pass) where the code is > an indented fence at a block start is code [0.12ms]
+(pass) where the code is > an indented fence under a list item is code when it pairs up [0.03ms]
+(pass) where the code is > an indented fence right after a list marker is code [0.03ms]
+(pass) where the code is > an indented fence that continues a paragraph stays prose [0.07ms]
+(pass) where the code is > an unclosed indented fence stays prose [0.02ms]
+(pass) where the code is > indented tilde fences and longer closers pair [0.02ms]
+(pass) where the code is > a line out at the margin ends the indented block, so there is no pair [0.02ms]
+(pass) where the code is > an inline span is code, and a longer run holds a shorter one [0.04ms]
+(pass) where the code is > an unclosed span stays text and does not reach the next line [0.01ms]
+(pass) where the code is > the segments give the argument back byte for byte [0.06ms]
+(pass) where the code is > a fence inside a blockquote is code [0.04ms]
+(pass) where the code is > a fence does not outlive the blockquote it opened in [0.03ms]
+(pass) where the code is > a doubly quoted fence is code too [0.02ms]
+(pass) where the code is > an indented fence inside a blockquote is code too [0.02ms]
+(pass) where the code is > a marker deeper than the opener is part of the sample [0.01ms]
+
+##[endgroup]
+
+##[group]src/workflows/atomaton-check-signal.test.ts:
+(pass) CI's last job starts the validation that waits for it > after the verdict, whatever it concluded [0.02ms]
+(pass) CI's last job starts the validation that waits for it > with actions: write and only the default branch's code [0.06ms]
+(pass) CI's last job starts the validation that waits for it > and a validation that only stopped to wait does not expire its wait [0.02ms]
+
+##[endgroup]
+
+##[group]tests/contract/atoma-launch-ceiling.test.ts:
+(pass) the wait on atoma > is a ceiling derived from the budget, not a number beside it [0.02ms]
+(pass) the wait on atoma > sits above the budget, and above the time a server may take before the loop
+(pass) the wait on atoma > leaves the job's own reserve for the steps after the agent [0.02ms]
+(pass) the wait on atoma > is not a spawnSync, which waits for as long as the child lives [0.02ms]
+(pass) the wait on atoma > stops the child through the grant the run already holds [0.02ms]
+
+##[endgroup]
+
+##[group]tests/contract/cache-access.test.ts:
+41 |       .map(([name]) => [name, "read"]);
+42 |     expect(expected.map(([name]) => name)).toContain("atomaton-check.yml checks-w1");
+43 |     expect(expected.map(([name]) => name)).toContain("atomaton-check.yml atomaton-tools");
+44 | 
+45 |     const declared = jobs.flatMap(([name, job]) => (job["cache-mode"] === undefined ? [] : [[name, job["cache-mode"]]]));
+46 |     expect(declared).toEqual(expected);
+                          ^
+error: expect(received).toEqual(expected)
+
+- [
+-   [
+-     "atomaton-check.yml checks-w1",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w2",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w3",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w4",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w5",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml atomaton-tools",
+-     "read",
+-   ],
+- ]
++ []
+
+- Expected  - 26
++ Received  + 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:46:22)
+
+##[error]- [
+-   [
+-     "atomaton-check.yml checks-w1",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w2",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w3",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w4",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml checks-w5",
+-     "read",
+-   ],
+-   [
+-     "atomaton-check.yml atomaton-tools",
+-     "read",
+-   ],
+- ]
++ []
+
+- Expected  - 26
++ Received  + 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:46:22)
+(fail) a job that runs a pull request's code > may only read the cache, and no other job's cache access is changed [0.40ms]
+59 |   const saveOf = (path: string): number =>
+60 |     steps.findIndex((step) => step.uses === "actions/cache/save@v4" && String(step.with?.path).includes(path));
+61 | 
+62 |   test("has no step that saves a cache once the pull request's code has run, post processing included", () => {
+63 |     // Every action is listed, because one that saves in its post step looks like any other.
+64 |     expect([...new Set(steps.flatMap((step) => (step.uses === undefined ? [] : [step.uses])))].sort()).toEqual([
+                                                                                                            ^
+error: expect(received).toEqual(expected)
+
+  [
+    "actions/cache/restore@v4",
+    "actions/cache/save@v4",
++   "actions/cache@v4",
+    "actions/checkout@v4",
+    "actions/upload-artifact@v4",
+    "oven-sh/setup-bun@v2",
+  ]
+
+- Expected  - 0
++ Received  + 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:64:104)
+
+##[error]  [
+    "actions/cache/restore@v4",
+    "actions/cache/save@v4",
++   "actions/cache@v4",
+    "actions/checkout@v4",
+    "actions/upload-artifact@v4",
+    "oven-sh/setup-bun@v2",
+  ]
+
+- Expected  - 0
++ Received  + 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:64:104)
+(fail) the agent's job > has no step that saves a cache once the pull request's code has run, post processing included [0.15ms]
+79 |   ] as const) {
+80 |     test(`saves ${what} on a miss, after the system setup and before the pull request's code`, () => {
+81 |       const restore = steps[restoreOf(path)];
+82 |       const at = saveOf(path);
+83 |       const save = steps[at];
+84 |       expect(save, "a save of its own").toBeDefined();
+                                             ^
+error: a save of its own
+
+Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:84:41)
+
+##[error]Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:84:41)
+(fail) the agent's job > saves the MCP server package downloads on a miss, after the system setup and before the pull request's code [0.17ms]
+79 |   ] as const) {
+80 |     test(`saves ${what} on a miss, after the system setup and before the pull request's code`, () => {
+81 |       const restore = steps[restoreOf(path)];
+82 |       const at = saveOf(path);
+83 |       const save = steps[at];
+84 |       expect(save, "a save of its own").toBeDefined();
+                                             ^
+error: a save of its own
+
+Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:84:41)
+
+##[error]Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:84:41)
+(fail) the agent's job > saves the reranker model on a miss, after the system setup and before the pull request's code [0.07ms]
+79 |   ] as const) {
+80 |     test(`saves ${what} on a miss, after the system setup and before the pull request's code`, () => {
+81 |       const restore = steps[restoreOf(path)];
+82 |       const at = saveOf(path);
+83 |       const save = steps[at];
+84 |       expect(save, "a save of its own").toBeDefined();
+                                             ^
+error: a save of its own
+
+Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:84:41)
+
+##[error]Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:84:41)
+(fail) the agent's job > saves the environment extras on a miss, after the system setup and before the pull request's code [0.06ms]
+93 | 
+94 |   // The search server loads the model while the agent runs, which is after the save.
+95 |   test("downloads the reranker model itself on a miss, and saves it only when that succeeded", () => {
+96 |     const fetchAt = steps.findIndex((step) => step.run?.includes("fetch-reranker.ts") === true);
+97 |     const fetch = steps[fetchAt];
+98 |     expect(fetch, "a step that downloads the model").toBeDefined();
+                                                          ^
+error: a step that downloads the model
+
+Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:98:54)
+
+##[error]Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/cache-access.test.ts:98:54)
+(fail) the agent's job > downloads the reranker model itself on a miss, and saves it only when that succeeded [0.11ms]
+
+##[endgroup]
+
+##[group]tests/contract/config-paths.test.ts:
+(pass) paths the machinery names in its own messages > each one is a key the validator accepts [0.34ms]
+(pass) paths the machinery names in its own messages > the list is not empty [0.01ms]
+(pass) paths the machinery names in its own messages > the empty-checks warning names only keys the validator accepts [0.24ms]
+
+##[endgroup]
+
+##[group]tests/contract/dist-permissions.test.ts:
+(pass) the built dist/ > can be removed and rebuilt by another user of the same group [656.55ms]
+
+##[endgroup]
+
+##[group]tests/contract/external-claims.test.ts:
+(pass) a claim about a system outside this repository > src/entrypoints/tools/mcp/web.ts names the signal the reader will see [0.21ms]
+(pass) a claim about a system outside this repository > src/content/skills/research/web-search/SKILL.md names the signal the reader will see [0.06ms]
+(pass) a claim about a system outside this repository > src/content/skills/engineering/secrets-in-a-check/SKILL.md names the signal the reader will see [0.05ms]
+(pass) the delegate tools a page names > docs/reference/tools.md names only names the roster has [0.14ms]
+(pass) the delegate tools a page names > src/content/README.md names only names the roster has [0.04ms]
+
+##[endgroup]
+
+##[group]tests/contract/gh-call-steps.test.ts:
+(pass) the closing gh-call steps > every job has them, or is excluded with a reason [0.41ms]
+(pass) the closing gh-call steps > an exclusion is a job that exists and really cannot carry steps [0.10ms]
+(pass) the closing gh-call steps > every job with steps names the file its processes append to [0.10ms]
+(pass) the closing gh-call steps > every gh a step runs from bash is counted on the line before it [0.89ms]
+(pass) a tool server's gh calls > go through the shared wrapper, so they reach the parent job's file [1.90ms]
+(pass) a tool server's gh calls > a child process that inherits the env appends to the same file [14.66ms]
+(pass) where a job's gh-call record goes > these jobs, and only these, push it [0.33ms]
+(pass) where a job's gh-call record goes > a job that pushes may write contents, runs no project command, and keeps its credentials [0.58ms]
+(pass) where a job's gh-call record goes > a job that may write contents, runs no project command, and keeps its credentials, pushes [0.44ms]
+(pass) where a job's gh-call record goes > every record is keyed by run, attempt, job, and a matrix entry's index [0.45ms]
+(pass) the metrics report asks GitHub nothing > the report has a step [0.03ms]
+(pass) the metrics report asks GitHub nothing > atomaton-runner.yml:run: no token in the step's or the job's env [0.04ms]
+
+##[endgroup]
+
+##[group]tests/contract/job-timeouts.test.ts:
+(pass) generated jobs > each one is bounded, by itself or by the workflow it calls [4.72ms]
+(pass) generated jobs > a job that calls a reusable workflow finds the bound there [5.75ms]
+
+##[endgroup]
+
+##[group]tests/contract/merge-queue-job.test.ts:
+(pass) one run walks a base's queue at a time, and a running one is never cancelled [0.02ms]
+(pass) a dispatch names a base only, never a pull request or a head to approve [0.01ms]
+(pass) the queue's job holds the update token and may write the provenance status [0.03ms]
+
+##[endgroup]
+
+##[group]tests/contract/pr-checkout.test.ts:
+(pass) the pull-request checkout is the script its behaviour is tested in (#301) > the step runs checkout-pr-branch.ts from the machinery [0.01ms]
+(pass) the pull-request checkout is the script its behaviour is tested in (#301) > and no longer carries a git invocation of its own [0.03ms]
+(pass) the pull-request checkout is the script its behaviour is tested in (#301) > the branch it is given is the one the resolution step read [0.01ms]
+
+##[endgroup]
+
+##[group]tests/contract/release.test.ts:
+(pass) Release > a person dispatches it, choosing the bump and whether to mark it for adoption [0.06ms]
+(pass) Release > one job follows the bot refusal, with these permissions and no secret [0.03ms]
+(pass) Release > it ends without waiting for anything, and merges nothing [0.10ms]
+(pass) Release > no step goes on past a failed one [0.03ms]
+(pass) Release > the pull request's check is started by the installed validation dispatch [0.03ms]
+(pass) opening the release pull request > a bump of package.json alone is pushed, opened with the marker, then vouched for [70.78ms]
+(pass) opening the release pull request > `adopt` puts the trailer on the commit that declares the version [68.31ms]
+(pass) opening the release pull request > another file in the work tree: nothing is pushed, opened or vouched for [38.81ms]
+(pass) opening the release pull request > another file the bump script committed itself: nothing is pushed, opened or vouched for [44.51ms]
+
+##[endgroup]
+
+##[group]tests/contract/script-refs.test.ts:
+(pass) script refs > no script imports a sibling script's ref [2.66ms]
+(pass) script refs > workflow generators do import them [0.36ms]
+
+##[endgroup]
+
+##[group]tests/contract/test-builds-first.test.ts:
+(pass) a script that runs tests reading the build output > builds it first, whatever the caller set up [31.06ms]
+(pass) a script that runs tests reading the build output > the scan is looking at files that name a dist/ path in code [26.95ms]
+(pass) a script that runs tests reading the build output > bun runs `pre<name>` before `run <name>`, which is what the keys above rely on [13.46ms]
+(pass) the commands those hooks name > `pretest` builds dist/ from nothing, so `bun run test` can read it [766.95ms]
+(pass) the commands those hooks name > `pretest:e2e` builds dist/ from nothing, so `bun run test:e2e` can read it [752.71ms]
+
+##[endgroup]
+
+##[group]tests/contract/update-workflow.test.ts:
+(pass) the update workflow > it holds exactly the permissions its one dispatch needs [0.36ms]
+
+##[endgroup]
+
+6 tests failed:
+(fail) a job that runs a pull request's code > may only read the cache, and no other job's cache access is changed [0.40ms]
+(fail) the agent's job > has no step that saves a cache once the pull request's code has run, post processing included [0.15ms]
+(fail) the agent's job > saves the MCP server package downloads on a miss, after the system setup and before the pull request's code [0.17ms]
+(fail) the agent's job > saves the reranker model on a miss, after the system setup and before the pull request's code [0.07ms]
+(fail) the agent's job > saves the environment extras on a miss, after the system setup and before the pull request's code [0.06ms]
+(fail) the agent's job > downloads the reranker model itself on a miss, and saves it only when that succeeded [0.11ms]
+
+ 746 pass
+ 6 fail
+ 2235 expect() calls
+Ran 752 tests across 51 files. [95.10s]
+error: script "test" exited with code 1
+##[endgroup]
+##[error]test-4: bun run test --timings=tests/test-timings.json --shard=4/8
+##[error]Process completed with exit code 1.
+##[group]Run bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --index "4"
+bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --index "4"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+[gh-calls] workflow=Atomaton Check job=checks-w1 total=0
+##[group]Run actions/upload-artifact@v4
+with:
+  name: gh-calls-53020715258-1-checks-w1-4
+  path: /home/runner/work/_temp/gh-calls-checks-w1.json
+  if-no-files-found: ignore
+  overwrite: true
+  compression-level: 6
+  include-hidden-files: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+(node:27012) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:27012) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 275
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is e6d0c708166746035d702ee5a685bbde686b9962a52430f1aeff9b0b87e81369
+Finalizing artifact upload
+Artifact gh-calls-53020715258-1-checks-w1-4.zip successfully finalized. Artifact ID 18352652294
+Artifact gh-calls-53020715258-1-checks-w1-4 has been successfully uploaded! Final size is 275 bytes. Artifact ID is 18352652294
+Artifact download URL: https://github.com/yuma-seno/atomaton/actions/runs/53020715258/artifacts/18352652294
+Post job cleanup.
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/67f4dd19-a267-4fb5-a7fa-57d16d32e1c5' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/atomaton/atomaton
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4, actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
