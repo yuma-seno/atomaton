@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T22:35:24.884Z",
+  "generatedAt": "2026-12-31T22:44:46.530Z",
   "fullReadAt": "2026-12-31T22:10:55.562Z",
-  "runNumber": "5043",
+  "runNumber": "5037",
   "truncated": [],
   "issues": [
     {
@@ -431,15 +431,36 @@
                 "login": "yuma-seno",
                 "at": "2026-12-31T20:58:07Z"
               },
-              "agent": "atomaton",
+              "agent": "engineer",
               "parent": 2475,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-31T21:10:17Z",
-              "prs": []
+              "updatedAt": "2026-12-31T22:44:15Z",
+              "prs": [
+                {
+                  "number": 2542,
+                  "title": "段 3-4: 呼び手のなくなった判定を消し、親 #2475 の条件を確かめる (#2480)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2542",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-31T22:44:12Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2480
+                  ]
+                }
+              ]
             },
             {
               "number": 2479,
