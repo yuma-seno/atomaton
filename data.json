@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:43:03.079Z",
+  "generatedAt": "2026-12-31T09:43:10.640Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
-  "runNumber": "4936",
+  "runNumber": "4943",
   "truncated": [],
   "issues": [
     {
@@ -161,6 +161,56 @@
       ]
     },
     {
+      "number": 2516,
+      "title": "delegate_large と delegate_readonly_large の models.yaml（claude-code）を sonnet に揃える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2516",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T09:43:06Z",
+      "prs": [
+        {
+          "number": 2520,
+          "title": "delegate_large / delegate_readonly_large の claude-code モデルを sonnet に揃える (#2516)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2520",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T09:43:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2516
+          ]
+        }
+      ]
+    },
+    {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
@@ -219,7 +269,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -387,35 +437,6 @@
         "total": 6
       },
       "updatedAt": "2026-12-31T09:31:12Z",
-      "prs": []
-    },
-    {
-      "number": 2516,
-      "title": "delegate_large と delegate_readonly_large の models.yaml（claude-code）を sonnet に揃える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2516",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T09:25:50Z",
       "prs": []
     },
     {
