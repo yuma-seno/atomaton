@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:34:47.880Z",
+  "generatedAt": "2026-12-31T18:35:54.305Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
-  "runNumber": "5014",
+  "runNumber": "5015",
   "truncated": [],
   "issues": [
     {
@@ -240,36 +240,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-31T15:15:11Z",
-      "prs": []
-    },
-    {
-      "number": 2536,
-      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T18:34:23Z",
       "prs": []
     },
     {
@@ -545,7 +515,37 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-31T18:30:32Z",
+      "updatedAt": "2026-12-31T18:34:54Z",
+      "prs": []
+    },
+    {
+      "number": 2536,
+      "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2536",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T18:34:23Z",
       "prs": []
     },
     {
