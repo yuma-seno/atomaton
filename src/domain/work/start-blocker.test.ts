@@ -23,7 +23,7 @@ describe("startBlocker", () => {
   for (const at of [3, 2, 1] as const) {
     describe(`node #${at}`, () => {
       test("closed blocks", () => {
-        expect(startBlocker(chainWith(at, (n) => ended(n, "closed")), 0)).toEqual({ kind: "blocked", node: at, reason: "closed" });
+        expect(startBlocker(chainWith(at, (n) => ended(n, "closed")), 0)).toEqual({ kind: "blocked", node: at, reason: "closed", toOpen: [at] });
       });
       test("merged blocks", () => {
         expect(startBlocker(chainWith(at, (n) => ended(n, "merged")), 0)).toEqual({ kind: "blocked", node: at, reason: "merged" });
@@ -45,6 +45,6 @@ describe("startBlocker", () => {
   });
 
   test("a node that blocks wins over one that could not be read", () => {
-    expect(startBlocker([unread(3), ended(2, "closed")], 0)).toEqual({ kind: "blocked", node: 2, reason: "closed" });
+    expect(startBlocker([unread(3), ended(2, "closed")], 0)).toEqual({ kind: "blocked", node: 2, reason: "closed", toOpen: [2] });
   });
 });

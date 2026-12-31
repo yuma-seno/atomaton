@@ -180,6 +180,9 @@ export const PERSON_ASKED_TAG = numericTag("person-asked");
 /** Beside `STOP_TAG` on a descendant: the node the stop was typed on. */
 export const STOP_FROM_TAG = numericTag("stop-from");
 
+/** Beside `STOP_TAG` when a merge asked the run to stop: it ends the run and holds nothing. */
+export const STOP_BY_MERGE_TAG = stringTag("stop-by", "merged");
+
 /** A freeze, and its lifting, accepted on this node. */
 export const FREEZE_TAG = stringTag("freeze", "requested");
 export const UNFREEZE_TAG = stringTag("unfreeze", "requested");

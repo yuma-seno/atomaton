@@ -31,6 +31,7 @@
  * in-process; always `console.error()` (`log()` in `lib/github/plumbing.ts`) for logging.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
+import { refuseWhileHeld } from "../lib/held-writes.ts";
 import { getIssueFamily } from "./lib/github/family.ts";
 import {
   COMMIT_AND_PUSH_SCHEMA,
@@ -323,7 +324,28 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
 // edit and putting it on the list would gain nothing.
 //
 // `list_issues` and `list_prs` are absent because they return no body at all.
-const dispatch = withoutBookkeeping(rawDispatch, [
+/** The tools that write nothing to GitHub. Every other one is refused under a stop or a freeze. */
+const READ_ONLY = [
+  "get_issue",
+  "list_issues",
+  "get_issue_comments",
+  "get_issue_family",
+  "get_pr",
+  "get_pr_diff",
+  "list_prs",
+  "search_remote_code",
+  "get_branch",
+  "sync_branch",
+  "get_check_runs",
+  "list_workflow_runs",
+  "get_workflow_run",
+  "get_job_log",
+  "check_merge_readiness",
+  "get_pr_reviews",
+  "list_pr_review_comments",
+];
+
+const dispatch = withoutBookkeeping(refuseWhileHeld(rawDispatch, READ_ONLY), [
   "get_issue",
   "get_issue_comments",
   "get_pr",

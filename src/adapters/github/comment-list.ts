@@ -40,7 +40,7 @@ export interface Comment {
  * only the bodies asks `commentBodies`.
  *
  * Throws when the read fails. The failure POLICY is the caller's and stays there —
- * `aggregation.ts` answers `undetermined`, `lastEnding` answers `readable: false`,
+ * `aggregation.ts` answers `undetermined`, the ending read answers `readable: false`,
  * validation lets it crash — but a shared reader cannot choose between them.
  */
 export function listComments(repo: string, number: string | number): Comment[] {

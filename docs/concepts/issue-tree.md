@@ -21,7 +21,7 @@ Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues unde
 
 | | Reach | Ending | Undone by |
 | --- | --- | --- | --- |
-| `!stop` | The node and everything under it | Held | `!resume` over the same subtree |
+| `!stop` | The node and everything under it | Held; what is under the node is closed with its branches kept | A person's request on each node: `!resume` or `/<agent>` |
 | Close | The node and everything under it | Over | Nothing; reopening is not an undo |
 
 They differ in finality, not in reach: stop holds the work, close ends it. A merged pull request has left the tree, so neither touches it. See [commands and labels](../reference/commands-and-labels.md).

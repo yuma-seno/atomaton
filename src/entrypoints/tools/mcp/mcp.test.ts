@@ -3577,7 +3577,7 @@ describe("mcp/github.ts", () => {
           // body is what it left out, not merely that the call was invalid.
           expect(text).toContain("needs a body");
           expect(text).toContain("nothing was created");
-          expect(existsSync(log), "the refusal is before any gh call").toBe(false);
+          expect(existsSync(log) ? readFileSync(log, "utf8") : "", "only the hold is read").not.toMatch(/"create"|POST/);
         } finally {
           removeTemp(dir);
         }
@@ -5867,7 +5867,7 @@ describe("mcp/github.ts", () => {
 
       test("merge_pr on a frozen pull request merges, queues and writes nothing", async () => {
         const { result, comments, dispatches, merges } = await mergeBehind({ frozen: true, comment: posted });
-        expect(JSON.parse(result.content[0].text)).toMatchObject({ merged: false });
+        expect(result.content[0].text).toContain("merge_pr wrote nothing");
         expect(comments).toEqual([]);
         expect(dispatches).toEqual([]);
         expect(merges).toEqual([]);
@@ -6037,7 +6037,7 @@ describe("mcp/github.ts", () => {
         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
         // The hand-off reads the merged pull request from what the gate read.
-        expect(ghCallsIn(ghLog)).toEqual({ total: 35, "pr view": 1, graphql: 10, comments: 7 });
+        expect(ghCallsIn(ghLog)).toEqual({ total: 38, "pr view": 1, graphql: 10, comments: 8 });
       } finally {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });
@@ -8039,6 +8039,8 @@ describe("mcp/atomaton.ts", () => {
 
     async function launch(opts: {
       note?: string;
+      /** A `!stop` closed the child: it needs no other issue. */
+      stopped?: boolean;
       /** The child is open, its earlier run ended: not an unfinished one. */
       open?: boolean;
       /** How the needed issue reads; completed by default. */
@@ -8083,7 +8085,7 @@ describe("mcp/atomaton.ts", () => {
         { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
         { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
           bot(900, "<!-- atomaton:dispatch=engineer -->"),
-          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
+          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : opts.stopped ? [launched, bot(2, "<!-- atomaton:unfinished=0 -->")] : unfinished),
         ]) },
         { match: ["label", "create"] },
         { match: ["issue", "reopen"] },
@@ -8173,6 +8175,15 @@ describe("mcp/atomaton.ts", () => {
       expect(r.writes).toContain("go on from the parser");
       expect(r.closed).toBeUndefined();
       // The child's run resumes the branch it finds; nothing here makes or removes one.
+      expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
+    }, 30_000);
+
+    test("one a stop closed is opened and started on the same branch, with no other issue to look for", async () => {
+      const r = await launch({ stopped: true, note: "go on from the parser", needs: { state: "open" } });
+      expect(r.failed).toBe(false);
+      expect(r.reopened).toBeGreaterThanOrEqual(0);
+      expect(r.started).toBeGreaterThan(r.reopened);
+      expect(r.writes).toContain("atomaton:unfinished-lifted=reopened");
       expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
     }, 30_000);
 
@@ -12479,7 +12490,7 @@ describe("return_to_parent", () => {
   test("under a freeze it writes nothing", async () => {
     const frozen = comments(3, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:freeze=requested -->" }]);
     const r = await call("return_to_parent", returning, [frozen, issueState(5), ...returnRules()]);
-    expect(r.result.content[0].text).toContain("under a freeze");
+    expect(r.result.content[0].text).toContain("is frozen");
     expect(r.closes).toEqual([]);
     expect(r.writes).toEqual([]);
   }, 30_000);
@@ -12580,11 +12591,27 @@ describe("return_to_parent", () => {
     });
   }
 
+  test("a parent with a sub-issue `!stop` closed is not concluded, even with force", async () => {
+    const stopped = { ...unfinishedMark, body: "<!-- atomaton:unfinished=0 -->" };
+    const r = await call("request_close_issue", { summary: "Done.", force: true }, parentRules([launched, stopped]), onParent);
+    expect(r.result.isError).toBe(true);
+    expect(r.text).toContain("#5 (stopped)");
+    expect(r.writes).toEqual([]);
+  });
+
   test("a parent with an unfinished sub-issue opens no pull request", async () => {
     const r = await call("create_pr", { title: "Deliver", reviewer: "" }, parentRules([unfinishedMark]), onParent);
     expect(r.result.isError).toBe(true);
     expect(r.text).toContain("#5 (needs #20)");
     expect(r.calls.some((c) => c[0] === "pr" && c[1] === "create")).toBe(false);
+  });
+
+  test("under a `!stop` it writes nothing", async () => {
+    const stopped = comments(3, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:stop=requested -->" }]);
+    const r = await call("return_to_parent", returning, [stopped, issueState(5), ...returnRules()]);
+    expect(r.result.content[0].text).toContain("return_to_parent wrote nothing: a `!stop` holds #3");
+    expect(r.closes).toEqual([]);
+    expect(r.writes).toEqual([]);
   });
 
   test("close_sub_issue withdraws an unfinished sub-issue, leaving the reason and the record", async () => {
@@ -12682,7 +12709,7 @@ describe("wait_for_issue", () => {
 
   test("under a freeze it parks nothing", async () => {
     const r = await wait(20, [thread(5, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:freeze=requested -->" }]), issueState(5, OPEN), issueState(20, OPEN), ...resumeOf5]);
-    expect(r.text).toContain("under a freeze");
+    expect(r.text).toContain("is frozen");
     expect(r.writes).toEqual([]);
   });
 

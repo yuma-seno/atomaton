@@ -45,6 +45,7 @@
  * for an agent — and an ask nothing claimed is what makes the gate answer `parent-busy`
  * and take its marker back.
  */
+import { describeNeeds } from "./unfinished.ts";
 import type { IssueLinks } from "../../domain/work/issue-links.ts";
 import { commentOnDetailed, updateCommentDetailed } from "./ops/comment.ts";
 import { issueLinks } from "./issue-links.ts";
@@ -59,7 +60,7 @@ export interface SubIssueReport {
   child: number;
   /** What its closing run said, in its own words. Empty when it said nothing. */
   report: string;
-  /** Set when the child was returned unfinished: the issue it needs. */
+  /** Set when the child is unfinished: the issue it needs, or `STOPPED`. */
   needs?: number;
   /**
    * The pull requests GitHub links to the child.
@@ -91,7 +92,7 @@ export function subIssueReportBody(report: SubIssueReport): string {
     // A different heading, so `reportedChildOf` does not count the child as done.
     ...(report.needs === undefined
       ? subIssueReportHeaderLines(report.child)
-      : [`${UNFINISHED_OPENING}${report.child}** (needs #${report.needs})`]),
+      : [`${UNFINISHED_OPENING}${report.child}** (${describeNeeds(report.needs)})`]),
     "",
     ...(said === "" ? ["Its closing run wrote no summary."] : [said]),
     "",
@@ -150,7 +151,7 @@ function subIssueReportHeaderLines(child: number): string[] {
  * module comment for the one this lands in.
  */
 export function subIssueProgressLine(child: number, remaining: number, needs?: number): string {
-  const ended = needs === undefined ? "completed" : `ended unfinished (needs #${needs})`;
+  const ended = needs === undefined ? "completed" : `ended unfinished (${describeNeeds(needs)})`;
   return `Atomaton: Sub-task #${child} ${ended}. ${remaining} sub-task(s) still in progress.`;
 }
 

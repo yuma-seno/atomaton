@@ -261,7 +261,7 @@ const closeWithRemoveBranchStep = new TypedOutputsStep({
 });
 
 /**
- * `/stop`: take the comment out of the thread and leave the request the run polls for.
+ * `!stop`: leave the request the run polls for, and close the work under the issue.
  *
  * See `request-stop.ts`. Nothing here waits for the run to actually stop -- that is a
  * different job on a different machine, and the notice saying it stopped is posted by
@@ -274,15 +274,12 @@ const stopStep = new TypedOutputsStep({
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
-    COMMENT_ID: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
     COMMENTER: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
-    // The comment is about to be deleted, so its text has to travel with the step: the
-    // receipt names the commands after the `/stop` and preserves the rest (#297).
+    // The receipt names the commands after the `!stop`, which nothing else reads (#297).
     ATOMATON_COMMENT_BODY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.body),
   },
   run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, requestStopRef, {
     number: "\${NUMBER}",
-    "comment-id": "\${COMMENT_ID}",
     commenter: "\${COMMENTER}",
   })}\n`,
 });
@@ -339,21 +336,13 @@ const resumeStep = new TypedOutputsStep(
 );
 
 /**
- * `/resume`: bring back the rest of what a stop held.
+ * `!resume`: lift the stop on the typed node, and decide whether it gets the dispatch below.
  *
- * The node the comment was typed on goes through the ordinary dispatch below, like
- * every other command. This starts its descendants, because a stop reaches the work
- * under an issue and a resume that did not would leave a chain half-running — and
- * would hand somebody the checklist the work tree exists to remove.
- *
- * It also decides whether the typed node gets that dispatch at all: a node with unfinished
- * work under it is put back to waiting, and `hold` says so (#2084).
- *
- * Best-effort: it starts runs and reports, and never fails the job. The run the person
- * asked for is already on its way by the time this matters.
+ * A node with unfinished work under it is put back to waiting, and `hold` says so (#2084).
+ * Only the typed node is woken: see `resume-subtree.ts`.
  */
 const resumeSubtreeStep = new TypedOutputsStep({
-  name: "Resume the work this issue was stopped with",
+  name: "Lift the stop on this issue",
   id: "resume-subtree",
   if: `${parseCommandStep.rawOutputs.control} == 'resume' && ${guardStep.rawOutputs.blocked} != 'true' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
   shell: "bash",
@@ -361,7 +350,6 @@ const resumeSubtreeStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     GITHUB_REPOSITORY: "${{ github.repository }}",
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
-    NOTIFY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
     ASK: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
     ASKED_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
   },
@@ -369,7 +357,6 @@ const resumeSubtreeStep = new TypedOutputsStep({
     number: "\${NUMBER}",
     ask: "\${ASK}",
     "asked-at": "\${ASKED_AT}",
-    notify: "\${NOTIFY}",
   })}\n`,
 }, ["hold"] as const);
 

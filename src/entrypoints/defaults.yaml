@@ -222,8 +222,9 @@ tools:
       args:
         - run
         - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/attachments.ts"
+      # `publish_draft` reads whether a stop or a freeze holds the run before it pushes.
       env:
-        {}
+        GH_TOKEN: "${GH_TOKEN}"
       # Above the server's own 120-second abort, so a call that never answers is
       # reported BY the server rather than cut off here. At the 60-second default the
       # `tools/call` is discarded while the server keeps working and nobody is waiting

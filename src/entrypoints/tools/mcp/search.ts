@@ -80,6 +80,7 @@ import {
 // cause.
 import { restoreFromBranch, saveAsOnlyCommit } from "../../../entrypoints/machinery/lib/atomaton-data.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
+import { writesHeld } from "../lib/held-writes.ts";
 
 const REPO = process.env.GITHUB_REPOSITORY ?? "";
 
@@ -234,6 +235,8 @@ function loadIndex(): IssueIndex {
   // not save" twice in one run with no cause behind it is not diagnosable from the
   // outside, and the report -- not the log -- is where the run that pays the cost
   // reads what is wrong.
+  // A held run writes nothing to GitHub. The next search fetches again.
+  if (writesHeld(REPO) !== undefined) return index;
   const reason = saveAsOnlyCommit(INDEX_BRANCH, indexFiles(index), `atomaton: issue search index (${issues.length} issues)`);
   if (reason) {
     // Reported, not just logged: the next search rebuilds, and so does the one

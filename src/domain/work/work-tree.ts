@@ -13,7 +13,7 @@
  *
  * | | reach | ending | undone by |
  * | --- | --- | --- | --- |
- * | stop | the node and everything under it | held | a person's request (`tree-hold.ts`); `!resume` restarts the subtree |
+ * | stop | the node and everything under it | held; what is under the node is closed | a person's request (`tree-hold.ts`), node by node |
  * | close | the node and everything under it | over | nothing; reopening is not undo |
  * | freeze | the node and everything under it | held, and no command there is accepted | `!unfreeze` on that node, which restarts the runs it stopped; a `!stop` above ends it |
  *
@@ -30,13 +30,11 @@
  * machinery turning the narrowness of its own vocabulary into somebody else's manual
  * work.
  *
- * ## No new state
+ * ## A stop is a mark
  *
- * A stopped run still ends and still drops the in-progress label — `control-commands.ts`
- * argues that out, and nothing here reopens it. There is no stored "stopped": a node is
- * resumable when it is open, nothing is running on it, and its last run ended on a
- * stop, and all three are readable from the tree and the thread. So `!resume` needs no
- * list of what a `!stop` covered; it asks the same question again.
+ * A stopped run still ends and still drops the in-progress label (`control-commands.ts`).
+ * The stop itself is a mark on the thread, read over the node and its ancestors
+ * (`tree-hold.ts`), so nothing has to list what it covered.
  *
  * ## One edge, two records
  *
@@ -174,38 +172,6 @@ export function nodesToClose(nodes: readonly WorkNode[]): WorkNode[] {
   return nodes.filter((node) => node.state === "open");
 }
 
-/**
- * The nodes a `!resume` could reach on the tree alone.
- *
- * Two of the three conditions, and both are answerable from a node as it is read.
- * Still open, because closed work is over. Nothing running, because a second run on a
- * live node is the race the in-progress guard exists to prevent.
- *
- * Separate from `nodesToResume` because the third condition is not a property of the
- * tree: how a node's last turn ended is one request per node, and asking it of a whole
- * subtree would be a request each for an answer most of them cannot use. So the rule
- * is in two halves, in the order a caller can afford to ask them.
- */
-export function resumeCandidates(nodes: readonly WorkNode[]): WorkNode[] {
-  return nodes.filter((node) => node.state === "open" && !node.running);
-}
-
-/**
- * Of those candidates, the ones a resume has something to continue.
- *
- * The third condition: the last turn on this node ended on a stop. Without it a resume
- * over a subtree would restart every node that had ever run.
- *
- * It arrives as an argument rather than as a field on `WorkNode` because it is not a
- * fact about the tree — it is how the last turn ended, which lives in the thread. It
- * WAS a field, `stoppedLast?: boolean`, and `readWorkTree` had no way to fill it: the
- * one caller patched each node before calling this, and anyone else passing a tree
- * straight in got an empty list with nothing to say why.
- */
-export function nodesToResume(candidates: readonly WorkNode[], stoppedLast: ReadonlySet<number>): WorkNode[] {
-  return candidates.filter((node) => stoppedLast.has(node.number));
-}
-
 /** Every node but the one the person named. */
 export function descendants(nodes: readonly WorkNode[], root: number): WorkNode[] {
   return nodes.filter((node) => node.number !== root);
@@ -232,7 +198,7 @@ export function stopReachedNotice(root: number): string {
     "",
     "Until a person asks again, nothing is started here automatically.",
     "",
-    `To pick the work back up, comment \`!resume\` on #${root} — that restarts everything this stop held, rather than this piece alone. A \`/<agent>\` comment here restarts this piece and what is under it.`,
+    `To pick the work back up, reopen this if it is closed and comment a \`/<agent>\` here, or tell the agent on #${root} to launch it again.`,
   ].join("\n");
 }
 
