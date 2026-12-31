@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T06:00:09.876Z",
+  "generatedAt": "2026-12-31T06:02:12.783Z",
   "fullReadAt": "2026-12-31T05:12:52.952Z",
   "runNumber": "4903",
   "truncated": [],
@@ -1465,26 +1465,25 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-31T05:39:38Z",
+              "updatedAt": "2026-12-31T06:01:19Z",
               "prs": [
                 {
                   "number": 2490,
                   "title": "起動の応答が失われたときに、claim の経路のマーカーを残す (#2478)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2490",
-                  "state": "OPEN",
-                  "turnState": "running",
+                  "state": "MERGED",
+                  "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
-                  "labels": [
-                    "atomaton/in-progress"
-                  ],
-                  "updatedAt": "2026-12-31T05:59:43Z",
+                  "labels": [],
+                  "updatedAt": "2026-12-31T06:02:09Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
+                  "agent": "reviewer",
                   "issues": [
                     2478
                   ]
