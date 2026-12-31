@@ -8057,14 +8057,16 @@ describe("mcp/atomaton.ts", () => {
       afterCi?: boolean;
       /** A freeze was accepted on the child. */
       frozen?: boolean;
+      /** A `!stop` typed on the child itself, which no request on the parent lifts. */
+      stopTypedOnChild?: boolean;
     }) {
       const { root, seed, work } = makeRemoteBranchFixture();
       git(seed, "push", "origin", "HEAD:refs/heads/atomaton/issue-3");
       const log = join(root, "gh.log");
       const needs = opts.needs ?? { state: "closed", reason: "completed" };
       const rules: FakeGhRule[] = [
-        ...(opts.frozen
-          ? [{ match: ["api", "issues/7/comments", "--paginate"], stdout: JSON.stringify([...unfinished, { id: 70, user: { type: "Bot" }, body: "<!-- atomaton:freeze=requested -->" }]) }]
+        ...(opts.frozen || opts.stopTypedOnChild
+          ? [{ match: ["api", "issues/7/comments", "--paginate"], stdout: JSON.stringify([...unfinished, { id: 70, user: { type: "Bot" }, body: `<!-- atomaton:${opts.frozen ? "freeze" : "stop"}=requested -->` }]) }]
           : []),
         { match: ["graphql", "number=20"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
           __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: opts.noPr ? [] : [mergedPr] }, timelineItems: { nodes: [] },
@@ -8159,7 +8161,15 @@ describe("mcp/atomaton.ts", () => {
 
     test("under a freeze it is not opened, and nothing is written", async () => {
       const r = await launch({ note: "#20 landed.", frozen: true });
-      expect(r.text).toContain("under a freeze");
+      expect(r.text).toContain("#7 is frozen");
+      expect(r.reopened).toBe(-1);
+      expect(r.closed).toBeUndefined();
+      expect(r.writes).toBe("");
+    }, 30_000);
+
+    test("under a `!stop` typed on the child it is not opened, and nothing is written", async () => {
+      const r = await launch({ note: "#20 landed.", stopTypedOnChild: true });
+      expect(r.text).toContain("`!stop` holds #7");
       expect(r.reopened).toBe(-1);
       expect(r.closed).toBeUndefined();
       expect(r.writes).toBe("");
