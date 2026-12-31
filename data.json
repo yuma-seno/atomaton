@@ -1,11 +1,68 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T15:29:37.682Z",
+  "generatedAt": "2026-12-31T15:32:14.849Z",
   "fullReadAt": "2026-12-31T15:12:29.817Z",
   "runNumber": "4993",
   "truncated": [],
   "issues": [
+    {
+      "number": 2525,
+      "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2525",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T14:15:06Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T15:32:13Z",
+      "prs": [
+        {
+          "number": 2528,
+          "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2528",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T15:25:28Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2525
+          ]
+        }
+      ]
+    },
     {
       "number": 2526,
       "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
@@ -293,63 +350,6 @@
       },
       "updatedAt": "2026-12-31T10:45:08Z",
       "prs": []
-    },
-    {
-      "number": 2525,
-      "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2525",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T14:15:06Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T15:28:58Z",
-      "prs": [
-        {
-          "number": 2528,
-          "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2528",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T15:25:28Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2525
-          ]
-        }
-      ]
     },
     {
       "number": 2380,
