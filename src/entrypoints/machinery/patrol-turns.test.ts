@@ -2716,6 +2716,48 @@ describe("a hand-back to a person after a request for an agent shows the person'
     expect(dispatches(r.ghCalls)).toEqual([]);
     expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual(expected);
   }, 60_000);
+
+  // The turn while the reviewer's call to itself is pending is the machinery's: CI is running,
+  // then the named reviewer is. Both label writers that visit such a node must say so.
+  describe("a reviewer that called itself back wears the machine's turn", () => {
+    const ask = { id: 900, body: "/reviewer", user: { type: "User", login: "alice" }, created_at: hoursAgo(1) };
+    const took = { id: 901, body: TOOK_TAG.write({ ask: 900, run: 42 }), user: bot, created_at: hoursAgo(1) };
+    const asked = () => [
+      ask,
+      took,
+      ...endingWhileChecksRun([ask, took], "reviewer", endings["the reviewer calls itself back"].answer).map((body, index) => ({
+        id: 902 + index,
+        body,
+        user: bot,
+        created_at: hoursAgo(0.3),
+      })),
+    ];
+    const over = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+    const noRunsSince = { match: ["api", "actions/runs?created="], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
+    const writers = {
+      patrol: (ghRules: FakeGhRule[]) => run(PASS, ghRules),
+      "the run's end": (ghRules: FakeGhRule[]) => {
+        const dir = makeConfigDir({});
+        try {
+          return runWithFakeGh(
+            scriptPath("manage-turn-labels.ts"),
+            ["--act", "reconciling", "--number", "5", "--repo", REPO, "--ask", "900", "--run-id", "42"],
+            { cwd: dir, rules: withNodeThreads(ghRules) },
+          );
+        } finally {
+          removeTemp(dir);
+        }
+      },
+    };
+
+    test.each([
+      ["while CI runs", "the run's end", asked],
+    ] as const)("%s, written by %s", (_, writer, thread) => {
+      const r = writers[writer]([over, noRunsSince, ...rulesWearing(thread(), [person])]);
+      expect(r.status, r.stderr).toBe(0);
+      expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual({ added: [running], removed: [person] });
+    }, 60_000);
+  });
 });
 
 describe("a request the quota left with no dispatch mark (#2301)", () => {
