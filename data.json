@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T16:13:20.744Z",
+  "generatedAt": "2026-12-31T16:17:02.207Z",
   "fullReadAt": "2026-12-31T15:12:29.817Z",
   "runNumber": "4997",
   "truncated": [],
@@ -89,26 +89,25 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T16:01:00Z",
+          "updatedAt": "2026-12-31T16:16:06Z",
           "prs": [
             {
               "number": 2530,
               "title": "ci(check): check ジョブの checkout を 1 コミットにし、秘密スキャンが読む履歴だけを取る",
               "url": "https://github.com/yuma-seno/atomaton/pull/2530",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-31T16:12:44Z",
+              "labels": [],
+              "updatedAt": "2026-12-31T16:16:57Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2529
               ]
