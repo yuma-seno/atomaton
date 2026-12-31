@@ -2421,18 +2421,31 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     ).toEqual([]);
     expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
     for (const candidate of steps) {
+      // The one step with a token runs before any of that code, and ends before it starts.
+      if (candidate.name === "Fetch the history the secret scan reads") continue;
       expect(JSON.stringify(candidate.env ?? {}), String(candidate.name)).not.toContain("github.token");
     }
   });
 
-  // With no token left to fetch with, the history the secret scan reads has to arrive
-  // with the checkout, and so does the default branch's name.
-  test("a check without secrets gets the whole history and the default branch's name", () => {
+  test("a check without secrets checks out one commit and gets the default branch's name", () => {
     const steps = checkSteps("checks-w1");
-    expect(step(steps, "Checkout the pull request").with?.["fetch-depth"]).toBe(0);
+    expect(step(steps, "Checkout the pull request").with?.["fetch-depth"]).toBe(1);
     expect(step(steps, "Run this check's commands").env?.ATOMATON_DEFAULT_BRANCH).toBe(
       "${{ github.event.repository.default_branch }}",
     );
+  });
+
+  // A private repository's scan has no token, so its history is fetched beforehand, by
+  // the released script, without the pull request's bun configuration.
+  test("a private repository's history is fetched before the pull request's code runs", () => {
+    const steps = checkSteps("checks-w1");
+    const fetch = step(steps, "Fetch the history the secret scan reads");
+    expect(fetch.if).toBe("github.event.repository.private");
+    expect(fetch.env?.ATOMATON_FETCH_TOKEN).toBe("${{ github.token }}");
+    expect(fetch.run).toContain("bun --config=/dev/null --no-env-file run");
+    expect(fetch.run).toContain("${ATOMATON_MACHINERY_ROOT:?");
+    expect(fetch.run).toContain("scan-secrets.ts\" --fetch-only");
+    expect(at(steps, String(fetch.name))).toBeLessThan(at(steps, "Run configured environment setup"));
   });
 
   // (c) and (d) A secret reaches the job of the entry that named it, by a computed
