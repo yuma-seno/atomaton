@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T01:45:55.581Z",
+  "generatedAt": "2026-12-31T01:48:47.898Z",
   "fullReadAt": "2026-12-31T01:12:34.522Z",
   "runNumber": "4887",
   "truncated": [],
@@ -1435,14 +1435,14 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-31T01:45:23Z",
+                  "updatedAt": "2026-12-31T01:48:17Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
-                  "agent": "engineer",
+                  "agent": "reviewer",
                   "issues": [
                     2478
                   ]
@@ -22083,64 +22083,6 @@
       },
       "updatedAt": "2026-12-17T04:37:36Z",
       "prs": []
-    },
-    {
-      "number": 1529,
-      "title": "`atomaton-dashboard` ブランチに、機械で読める `data.json` も出す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1529",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T01:47:29Z",
-      "prs": [
-        {
-          "number": 1533,
-          "title": "dashboard: publish data.json beside index.html",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1533",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T01:45:40Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-17T01:38:19Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            1529
-          ]
-        }
-      ]
     },
     {
       "number": 1233,
