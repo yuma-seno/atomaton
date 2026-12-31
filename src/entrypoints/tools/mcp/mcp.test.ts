@@ -5573,6 +5573,26 @@ describe("mcp/github.ts", () => {
         }
       });
 
+      test("get_job_log says in its text when a log was too large to save whole", async () => {
+        const log = Array.from({ length: 1000 }, (_, i) => `line ${i + 1} ${"x".repeat(1000)}`).join("\n");
+        // Past what one environment variable holds, so the rules go by file.
+        const dir = mkdtempSync(join(tmpdir(), "atomaton-job-log-"));
+        const rules = join(dir, "rules.json");
+        writeFileSync(rules, JSON.stringify([{ match: ["actions/jobs/8/logs"], stdout: log }]));
+        let path = "";
+        try {
+          const r = await call("get_job_log", { job_id: 8 }, [], { FAKE_GH_RESPONSES: `@${rules}` });
+          const text: string = r.result.content[0].text;
+          path = /saved at (\S+\.log)/.exec(text)?.[1] ?? "";
+          expect(text).toContain("too large to save");
+          expect(text).toContain("The middle is not saved anywhere");
+          expect(text).not.toContain("The whole output is saved");
+        } finally {
+          if (path) rmSync(path, { force: true });
+          removeTemp(dir);
+        }
+      });
+
       test("get_job_log strips terminal escape sequences", async () => {
         const r = await call("get_job_log", { job_id: 5 }, [
           { match: ["actions/jobs/5/logs"], stdout: "2024-01-01T00:00:00.0000000Z \x1b[31merror\x1b[0m: bad\nplain" },

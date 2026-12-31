@@ -65,6 +65,14 @@ describe("an output saved to a file", () => {
     expect(file.text.endsWith("LAST")).toBe(true);
   });
 
+  test("the returned text says when the whole output could not be saved", () => {
+    const text = `FIRST\n${"x".repeat(10_000)}\nLAST`;
+    const bounded = boundOutput("bash-stdout", text, STDOUT_LIMITS, dir, { ...SAVE_LIMITS, fileBytes: 3_000 });
+    expect(bounded.text).toContain("too large to save");
+    expect(bounded.text).toContain("The middle is not saved anywhere");
+    expect(bounded.text).not.toContain("The whole output is saved");
+  });
+
   test("the oldest saved files go first when there are too many, or too many bytes", () => {
     mkdirSync(dir);
     const note = join(dir, "notes.md");

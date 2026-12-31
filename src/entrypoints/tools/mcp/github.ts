@@ -263,8 +263,10 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     name: "get_job_log",
     description:
       "Read the log of one workflow job as text: a header naming the line range, then the lines, with GitHub's per-line timestamps removed. " +
-      "At most about 8,000 characters come back and they are the END of the log, where a failure is; the log is cut from the start, " +
-      "and the text says so and names the `end_line` that reads the part before it. Pass `end_line` to read a window ending there. " +
+      "What comes back is the END of the log, where a failure is; the log is cut from the start, and the text says so and names the " +
+      "`end_line` that reads the part before it. Pass `end_line` to read a window ending there. " +
+      "A log over 4,000 characters is also saved whole to a file the text names, with its line and byte counts, and about 3,000 characters come back: " +
+      "`grep` or `read` that file to find something in the middle. " +
       "Fails when the log has expired (GitHub keeps them for a limited time) or the token cannot read Actions. Read-only.",
     schema: GET_JOB_LOG_SCHEMA,
     handler: getJobLog,
