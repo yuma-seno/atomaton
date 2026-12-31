@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2503: PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2262\n\n## 背景\n#2262 の設計の 4 です。持ち主の判断で、元の案（`extras` の `cache` 廃止、ハッシュ照合など）を `cache-mode: read` に置き換えます。ただし、ワークフローの生成で `cache-mode` を書けることが条件で、書けなければ元の案に戻します。\n\n## 確かめたこと（main 442afe20）\n- `bun run synth` は `cache-mode: read` を YAML に出力できる。\n- TypeScript の型（`DefinedJobProps`）は受け付けないので、型を広げる。\n- actionlint 1.7.12（最新）は未知のキーとして落とすため、#2498 で検査側を直した（main にマージ済み）。\n\n## 親のブランチの状態\n- 親のブランチ（`atomaton/issue-2262`）は、#2498 をまだ取り込んでいない。CI は main の `tests/workflow-lint/lint-workflows.sh` を使うので通る。手元で lint するときは、`git show origin/main:tests/workflow-lint/lint-workflows.sh` の内容を使う（`here` の fixture の場所に注意）。\n- main の取り込みは衝突があるので、親が後でまとめて行う。この子では取り込まない。\n- #2505（準備の 2 段化、#2534）はマージ済み。今の順序を読んでから保存の位置を決める。\n\n## やること\n- PR のコードが動くジョブを全部挙げ、`cache-mode: read` を付ける（`atomaton-check.wac.ts` の検査ジョブが中心）。\n- agent のジョブは、システム準備の直後、PR のコード（PR の木の `setup_commands` を含む）が動く前にキャッシュを保存し、ジョブ末尾では保存しない。対象は Bun、`~/.npm`、reranker、extras。\n- `extras` の `cache` は残す。\n- ジョブごとの既定のキャッシュ権限（[GitHub の文書](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers)）を確かめ、agent のジョブが保存できなくならないかを PR に書く。\n\n## 受け入れ条件\n- PR のコードが動くジョブに `cache-mode: read` があり、付け忘れが落ちる契約テストがある。\n- agent のジョブで、PR のコードが動いた後にキャッシュを保存するステップ（post 処理を含む）がない。\n\n## 依存\n#2498 と #2505（どちらもマージ済み）。\n\n## 閉じる条件\nこの Issue の PR が親のブランチ（`atomaton/issue-2262`）にマージされていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2503",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T07:54:35Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "3b3c7a93484cde5220ac84c0e24078d99118b7d10e2c53ce644863bf5f54397d",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
