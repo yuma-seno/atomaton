@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T12:50:45.340Z",
+  "generatedAt": "2026-12-31T12:52:15.525Z",
   "fullReadAt": "2026-12-31T12:18:10.493Z",
-  "runNumber": "4965",
+  "runNumber": "510",
   "truncated": [],
   "issues": [
     {
@@ -412,6 +412,35 @@
         "total": 6
       },
       "updatedAt": "2026-12-31T10:45:08Z",
+      "prs": []
+    },
+    {
+      "number": 2525,
+      "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2525",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T12:51:52Z",
       "prs": []
     },
     {
@@ -1612,28 +1641,6 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
-      "prs": []
-    },
-    {
-      "number": 2525,
-      "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2525",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T12:47:54Z",
       "prs": []
     },
     {
