@@ -179,6 +179,7 @@ import { mostRecentAgent } from "../../adapters/github/agent-on-issue.ts";
 import { readRunState, runFinished, type RunStateRead } from "../../adapters/github/run-status.ts";
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { claimOpenLabels, projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -703,7 +704,7 @@ function main(): void {
   if (decision.write === "none") {
     console.log(`info: the expiry on #${num} stands down: ${decision.why}`);
     if (standing.nodeClosed) {
-      applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
+      applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, restandWear(repo, number), { handoffCheck: false });
       console.log(`info: #${num} is closed; the labels came off and the expiry wrote no notice`);
     }
     return;
@@ -794,7 +795,7 @@ function handbackLabels(repo: string, number: string, standing: ThreadStanding, 
     console.log(`info: the labels on #${number} stay as they are: ${move.why}`);
     return;
   }
-  applyTurnLabels(move.phase, repo, number, { handoffCheck: false });
+  applyTurnLabels(move.phase, restandWear(repo, number), { handoffCheck: false });
 }
 
 if (import.meta.main) main();

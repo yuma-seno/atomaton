@@ -107,7 +107,7 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, 
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import type { Comment } from "../../adapters/github/comment-list.ts";
-import { rememberingRuns, type LiveRun } from "../../adapters/github/node-snapshot.ts";
+import { rememberingRuns, type LiveRun, restandWear } from "../../adapters/github/node-snapshot.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
@@ -627,7 +627,7 @@ function releaseNode(
       );
       ok = false;
     } else {
-      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, restandWear(repo, number));
       console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
     }
   } else if (stranded !== undefined) {
@@ -666,7 +666,7 @@ function releaseNode(
         );
         ok = false;
       } else {
-        applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+        applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, restandWear(repo, number));
         console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
         // After the record, so a run that starts failing as it is cancelled finds the
         // ask already settled. A queued run runs no step, which is why nothing inside it

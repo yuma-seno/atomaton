@@ -55,6 +55,7 @@
  */
 import { parseArgs } from "node:util";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { recordAndTurnOn, standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
 import { patrolRecords } from "./lib/restart-facts.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
@@ -156,7 +157,7 @@ function main(): void {
 
   if (act === "reconciling") {
     const move = copiedFromStanding(repo, Number(number), askId, Number(values["run-id"] ?? 0) || 0, values.cancelled === "true");
-    if (move.write) applyTurnLabels(move.phase, values.repo ?? "", number);
+    if (move.write) applyTurnLabels(move.phase, restandWear(values.repo ?? "", number));
     else console.error(`the label move on #${number} stands down: ${move.why}`);
     return;
   }
@@ -197,7 +198,7 @@ function main(): void {
   // from the checkout, which is what every in-repo caller relies on (and what a caller
   // working across repositories passes explicitly). `GITHUB_REPOSITORY` is the READ's
   // fallback, not the applier's — the two spellings have always differed here.
-  applyTurnLabels(move.phase, values.repo ?? "", number);
+  applyTurnLabels(move.phase, restandWear(values.repo ?? "", number));
 }
 
 if (import.meta.main) main();

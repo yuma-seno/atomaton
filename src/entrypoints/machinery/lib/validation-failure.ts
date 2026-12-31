@@ -6,7 +6,7 @@
  */
 import { commentOnDetailed } from "../../../adapters/github/comments.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
-import { readNodeSnapshot, type NodeRead } from "../../../adapters/github/node-snapshot.ts";
+import { readNodeSnapshot, type NodeRead, restandWear } from "../../../adapters/github/node-snapshot.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { STOP_TAG, VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
@@ -83,7 +83,7 @@ export function reportValidationFailure(failure: ValidationFailure): boolean {
   }
   // No hand-off check (#632): it would start a validation for the check this run never
   // wrote, which fails the same way and starts the next.
-  if (handsBack) applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, number, { handoffCheck: false });
+  if (handsBack) applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, restandWear(repo, number), { handoffCheck: false });
   return true;
 }
 
