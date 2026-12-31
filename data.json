@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:53:00.260Z",
+  "generatedAt": "2026-12-31T08:55:37.531Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
   "runNumber": "2323",
   "truncated": [],
@@ -526,7 +526,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T08:52:49Z",
+          "updatedAt": "2026-12-31T08:55:11Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -580,7 +580,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T08:38:03Z",
+          "updatedAt": "2026-12-31T08:55:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1313,66 +1313,6 @@
               "parent": 2475,
               "children": [
                 {
-                  "number": 2492,
-                  "title": "段 3-3a: ラベルは書く直前に組み立て直し、古い姿は型エラーにする（reviewer の呼び直し後のラベルを含む）",
-                  "url": "https://github.com/yuma-seno/atomaton/issues/2492",
-                  "state": "running",
-                  "subtreeState": "running",
-                  "labels": [
-                    "atomaton/in-progress",
-                    "atomaton/sub-issue",
-                    "atomaton/launched"
-                  ],
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [
-                    {
-                      "login": "yuma-seno",
-                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                    }
-                  ],
-                  "lastHumanComment": {
-                    "login": "yuma-seno",
-                    "at": "2026-12-31T08:46:44Z"
-                  },
-                  "agent": "engineer",
-                  "parent": 2479,
-                  "children": [],
-                  "progress": {
-                    "done": 0,
-                    "total": 0
-                  },
-                  "updatedAt": "2026-12-31T08:52:25Z",
-                  "prs": [
-                    {
-                      "number": 2495,
-                      "title": "ラベル書き込みは書く直前の読み取りから決め、reviewer の呼び直し中は機械の番にする (#2492)",
-                      "url": "https://github.com/yuma-seno/atomaton/pull/2495",
-                      "state": "MERGED",
-                      "turnState": "done",
-                      "draft": false,
-                      "checks": "SUCCESS",
-                      "labels": [],
-                      "updatedAt": "2026-12-31T08:45:08Z",
-                      "author": {
-                        "login": "github-actions",
-                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                      },
-                      "commenters": [],
-                      "lastHumanComment": {
-                        "login": "yuma-seno",
-                        "at": "2026-12-31T07:42:48Z"
-                      },
-                      "agent": "reviewer",
-                      "issues": [
-                        2492
-                      ]
-                    }
-                  ]
-                },
-                {
                   "number": 2494,
                   "title": "段 3-3c: エージェントの書き込みの道具は書く直前に組み立て直す",
                   "url": "https://github.com/yuma-seno/atomaton/issues/2494",
@@ -1419,13 +1359,67 @@
                   },
                   "updatedAt": "2026-12-31T06:32:54Z",
                   "prs": []
+                },
+                {
+                  "number": 2492,
+                  "title": "段 3-3a: ラベルは書く直前に組み立て直し、古い姿は型エラーにする（reviewer の呼び直し後のラベルを含む）",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/2492",
+                  "state": "done",
+                  "subtreeState": "done",
+                  "labels": [
+                    "atomaton/sub-issue",
+                    "atomaton/launched"
+                  ],
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-31T08:46:44Z"
+                  },
+                  "agent": "engineer",
+                  "parent": 2479,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-31T08:55:35Z",
+                  "prs": [
+                    {
+                      "number": 2495,
+                      "title": "ラベル書き込みは書く直前の読み取りから決め、reviewer の呼び直し中は機械の番にする (#2492)",
+                      "url": "https://github.com/yuma-seno/atomaton/pull/2495",
+                      "state": "MERGED",
+                      "turnState": "done",
+                      "draft": false,
+                      "checks": "SUCCESS",
+                      "labels": [],
+                      "updatedAt": "2026-12-31T08:45:08Z",
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": {
+                        "login": "yuma-seno",
+                        "at": "2026-12-31T07:42:48Z"
+                      },
+                      "agent": "reviewer",
+                      "issues": [
+                        2492
+                      ]
+                    }
+                  ]
                 }
               ],
               "progress": {
-                "done": 0,
+                "done": 1,
                 "total": 3
               },
-              "updatedAt": "2026-12-31T06:33:23Z",
+              "updatedAt": "2026-12-31T08:54:49Z",
               "prs": []
             },
             {
