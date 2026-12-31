@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:41:25.587Z",
+  "generatedAt": "2026-12-31T08:41:53.829Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
-  "runNumber": "4923",
+  "runNumber": "4925",
   "truncated": [],
   "issues": [
     {
@@ -987,7 +987,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T08:40:56Z",
+              "updatedAt": "2026-12-31T08:41:35Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2566,6 +2566,28 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
+      "prs": []
+    },
+    {
+      "number": 2514,
+      "title": "依存先が not planned で閉じたときも、待っている側へ集約して再開する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2514",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T08:41:36Z",
       "prs": []
     },
     {
