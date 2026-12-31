@@ -23516,7 +23516,10 @@
       "parentReadAt": "2026-12-31T12:18:10.493Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T12:33:04Z"
+      },
       "number": 2517,
       "title": "段 3-3b-1: エージェントの起動・子の起動・終わりの印とその記録コメントは書く直前に組み立て直す",
       "labels": [
