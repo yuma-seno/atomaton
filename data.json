@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T13:01:26.475Z",
-  "fullReadAt": "2026-12-31T12:18:10.493Z",
-  "runNumber": "4976",
+  "generatedAt": "2026-12-31T13:12:30.302Z",
+  "fullReadAt": "2026-12-31T13:12:30.302Z",
   "truncated": [],
   "issues": [
     {
@@ -22292,59 +22291,6 @@
           "agent": "reviewer",
           "issues": [
             1599
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1582,
-      "title": "形を説明する場面で、図・画像のスキルを自分から使う動線が無い",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1582",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-17T13:09:06Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T13:09:26Z",
-      "prs": [
-        {
-          "number": 1589,
-          "title": "形を説明するときに図・画像を出す動線を追加 (#1582)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1589",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T13:07:01Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1582
           ]
         }
       ]
