@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2518: 段 3-3b-2: 停止・クローズ・マージの書き込みは書く直前に組み立て直す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2493\n\n#2493 の 3 つの子の 2 番目です。1 番目（起動・終わりの印）がマージされてから着手し、その PR 本文の型の形に従います。\n\n## 目的\n番の判断に基づいて止める・閉じる・マージする書き込みを、直前に組み立て直した姿で決めます。古い姿を渡すと型エラーにします。\n\n## 範囲\n- 停止と解放: `request-stop`、`stop-on-close`、`stop-on-pr-close`、`guard-comment-during-run`、`guard-command-on-closed`、`work-tree.ts` の停止とクローズ、`removed-comment.ts`\n- クローズとマージ: `post-merge.ts` の `closeIssue`、`auto-merge`、`merge-queue-ports`、`merge-execution.ts`、merge queue の記録コメント、`validate-pull-request` のマージと保留の書き込み、`close-with-remove-branch`、`reopen-if-branch-remains`\n- ファイル名は grep で拾った出発点です。漏れがあれば足してください。\n- `merge-execution.ts` のマージのように、直前の読みや SHA の指定で守られている書き込みは、例外にしてかまいません。理由を PR 本文に書きます。\n- 共有の型の形は 1 番目の子で決まっています。変える必要がある場合は、理由を PR 本文に書きます。\n\n## 守ること\n- API の回数の条件は緩めません（2026-12-26 のオーナー決定）。今の読みを置き換える方法を先に試し、増える箇所は例外にして理由と回数を PR 本文に書きます。\n- 回数は #2461 の本文の数え方で、着手時の base との前後を PR 本文に書きます（実例は PR #2495）。\n- #2461 の「残した判定」の表のうち、この範囲で回数を増やさず移せる行があれば移します。\n- #2480（3-4）と MCP の道具（#2494）には手を広げません。\n\n## 受け入れ条件\n1. 範囲内の書き込みは直前に組み立て直した姿を使います。古い姿を渡すと型エラーになることを試験で示します。例外は理由と API の回数が PR 本文にあります。\n2. run ごとの API の回数が増えていません。\n3. `bun run lint` と `bun run test` が通ります。\n\n## 閉じる条件\nこの Issue の PR が `atomaton/issue-2493` にマージされ、その head で 1〜3 が満たされ CI が緑であること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2518",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T09:26:42Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "3e066133a8db9de53c016079ca51ca61adf0504abafb5a1f873fdbebeed5b834",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
