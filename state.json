@@ -23156,7 +23156,10 @@
       "parentReadAt": "2026-12-31T19:09:44.123Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T20:11:06Z"
+      },
       "number": 2479,
       "title": "段 3-3: 外に書く直前に組み立て直し、古い姿は型エラーにする（reviewer の呼び直し後のラベルを含む）",
       "labels": [
