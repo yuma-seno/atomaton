@@ -31,6 +31,7 @@
  *   - `siblings` — `issueLinks`, for the children and pull requests under the node and
  *     whether each is open.
  */
+import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import type { Standing } from "../../../domain/work/node-standing.ts";
@@ -118,6 +119,11 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
  * What is judged from them is the record, not whose turn it is: a pull request in the merge
  * queue is the machinery's turn, and a run stopped on it still has its own claim to close.
  */
+/** `threadStandingOn`, as a view a write may be decided from. */
+export function restandThreadStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
+  return { repo: source.repo, number: String(source.number), standing: threadStandingOn(source), fresh: true };
+}
+
 export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
   return recordFrom(source, readNodeSnapshot(source.repo, Number(source.number)));
 }

@@ -20,12 +20,14 @@ import {
 import type { IssueLinks } from "../../domain/work/issue-links.ts";
 import type { LiveRunListing } from "./run-status.ts";
 import { parseRunTitle } from "../../domain/work/run-title.ts";
-import { actorOfUserType } from "./actor.ts";
+import { actorOfIsBot, actorOfUserType } from "./actor.ts";
+import type { ActorKind } from "../../domain/work/actor.ts";
 import { authorCanWrite } from "./author-can-write.ts";
 import { awaitedOn } from "./awaited-issues.ts";
 import { listComments, type Comment } from "./comment-list.ts";
 import type { Fresh, NodeRef } from "./fresh.ts";
-import { ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
+import { gh, ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
+import type { GhIssueAuthor } from "./wire-types.ts";
 import { issueLinks } from "./issue-links.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
 import { queueThreadOf } from "./merge-queue-thread.ts";
@@ -71,6 +73,14 @@ export function restandWear(repo: string, number: string | number): Fresh<NodeWe
   return { repo, number: String(number), state: readTargetState(number, repo), fresh: true };
 }
 
+/** Who opened the node, read now: what closing it or asking its author to is decided from. Throws when unreadable. */
+export function restandAuthor(repo: string, number: number): Fresh<NodeRef & { readonly actor: ActorKind }> {
+  const view = gh("issue", "view", String(number), "--repo", repo, "--json", "author");
+  if (view.code) throw new Error(view.stderr || view.stdout);
+  const author = view.stdout ? (JSON.parse(view.stdout) as GhIssueAuthor) : undefined;
+  return { repo, number: String(number), actor: actorOfIsBot(author?.author?.is_bot), fresh: true };
+}
+
 /** One of `runs` that is not over, if any. Throws when that cannot be read. */
 export type LiveRun = NodeSnapshot["liveRun"];
 
@@ -114,6 +124,15 @@ export type NodeSnapshotRead =
 
 export function restand(repo: string, number: number, options: SnapshotOptions = {}): Fresh<Standing> {
   return { ...standNode(readNodeSnapshot(repo, number, options), Date.now()), fresh: true };
+}
+
+/** `restand`, keeping the read it judged. */
+export function restandNode(
+  repo: string,
+  number: number,
+): Fresh<NodeRef & { readonly read: NodeSnapshotRead; readonly standing: Standing }> {
+  const read = readNodeSnapshot(repo, number);
+  return { repo, number: String(number), read, standing: standNode(read, Date.now()), fresh: true };
 }
 
 export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): NodeSnapshotRead {

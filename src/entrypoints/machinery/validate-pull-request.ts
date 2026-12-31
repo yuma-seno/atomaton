@@ -140,7 +140,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView, commentFromViewWithId, commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
 import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
@@ -174,7 +174,8 @@ export { findReusableCiRun, pickDispatchedRun, type RunRef };
 import { readBranchRules, type BranchRules } from "../../adapters/github/branch-rules.ts";
 import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
 import { reportValidationFailure } from "./lib/validation-failure.ts";
-import { readPullRequest } from "../../adapters/github/pull-request.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+import { readPullRequest, restandPullRequest } from "../../adapters/github/pull-request.ts";
 import { DEFINITION_DIFF_TAG, ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { waitingForChecks, type Request } from "../../domain/work/request.ts";
 import type { Comment } from "../../adapters/github/thread.ts";
@@ -198,7 +199,7 @@ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { autoMergeEligibilityOn } from "../../adapters/github/merge-execution.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { restandThreadStanding, threadStandingOn } from "./lib/thread-standing.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { fileUpdateFollowUp } from "./lib/update-follow-up.ts";
 import {
@@ -1301,30 +1302,30 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
   } catch (error) {
     log(`WARN could not resolve who to notify: ${(error as Error).message}`);
   }
-  const posted = commentOnDetailed(
-    repo,
-    Number(number),
+  const view = restandWear(repo, number);
+  const posted = commentFromView(
+    view,
     turnCommentBody({
       ended: "done",
       audience: "person",
       body: `${mention}Atomaton: this pull request is queued to merge, but the merge queue could not be started. It is yours to take up.`,
     }),
   );
-  applyTurnLabels("with-person", restandWear(repo, number), { handoffCheck: false });
+  applyTurnLabels("with-person", view, { handoffCheck: false });
   if (!posted.ok) throw new Error(`could not hand #${number} to a person: ${posted.stderr}`);
 }
 
 /** Takes an approved head out of the merge queue and hands it to a person. */
-function leaveQueueUnfetched(repo: string, number: string): void {
+function leaveQueueUnfetched(view: Fresh<NodeRef>): void {
+  const { repo, number } = view;
   let mention = "";
   try {
     mention = mentionPrefix(resolveNotify(repo, Number(number)));
   } catch (error) {
     log(`WARN could not resolve who to notify: ${(error as Error).message}`);
   }
-  const posted = commentOnDetailed(
-    repo,
-    Number(number),
+  const posted = commentFromView(
+    view,
     queueRecordBody(
       { kind: "left" },
       turnCommentBody({
@@ -1345,8 +1346,8 @@ function leaveQueueUnfetched(repo: string, number: string): void {
  * `checksScope: "none"` because the head's passing mirror is this verdict's own write.
  * Returns the record's id, which the label move anchors on: it is newer than the park.
  */
-function liftChecksPark(args: { repo: string; number: string; askId: number; standing: ThreadStanding }): string | undefined {
-  const { repo, number, askId, standing } = args;
+function liftChecksPark(view: Fresh<NodeRef & { readonly standing: ThreadStanding }>, askId: number): string | undefined {
+  const { number, standing } = view;
   if (!standing.readable) {
     log("could not read the thread to write off the park this verdict ended, so it stands");
     return undefined;
@@ -1364,7 +1365,7 @@ function liftChecksPark(args: { repo: string; number: string; askId: number; sta
     return undefined;
   }
   const claim = claimAftermath(standing, anchor);
-  const posted = commentOnWithIdDetailed(repo, number, holdReleasedRecord(claim.state === "answered" ? claim.ask : park.id));
+  const posted = commentFromViewWithId(view, holdReleasedRecord(claim.state === "answered" ? claim.ask : park.id));
   if (!posted.ok) {
     log(`could not write the park off: ${posted.stderr || posted.stdout}`);
     return undefined;
@@ -1788,10 +1789,11 @@ function validate(values: Record<string, string | undefined>): void {
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty read only means the origin agent is unknown and
   // the pull request is not taken for the auto-merge job's.
-  const bodyRead = readPullRequest<{ body?: string; author?: { is_bot?: boolean } }>(repo, Number(values.number), [
+  const asRead = restandPullRequest<{ body?: string; author?: { is_bot?: boolean } }>(repo, Number(values.number), [
     "body",
     "author",
   ]);
+  const bodyRead = asRead.read;
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
   // An agent must not work from part of a release's definitions diff, so a body that says so,
   // or cannot be read, starts none.
@@ -1841,7 +1843,7 @@ function validate(values: Record<string, string | undefined>): void {
   const queued = approved && !nothingJudged;
   // The queue sends a head with failing checks back to its author, whoever asked for this
   // run, so one that nothing judged is taken out before the queue can read it.
-  if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
+  if (approved && nothingJudged) leaveQueueUnfetched(asRead);
   let outcome = decideValidationOutcome(decisionInput);
   let adoptUnstartedWhy = !outcome.adoptUnstarted
     ? ""
@@ -1913,16 +1915,17 @@ function validate(values: Record<string, string | undefined>): void {
   // Not on a queued head: the merge queue says what happens next, and the record would call
   // the turn a person's.
   if (outcome.next === undefined && !queued) {
-    const standing = threadStandingOn({ repo, number: values.number ?? "" });
+    const view = restandThreadStanding({ repo, number: values.number ?? "" });
+    const { standing } = view;
     if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
-      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
+      const released = commentFromViewWithId(view, holdReleasedRecord());
       if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
       // Named like a lifted park's record: on green the labels move to a person, and
       // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
       parkRecord = released.id ?? undefined;
     } else if (conclusion !== "") {
       // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
-      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
+      parkRecord = liftChecksPark(view, askId);
     }
   }
 

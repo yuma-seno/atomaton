@@ -247,6 +247,10 @@ export function commentFromViewWithId(view: Fresh<NodeRef>, body: string): Comme
   return commentOnWithIdDetailed(view.repo, view.number, body);
 }
 
+export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+  return commentOnVerified(view.repo, view.number, body);
+}
+
 export function updateCommentFromView(view: Fresh<NodeRef>, commentId: number | string, body: string): CommentPost {
   return updateCommentDetailed(view.repo, commentId, body);
 }

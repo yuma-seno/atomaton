@@ -176,7 +176,7 @@ import { githubQueuePorts } from "./lib/merge-queue-ports.ts";
 import { returnToAuthor } from "./merge-queue.ts";
 import { aboutHead, listCiRuns } from "../../adapters/actions/ci-run.ts";
 import { readCiWaitOn } from "../../adapters/github/ci-wait-read.ts";
-import { readPullRequest } from "../../adapters/github/pull-request.ts";
+import { readPullRequest, restandPullRequest } from "../../adapters/github/pull-request.ts";
 import { ciWaitExpired } from "../../domain/delivery/ci-wait.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { deferReason } from "../../adapters/github/quota-gate.ts";
@@ -776,11 +776,12 @@ function patrolQueuedPull(repo: string, node: OpenNode, { found, thread: folded 
 
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read || live.live) return "skipped";
-  const read = readPullRequest<{ state: string; body: string; headRefOid: string; headRefName: string; baseRefName: string }>(
+  const view = restandPullRequest<{ state: string; body: string; headRefOid: string; headRefName: string; baseRefName: string }>(
     repo,
     number,
     ["state", "body", "headRefOid", "headRefName", "baseRefName"],
   );
+  const { read } = view;
   if (!read.known) return "skipped";
   const { state, body, headRefOid: head, headRefName: branch, baseRefName: base } = read.value;
   if (state !== "OPEN") return undefined;
@@ -795,6 +796,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, { found, thread: folded 
   if (commit.code || !validationHoldStale(pushedAt, Date.now())) return "skipped";
   returnToAuthor(
     githubQueuePorts(repo),
+    view,
     { number, body },
     "its head or base changed after it was queued",
   );

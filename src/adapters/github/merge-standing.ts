@@ -20,6 +20,7 @@
  * `adapters/github/merge-execution.ts` is the one module that merges, so the fold it
  * decides on is made here rather than reached upward into an entrypoint.
  */
+import type { Fresh, NodeRef } from "./fresh.ts";
 import type { MergeDeclaration } from "../../domain/delivery/merge-readiness.ts";
 import {
   readThreadStanding,
@@ -37,6 +38,8 @@ export interface MergeInput {
   readonly declared: MergeDeclaration;
   /** The branches and head commit the merge itself needs. */
   readonly refs: PullRequestRefs;
+  /** The pull request as read here: what is written on a verdict of this read is written to it. */
+  readonly view: Fresh<NodeRef>;
   /** The comments the standing's thread was read from; absent when that read failed. */
   readonly comments?: readonly Comment[];
 }
@@ -58,6 +61,7 @@ export function mergeInputOn(
   const signals: MergeStanding = standing;
   let comments: Comment[] | undefined;
   return {
+    view: { repo, number: String(number), fresh: true },
     standing: readThreadStanding({
       readers,
       thread: () => threadOrUnreadable(repo, number, () => (comments = thread())),

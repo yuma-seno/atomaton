@@ -34,10 +34,10 @@
 import { parseArgs } from "node:util";
 import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
-import { gh } from "../../adapters/github/gh.ts";
 import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
+import { closeNotPlannedFromView, deleteBranchFromView } from "../../adapters/github/node-writes.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { readWorkTree } from "../../adapters/github/work-tree.ts";
+import { restandWorkTree } from "../../adapters/github/work-tree.ts";
 import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
 import { subtree } from "../../domain/work/work-tree.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -77,7 +77,8 @@ function main(): void {
 
   // The whole tree, or nothing: a branch under a child this could not read would be left
   // behind, and the close would then stand over it.
-  const { nodes, problems } = readWorkTree(repo, number);
+  const view = restandWorkTree(repo, number);
+  const { nodes, problems } = view;
   if (nodes.length === 0 || problems.length > 0) {
     refuse({ kind: "unreadable", detail: `could not read the work under #${number} (${problems.join("; ")})` }, true);
   }
@@ -97,13 +98,13 @@ function main(): void {
   const kept: string[] = [];
   for (const name of branches) {
     // `-X DELETE` on the ref, as the merge's own cleanup does (`merge-execution.ts`).
-    (gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${name}`).code === 0 ? deleted : kept).push(name);
+    (deleteBranchFromView(view, name).code === 0 ? deleted : kept).push(name);
   }
   if (kept.length > 0) refuse({ kind: "not-deleted", branches: kept, deleted }, true);
 
   say(branchesRemovedNotice(number, deleted));
 
-  const close = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
+  const close = closeNotPlannedFromView(view);
   if (close.code !== 0) {
     console.error(`::error::Could not close #${number}: ${(close.stderr || close.stdout).trim()}`);
     process.exit(1);

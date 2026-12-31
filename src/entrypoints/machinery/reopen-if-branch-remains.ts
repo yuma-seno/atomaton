@@ -17,10 +17,10 @@
  * had to reopen and could not, so no job that needs this one runs over a close nobody
  * checked.
  */
-import { commentOn } from "../../adapters/github/comments.ts";
-import { gh } from "../../adapters/github/gh.ts";
+import { commentFromView } from "../../adapters/github/comments.ts";
+import { reopenFromView } from "../../adapters/github/node-writes.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
-import { remainingIssueBranches } from "../../adapters/github/remaining-branches.ts";
+import { restandRemainingBranches } from "../../adapters/github/remaining-branches.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { reopenedNotice } from "../../domain/work/close-readiness.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -36,21 +36,21 @@ function main(): void {
     process.exit(2);
   }
 
-  const left = remainingIssueBranches(repo, number);
+  const left = restandRemainingBranches(repo, number);
   if (!left.remains) {
     console.error(`#${number} has no branch left on the remote. Nothing to reopen.`);
     writeStepOutput({ reopened: false });
     return;
   }
 
-  const reopen = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=open");
+  const reopen = reopenFromView(left);
   if (reopen.code !== 0) {
     console.error(`::error::Could not reopen #${number}: ${(reopen.stderr || reopen.stdout).trim()}`);
     process.exit(1);
   }
 
   const notice = reopenedNotice(resolveNotify(repo, number), number, left.branches, left.unreadable);
-  if (!commentOn(repo, number, `${LLM_CONTEXT_TAG.write("exclude")}\n${notice}`)) {
+  if (!commentFromView(left, `${LLM_CONTEXT_TAG.write("exclude")}\n${notice}`).ok) {
     console.error(`::warning::#${number} was reopened but the comment saying why could not be posted.`);
   }
   console.error(`#${number} reopened: ${left.branches.join(", ") || left.unreadable}`);
