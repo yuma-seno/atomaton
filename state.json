@@ -51531,7 +51531,10 @@
       "readAt": "2026-12-31T11:11:23.323Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T11:47:28Z"
+      },
       "number": 2408,
       "title": "PR の CI を短くする：テストを 8 ジョブに分け、テスト内の固定待ちを消す (#2380)",
       "state": "OPEN",
