@@ -140,7 +140,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { commentFromView, commentFromViewWithId, commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView, commentFromViewWithId, commentOnDetailed, updateCommentFromView } from "../../adapters/github/comments.ts";
 import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
@@ -189,7 +189,7 @@ import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { restandWear } from "../../adapters/github/node-snapshot.ts";
+import { restandThread, restandWear, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
@@ -356,25 +356,29 @@ function log(message: string): void {
  * comment is their words about the format, and editing a person's comment is not
  * something a marker in it licenses.
  */
-function reportCommentFor(repo: string, number: string, headSha: string): Comment | undefined {
-  let comments: Comment[];
+function reportCommentFor(
+  repo: string,
+  number: string,
+  headSha: string,
+): { readonly view?: Fresh<NodeThread>; readonly standing?: Comment } {
+  let view: Fresh<NodeThread>;
   try {
-    comments = listComments(repo, number);
+    view = restandThread(repo, Number(number));
   } catch (error) {
     log(
       "WARN could not read this pull request's thread, so the report is posted as a new comment: " +
         (error as Error).message,
     );
-    return undefined;
+    return {};
   }
   // Oldest first, as the API returns them, so the last match is the newest: a head
   // validated twice by two overlapping runs can carry more than one, and the later report
   // is the one to keep moving.
-  const standing = comments.filter(
+  const standing = view.comments.filter(
     (comment) =>
       actorOfUserType(comment.user?.type) !== "person" && REPORT_HEAD_TAG.readProse(comment.body ?? "") === headSha,
   );
-  return standing[standing.length - 1];
+  return { view, standing: standing[standing.length - 1] };
 }
 
 /**
@@ -407,20 +411,22 @@ function postReport(
 ): void {
   const mention = mentionPrefix(owner);
   const bodyWith = (lead: string) => withLLMContext("include", [REPORT_HEAD_TAG.write(headSha), lead + text].join("\n"));
-  const standing = reportCommentFor(repo, number, headSha);
+  const { view, standing } = reportCommentFor(repo, number, headSha);
   // The head's slot is edited in place, and GitHub notifies a mention only when it first
   // appears, so keeping it in each edit tells the person once per head. A fresh comment
   // after a failed edit would tell them again, so it leaves the mention out.
   const told = mention !== "" && (standing?.body ?? "").includes(mention.trim());
   if (standing !== undefined) {
-    const updated = updateCommentDetailed(repo, standing.id, bodyWith(mention));
+    const updated = updateCommentFromView(view!, standing.id, bodyWith(mention));
     if (updated.ok) return;
     log(
       `WARN could not update this head's ${what} comment ${standing.id}, so a new one is posted: ` +
         `${updated.stderr || updated.stdout}`,
     );
   }
-  const posted = commentOnDetailed(repo, number, bodyWith(told ? "" : mention));
+  const last = bodyWith(told ? "" : mention);
+  // No view where the thread could not be read: the verdict is reported all the same.
+  const posted = view ? commentFromView(view, last) : commentOnDetailed(repo, number, last);
   if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);
 }
 
@@ -549,13 +555,16 @@ function reportAdoptUnstarted(repo: string, number: string, why: string): void {
     "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
     `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
   let mention = "";
+  let view: Fresh<NodeThread> | undefined;
   try {
-    if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
+    view = restandThread(repo, Number(number));
+    if (view.comments.some((comment) => (comment.body ?? "").includes(said))) return;
     mention = mentionPrefix(resolveNotify(repo, Number(number)));
   } catch (error) {
     log(`WARN posting without a mention or a duplicate check: ${(error as Error).message}`);
   }
-  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
+  const body = withLLMContext("include", `${mention}${said}`);
+  const posted = view ? commentFromViewWithId(view, body) : commentOnWithIdDetailed(repo, number, body);
   if (!posted.ok) log(`WARN could not tell anyone on #${number}: ${posted.stderr}`);
 }
 

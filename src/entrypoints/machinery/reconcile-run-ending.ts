@@ -161,7 +161,8 @@
  */
 import type { Standing } from "../../domain/work/node-standing.ts";
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/comments.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -349,8 +350,10 @@ function settleHandoverNeverTaken(args: {
   startedAt: string | undefined;
   /** What the thread says now — the one read the caller made, for these gates and the judgment alike. */
   standing: ReadableStanding;
+  /** That read, as the view the record is written from. */
+  view: Fresh<NodeRef>;
 }): boolean {
-  const { repo, number, watchRunId, standing } = args;
+  const { repo, number, watchRunId, standing, view } = args;
 
   // Has this run already said its piece? An ending carrying its run id, or the record
   // the inside writer posted before the job came down — #847's point is that these are
@@ -464,7 +467,7 @@ function settleHandoverNeverTaken(args: {
       ask.id > 0,
     ).join("\n"),
   );
-  const posted = commentOnDetailed(repo, number, body);
+  const posted = commentFromView(view, body);
   if (!posted.ok) {
     console.error(
       `::error::reconcile-run-ending: could not settle the failed handover on #${number}: ${posted.stderr || posted.stdout}`,
@@ -490,11 +493,12 @@ function watchEnding(args: {
   kind: RunKind;
   values: { conclusion?: string; "started-at"?: string };
   standing: ReadableStanding;
+  view: Fresh<NodeRef>;
   turn: () => Standing;
   /** The run listing, read once for this watch whichever judgment asks first. */
   runs: () => LiveRunListing;
 }): boolean {
-  const { repo, number, watchRunId, titledAgent, kind, values, standing, turn, runs } = args;
+  const { repo, number, watchRunId, titledAgent, kind, values, standing, view, turn, runs } = args;
 
   // The gate, one rule for every watched run (#285): the thread says who took the
   // turn and who reported, both by run id. Claimed and unreported is the whole
@@ -524,6 +528,7 @@ function watchEnding(args: {
       conclusion: values.conclusion,
       startedAt: values["started-at"],
       standing,
+      view,
     });
   }
   if (endingLeftBy(standing.comments, watchRunId, endingWalkReaders)) {
@@ -598,7 +603,7 @@ function watchEnding(args: {
     notifyOn(repo, number),
     parkedParentOf(repo, number),
   );
-  const posted = commentOnDetailed(repo, number, body);
+  const posted = commentFromView(view, body);
   if (!posted.ok) {
     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
     process.exitCode = 1;
@@ -661,7 +666,7 @@ function main(): void {
   let listing: LiveRunListing | undefined;
   const runs = (): LiveRunListing => (listing ??= listLiveRuns(repo));
 
-  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, turn, runs });
+  const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, view: judged, turn, runs });
 
   // The one exit that moves the labels, whatever the watch did above — a path that stops
   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record
