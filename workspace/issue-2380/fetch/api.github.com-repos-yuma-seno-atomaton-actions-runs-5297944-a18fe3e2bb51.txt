@@ -1,0 +1,2643 @@
+{
+  "total_count": 23,
+  "jobs": [
+    {
+      "id": 164034709558,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTsINg",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034709558",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034709558",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:12:18Z",
+      "started_at": "2026-12-31T14:12:23Z",
+      "completed_at": "2026-12-31T14:12:36Z",
+      "name": "atomaton-tools",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:23Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Checkout the pull request, as the tree under test",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:26Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:12:26Z",
+          "completed_at": "2026-12-31T14:12:27Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:12:27Z",
+          "completed_at": "2026-12-31T14:12:27Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:12:27Z",
+          "completed_at": "2026-12-31T14:12:27Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:12:27Z",
+          "completed_at": "2026-12-31T14:12:27Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:12:27Z",
+          "completed_at": "2026-12-31T14:12:27Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:12:27Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Key the Atoma CLI cache",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Restore Atoma CLI",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Discard a partly restored Atoma CLI",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 16,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Install Atoma CLI",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 17,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:28Z"
+        },
+        {
+          "name": "Check the tool servers against their guards",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 18,
+          "started_at": "2026-12-31T14:12:28Z",
+          "completed_at": "2026-12-31T14:12:31Z"
+        },
+        {
+          "name": "Run the end-to-end suite against the real CLI",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 19,
+          "started_at": "2026-12-31T14:12:31Z",
+          "completed_at": "2026-12-31T14:12:33Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 20,
+          "started_at": "2026-12-31T14:12:33Z",
+          "completed_at": "2026-12-31T14:12:33Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21,
+          "started_at": "2026-12-31T14:12:33Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 40,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 41,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Post Checkout the pull request, as the tree under test",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 42,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 43,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034709558",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136743,
+      "runner_name": "GitHub Actions 1000136743",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034710074,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTsKOg",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034710074",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034710074",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:12:18Z",
+      "started_at": "2026-12-31T14:12:20Z",
+      "completed_at": "2026-12-31T14:12:27Z",
+      "name": "plan-checks",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:21Z",
+          "completed_at": "2026-12-31T14:12:22Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:22Z",
+          "completed_at": "2026-12-31T14:12:22Z"
+        },
+        {
+          "name": "Checkout the default branch, which decides what runs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:22Z",
+          "completed_at": "2026-12-31T14:12:23Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:12:23Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Read `checks`",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:24Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:12:24Z",
+          "completed_at": "2026-12-31T14:12:25Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21,
+          "started_at": "2026-12-31T14:12:25Z",
+          "completed_at": "2026-12-31T14:12:26Z"
+        },
+        {
+          "name": "Post Checkout the default branch, which decides what runs",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22,
+          "started_at": "2026-12-31T14:12:26Z",
+          "completed_at": "2026-12-31T14:12:26Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23,
+          "started_at": "2026-12-31T14:12:26Z",
+          "completed_at": "2026-12-31T14:12:26Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034710074",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136744,
+      "runner_name": "GitHub Actions 1000136744",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782596,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwlhA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782596",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782596",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:29Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "checks-w1 (test-5)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:30Z",
+          "completed_at": "2026-12-31T14:12:31Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:31Z",
+          "completed_at": "2026-12-31T14:12:31Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:31Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:37Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:37Z",
+          "completed_at": "2026-12-31T14:13:37Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:37Z",
+          "completed_at": "2026-12-31T14:13:37Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:37Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:39Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:39Z",
+          "completed_at": "2026-12-31T14:17:17Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:17:17Z",
+          "completed_at": "2026-12-31T14:17:17Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:17:17Z",
+          "completed_at": "2026-12-31T14:17:18Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30,
+          "started_at": "2026-12-31T14:17:18Z",
+          "completed_at": "2026-12-31T14:17:18Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:17:18Z",
+          "completed_at": "2026-12-31T14:17:18Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:17:18Z",
+          "completed_at": "2026-12-31T14:17:18Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:17:18Z",
+          "completed_at": "2026-12-31T14:17:18Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782596",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136751,
+      "runner_name": "GitHub Actions 1000136751",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782610,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwlkg",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782610",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782610",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:29Z",
+      "completed_at": "2026-12-31T14:15:13Z",
+      "name": "checks-w1 (test-6)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:29Z",
+          "completed_at": "2026-12-31T14:12:30Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:30Z",
+          "completed_at": "2026-12-31T14:12:31Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:31Z",
+          "completed_at": "2026-12-31T14:13:32Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:32Z",
+          "completed_at": "2026-12-31T14:13:33Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:33Z",
+          "completed_at": "2026-12-31T14:13:33Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:33Z",
+          "completed_at": "2026-12-31T14:13:33Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:33Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:15:11Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:15:11Z",
+          "completed_at": "2026-12-31T14:15:11Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:15:11Z",
+          "completed_at": "2026-12-31T14:15:12Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 30,
+          "started_at": "2026-12-31T14:15:12Z",
+          "completed_at": "2026-12-31T14:15:12Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:15:12Z",
+          "completed_at": "2026-12-31T14:15:12Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:15:12Z",
+          "completed_at": "2026-12-31T14:15:12Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:15:12Z",
+          "completed_at": "2026-12-31T14:15:12Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782610",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136754,
+      "runner_name": "GitHub Actions 1000136754",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782613,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwllQ",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782613",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782613",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:32Z",
+      "completed_at": "2026-12-31T14:14:18Z",
+      "name": "checks-w1 (test-8)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:33Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:13:36Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:36Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:38Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:38Z",
+          "completed_at": "2026-12-31T14:13:39Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:39Z",
+          "completed_at": "2026-12-31T14:13:39Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:39Z",
+          "completed_at": "2026-12-31T14:13:39Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:39Z",
+          "completed_at": "2026-12-31T14:13:39Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:39Z",
+          "completed_at": "2026-12-31T14:13:40Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:40Z",
+          "completed_at": "2026-12-31T14:13:40Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:40Z",
+          "completed_at": "2026-12-31T14:13:40Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:40Z",
+          "completed_at": "2026-12-31T14:14:14Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:14:14Z",
+          "completed_at": "2026-12-31T14:14:14Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:14:14Z",
+          "completed_at": "2026-12-31T14:14:15Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 30,
+          "started_at": "2026-12-31T14:14:15Z",
+          "completed_at": "2026-12-31T14:14:15Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:14:15Z",
+          "completed_at": "2026-12-31T14:14:15Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:14:15Z",
+          "completed_at": "2026-12-31T14:14:15Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:14:15Z",
+          "completed_at": "2026-12-31T14:14:15Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782613",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136747,
+      "runner_name": "GitHub Actions 1000136747",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782616,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwlmA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782616",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782616",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:33Z",
+      "completed_at": "2026-12-31T14:14:47Z",
+      "name": "checks-w1 (test-1)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:36Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:36Z",
+          "completed_at": "2026-12-31T14:12:36Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:36Z",
+          "completed_at": "2026-12-31T14:13:39Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:39Z",
+          "completed_at": "2026-12-31T14:13:41Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:41Z",
+          "completed_at": "2026-12-31T14:13:41Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:41Z",
+          "completed_at": "2026-12-31T14:13:41Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:41Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:44Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:44Z",
+          "completed_at": "2026-12-31T14:14:42Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:14:42Z",
+          "completed_at": "2026-12-31T14:14:42Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:14:42Z",
+          "completed_at": "2026-12-31T14:14:43Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30,
+          "started_at": "2026-12-31T14:14:43Z",
+          "completed_at": "2026-12-31T14:14:44Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:14:44Z",
+          "completed_at": "2026-12-31T14:14:44Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:14:44Z",
+          "completed_at": "2026-12-31T14:14:44Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:14:44Z",
+          "completed_at": "2026-12-31T14:14:44Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782616",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136749,
+      "runner_name": "GitHub Actions 1000136749",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782624,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwloA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782624",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782624",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:37Z",
+      "completed_at": "2026-12-31T14:14:55Z",
+      "name": "checks-w1 (test-7)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:37Z",
+          "completed_at": "2026-12-31T14:12:39Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:39Z",
+          "completed_at": "2026-12-31T14:12:40Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:40Z",
+          "completed_at": "2026-12-31T14:13:34Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:34Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:35Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:35Z",
+          "completed_at": "2026-12-31T14:13:36Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:36Z",
+          "completed_at": "2026-12-31T14:14:52Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:14:52Z",
+          "completed_at": "2026-12-31T14:14:52Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:14:52Z",
+          "completed_at": "2026-12-31T14:14:53Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30,
+          "started_at": "2026-12-31T14:14:53Z",
+          "completed_at": "2026-12-31T14:14:53Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:14:53Z",
+          "completed_at": "2026-12-31T14:14:53Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:14:53Z",
+          "completed_at": "2026-12-31T14:14:53Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:14:53Z",
+          "completed_at": "2026-12-31T14:14:53Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782624",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136748,
+      "runner_name": "GitHub Actions 1000136748",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782642,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwlsg",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782642",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782642",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:32Z",
+      "completed_at": "2026-12-31T14:14:58Z",
+      "name": "checks-w1 (test-2)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:33Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:13:22Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:22Z",
+          "completed_at": "2026-12-31T14:13:23Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:23Z",
+          "completed_at": "2026-12-31T14:13:23Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:23Z",
+          "completed_at": "2026-12-31T14:13:23Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:23Z",
+          "completed_at": "2026-12-31T14:13:24Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:24Z",
+          "completed_at": "2026-12-31T14:13:24Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:24Z",
+          "completed_at": "2026-12-31T14:13:24Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:24Z",
+          "completed_at": "2026-12-31T14:13:24Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:24Z",
+          "completed_at": "2026-12-31T14:13:24Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:24Z",
+          "completed_at": "2026-12-31T14:13:24Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:24Z",
+          "completed_at": "2026-12-31T14:13:24Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:24Z",
+          "completed_at": "2026-12-31T14:14:52Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:14:52Z",
+          "completed_at": "2026-12-31T14:14:52Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:14:52Z",
+          "completed_at": "2026-12-31T14:14:53Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30,
+          "started_at": "2026-12-31T14:14:53Z",
+          "completed_at": "2026-12-31T14:14:54Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:14:54Z",
+          "completed_at": "2026-12-31T14:14:54Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:14:54Z",
+          "completed_at": "2026-12-31T14:14:54Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:14:54Z",
+          "completed_at": "2026-12-31T14:14:54Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782642",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136750,
+      "runner_name": "GitHub Actions 1000136750",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782701,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwl7Q",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782701",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782701",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:34Z",
+      "completed_at": "2026-12-31T14:17:15Z",
+      "name": "checks-w1 (test-4)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:36Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:36Z",
+          "completed_at": "2026-12-31T14:12:36Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:36Z",
+          "completed_at": "2026-12-31T14:13:50Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:50Z",
+          "completed_at": "2026-12-31T14:13:52Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:52Z",
+          "completed_at": "2026-12-31T14:13:52Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:52Z",
+          "completed_at": "2026-12-31T14:13:52Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:52Z",
+          "completed_at": "2026-12-31T14:13:53Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:53Z",
+          "completed_at": "2026-12-31T14:13:53Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:53Z",
+          "completed_at": "2026-12-31T14:13:53Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:53Z",
+          "completed_at": "2026-12-31T14:13:53Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:53Z",
+          "completed_at": "2026-12-31T14:13:53Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:53Z",
+          "completed_at": "2026-12-31T14:13:53Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:53Z",
+          "completed_at": "2026-12-31T14:13:53Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:53Z",
+          "completed_at": "2026-12-31T14:17:12Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:17:12Z",
+          "completed_at": "2026-12-31T14:17:12Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:17:12Z",
+          "completed_at": "2026-12-31T14:17:13Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 30,
+          "started_at": "2026-12-31T14:17:13Z",
+          "completed_at": "2026-12-31T14:17:13Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:17:13Z",
+          "completed_at": "2026-12-31T14:17:13Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:17:13Z",
+          "completed_at": "2026-12-31T14:17:13Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:17:13Z",
+          "completed_at": "2026-12-31T14:17:13Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782701",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136752,
+      "runner_name": "GitHub Actions 1000136752",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782740,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwmFA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782740",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782740",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:32Z",
+      "completed_at": "2026-12-31T14:14:35Z",
+      "name": "checks-w1 (test-3)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:33Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:12:34Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:34Z",
+          "completed_at": "2026-12-31T14:13:20Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:20Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:22Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:22Z",
+          "completed_at": "2026-12-31T14:13:22Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:22Z",
+          "completed_at": "2026-12-31T14:13:22Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:22Z",
+          "completed_at": "2026-12-31T14:13:22Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:22Z",
+          "completed_at": "2026-12-31T14:13:22Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:22Z",
+          "completed_at": "2026-12-31T14:13:22Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:22Z",
+          "completed_at": "2026-12-31T14:13:23Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:23Z",
+          "completed_at": "2026-12-31T14:14:31Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:14:31Z",
+          "completed_at": "2026-12-31T14:14:31Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:14:31Z",
+          "completed_at": "2026-12-31T14:14:32Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 30,
+          "started_at": "2026-12-31T14:14:32Z",
+          "completed_at": "2026-12-31T14:14:32Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:14:32Z",
+          "completed_at": "2026-12-31T14:14:32Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:14:32Z",
+          "completed_at": "2026-12-31T14:14:33Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:14:33Z",
+          "completed_at": "2026-12-31T14:14:33Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782740",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136753,
+      "runner_name": "GitHub Actions 1000136753",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034782795,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwmSw",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034782795",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034782795",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:29Z",
+      "completed_at": "2026-12-31T14:13:47Z",
+      "name": "checks-w1 (verify)",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:12:29Z",
+          "completed_at": "2026-12-31T14:12:31Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:12:31Z",
+          "completed_at": "2026-12-31T14:12:31Z"
+        },
+        {
+          "name": "Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:12:31Z",
+          "completed_at": "2026-12-31T14:13:19Z"
+        },
+        {
+          "name": "Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:13:19Z",
+          "completed_at": "2026-12-31T14:13:20Z"
+        },
+        {
+          "name": "Move the machinery out of the work tree",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:13:20Z",
+          "completed_at": "2026-12-31T14:13:20Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-31T14:13:20Z",
+          "completed_at": "2026-12-31T14:13:20Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:13:20Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 10,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Plan the environment extras",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Restore the environment extras' cache",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Run configured environment setup",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:21Z"
+        },
+        {
+          "name": "Run this check's commands",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-31T14:13:21Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:43Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16,
+          "started_at": "2026-12-31T14:13:43Z",
+          "completed_at": "2026-12-31T14:13:44Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 30,
+          "started_at": "2026-12-31T14:13:44Z",
+          "completed_at": "2026-12-31T14:13:44Z"
+        },
+        {
+          "name": "Post Checkout the delivery machinery from the default branch",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 31,
+          "started_at": "2026-12-31T14:13:44Z",
+          "completed_at": "2026-12-31T14:13:44Z"
+        },
+        {
+          "name": "Post Checkout the pull request",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 32,
+          "started_at": "2026-12-31T14:13:44Z",
+          "completed_at": "2026-12-31T14:13:45Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 33,
+          "started_at": "2026-12-31T14:13:45Z",
+          "completed_at": "2026-12-31T14:13:45Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034782795",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136755,
+      "runner_name": "GitHub Actions 1000136755",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164034784923,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMTwumw",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164034784923",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164034784923",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:12:27Z",
+      "started_at": "2026-12-31T14:12:27Z",
+      "completed_at": "2026-12-31T14:12:27Z",
+      "name": "credentialled-checks-w1 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164034784923",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037192188,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWDp_A",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037192188",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037192188",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "checks-w2 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037192188",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037193256,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWDuKA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037193256",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037193256",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "credentialled-checks-w3 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037193256",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037193390,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWDurg",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037193390",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037193390",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:23Z",
+      "completed_at": "2026-12-31T14:17:34Z",
+      "name": "atomaton-check",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:17:24Z",
+          "completed_at": "2026-12-31T14:17:26Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:17:26Z",
+          "completed_at": "2026-12-31T14:17:26Z"
+        },
+        {
+          "name": "Checkout the default branch, which holds the verdict",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:17:26Z",
+          "completed_at": "2026-12-31T14:17:27Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:17:27Z",
+          "completed_at": "2026-12-31T14:17:27Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:17:27Z",
+          "completed_at": "2026-12-31T14:17:29Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6,
+          "started_at": "2026-12-31T14:17:29Z",
+          "completed_at": "2026-12-31T14:17:29Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:17:29Z",
+          "completed_at": "2026-12-31T14:17:29Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:17:29Z",
+          "completed_at": "2026-12-31T14:17:29Z"
+        },
+        {
+          "name": "Find the parent branch whose head this commit is",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:17:29Z",
+          "completed_at": "2026-12-31T14:17:30Z"
+        },
+        {
+          "name": "Report the verdict of every check job",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 10,
+          "started_at": "2026-12-31T14:17:30Z",
+          "completed_at": "2026-12-31T14:17:30Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:17:30Z",
+          "completed_at": "2026-12-31T14:17:31Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-31T14:17:31Z",
+          "completed_at": "2026-12-31T14:17:32Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 23,
+          "started_at": "2026-12-31T14:17:32Z",
+          "completed_at": "2026-12-31T14:17:32Z"
+        },
+        {
+          "name": "Post Checkout the default branch, which holds the verdict",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 24,
+          "started_at": "2026-12-31T14:17:32Z",
+          "completed_at": "2026-12-31T14:17:32Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25,
+          "started_at": "2026-12-31T14:17:32Z",
+          "completed_at": "2026-12-31T14:17:32Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037193390",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136792,
+      "runner_name": "GitHub Actions 1000136792",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164037193436,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWDu3A",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037193436",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037193436",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "credentialled-checks-w2 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037193436",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037194040,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWDxOA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037194040",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037194040",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "checks-w3 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037194040",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037194041,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWDxOQ",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037194041",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037194041",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "credentialled-checks-w4 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037194041",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037194380,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWDyjA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037194380",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037194380",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "checks-w4 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037194380",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037195498,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWD26g",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037195498",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037195498",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "checks-w5 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037195498",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037195632,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWD3cA",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037195632",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037195632",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:21Z",
+      "started_at": "2026-12-31T14:17:21Z",
+      "completed_at": "2026-12-31T14:17:21Z",
+      "name": "credentialled-checks-w5 (${{ matrix.name }})",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037195632",
+      "labels": [
+
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 164037301698,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWKVwg",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037301698",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037301698",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-31T14:17:35Z",
+      "started_at": "2026-12-31T14:17:40Z",
+      "completed_at": "2026-12-31T14:18:06Z",
+      "name": "signal-validation",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-31T14:17:40Z",
+          "completed_at": "2026-12-31T14:17:42Z"
+        },
+        {
+          "name": "Name the file this job's gh calls are counted in",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-31T14:17:42Z",
+          "completed_at": "2026-12-31T14:17:42Z"
+        },
+        {
+          "name": "Checkout the default branch, which holds the machinery",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-31T14:17:42Z",
+          "completed_at": "2026-12-31T14:17:43Z"
+        },
+        {
+          "name": "Key the Bun cache to this runner",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-31T14:17:43Z",
+          "completed_at": "2026-12-31T14:17:43Z"
+        },
+        {
+          "name": "Restore Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-31T14:17:43Z",
+          "completed_at": "2026-12-31T14:17:44Z"
+        },
+        {
+          "name": "Discard a partly restored Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 6,
+          "started_at": "2026-12-31T14:17:44Z",
+          "completed_at": "2026-12-31T14:17:44Z"
+        },
+        {
+          "name": "Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-31T14:17:44Z",
+          "completed_at": "2026-12-31T14:17:44Z"
+        },
+        {
+          "name": "Save Bun",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 8,
+          "started_at": "2026-12-31T14:17:44Z",
+          "completed_at": "2026-12-31T14:17:44Z"
+        },
+        {
+          "name": "Start the validation waiting on this commit's CI",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-31T14:17:44Z",
+          "completed_at": "2026-12-31T14:18:03Z"
+        },
+        {
+          "name": "Total this job's gh calls",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-31T14:18:03Z",
+          "completed_at": "2026-12-31T14:18:03Z"
+        },
+        {
+          "name": "Keep this job's gh call record",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-31T14:18:03Z",
+          "completed_at": "2026-12-31T14:18:04Z"
+        },
+        {
+          "name": "Post Setup Bun",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21,
+          "started_at": "2026-12-31T14:18:04Z",
+          "completed_at": "2026-12-31T14:18:04Z"
+        },
+        {
+          "name": "Post Checkout the default branch, which holds the machinery",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22,
+          "started_at": "2026-12-31T14:18:04Z",
+          "completed_at": "2026-12-31T14:18:04Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23,
+          "started_at": "2026-12-31T14:18:04Z",
+          "completed_at": "2026-12-31T14:18:04Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037301698",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000136795,
+      "runner_name": "GitHub Actions 1000136795",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 164037304306,
+      "run_id": 52979440557,
+      "workflow_name": "Atomaton Check on d42bcfc232d549e9bf128ee9a441e44ce9aa4abf",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/yuma-seno/atomaton/actions/runs/52979440557",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOUudl8s8AAAAmMWKf8g",
+      "head_sha": "155955487bc06f9eb4d2668bb0c8d55e86651afc",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/164037304306",
+      "html_url": "https://github.com/yuma-seno/atomaton/actions/runs/52979440557/job/164037304306",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-31T14:17:35Z",
+      "started_at": "2026-12-31T14:17:35Z",
+      "completed_at": "2026-12-31T14:17:34Z",
+      "name": "launch-gate",
+      "steps": [
+
+      ],
+      "check_run_url": "https://api.github.com/repos/yuma-seno/atomaton/check-runs/164037304306",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    }
+  ]
+}
