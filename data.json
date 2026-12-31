@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:45:07.497Z",
+  "generatedAt": "2026-12-31T18:47:47.326Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
+  "runNumber": "5017",
   "truncated": [],
   "issues": [
     {
@@ -180,7 +181,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-31T16:39:26Z",
+      "updatedAt": "2026-12-31T18:44:27Z",
       "prs": [
         {
           "number": 2408,
@@ -271,10 +272,12 @@
           "number": 2503,
           "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2503",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -288,7 +291,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-31T18:39:25Z",
+          "updatedAt": "2026-12-31T18:47:36Z",
           "prs": []
         },
         {
@@ -515,7 +518,7 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-31T18:39:40Z",
+      "updatedAt": "2026-12-31T18:43:55Z",
       "prs": []
     },
     {
@@ -552,11 +555,13 @@
           "title": "PR の run が head ブランチを checkout できないときは LLM を起動せず失敗する (#2536)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2537",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-31T18:37:53Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T18:47:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
