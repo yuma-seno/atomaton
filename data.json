@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T15:22:29.240Z",
+  "generatedAt": "2026-12-31T15:23:35.450Z",
   "fullReadAt": "2026-12-31T15:12:29.817Z",
-  "runNumber": "2342",
+  "runNumber": "4992",
   "truncated": [],
   "issues": [
     {
@@ -190,58 +190,6 @@
           "agent": "reviewer",
           "issues": [
             2380
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2523,
-      "title": "マージ後の run で merge_base_into_branch を呼ぶと削除済みのサブ Issue のブランチが作り直され、request_close_issue が拒否する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2523",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T15:21:31Z",
-      "prs": [
-        {
-          "number": 2524,
-          "title": "コミットのないサブ Issue のブランチを道具の呼び出しで作らない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2524",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T15:17:07Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-31T14:12:34Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2523
           ]
         }
       ]
@@ -1781,6 +1729,56 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2523,
+      "title": "マージ後の run で merge_base_into_branch を呼ぶと削除済みのサブ Issue のブランチが作り直され、request_close_issue が拒否する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2523",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T15:23:33Z",
+      "prs": [
+        {
+          "number": 2524,
+          "title": "コミットのないサブ Issue のブランチを道具の呼び出しで作らない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2524",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T15:17:07Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-31T14:12:34Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2523
+          ]
+        }
+      ]
     },
     {
       "number": 2511,
