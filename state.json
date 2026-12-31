@@ -22317,7 +22317,7 @@
     {
       "lastHumanComment": {
         "login": "yuma-seno",
-        "at": "2026-12-31T15:17:17Z"
+        "at": "2026-12-31T18:44:27Z"
       },
       "number": 2380,
       "title": "PR の CI（Atomaton Check）を 1 回 2〜3 分に縮めるため、時間のかかっている所を調べて案を出す",
