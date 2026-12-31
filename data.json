@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T16:32:36.618Z",
+  "generatedAt": "2026-12-31T16:35:27.932Z",
   "fullReadAt": "2026-12-31T16:15:34.288Z",
-  "runNumber": "4998",
+  "runNumber": "5000",
   "truncated": [],
   "issues": [
     {
@@ -214,7 +214,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-31T16:31:52Z",
+      "updatedAt": "2026-12-31T16:35:26Z",
       "prs": [
         {
           "number": 2408,
@@ -265,61 +265,8 @@
         "login": "yuma-seno",
         "at": "2026-12-31T07:46:41Z"
       },
-      "agent": "atomaton",
       "parent": null,
       "children": [
-        {
-          "number": 2501,
-          "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2501",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2262,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-31T16:31:40Z",
-          "prs": [
-            {
-              "number": 2522,
-              "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない（テスト先行）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2522",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-31T16:27:36Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-31T14:10:02Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2501
-              ]
-            }
-          ]
-        },
         {
           "number": 2504,
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
@@ -391,6 +338,57 @@
           },
           "updatedAt": "2026-12-31T07:54:35Z",
           "prs": []
+        },
+        {
+          "number": 2501,
+          "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2501",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2262,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-31T16:35:25Z",
+          "prs": [
+            {
+              "number": 2522,
+              "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない（テスト先行）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2522",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-31T16:27:36Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-31T14:10:02Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2501
+              ]
+            }
+          ]
         },
         {
           "number": 2499,
@@ -490,10 +488,10 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 6
       },
-      "updatedAt": "2026-12-31T10:45:08Z",
+      "updatedAt": "2026-12-31T16:34:36Z",
       "prs": []
     },
     {
