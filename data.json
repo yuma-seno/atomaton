@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:37:38.849Z",
+  "generatedAt": "2026-12-31T08:38:22.969Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
-  "runNumber": "4921",
+  "runNumber": "4923",
   "truncated": [],
   "issues": [
     {
@@ -852,11 +852,13 @@
           "title": ".github/atomaton の写しを v0.45.54 の src/content にそろえる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2512",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-31T08:33:31Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T08:38:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -903,11 +905,13 @@
           "title": "checks / deploy の複数行コマンドを 1 要素 1 シェルで実行する (#2508)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2510",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-31T08:36:26Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T08:38:23Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -977,11 +981,13 @@
               "title": "使い回しのセルフホスト runner では、全ジョブを最初のステップで止める",
               "url": "https://github.com/yuma-seno/atomaton/pull/2509",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "FAILURE",
-              "labels": [],
-              "updatedAt": "2026-12-31T08:34:12Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-31T08:37:59Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
