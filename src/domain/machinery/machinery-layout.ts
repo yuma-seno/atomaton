@@ -78,8 +78,7 @@ export const RUNTIME_ROOT = ".github/atomaton-runtime";
  * The one path that cannot come from configuration, named here rather than left
  * as the literal nobody mentions.
  *
- * `secret-slots.ts` reads it with `git show refs/atomaton/trusted-config:<this>` —
- * out of the default branch's object store, before any file exists on disk.
+ * `secret-slots.ts` reads it out of the machinery's checkout of the default branch.
  * That read is a security boundary: it is what stops a pull request declaring
  * which credentials it may reach.
  */

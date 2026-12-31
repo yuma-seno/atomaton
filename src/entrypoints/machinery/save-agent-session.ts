@@ -31,12 +31,13 @@
  * Usage: save-agent-session.ts --session session.json --type issue|pr --number N --agent NAME
  * No-ops quietly if --session doesn't exist.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { commentOnWithId } from "../../adapters/github/ops/comment.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
-import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+import { archiveSession, compactionArchiveDir, saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface SaveAgentSessionArgs {
@@ -119,6 +120,23 @@ function postNotice(repo: string, number: string, body: string): void {
   );
 }
 
+/** Put on the branch what `archive-before-compaction` kept; a copy that fails stays for the next save of this job. */
+function archiveCompacted(sessionPath: string, type: string, number: string, agent: string): void {
+  const dir = compactionArchiveDir(sessionPath);
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name);
+    try {
+      const archived = archiveSession(type, number, agent, readFileSync(path, "utf8"));
+      if (archived === undefined) throw new Error("the data branch did not take it");
+      unlinkSync(path);
+      console.error(`Session before compaction archived to atomaton-data:${archived}`);
+    } catch (error) {
+      console.log(`::warning::Could not archive the session from before a compaction: ${(error as Error).message}`);
+    }
+  }
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -133,6 +151,7 @@ function main(): void {
     console.error("usage: save-agent-session.ts --session FILE --type issue|pr --number N --agent NAME");
     process.exit(2);
   }
+  archiveCompacted(values.session, values.type, values.number, values.agent);
   if (!existsSync(values.session)) {
     console.error("No session.json found, skipping save.");
     return;

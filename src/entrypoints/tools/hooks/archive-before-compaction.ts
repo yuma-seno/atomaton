@@ -25,16 +25,17 @@
  * un-fill the model's window, and the only thing a failure costs is the archive,
  * which the log already records.
  *
- * ## How the write happens
+ * ## Why it only copies to disk
  *
- * Through `archiveSession` (`machinery/lib/atomaton-data.ts`), the same path the
- * recovery archives use: a git worktree on the data branch, a numbered path
- * allocated inside the retrying worktree so two compactions racing on one node
- * cannot pick the same one, and a push that retries on race. Failures are logged
- * and answered as "not archived".
+ * atoma starts a hook with its own environment, which holds no token (credentials
+ * arrive in a file it deletes), and the checkout persisted none. So the copy is left
+ * beside the session (`compactionArchiveDir`), and `save-agent-session`, the step
+ * after the agent that does hold a token, puts it on `atomaton-data`. A job that dies
+ * before that step loses the copy, as it loses the session itself.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { archiveSession } from "../../machinery/lib/atomaton-data.ts";
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { compactionArchiveDir } from "../../machinery/lib/atomaton-data.ts";
 
 interface CompactionPayload {
   agent?: string;
@@ -66,31 +67,17 @@ async function main(): Promise<void> {
     return;
   }
 
-  // The node this run sits on: the same env the runner's other data writes read.
-  const type = process.env.TYPE === "pr" ? "pr" : "issue";
-  const number = process.env.NUMBER ?? "";
-  // The agent name comes from the payload atoma writes -- it is atoma that knows
-  // which agent is running, and an env fallback would be a second source for the
-  // same fact.
-  const agent = payload.agent ?? "unknown";
-  if (!number) {
-    console.error("archive-before-compaction: NUMBER is not set, so the archive target is unknown; nothing archived");
+  try {
+    const dir = compactionArchiveDir(path);
+    mkdirSync(dir, { recursive: true });
+    const target = join(dir, `${String(readdirSync(dir).length + 1).padStart(4, "0")}.json`);
+    copyFileSync(path, target);
+    console.error(`archive-before-compaction: session kept for archiving at ${target}`);
+    console.log(JSON.stringify({ archived: true }));
+  } catch (error) {
+    console.error(`archive-before-compaction: could not keep a copy: ${(error as Error).message}`);
     console.log(JSON.stringify({ archived: false }));
-    return;
   }
-
-  // The archive path is allocated inside the retrying worktree
-  // (`archiveSession`), the same way the recovery archives are: two compactions
-  // racing on one node cannot select the same path.
-  const content = readFileSync(path, "utf8");
-  const archivedPath = archiveSession(type, number, agent, content);
-  if (!archivedPath) {
-    console.error("archive-before-compaction: could not archive to atomaton-data");
-    console.log(JSON.stringify({ archived: false }));
-    return;
-  }
-  console.error(`archive-before-compaction: session archived to atomaton-data:${archivedPath}`);
-  console.log(JSON.stringify({ archived: true }));
 }
 
 await main();

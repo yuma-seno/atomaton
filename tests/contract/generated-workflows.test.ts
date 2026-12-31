@@ -977,6 +977,12 @@ describe("generated workflows", () => {
      */
     const NOT_PASSED = new Map([
       [
+        // Set on the machinery's own steps only, so that they can talk to the remote
+        // without `gh` having a token. A tool server's git reads GH_TOKEN.
+        "ATOMATON_GIT_TOKEN",
+        "a credential for steps outside the agent",
+      ],
+      [
         // A credential, and the one name on this list that is deliberate twice over.
         // The agent step keeps credentials out of its own environment on purpose —
         // its bash lives for the whole run, and anything there is readable from
@@ -3156,7 +3162,7 @@ describe("a person's comment is written on the dashboard", () => {
     expect(condition).not.toContain("comment.body");
   });
 
-  test("from the event alone, with no token", () => {
+  test("from the event alone, with no token for `gh`", () => {
     const written = step(steps(), NAME) as Step & { run?: string };
     expect(Object.values(written.env ?? {})).toEqual(
       expect.arrayContaining([
@@ -3165,7 +3171,8 @@ describe("a person's comment is written on the dashboard", () => {
         "${{ github.event.comment.created_at }}",
       ]),
     );
-    expect(JSON.stringify(written)).not.toContain("github.token");
+    // The token is there to push the dashboard branch, under a name `gh` does not read.
+    expect(Object.keys(written.env ?? {})).not.toContain("GH_TOKEN");
     expect(JSON.stringify(written)).not.toContain("secrets.");
     expect(written.run).toContain("write-issue-tree-dashboard.ts");
     expect(written.run).toContain("--comment-by");

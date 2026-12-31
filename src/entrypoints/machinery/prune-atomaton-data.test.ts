@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
 
 /**
  * The script end to end: a real `atomaton-data` to read, a fake `gh` to answer about the
@@ -53,6 +53,7 @@ function seedStore(paths: readonly string[]): string {
   git(dir, "add", "--all");
   git(dir, "commit", "--quiet", "-m", "seed");
   git(dir, "remote", "add", "origin", dir);
+  serveAsRepository(dir, dir);
   git(dir, "fetch", "--quiet", "origin", "atomaton-data");
   return dir;
 }
@@ -94,7 +95,7 @@ function run(rules: FakeGhRule[], cwd = repo) {
     // real checkout, which is what `ATOMATON_MACHINERY_ROOT` exists to separate. Without
     // it the label lookup reads the temp directory and throws on a file that is not
     // there -- the script's own resolution, exercised rather than stubbed.
-    env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
+    env: { ATOMATON_MACHINERY_ROOT: process.cwd(), ...repositoryAt(cwd) },
   });
 }
 
@@ -156,7 +157,7 @@ describe("prune-atomaton-data.ts", () => {
     const printed = runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
       rules: [marked, { match: ["api", "comments"], stdout: "[]" }, lookup],
       cwd: repo,
-      env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
+      env: { ATOMATON_MACHINERY_ROOT: process.cwd(), ...repositoryAt(repo) },
     }).stderr;
     expect(printed).not.toContain("workspace/issue-2/probe/check.sh");
   });

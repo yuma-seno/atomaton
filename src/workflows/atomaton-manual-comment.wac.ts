@@ -498,6 +498,8 @@ const humanCommentStep = new TypedOutputsStep({
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
     COMMENT_BY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
     COMMENT_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
+    // Not `GH_TOKEN`: this authenticates git to the dashboard branch, and `gh` cannot use it.
+    ATOMATON_GIT_TOKEN: "${{ github.token }}",
   },
   run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, { node: "\${NUMBER}", "comment-by": "\${COMMENT_BY}", "comment-at": "\${COMMENT_AT}" })}\n`,
 });

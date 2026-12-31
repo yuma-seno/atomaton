@@ -37,7 +37,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG_FILE, RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
-import { hermeticEnv, removeTemp, scriptPath } from "./testing/harness.ts";
+import { hermeticEnv, removeTemp, scriptPath, repositoryAt } from "./testing/harness.ts";
 
 const MARKERS = "<<<<<<< HEAD\nbase_branch: main\n=======\nbase_branch: next\n>>>>>>> origin/main\n";
 
@@ -79,11 +79,11 @@ function withManifest(dir: string): void {
   writeFileSync(path, JSON.stringify({ version, files: [] }));
 }
 
-function run(name: string, args: string[], cwd = process.cwd()) {
+function run(name: string, args: string[], cwd = process.cwd(), env: Record<string, string> = {}) {
   return spawnSync("bun", ["run", scriptPath(name), ...args], {
     encoding: "utf8",
     cwd,
-    env: hermeticEnv(),
+    env: { ...hermeticEnv(), ...env },
   });
 }
 
@@ -232,7 +232,8 @@ describe("write-tools-file.ts", () => {
 
 describe("write-metrics-report.ts", () => {
   function reportRun(cwd: string) {
-    return run("write-metrics-report.ts", [], cwd);
+    // No repository there: the report must not depend on reaching one.
+    return run("write-metrics-report.ts", [], cwd, repositoryAt(cwd));
   }
 
   // The state of a tree with no config: the report says it cannot name unused tools and

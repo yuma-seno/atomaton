@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { githubWrites, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { dirname, join } from "node:path";
+import { githubWrites, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
 
 /**
  * The entrance a person's `/<agent>` comment on a pull request takes (#344).
@@ -32,6 +32,7 @@ describe("dispatch-pr-validation.ts", () => {
     const remote = join(root, "remote.git");
     const seed = join(root, "seed");
     git(root, "init", "--bare", "--initial-branch=main", remote);
+    serveAsRepository(root, remote);
     git(root, "init", "--initial-branch=main", seed);
     git(seed, "config", "user.name", "Atomaton Test");
     git(seed, "config", "user.email", "atomaton@example.com");
@@ -62,7 +63,7 @@ describe("dispatch-pr-validation.ts", () => {
     return runWithFakeGh(scriptPath("dispatch-pr-validation.ts"), args, {
       rules,
       cwd,
-      env: { GH_TOKEN: "test-token" },
+      env: { GH_TOKEN: "test-token", ...repositoryAt(dirname(cwd)) },
     });
   }
 

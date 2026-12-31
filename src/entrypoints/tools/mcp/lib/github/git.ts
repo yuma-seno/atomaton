@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
+import { gitFetch, gitPush } from "../../../../../adapters/github/git-network.ts";
 import { listOpenPullRequestsOnHeadOnce } from "../../../../../adapters/github/ops/pull-request.ts";
 import { commentOnWithIdDetailed, updateCommentDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
@@ -232,16 +233,27 @@ function undoRefusedPush(refusal: string, branch: string, undo: CommitUndo): str
  * that retrying cannot change; without it, a refusal is reported as it always was.
  */
 function pushBranch(branch: string, undo?: CommitUndo): boolean {
-  const { code, stdout, stderr } = timed("push", () => gitRun("push", "-u", "origin", branch));
+  const { code, stdout, stderr } = timed("push", () => gitPush(branch));
   if (code) {
     const refusal = stderr || stdout;
     mcpFail(undo && permanentPushRejection(refusal) ? undoRefusedPush(refusal, branch, undo) : refusal);
   }
+  trackPushed(branch);
   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
   // An up-to-date push still dispatches: a call that timed out may have pushed already,
   // and its retry sees "up to date" with nothing validating the head.
   timed("dispatch", () => dispatchAfterPush(branch, { retried: !pushed }));
   return pushed;
+}
+
+/**
+ * What `git push -u origin <branch>` would have left in the work tree. The push itself
+ * runs on a git directory of the machinery's own, which moves no ref here.
+ */
+function trackPushed(branch: string): void {
+  gitRun("update-ref", `refs/remotes/origin/${branch}`, `refs/heads/${branch}`);
+  gitRun("config", `branch.${branch}.remote`, "origin");
+  gitRun("config", `branch.${branch}.merge`, `refs/heads/${branch}`);
 }
 
 /**
@@ -537,7 +549,7 @@ export function syncBranch(a: z.infer<typeof SYNC_BRANCH_SCHEMA>): string {
   }
 
   const remoteRef = `refs/remotes/origin/${branch}`;
-  const fetch = gitRun("fetch", "origin", `refs/heads/${branch}:${remoteRef}`);
+  const fetch = gitFetch(`refs/heads/${branch}:${remoteRef}`);
   if (fetch.code) {
     if (/couldn't find remote ref|not our ref/i.test(fetch.stderr)) {
       // There is no remote branch to compare with, so neither count was measured.
@@ -661,7 +673,7 @@ function deepenToMergeBase(base: string, branch: string): boolean {
   // slow step of a merge, long enough to outlast the caller's request timeout (#2007).
   // The branch is named without a destination, so it only feeds the shallow update.
   const remoteRef = `refs/remotes/origin/${base}`;
-  const fetch = gitRun("fetch", "--unshallow", "origin", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
+  const fetch = gitFetch("--unshallow", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
   if (fetch.code) {
     log(`this checkout is shallow, and deepening it failed: ${fetch.stderr || fetch.stdout}`);
     return false;
@@ -731,7 +743,7 @@ function mergeBaseIntoBranchOrThrow(): string {
     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);
   }
   const remoteRef = `refs/remotes/origin/${base}`;
-  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`));
+  const fetch = timed("fetch", () => gitFetch(`refs/heads/${base}:${remoteRef}`));
   if (fetch.code) mcpFail(`Cannot fetch base branch '${base}': ${fetch.stderr || fetch.stdout}`);
   const remoteTip = (): string => {
     const resolved = gitRun("rev-parse", remoteRef);

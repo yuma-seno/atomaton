@@ -43,6 +43,8 @@ export function buildAgentEnv(
     // What the wrapper gives that user in place of `BUN_INSTALL_CACHE_DIR` below.
     ["ATOMATON_UNTRUSTED_BUN_CACHE", source.ATOMATON_UNTRUSTED_BUN_CACHE ?? ""],
     ["GITHUB_REPOSITORY", source.GITHUB_REPOSITORY ?? ""],
+    // With GITHUB_REPOSITORY, the address the git that holds the token talks to.
+    ["GITHUB_SERVER_URL", source.GITHUB_SERVER_URL ?? ""],
     ["BRANCH", source.BRANCH ?? ""],
     ["NUMBER", source.NUMBER ?? ""],
     ["NOTIFY", source.NOTIFY ?? ""],

@@ -488,6 +488,8 @@ export function ghCallSteps(tree: MachineryTree, options: { matrix?: boolean; ke
       // A push that hangs must not eat the job's own timeout; the artifact step still runs.
       "timeout-minutes": 2,
       shell: "bash",
+      // Network git takes its token from here, not from what the checkout persisted.
+      ...(options.keep === "data-branch" ? { env: { GH_TOKEN: "${{ github.token }}" } } : {}),
       run: `${scriptCommandWithArgs(tree, recordGhCallsRef, {
         "out-dir": "\${RUNNER_TEMP}",
         index,

@@ -21,8 +21,11 @@
  *
  * ## Restoring is ordinary git
  *
- * It runs before any agent has run in the job, on the checkout the job just made.
+ * It runs before any agent has run in the job, on the checkout the job just made. Only
+ * what talks to the remote goes through `git-network.ts`, which holds the token.
  */
+import { workTreeGit } from "../../../adapters/github/work-tree-git.ts";
+import { gitFetch, gitLsRemote, isolatedGitEnv, remoteUrl } from "../../../adapters/github/git-network.ts";
 import {
   closeSync,
   constants,
@@ -61,7 +64,6 @@ interface Result {
 
 interface State {
   worktree: string;
-  remote: string;
   branch: string;
   runId: string;
   /** The commit the checkout was on when the run began. A later one may be unpushed work. */
@@ -121,6 +123,18 @@ function git(args: string[], options: { cwd: string; env?: Record<string, string
   const proc = Bun.spawnSync(["git", ...args], {
     cwd: options.cwd,
     env: { ...env, GIT_TERMINAL_PROMPT: "0", ...options.env },
+    stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
+    timeout: GIT_TIMEOUT_MS,
+  });
+  return { code: proc.exitCode ?? 1, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
+}
+
+/** `git` on the work tree, without the token and as the user its `.git` may run programs as. */
+function treeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: string }): Result {
+  const { cmd, env } = workTreeGit(args, { GIT_TERMINAL_PROMPT: "0", ...options.env });
+  const proc = Bun.spawnSync(cmd, {
+    cwd: options.cwd,
+    env,
     stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
     timeout: GIT_TIMEOUT_MS,
   });
@@ -217,21 +231,13 @@ function readHead(worktree: string): string {
 function privateGit(dir: string, state: State) {
   const gitDir = join(dir, "repo", ".git");
   const env: Record<string, string> = {
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_DIR: gitDir,
+    ...isolatedGitEnv(gitDir, remoteUrl()),
     GIT_WORK_TREE: state.worktree,
     GIT_AUTHOR_NAME: "atomaton",
     GIT_AUTHOR_EMAIL: "atomaton@users.noreply.github.com",
     GIT_COMMITTER_NAME: "atomaton",
     GIT_COMMITTER_EMAIL: "atomaton@users.noreply.github.com",
   };
-  const token = process.env.GH_TOKEN ?? "";
-  if (token !== "" && state.remote.startsWith("https://")) {
-    env.GIT_CONFIG_COUNT = "1";
-    env.GIT_CONFIG_KEY_0 = `http.${new URL(state.remote).origin}/.extraheader`;
-    env.GIT_CONFIG_VALUE_0 = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
-  }
   return (args: string[], options: { stdin?: string; index?: string } = {}): Result =>
     git(["-c", "core.hooksPath=/dev/null", ...args], {
       cwd: dir,
@@ -304,8 +310,8 @@ function unpushable(run: Git, changes: readonly Change[]): Change[] {
   return [...nested, ...files.filter((_, i) => Number(sizes[i]) > MAX_BLOB_BYTES)];
 }
 
-function remoteTips(run: Git, remote: string, ...refs: string[]): Map<string, string> {
-  const out = must(run(["ls-remote", remote, ...refs]), "git ls-remote");
+function remoteTips(run: Git, ...refs: string[]): Map<string, string> {
+  const out = must(run(["ls-remote", remoteUrl(), ...refs]), "git ls-remote");
   return new Map(
     out.split("\n").filter(Boolean).map((line) => {
       const [sha, ref] = line.split("\t");
@@ -316,8 +322,8 @@ function remoteTips(run: Git, remote: string, ...refs: string[]): Map<string, st
 
 function deleteBranch(run: Git, state: State): void {
   const ref = `refs/heads/${state.branch}`;
-  if (!remoteTips(run, state.remote, ref).has(ref)) return;
-  must(run(["push", "--quiet", state.remote, `:${ref}`]), `deleting ${state.branch}`);
+  if (!remoteTips(run, ref).has(ref)) return;
+  must(run(["push", "--quiet", remoteUrl(), `:${ref}`]), `deleting ${state.branch}`);
 }
 
 /**
@@ -378,7 +384,7 @@ function sync(dir: string, state: State): SyncResult {
     mergeHeads.length > 0 ||
     skipped.length > 0 ||
     // A commit made in this run that no branch holds: a push that was refused leaves one.
-    (head !== state.startHead && ![...remoteTips(run, state.remote).values()].includes(head));
+    (head !== state.startHead && ![...remoteTips(run).values()].includes(head));
 
   if (!dirty) {
     deleteBranch(run, state);
@@ -390,7 +396,7 @@ function sync(dir: string, state: State): SyncResult {
     const meta: SnapshotMeta = { head, mergeHeads, unmerged, skipped: notSaved, runId: state.runId };
     const parents = [head, ...mergeHeads].flatMap((p) => ["-p", p]);
     const commit = must(run(["commit-tree", snapshotTree, ...parents, "-F", "-"], { stdin: snapshotMessage(meta) }), "git commit-tree").trim();
-    return run(["push", "--quiet", "--force", state.remote, `${commit}:refs/heads/${state.branch}`]);
+    return run(["push", "--quiet", "--force", remoteUrl(), `${commit}:refs/heads/${state.branch}`]);
   };
   let notSaved = skipped;
   let pushed = push(tree, notSaved);
@@ -431,11 +437,11 @@ export function restoreRescue(args: { dir: string; worktree: string; branch: str
   const { dir, branch, runId } = args;
   const worktree = resolve(args.worktree);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const at = (...a: string[]): Result => git(a, { cwd: worktree });
-  const remote = must(at("remote", "get-url", "origin"), "git remote get-url origin").trim();
+  const at = (...a: string[]): Result => treeGit(a, { cwd: worktree });
+  // The network adapter borrows the objects of the current directory's repository.
+  process.chdir(worktree);
   const state: State = {
     worktree,
-    remote,
     branch,
     runId,
     startHead: must(at("rev-parse", "HEAD"), "git rev-parse HEAD").trim(),
@@ -458,7 +464,7 @@ export function restoreRescue(args: { dir: string; worktree: string; branch: str
  * paths, and submodules, get what merging the two commits gives instead.
  */
 function fillFromMerge(dir: string, worktree: string, snapshot: string, meta: SnapshotMeta) {
-  const at = (...a: string[]): Result => git(a, { cwd: worktree });
+  const at = (...a: string[]): Result => treeGit(a, { cwd: worktree });
   const [incoming, ...more] = meta.mergeHeads;
   if (incoming === undefined) return { tree: `${snapshot}^{tree}`, unmerged: meta.unmerged, conflicts: [] };
   if (more.length > 0) throw new Error("the run ended merging more than one commit");
@@ -470,8 +476,9 @@ function fillFromMerge(dir: string, worktree: string, snapshot: string, meta: Sn
   const paths = new Set(meta.skipped);
   for (const [path, entry] of [...listed(meta.head), ...merged]) if (entry.mode === GITLINK) paths.add(path);
 
-  const env = { GIT_INDEX_FILE: join(dir, "restore-index") };
-  const onIndex = (args: string[], stdin?: string): string => must(git(args, { cwd: worktree, env, stdin }), `git ${args[0]}`);
+  // Inside the tree's own `.git`, where the user its git runs as can write.
+  const env = { GIT_INDEX_FILE: join(worktree, ".git", "atomaton-restore-index") };
+  const onIndex = (args: string[], stdin?: string): string => must(treeGit(args, { cwd: worktree, env, stdin }), `git ${args[0]}`);
   onIndex(["read-tree", snapshot]);
   if (paths.size > 0) onIndex(["update-index", "-z", "--index-info"], indexInfo(paths, merged));
   const conflicted = stages.filter((line) => paths.has(pathOfStage(line)));
@@ -483,25 +490,25 @@ function fillFromMerge(dir: string, worktree: string, snapshot: string, meta: Sn
 }
 
 function apply(dir: string, worktree: string, branch: string, head: string): RestoreResult {
-  const at = (...a: string[]): Result => git(a, { cwd: worktree });
+  const at = (...a: string[]): Result => treeGit(a, { cwd: worktree });
   const ref = `refs/heads/${branch}`;
-  const listed = at("ls-remote", "--exit-code", "origin", ref);
+  const listed = gitLsRemote("--exit-code", ref);
   if (listed.code === 2) return { outcome: "nothing" };
   must(listed, "git ls-remote");
   const local = "refs/atomaton/rescue";
-  must(at("fetch", "--quiet", "origin", `+${ref}:${local}`), `fetching ${branch}`);
+  must(gitFetch("--quiet", `+${ref}:${local}`), `fetching ${branch}`);
   const meta = parseSnapshotMessage(must(at("log", "-1", "--format=%B", local), "git log"));
   if (meta === undefined) throw new Error(`the tip of ${branch} is not a snapshot`);
 
   // A shallow checkout may not reach the commit the two sides share.
   const unrelated = [head, ...meta.mergeHeads].some((other) => at("merge-base", other, meta.head).code !== 0);
   if (unrelated && at("rev-parse", "--is-shallow-repository").stdout.trim() === "true") {
-    must(at("fetch", "--quiet", "--unshallow", "origin", head, `+${ref}:${local}`), "deepening the checkout");
+    must(gitFetch("--quiet", "--unshallow", `${head}:refs/atomaton/rescue-head`, `+${ref}:${local}`), "deepening the checkout");
   }
   const filled = fillFromMerge(dir, worktree, local, meta);
   // One parent, so the merge base is where the run stood and never the merge it was bringing in.
   const side = must(
-    git(["commit-tree", filled.tree, "-p", meta.head, "-m", "rescue"], {
+    treeGit(["commit-tree", filled.tree, "-p", meta.head, "-m", "rescue"], {
       cwd: worktree,
       env: {
         GIT_AUTHOR_NAME: "atomaton",
@@ -523,7 +530,7 @@ function apply(dir: string, worktree: string, branch: string, head: string): Res
   for (const path of removed) removePath(join(worktree, path));
   if (written.length > 0) {
     must(
-      git(["--literal-pathspecs", "checkout", tree!, "--pathspec-from-file=-", "--pathspec-file-nul"], {
+      treeGit(["--literal-pathspecs", "checkout", tree!, "--pathspec-from-file=-", "--pathspec-file-nul"], {
         cwd: worktree,
         stdin: written.map((path) => `${path}\0`).join(""),
       }),
@@ -555,7 +562,7 @@ function removePath(path: string): void {
 
 /** Put a merge that was under way back, so its next commit still has both parents. */
 function restoreMerge(worktree: string, head: string, meta: SnapshotMeta, tree: string, changed: readonly string[]): boolean {
-  const at = (...a: string[]): Result => git(a, { cwd: worktree });
+  const at = (...a: string[]): Result => treeGit(a, { cwd: worktree });
   const open = meta.mergeHeads.filter((sha) => at("merge-base", "--is-ancestor", sha, head).code !== 0);
   if (open.length === 0) return false;
   for (const sha of open) must(at("cat-file", "-e", `${sha}^{commit}`), `the merged commit ${sha}`);
@@ -572,12 +579,12 @@ function restoreMerge(worktree: string, head: string, meta: SnapshotMeta, tree: 
   const before = entriesOf(must(at("ls-tree", "-r", "-z", head), "git ls-tree"));
   const gitlinks = changed.filter((path) => (after.get(path) ?? before.get(path))?.mode === GITLINK);
   if (gitlinks.length > 0) {
-    must(git(["update-index", "-z", "--index-info"], { cwd: worktree, stdin: indexInfo(gitlinks, after) }), "git update-index");
+    must(treeGit(["update-index", "-z", "--index-info"], { cwd: worktree, stdin: indexInfo(gitlinks, after) }), "git update-index");
   }
   const added = changed.filter((path) => !before.has(path) && after.has(path) && !gitlinks.includes(path));
   if (added.length > 0) {
     must(
-      git(["--literal-pathspecs", "add", "--intent-to-add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"], {
+      treeGit(["--literal-pathspecs", "add", "--intent-to-add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"], {
         cwd: worktree,
         stdin: added.map((path) => `${path}\0`).join(""),
       }),
@@ -594,7 +601,7 @@ function restoreMerge(worktree: string, head: string, meta: SnapshotMeta, tree: 
   }
   if (entries.size > 0) {
     const info = [...entries].flatMap(([path, stages]) => [`0 ${ZERO}\t${path}`, ...stages]).map((line) => `${line}\0`);
-    must(git(["update-index", "-z", "--index-info"], { cwd: worktree, stdin: info.join("") }), "git update-index");
+    must(treeGit(["update-index", "-z", "--index-info"], { cwd: worktree, stdin: info.join("") }), "git update-index");
   }
   return true;
 }

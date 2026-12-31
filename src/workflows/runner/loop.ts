@@ -16,6 +16,7 @@ import { ref as postLoopLimitNoticeRef } from "../../entrypoints/machinery/post-
 import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { resolvePrBranchStep } from "./branch.ts";
+import { UNTRUSTED_USER } from "../../domain/machinery/machinery-layout.ts";
 import { claimTurnStep } from "./prepare.ts";
 import { finishStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
 
@@ -25,7 +26,8 @@ export const dirtyStep = new TypedOutputsStep(
     id: "dirty",
     if: `${finishStep.rawOutcome} == 'success'`,
     shell: "bash",
-    run: `if [ -n "$(git status --porcelain)" ]; then
+    // The tree's `.git` was writable by the agent's shell, and `status` runs what it names.
+    run: `if [ -n "$(sudo -n -u "${UNTRUSTED_USER}" -- env -i PATH="$PATH" HOME="$HOME" git status --porcelain)" ]; then
   echo "has_changes=true" >> "$GITHUB_OUTPUT"
 fi
 `,

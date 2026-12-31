@@ -29,6 +29,7 @@
  * checkout the process is in. That is the only tree these callers mean.
  */
 import { gitRun } from "./gh.ts";
+import { gitLsRemote } from "./git-network.ts";
 import { getBaseBranch } from "../runner/config.ts";
 
 function log(message: string): void {
@@ -87,7 +88,7 @@ export type OriginBranchRead =
 
 /** The tip of branch `branch` on `origin`, or that it is not there, or that this is unknown. */
 export function readOriginBranch(branch: string): OriginBranchRead {
-  const { code, stdout, stderr } = gitRun("ls-remote", "--heads", "origin", `refs/heads/${branch}`);
+  const { code, stdout, stderr } = gitLsRemote("--heads", `refs/heads/${branch}`);
   if (code !== 0) {
     const why = `could not read '${branch}' from origin: ${stderr || stdout || `git ls-remote exited ${code}`}`;
     log(`WARN ${why}`);
@@ -130,7 +131,7 @@ export type DefaultBranchRead =
  * credential, so a caller that already holds a checkout can ask.
  */
 export function readRemoteDefaultBranch(): DefaultBranchRead {
-  const symref = gitRun("ls-remote", "--symref", "origin", "HEAD");
+  const symref = gitLsRemote("--symref", "HEAD");
   if (symref.code !== 0) {
     const why = `could not read origin, so its default branch is unknown: ${symref.stderr || symref.stdout}`;
     log(`WARN ${why}`);

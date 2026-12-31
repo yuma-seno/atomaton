@@ -216,9 +216,12 @@ ${ghEtagStoreCommand()}
     name: "Checkout repository",
     with: {
       ref: "${{ inputs.type == 'pr' && format('refs/pull/{0}/head', inputs.number) || '' }}",
+      // What runs the agent reads this tree, `.git/config` included. Network git takes
+      // its token from the step's `env:` instead (`adapters/github/git-network.ts`).
+      "persist-credentials": false,
     },
   }),
-  machineryCheckout(),
+  machineryCheckout({ persistCredentials: false }),
   // Straight out again, before any step reads it. `actions/checkout` cannot write
   // outside `GITHUB_WORKSPACE`, so this is the only way for the machinery to end up
   // somewhere `git status` does not see -- and `git status` seeing it was the whole
@@ -259,6 +262,7 @@ ${ghEtagStoreCommand()}
       BRANCH_NAME: resolveIssueBranchStep.outputs.branch,
       STACK_BRANCH: resolveIssueBranchStep.outputs.stack,
       BASE_BRANCH: resolveIssueBranchStep.outputs.base,
+      GH_TOKEN: "${{ github.token }}",
     },
     // Resuming sets BRANCH; starting from the base deliberately does not. BRANCH
     // is what `create_pr` reads as the head branch, and naming the base there
@@ -291,10 +295,8 @@ ${ghEtagStoreCommand()}
     name: "Check out the pull request's head branch",
     if: "inputs.type == 'pr'",
     shell: "bash",
-    // No credential here: this step runs git only, over the credential
-    // `actions/checkout` already persisted into the local git config. The `gh`
-    // read that names the branch is the step above.
-    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
+    // The token is for the fetch: the checkout persisted none.
+    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch, GH_TOKEN: "${{ github.token }}" },
     // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
     // which carries why the tip fetched there — and not `HEAD` — is the re-label target
     // (#301).
@@ -850,6 +852,10 @@ done
 # depend on it. Said explicitly, at system level, so it does not.
 sudo git config --system --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
 
+# Every later step's git on the work tree runs as this user (\`work-tree-git.ts\`):
+# from here on, untrusted code may have written the tree's \`.git\`.
+echo "ATOMATON_UNTRUSTED_USER=${UNTRUSTED_USER}" >> "$GITHUB_ENV"
+
 echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shell and third-party), caches in ${TOOL_CACHE}"
 `,
   }),
@@ -882,6 +888,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Save the agent's workspace",
     if: `${finishStep.rawOutcome} == 'success'`,
     shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, saveWorkspaceRef, {
       "root-issue": restoreWorkspaceStep.outputs.root_issue,
       source: WORKSPACE_DIR,
@@ -999,6 +1006,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Write the metrics report",
     if: "always()",
     shell: "bash",
+    // Not `GH_TOKEN`: the report reads and writes the data branch and asks the API nothing.
+    env: { ATOMATON_GIT_TOKEN: "${{ github.token }}" },
     run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   // After every other step of the run's own, so a red here changes the colour and skips

@@ -17,7 +17,8 @@
  * The tokens and the API calls come from the ledger the patrol collects
  * (`domain/record/metric-records.ts`), not from the comments and the artifacts. This runs
  * at the end of every agent run, and reading every comment of the repository from here
- * was most of what the installation spent in an hour. The step has no token to ask with.
+ * was most of what the installation spent in an hour. The step has no token `gh` can use:
+ * what it is given authenticates git to the data branch only.
  *
  * ## Reading the sessions without a checkout
  *
@@ -27,7 +28,7 @@
  */
 import { parseArgs } from "node:util";
 import { readdirSync } from "node:fs";
-import { gitRun } from "../../adapters/github/gh.ts";
+import { dataRepo } from "../../adapters/github/git-network.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { readDataFiles, saveSession } from "./lib/atomaton-data.ts";
 import { classifyShellAct } from "../../domain/work/search-streak.ts";
@@ -354,7 +355,7 @@ function declared(): { tools: DeclaredServer[] | undefined; skills: string[] | u
 function sessionDates(paths: readonly string[]): Map<string, string> {
   const wanted = new Set(paths);
   const out = new Map<string, string>();
-  const log = gitRun("log", `origin/${BRANCH}`, "--name-only", "--format=%x00%aI", "--", "sessions");
+  const log = dataRepo().git(["log", `origin/${BRANCH}`, "--name-only", "--format=%x00%aI", "--", "sessions"]);
   if (log.code !== 0) return out;
   let date = "";
   for (const line of log.stdout.split("\n")) {
@@ -426,18 +427,18 @@ async function main(): Promise<void> {
   // after a fetch and a few hundred `git show`s: the answer to it is a file, not a report.
   const { tools, skills } = declared();
 
-  if (gitRun("fetch", "origin", BRANCH).code !== 0) {
+  if (dataRepo().git(["fetch", "origin", BRANCH]).code !== 0) {
     log(`${BRANCH} does not exist yet; nothing to report on`);
     return;
   }
-  const listed = gitRun("ls-tree", "-r", "--name-only", `origin/${BRANCH}`, "--", "sessions");
+  const listed = dataRepo().git(["ls-tree", "-r", "--name-only", `origin/${BRANCH}`, "--", "sessions"]);
   const paths = listed.stdout.split("\n").map((s) => s.trim()).filter((s) => s.endsWith(".json"));
 
   const writtenAt = sessionDates(paths);
 
   const sessions: SessionRecord[] = [];
   for (const path of paths) {
-    const shown = gitRun("show", `origin/${BRANCH}:${path}`);
+    const shown = dataRepo().git(["show", `origin/${BRANCH}:${path}`]);
     if (shown.code !== 0) continue;
     const record = sessionFrom(path, shown.stdout);
     if (record) sessions.push({ ...record, at: writtenAt.get(path) });
@@ -471,7 +472,7 @@ async function main(): Promise<void> {
   // Beside the report, and the reason it exists: the report answers the questions it
   // was built for, and this answers the ones nobody has asked yet. Every finding this
   // repository has made about its own agents came from a question of the second kind.
-  const previousRows = records.collected ? undefined : gitRun("show", `origin/${BRANCH}:${ROWS_PATH}`);
+  const previousRows = records.collected ? undefined : dataRepo().git(["show", `origin/${BRANCH}:${ROWS_PATH}`]);
   const rowsWhy = saveSession(
     ROWS_PATH,
     rowsText(rowsOf(sessions), records, previousRows?.code === 0 ? previousRows.stdout : undefined),
