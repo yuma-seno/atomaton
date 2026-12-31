@@ -1,0 +1,443 @@
+diff --git a/src/adapters/github/branch-placement.ts b/src/adapters/github/branch-placement.ts
+index ec7591eca5..9cabe451e8 100644
+--- a/src/adapters/github/branch-placement.ts
++++ b/src/adapters/github/branch-placement.ts
+@@ -52,7 +52,7 @@ function noBranchMessage(): string {
+   const state = "This run is on a detached checkout with no local branch, so there is no branch to push";
+   return runIssueNumber() === undefined
+     ? `${state}: commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.`
+-    : `${state} yet. Call commit_and_push first: it creates and pushes this issue's branch, even with nothing to commit.`;
++    : `${state} yet. Call commit_and_push first: it creates and pushes this issue's branch once there is a change to publish.`;
+ }
+ 
+ /**
+@@ -501,27 +501,43 @@ function baseTipOnOrigin(): BaseTipRead {
+ function createStackedBranch(name: string, from: string): void {
+   const worktree = gitRun("status", "--porcelain");
+   mustSucceed(worktree, `read the worktree before creating branch '${name}'`);
+-
+-  if (!worktree.stdout.trim()) {
+-    // Nothing of this run's to carry: the switch is the whole job.
+-    const created = gitRun("checkout", "-b", name, `origin/${from}`);
+-    mustSucceed(created, `create branch '${name}'`);
+-    return;
++  const dirty = worktree.stdout.trim() !== "";
++  const local = commitsNotOnOrigin();
++  const start = gitRun("rev-parse", "HEAD");
++  mustSucceed(start, `read HEAD before creating branch '${name}'`);
++
++  if (dirty) {
++    const staged = gitRun("add", "-A");
++    mustSucceed(staged, `stage this run's work before creating branch '${name}'`);
++    const stashed = gitRun("stash", "push", "--message", `atomaton: this run's work, carried onto ${from}`);
++    mustSucceed(stashed, `set this run's work aside to create branch '${name}' from '${from}'`);
+   }
+ 
+-  const staged = gitRun("add", "-A");
+-  mustSucceed(staged, `stage this run's work before creating branch '${name}'`);
+-  const stashed = gitRun("stash", "push", "--message", `atomaton: this run's work, carried onto ${from}`);
+-  mustSucceed(stashed, `set this run's work aside to create branch '${name}' from '${from}'`);
+-
+   const created = gitRun("checkout", "-b", name, `origin/${from}`);
+   if (created.code) {
+     // The work goes back where it was before the failure is reported: a branch that
+     // was not created must not also cost the run its worktree.
+-    gitRun("stash", "pop");
++    if (dirty) gitRun("stash", "pop");
+   }
+   mustSucceed(created, `create branch '${name}'`);
+ 
++  // Cherry-picked rather than merged: commits made on the base branch would bring the
++  // base's newer history into the child with them.
++  if (local.length > 0) {
++    const picked = gitRun("cherry-pick", "--ff", ...local);
++    if (picked.code) {
++      gitRun("cherry-pick", "--abort");
++      gitRun("checkout", "--detach", start.stdout.trim());
++      gitRun("branch", "-D", name);
++      if (dirty) gitRun("stash", "pop");
++      throw new Error(
++        `This run's commits could not be carried onto '${from}', so branch '${name}' was not created and the ` +
++          `work is where it was: ${picked.stderr || picked.stdout}`,
++      );
++    }
++  }
++  if (!dirty) return;
++
+   const applied = gitRun("stash", "pop");
+   if (!applied.code) {
+     log(`commitAndPush: carried this run's work from the base branch onto ${from}`);
+@@ -554,6 +570,29 @@ function unmergedPaths(): string[] {
+   return unmerged.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+ }
+ 
++/** The checked-out branch, when it is one this run's commits go on as it is. */
++export function checkedOutWorkBranch(): string | undefined {
++  const onBranch = checkedOutBranch();
++  if (onBranch && isIssueBranch(onBranch)) return onBranch;
++  // A restoring run for an update's follow-up issue starts ON the update branch
++  // (`resolve-issue-branch.ts`) and its commits belong there: a branch of its own
++  // would split the restore away from the pull request that is already in review.
++  if (onBranch && isUpdateBranch(onBranch)) return onBranch;
++  return undefined;
++}
++
++/** Whether this is an issue run that has no branch of its own yet. */
++export function awaitsBranch(): boolean {
++  return runIssueNumber() !== undefined && checkedOutWorkBranch() === undefined;
++}
++
++/** The commits under HEAD that no branch of origin holds, oldest first. */
++export function commitsNotOnOrigin(): string[] {
++  const listed = gitRun("rev-list", "--reverse", "HEAD", "--not", "--remotes=origin");
++  mustSucceed(listed, "look for this run's commits on origin");
++  return listed.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
++}
++
+ /**
+  * The branch this commit belongs on, creating one if the run has none yet.
+  *
+@@ -566,12 +605,8 @@ function unmergedPaths(): string[] {
+  * reusing a merged branch would build on history the base already contains.
+  */
+ export function branchForCommit(repo: string): string {
+-  const onBranch = checkedOutBranch();
+-  if (onBranch && isIssueBranch(onBranch)) return onBranch;
+-  // A restoring run for an update's follow-up issue starts ON the update branch
+-  // (`resolve-issue-branch.ts`) and its commits belong there: a branch of its own
+-  // would split the restore away from the pull request that is already in review.
+-  if (onBranch && isUpdateBranch(onBranch)) return onBranch;
++  const own = checkedOutWorkBranch();
++  if (own) return own;
+ 
+   // Only an issue run may name a branch. On a pull request run `NUMBER` holds the
+   // PR's number and the checkout is already the branch under review, so naming one
+diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
+index ad9cf423b0..eec7cc42f4 100644
+--- a/src/content/agent-definitions/atomaton.md
++++ b/src/content/agent-definitions/atomaton.md
+@@ -235,7 +235,7 @@ your issue while it stands. Take the first that applies:
+ - **The child is no longer needed:** `close_sub_issue` with the reason.
+ - **#X is still open:** commit and push, then a root issue calls `wait_for_issue` on
+   #X, and a sub-issue calls `return_to_parent` with #X as `needs`.
+-- **#X was completed:** `merge_base_into_branch`, which also pushes, then
++- **#X was completed:** `merge_base_into_branch`, then
+   `launch_sub_agent` with `reopen_note` (what changed, and what to continue from). The
+   child continues on its own branch. If your issue is a sub-issue and its base still
+   lacks the fix, call `return_to_parent` with #X as `needs` instead.
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index d19f69d8e4..80ca56be39 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -234,7 +234,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({
+     name: "merge_base_into_branch",
+     description:
+-      "Bring this run's base branch into the checked-out branch, as a merge commit, and push it. Use it for a conflict with the base, or for a change your work needs from it; a pull request that is only behind its base does not need it, because merge_pr queues it and the queue brings the base in. The base is resolved the way create_pr resolves it: a sub-issue's is its parent's branch, anything else the configured base branch, and a pull request run's is the base the pull request aims at. A sub-issue's run with no branch of its own yet is first given one, cut from the parent's branch as it stands now, so it answers 'up_to_date' with the parent's work already in the worktree. It takes no arguments and touches no branch but this one: no cascade, no writes to a child's or sibling's branch, no rebase, no force-push. Returns {status: 'up_to_date'} when the base is already an ancestor, {status: 'merged', base, base_sha, commit} after a clean merge, or {status: 'conflicts', base, base_sha, files} — in which case nothing is committed and the conflicts are left in the worktree: a text file holds git's markers, and both sides of every path stay in the index (`git show :2:<path>` this branch, `git show :3:<path>` the base), so a binary conflicted path is decided the same way. Resolve each one and call commit_and_push with resolved_paths naming it to close the merge. A push GitHub refuses permanently — a path this credential may not write, a protected branch — takes the merge commit back off the branch and leaves the worktree clean at the commit before it, rather than leaving a commit every later push carries into the same refusal. Every outcome is recorded in the ops log.",
++      "Bring this run's base branch into the checked-out branch, as a merge commit, and push it. Use it for a conflict with the base, or for a change your work needs from it; a pull request that is only behind its base does not need it, because merge_pr queues it and the queue brings the base in. The base is resolved the way create_pr resolves it: a sub-issue's is its parent's branch, anything else the configured base branch, and a pull request run's is the base the pull request aims at. A sub-issue's run with no branch of its own yet gets none here and nothing is pushed: the parent's branch is checked out, detached, as it stands now, and the answer is 'up_to_date' with `branch` null; the first commit_and_push with a change makes the branch. It takes no arguments and writes to no branch but this one: no cascade, no writes to a child's or sibling's branch, no rebase, no force-push. Returns {status: 'up_to_date'} when the base is already an ancestor, {status: 'merged', base, base_sha, commit} after a clean merge, or {status: 'conflicts', base, base_sha, files} — in which case nothing is committed and the conflicts are left in the worktree: a text file holds git's markers, and both sides of every path stay in the index (`git show :2:<path>` this branch, `git show :3:<path>` the base), so a binary conflicted path is decided the same way. Resolve each one and call commit_and_push with resolved_paths naming it to close the merge. A push GitHub refuses permanently — a path this credential may not write, a protected branch — takes the merge commit back off the branch and leaves the worktree clean at the commit before it, rather than leaving a commit every later push carries into the same refusal. Every outcome is recorded in the ops log.",
+     schema: z.object({}),
+     handler: mergeBaseIntoBranch,
+   }),
+@@ -280,7 +280,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({ name: "list_pr_review_comments", description: "Retrieve line-level review comments for one pull request. Use this to find file- and line-specific feedback; use get_pr_reviews for overall review decisions. Returns { total, omitted, comments } where each comment has `author`, `path`, `line`, `in_reply_to` and `body`; the surrounding code is not included, read it with the `read` tool or get_pr_diff, and a non-zero `omitted` means the rest did not fit. Does not mutate GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: listPrReviewComments }),
+   defineMcpTool({
+     name: "commit_and_push",
+-    description: "Stage all worktree changes, create one commit, and push the checked-out branch to origin. Use this after validation and before create_pr; do not call it with unrelated or unreviewed changes present. Returns JSON success status and fails rather than rewriting remote history. A sub-issue's branch is cut from its parent's branch and the work already written against the base branch is carried onto it; where a file both sides changed, this refuses naming those files. A conflict is resolved by declaring it: pass resolved_paths naming each path, after writing the side you want into the file. Nothing else counts as a resolution — a text file's markers are a backstop, and a binary has none, so both sides sit in the index (`git show :2:<path>` the version already on the branch, `git show :3:<path>` the one this run brings) until you choose. While a merge is in progress it refuses until every conflicted path is declared, and closes the merge as a merge commit once they are (the message then records the base that was taken in). A push GitHub refuses permanently — a path this credential may not write, a protected branch — does not leave the commit stranded: the commit this call made is taken back off the branch, and the error says what was removed, where the work still is, and that the same content meets the same refusal.",
++    description: "Stage all worktree changes, create one commit, and push the checked-out branch to origin. Use this after validation and before create_pr; do not call it with unrelated or unreviewed changes present. Returns JSON success status and fails rather than rewriting remote history. A sub-issue's branch is cut from its parent's branch and the work already written against the base branch is carried onto it; an issue run with no branch yet and nothing to publish gets none, and answers `committed: false, pushed: false`; where a file both sides changed, this refuses naming those files. A conflict is resolved by declaring it: pass resolved_paths naming each path, after writing the side you want into the file. Nothing else counts as a resolution — a text file's markers are a backstop, and a binary has none, so both sides sit in the index (`git show :2:<path>` the version already on the branch, `git show :3:<path>` the one this run brings) until you choose. While a merge is in progress it refuses until every conflicted path is declared, and closes the merge as a merge commit once they are (the message then records the base that was taken in). A push GitHub refuses permanently — a path this credential may not write, a protected branch — does not leave the commit stranded: the commit this call made is taken back off the branch, and the error says what was removed, where the work still is, and that the same content meets the same refusal.",
+     schema: COMMIT_AND_PUSH_SCHEMA,
+     handler: commitAndPush,
+   }),
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 9388d947d4..8c9f37f718 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -19,7 +19,14 @@ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { report } from "../../../../../adapters/mcp/mcp-report.ts";
+ import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
+ import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
+-import { branchForCommit, resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
++import {
++  awaitsBranch,
++  branchForCommit,
++  checkedOutWorkBranch,
++  commitsNotOnOrigin,
++  resolveBranch,
++  stackedPrBase,
++} from "../../../../../adapters/github/branch-placement.ts";
+ import { baseBranch, checkedOutBranch } from "../../../../../adapters/github/branch-reads.ts";
+ import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+ import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
+@@ -426,12 +433,23 @@ function timed<T>(stage: string, run: () => T): T {
+   }
+ }
+ 
++function worktreeIsClean(): boolean {
++  const status = gitRun("status", "--porcelain");
++  if (status.code) mcpFail(status.stderr || status.stdout);
++  return status.stdout.trim() === "";
++}
++
+ export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
+   const message = a.message;
+   // Before anything is written. A commit message is the other place GitHub acts on a
+   // closing keyword, and the harder of the two to notice afterwards: it is not in the
+   // pull request's diff, and nobody opens the commit list to check.
+   refuseClosingKeywords(message, "commit message");
++  // A branch with no commit of its own would stay on origin and keep the issue from
++  // being closed (#2523), so none is made for a call that has nothing to publish.
++  if (awaitsBranch() && worktreeIsClean() && commitsNotOnOrigin().length === 0) {
++    return JSON.stringify({ ok: true, committed: false, pushed: false });
++  }
+   // Before the commit, so a failure to name a branch does not leave a commit
+   // stranded on the base branch.
+   const branch = branchForCommit(REPO);
+@@ -707,6 +725,29 @@ export function mergeBaseIntoBranch(): string {
+   }
+ }
+ 
++/** `merge_base_into_branch` for a run with no branch: the parent's tip, detached. */
++function moveToParentTip(parent: string): string {
++  if (commitsNotOnOrigin().length > 0) {
++    mcpFail("This run has commits that are on no branch of origin yet. Call commit_and_push first.");
++  }
++  const remoteRef = `refs/remotes/origin/${parent}`;
++  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${parent}:${remoteRef}`));
++  if (fetch.code) mcpFail(`Cannot fetch base branch '${parent}': ${fetch.stderr || fetch.stdout}`);
++  const moved = gitRun("checkout", "--detach", remoteRef);
++  if (moved.code) mcpFail(`Cannot check out '${parent}': ${moved.stderr || moved.stdout}`);
++  const head = gitRun("rev-parse", "HEAD");
++  if (head.code) mcpFail(`Cannot resolve HEAD: ${head.stderr || head.stdout}`);
++  const baseSha = head.stdout.trim();
++  logOp("merge_base_into_branch", { base: parent, status: "up_to_date", base_sha: baseSha });
++  return JSON.stringify({
++    status: "up_to_date",
++    branch: null,
++    base: parent,
++    base_sha: baseSha,
++    note: "This run has no branch yet, so none was made or pushed. The worktree is at the base branch's tip.",
++  });
++}
++
+ function mergeBaseIntoBranchOrThrow(): string {
+   if (unfinishedMerge()) {
+     mcpFail(
+@@ -721,11 +762,13 @@ function mergeBaseIntoBranchOrThrow(): string {
+   }
+ 
+   // A sub-issue run may have no branch of its own yet: detached on its parent's tip, or on
+-  // the base branch when the parent's branch was made after the run began. `resolveBranch`
+-  // answers nothing for the first and the base branch for the second, which would merge the
+-  // parent's work into the base and push it. `branchForCommit` keeps an issue branch that is
+-  // already checked out, and otherwise cuts this issue's from the parent's.
+-  const branch = stackedPrBase(REPO) ? branchForCommit(REPO) : resolveBranch();
++  // the base branch when the parent's branch was made after the run began. Merging there
++  // would push the parent's work into the base, and making a branch to merge into leaves
++  // one with no commit of its own (#2523).
++  const parent = stackedPrBase(REPO);
++  const own = parent ? checkedOutWorkBranch() : undefined;
++  if (parent && !own) return moveToParentTip(parent);
++  const branch = own ?? resolveBranch();
+   const base = baseBranchForMerge();
+   if (base === branch) {
+     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 9c5a1a6953..5ff7727b4d 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -2723,16 +2723,48 @@ describe("mcp/github.ts", () => {
+   }, 60_000);
+ 
+   /**
+-   * #1603. A child that only has to take its parent's later work in has nothing to
+-   * commit, and `merge_base_into_branch` needs a branch: the no-change call makes it.
++   * #2523. A branch with no commit of its own stays on origin and keeps the sub-issue from
++   * being closed, so a call with nothing to commit makes none.
+    */
+-  test("a stacked run with nothing to commit gets its branch, then takes the parent's later work in", async () => {
+-    const { root, seed, work } = makeStackedRunFixture();
++  test("a stacked run with nothing to commit gets no branch", async () => {
++    const { root, work } = makeStackedRunFixture();
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+     try {
+       // A stacked start: detached on the parent's tip.
+       git(work, "fetch", "origin", "refs/heads/atomaton/issue-149:refs/remotes/origin/atomaton/issue-149");
+       git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
++
++      const answer = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 60, method: "tools/call", params: { name: "commit_and_push", arguments: { message: "nothing" } } },
++        stackedRunEnv(dir),
++        work,
++      );
++
++      expect(answer.result.isError, answer.result.content?.[0]?.text).toBeFalsy();
++      expect(JSON.parse(answer.result.content[0].text)).toMatchObject({ committed: false, pushed: false });
++      expect(git(work, "ls-remote", "--heads", "origin", "refs/heads/atomaton/issue-1")).toBe("");
++      expect(git(work, "branch", "--list", "atomaton/issue-1")).toBe("");
++    } finally {
++      removeTemp(root);
++      removeTemp(dir);
++    }
++  }, 60_000);
++
++  test("commits on the detached HEAD are not nothing: they are carried onto the branch", async () => {
++    const { root, seed, work } = makeStackedRunFixture();
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
++    try {
++      git(work, "fetch", "origin", "refs/heads/atomaton/issue-149:refs/remotes/origin/atomaton/issue-149");
++      git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
++      writeFileSync(join(work, "touched.ts"), "committed on no branch\n");
++      git(work, "commit", "-am", "on a detached HEAD");
++      // The parent moves on, so the new branch is not cut where the commit was made.
++      git(seed, "checkout", "atomaton/issue-149");
++      writeFileSync(join(seed, "sibling.ts"), "a sibling's work\n");
++      git(seed, "add", ".");
++      git(seed, "commit", "-m", "a sibling lands");
++      git(seed, "push", "origin", "atomaton/issue-149");
+       const env = stackedRunEnv(dir);
+       env.FAKE_GH_RESPONSES = JSON.stringify([
+         {
+@@ -2744,18 +2776,16 @@ describe("mcp/github.ts", () => {
+       const call = (id: number, name: string, args: object) =>
+         sendRequest("github.ts", { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, env, work);
+ 
+-      const started = await call(60, "commit_and_push", { message: "start the branch" });
+-      expect(JSON.parse(started.result.content[0].text)).toMatchObject({ committed: false, pushed: true });
++      const refused = await call(64, "merge_base_into_branch", {});
++      expect(refused.result.isError).toBe(true);
++      expect(refused.result.content[0].text).toContain("commit_and_push");
+ 
+-      git(seed, "checkout", "atomaton/issue-149");
+-      writeFileSync(join(seed, "sibling.ts"), "a sibling's work\n");
+-      git(seed, "add", ".");
+-      git(seed, "commit", "-m", "a sibling lands");
+-      git(seed, "push", "origin", "atomaton/issue-149");
++      const published = await call(65, "commit_and_push", { message: "publish" });
+ 
+-      const merged = await call(61, "merge_base_into_branch", {});
+-      expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ status: "merged", branch: "atomaton/issue-1" });
+-      expect(readFileSync(join(work, "sibling.ts"), "utf8")).toBe("a sibling's work\n");
++      expect(published.result.isError, published.result.content?.[0]?.text).toBeFalsy();
++      git(work, "fetch", "origin", "refs/heads/atomaton/issue-1:refs/remotes/origin/atomaton/issue-1");
++      expect(git(work, "show", "origin/atomaton/issue-1:touched.ts")).toBe("committed on no branch");
++      expect(git(work, "show", "origin/atomaton/issue-1:sibling.ts")).toBe("a sibling's work");
+     } finally {
+       removeTemp(root);
+       removeTemp(dir);
+@@ -2763,8 +2793,8 @@ describe("mcp/github.ts", () => {
+   }, 60_000);
+ 
+   /**
+-   * #2332. A child with no branch of its own takes its parent's work in with one call, and
+-   * moves no branch but its own.
++   * #2332, #2523. A child with no branch of its own takes its parent's work in with one call,
++   * and neither makes a branch nor moves one.
+    */
+   describe("merge_base_into_branch on a stacked run with no branch of its own", () => {
+     /** The child of #149, with #149's branch on origin. */
+@@ -2796,7 +2826,7 @@ describe("mcp/github.ts", () => {
+       git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
+     }
+ 
+-    test("detached on the parent's tip: the parent's later work arrives on the child's branch", async () => {
++    test("detached on the parent's tip: the later work arrives without a branch, and the next commit cuts one", async () => {
+       const { root, seed, work } = makeStackedRunFixture();
+       const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+       try {
+@@ -2806,14 +2836,28 @@ describe("mcp/github.ts", () => {
+         git(seed, "add", ".");
+         git(seed, "commit", "-m", "a sibling lands");
+         git(seed, "push", "origin", "atomaton/issue-149");
++        const parentTip = git(seed, "rev-parse", "HEAD");
+ 
+         const merged = await mergeBase(dir, work);
+ 
+         expect(merged.result.isError, merged.result.content?.[0]?.text).toBeFalsy();
+-        expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ branch: "atomaton/issue-1" });
+-        expect(git(work, "branch", "--show-current")).toBe("atomaton/issue-1");
++        expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ status: "up_to_date", base: "atomaton/issue-149" });
++        expect(git(work, "rev-parse", "HEAD")).toBe(parentTip);
+         expect(readFileSync(join(work, "sibling.ts"), "utf8")).toBe("a sibling's work\n");
++        expect(remoteTip(work, "atomaton/issue-1")).toBe("");
++        expect(git(work, "branch", "--list", "atomaton/issue-1")).toBe("");
++
++        writeFileSync(join(work, "touched.ts"), "the run's work\n");
++        const committed = await sendRequest(
++          "github.ts",
++          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "commit_and_push", arguments: { message: "the work" } } },
++          childEnv(dir),
++          work,
++        );
++
++        expect(committed.result.isError, committed.result.content?.[0]?.text).toBeFalsy();
+         expect(remoteTip(work, "atomaton/issue-1")).toBe(git(work, "rev-parse", "HEAD"));
++        expect(git(work, "rev-parse", "HEAD^")).toBe(parentTip);
+       } finally {
+         removeTemp(root);
+         removeTemp(dir);
+@@ -2843,7 +2887,7 @@ describe("mcp/github.ts", () => {
+           expect(merged.result.isError, merged.result.content?.[0]?.text).toBeFalsy();
+           expect(remoteTip(work, "main")).toBe(main);
+           expect(git(work, "rev-parse", "main")).toBe(main);
+-          expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ branch: "atomaton/issue-1" });
++          expect(remoteTip(work, "atomaton/issue-1")).toBe("");
+           expect(readFileSync(join(work, "parent-only.ts"), "utf8")).toBe("the parent's work\n");
+         } finally {
+           removeTemp(root);
+@@ -2853,7 +2897,7 @@ describe("mcp/github.ts", () => {
+       60_000,
+     );
+ 
+-    test("uncommitted work is refused before any branch is made", async () => {
++    test("uncommitted work is refused, and no branch is made", async () => {
+       const { root, work } = makeStackedRunFixture();
+       const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+       try {
+@@ -8101,9 +8145,12 @@ describe("mcp/atomaton.ts", () => {
+       frozen?: boolean;
+       /** A `!stop` typed on the child itself, which no request on the parent lifts. */
+       stopTypedOnChild?: boolean;
++      /** The parent is itself a sub-issue of #2 and has no branch of its own yet. */
++      parentWithoutBranch?: boolean;
+     }) {
+       const { root, seed, work } = makeRemoteBranchFixture();
+-      git(seed, "push", "origin", "HEAD:refs/heads/atomaton/issue-3");
++      const onOrigin = opts.parentWithoutBranch ? "atomaton/issue-2" : "atomaton/issue-3";
++      git(seed, "push", "origin", `HEAD:refs/heads/${onOrigin}`);
+       const log = join(root, "gh.log");
+       const needs = opts.needs ?? { state: "closed", reason: "completed" };
+       const rules: FakeGhRule[] = [
+@@ -8116,14 +8163,16 @@ describe("mcp/atomaton.ts", () => {
+         linkHistoryRule(20, null),
+         nothingUnder(7),
+         ...launchableParent(3),
+-        ...parentChain(7, 3),
++        ...(opts.parentWithoutBranch ? parentChain(7, 3, 2) : parentChain(7, 3)),
+         // Unless it is open to begin with, the child reads closed until it is reopened.
+         ...(opts.staleRead ? [{ ...stateOf(7, "closed", "not_planned"), after: ["issue", "reopen"], attempt: 1 }] : []),
+         ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
+         stateOf(20, needs.state, needs.reason),
+         { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
+-        { match: ["api", "compare/atomaton/issue-3...abc123"], stdout: opts.compare ?? "behind" },
+-        { match: ["matching-refs/heads/atomaton/issue-3"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-3", object: { sha: "aaa" } }]) },
++        { match: ["api", `compare/${onOrigin}...abc123`], stdout: opts.compare ?? "behind" },
++        { match: [`matching-refs/heads/${onOrigin}`], stdout: JSON.stringify([{ ref: `refs/heads/${onOrigin}`, object: { sha: "aaa" } }]) },
++        ...(opts.parentWithoutBranch ? [{ match: ["matching-refs/heads/atomaton/issue-3"], stdout: "[]" }] : []),
++        { match: [`head=owner:${onOrigin}`], stdout: "[]" },
+         { match: ["head=owner:atomaton/issue-3"], stdout: "[]" },
+         { match: ["run", "list"], stdout: "[]" },
+         { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
+@@ -8201,6 +8250,13 @@ describe("mcp/atomaton.ts", () => {
+       }
+     }
+ 
++    test("from a parent sub-issue with no branch of its own, it is judged on the branch above and started", async () => {
++      const r = await launch({ note: "go on", parentWithoutBranch: true });
++      expect(r.failed, r.text).toBe(false);
++      expect(r.started).toBeGreaterThan(r.reopened);
++      expect(r.calls.some((c) => c.join(" ").includes("compare/atomaton/issue-2...abc123"))).toBe(true);
++    }, 30_000);
++
+     test("under a freeze it is not opened, and nothing is written", async () => {
+       const r = await launch({ note: "#20 landed.", frozen: true });
+       expect(r.text).toContain("#7 is frozen");
