@@ -1,5 +1,5 @@
 diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
-index 4c76e1b58..356aace45 100644
+index 4c76e1b581..356aace457 100644
 --- a/docs/concepts/issue-tree.md
 +++ b/docs/concepts/issue-tree.md
 @@ -21,7 +21,7 @@ Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues unde
@@ -12,7 +12,7 @@ index 4c76e1b58..356aace45 100644
  
  They differ in finality, not in reach: stop holds the work, close ends it. A merged pull request has left the tree, so neither touches it. See [commands and labels](../reference/commands-and-labels.md).
 diff --git a/docs/how-to/stop-resume-restart.md b/docs/how-to/stop-resume-restart.md
-index 2a9edcc54..437543763 100644
+index 2a9edcc543..4375437636 100644
 --- a/docs/how-to/stop-resume-restart.md
 +++ b/docs/how-to/stop-resume-restart.md
 @@ -23,11 +23,11 @@ An agent that is inside a long tool call or model reply does not reach its next
@@ -51,7 +51,7 @@ index 2a9edcc54..437543763 100644
  ## Discard the work for good
  
 diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
-index 56554e705..69a17d8f0 100644
+index 56554e705e..69a17d8f0a 100644
 --- a/docs/reference/commands-and-labels.md
 +++ b/docs/reference/commands-and-labels.md
 @@ -41,13 +41,15 @@ Starts the agent with `session_mode=recover`: the saved session is archived and
@@ -72,9 +72,84 @@ index 56554e705..69a17d8f0 100644
  
  ### `!close_with_remove_branch`
  
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 8631baecfd..edb62bda5b 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -603,7 +603,7 @@ function refuseClosedTarget(
+         number: Number(d.number),
+         context: d.context,
+         state,
+-        ...(blocker === undefined ? {} : { blocker: { node: blocker.node, reason: blocker.reason } }),
++        ...(blocker === undefined ? {} : { blocker }),
+         notify: d.notify ?? "",
+       }),
+     ].join("\n");
+diff --git a/src/adapters/github/comment-list.ts b/src/adapters/github/comment-list.ts
+index 69ed1a8b34..1fd15c14cc 100644
+--- a/src/adapters/github/comment-list.ts
++++ b/src/adapters/github/comment-list.ts
+@@ -40,7 +40,7 @@ export interface Comment {
+  * only the bodies asks `commentBodies`.
+  *
+  * Throws when the read fails. The failure POLICY is the caller's and stays there —
+- * `aggregation.ts` answers `undetermined`, `lastEnding` answers `readable: false`,
++ * `aggregation.ts` answers `undetermined`, the ending read answers `readable: false`,
+  * validation lets it crash — but a shared reader cannot choose between them.
+  */
+ export function listComments(repo: string, number: string | number): Comment[] {
+diff --git a/src/adapters/github/hold-gate.test.ts b/src/adapters/github/hold-gate.test.ts
+new file mode 100644
+index 0000000000..511069e94c
+--- /dev/null
++++ b/src/adapters/github/hold-gate.test.ts
+@@ -0,0 +1,43 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { pathToFileURL } from "node:url";
++import { linkHistoryRule, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
++
++describe("holdOn", () => {
++  const stop = { id: 1, body: "<!-- atomaton:stop=requested -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" };
++
++  function read(state: string, comments: object[]): unknown {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-hold-"));
++    try {
++      const script = join(dir, "call.ts");
++      const source = pathToFileURL(join(import.meta.dir, "hold-gate.ts")).href;
++      writeFileSync(
++        script,
++        `const { holdOn } = await import(${JSON.stringify(source)});
++process.stdout.write(JSON.stringify({ why: holdOn("o/r", 9) ?? null }));\n`,
++      );
++      const r = runWithFakeGh(script, [], {
++        rules: [
++          { match: ["api", "issues/9/comments"], stdout: JSON.stringify(comments) },
++          linkHistoryRule(9, null),
++          { match: ["api", "repos/o/r/issues/9"], notMatch: ["comments"], stdout: JSON.stringify({ state, state_reason: "completed" }) },
++        ],
++      });
++      return (JSON.parse(r.stdout) as { why: unknown }).why;
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }
++
++  // An agent may close the issue it is working on and go on running.
++  test("a `!stop` typed on a closed node still holds it", () => {
++    expect(read("closed", [stop])).toContain("#9");
++    expect(read("open", [stop])).toContain("#9");
++  });
++
++  test("a closed node nobody stopped is not held", () => {
++    expect(read("closed", [])).toBeNull();
++  });
++});
 diff --git a/src/adapters/github/hold-gate.ts b/src/adapters/github/hold-gate.ts
 new file mode 100644
-index 000000000..cef36f1ed
+index 0000000000..cef36f1ede
 --- /dev/null
 +++ b/src/adapters/github/hold-gate.ts
 @@ -0,0 +1,14 @@
@@ -92,8 +167,47 @@ index 000000000..cef36f1ed
 +  if (hold.kind === "none") return undefined;
 +  return hold.kind === "frozen" ? `#${hold.node} is frozen` : `a \`!stop\` holds #${hold.node}`;
 +}
+diff --git a/src/adapters/github/hold-reads.ts b/src/adapters/github/hold-reads.ts
+index 0711b375a5..4ce6b9c23c 100644
+--- a/src/adapters/github/hold-reads.ts
++++ b/src/adapters/github/hold-reads.ts
+@@ -1,10 +1,10 @@
+ /** How `domain/work/tree-hold.ts`'s marks are spelled on a thread. */
+ import type { HoldReads } from "../../domain/work/tree-hold.ts";
+-import { FREEZE_TAG, PERSON_ASKED_TAG, STOP_FROM_TAG, STOP_TAG, UNFREEZE_TAG } from "./tags.ts";
++import { FREEZE_TAG, PERSON_ASKED_TAG, STOP_BY_MERGE_TAG, STOP_FROM_TAG, STOP_TAG, UNFREEZE_TAG } from "./tags.ts";
+ 
+ export const holdReads: HoldReads = {
+   stop: (body) => {
+-    if (!STOP_TAG.hasProse(body)) return undefined;
++    if (!STOP_TAG.hasProse(body) || STOP_BY_MERGE_TAG.hasProse(body)) return undefined;
+     const from = STOP_FROM_TAG.readProse(body);
+     return from === undefined ? {} : { from };
+   },
+diff --git a/src/adapters/github/start-chain.ts b/src/adapters/github/start-chain.ts
+index 84e40f167f..ba8b22c3c0 100644
+--- a/src/adapters/github/start-chain.ts
++++ b/src/adapters/github/start-chain.ts
+@@ -33,12 +33,11 @@ export function readStartChain(repo: string, number: number): ChainNode[] {
+     }
+     const parent = state.kind === "pr" ? tagParentOf(repo, current) : parentIssueOf(repo, current);
+     const nodeState = state.state === "open" ? "open" : isMerged(state) ? "merged" : "closed";
+-    let marks = holdMarksOn(repo, current);
+-    // A node that is not open blocks whatever its thread says, but a freeze on it still
+-    // says that nothing is to be written.
+-    if (nodeState !== "open") {
+-      if (marks === "unreadable") return { data: { number: current, read: true, kind: state.kind, state: nodeState, threadUnread: true }, parent };
+-      marks = marks.frozenAt === undefined ? {} : marks;
++    const marks = holdMarksOn(repo, current);
++    // A node that is not open blocks whatever its thread says; its marks still say that a
++    // run left on it is to write nothing.
++    if (marks === "unreadable" && nodeState !== "open") {
++      return { data: { number: current, read: true, kind: state.kind, state: nodeState, threadUnread: true }, parent };
+     }
+     if (marks === "unreadable") {
+       return { data: { number: current, read: false, of: "thread", why: `could not read the thread on #${current}` }, parent };
 diff --git a/src/adapters/github/sub-issue-report.ts b/src/adapters/github/sub-issue-report.ts
-index 3b3f9895b..f12a16fa9 100644
+index 3b3f9895b8..f12a16fa99 100644
 --- a/src/adapters/github/sub-issue-report.ts
 +++ b/src/adapters/github/sub-issue-report.ts
 @@ -45,6 +45,7 @@
@@ -131,8 +245,92 @@ index 3b3f9895b..f12a16fa9 100644
    return `Atomaton: Sub-task #${child} ${ended}. ${remaining} sub-task(s) still in progress.`;
  }
  
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 8b769f72f1..f8c66e7eee 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -180,6 +180,9 @@ export const PERSON_ASKED_TAG = numericTag("person-asked");
+ /** Beside `STOP_TAG` on a descendant: the node the stop was typed on. */
+ export const STOP_FROM_TAG = numericTag("stop-from");
+ 
++/** Beside `STOP_TAG` when a merge asked the run to stop: it ends the run and holds nothing. */
++export const STOP_BY_MERGE_TAG = stringTag("stop-by", "merged");
++
+ /** A freeze, and its lifting, accepted on this node. */
+ export const FREEZE_TAG = stringTag("freeze", "requested");
+ export const UNFREEZE_TAG = stringTag("unfreeze", "requested");
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 7e217b8874..2a41e4abdf 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -203,7 +203,7 @@ export const readers: TurnReaders = {
+  * comment carries that comment's text verbatim, so an `atomaton:ended` tag inside
+  * it is the DELETED author's words, and a walk that read it would take the
+  * quotation for the thread's own ending. It is `tags.ts`'s `isQuotation` — the same
+- * definition `shapeComment` decides `quoted` by and `lastEnding` (work-tree.ts)
++ * definition `shapeComment` decides `quoted` by and the ending read (work-tree.ts)
+  * skips on — so a walk written tomorrow reaches for one definition rather than a
+  * fourth copy. See `run-report.ts`, which folds on exactly these two readers.
+  */
+@@ -244,7 +244,7 @@ function isHumanComment(comment: Comment): boolean {
+  * are dropped here and nowhere else, and the author a command's permission is asked about is carried here
+  * from the same comment -- so a reader that asks "what does this body say" starts from
+  * this rather than re-deriving the answer from a raw body. The readers that walk bodies
+- * without an author (`lastEnding`, `mostRecentAgent`, the aggregation marker) read the
++ * without an author (the ending read, `mostRecentAgent`, the aggregation marker) read the
+  * shaped list for exactly that reason: a raw body cannot answer any of the three.
+  *
+  * A quotation is the machinery's notice that preserves a removed person's comment
+diff --git a/src/adapters/github/unfinished.test.ts b/src/adapters/github/unfinished.test.ts
+new file mode 100644
+index 0000000000..085ad7c850
+--- /dev/null
++++ b/src/adapters/github/unfinished.test.ts
+@@ -0,0 +1,42 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { pathToFileURL } from "node:url";
++import { runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
++
++describe("standingUnfinishedMarker", () => {
++  const marker = { id: 1, body: "<!-- atomaton:unfinished=0 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" };
++
++  function read(reopenedAt: string | undefined): unknown {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-unfinished-"));
++    try {
++      const script = join(dir, "call.ts");
++      const source = pathToFileURL(join(import.meta.dir, "unfinished.ts")).href;
++      writeFileSync(
++        script,
++        `const { standingUnfinishedMarker } = await import(${JSON.stringify(source)});
++process.stdout.write(JSON.stringify({ needs: standingUnfinishedMarker("o/r", 9) ?? null }));\n`,
++      );
++      const nodes = reopenedAt === undefined ? [] : [{ createdAt: reopenedAt }];
++      const r = runWithFakeGh(script, [], {
++        rules: [
++          { match: ["api", "issues/9/comments"], stdout: JSON.stringify([marker]) },
++          { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { timelineItems: { nodes } } } } }) },
++        ],
++      });
++      return (JSON.parse(r.stdout) as { needs: unknown }).needs;
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }
++
++  test("a sub-issue a stop closed is unfinished while nobody has reopened it", () => {
++    expect(read(undefined)).toBe(0);
++    expect(read("2025-12-31T00:00:00Z")).toBe(0);
++  });
++
++  test("a person reopening it by hand ends that", () => {
++    expect(read("2026-01-02T00:00:00Z")).toBeNull();
++  });
++});
 diff --git a/src/adapters/github/unfinished.ts b/src/adapters/github/unfinished.ts
-index bd100999d..3459cef9b 100644
+index bd100999da..3459cef9b5 100644
 --- a/src/adapters/github/unfinished.ts
 +++ b/src/adapters/github/unfinished.ts
 @@ -1,19 +1,25 @@
@@ -207,8 +405,567 @@ index bd100999d..3459cef9b 100644
 +    "To go on with a sub-issue, launch it with `reopen_note`; to give its work up, call `close_sub_issue` on it with the reason."
    );
  }
+diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
+index ff89182148..81b90f5619 100644
+--- a/src/adapters/github/work-tree.test.ts
++++ b/src/adapters/github/work-tree.test.ts
+@@ -2,202 +2,12 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+ import { COMMENT_READBACK_RULES, commentWrites, importable, linkHistoryRule, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
+ import { STOP_TAG } from "./tags.ts";
++import { closeReachedNotice } from "../../domain/work/work-tree.ts";
+ 
+-/**
+- * `lastEnding`, as the subtree resume asks it of the real adapter with a fake `gh`
+- * answering. The fold over the tag is one line; what this pins is the READ: the
+- * comments arrive as whole objects from the shared `listComments` (so a body's end is
+- * known), the walk is newest first, the guard's notice quoting a removed comment is
+- * stepped over -- the removed text is verbatim, so an `atomaton:ended` tag inside it is
+- * the DELETED author's words -- and a read that failed is not a thread that said nothing.
+- */
+ const SRC = join(import.meta.dir, "work-tree.ts");
+ 
+-/**
+- * A page of comments in the shape the API returns: whole objects, bodies inside.
+- *
+- * `Bot` by default, because the bodies these tests post are the machinery's own: an
+- * ending, a sample of the format, the guard's notice. `shapeComment` reads a person's
+- * tags as prose, so a fixture that left the author out would be testing something
+- * GitHub never sends -- the cases that need a person say so.
+- */
+-function asComments(bodies: string[], type = "Bot", association?: string): { id: number; body: string; user: { type: string }; author_association?: string }[] {
+-  return bodies.map((body, i) => ({
+-    id: i + 1,
+-    body,
+-    user: { type },
+-    ...(association === undefined ? {} : { author_association: association }),
+-  }));
+-}
+-
+-/**
+- * What the read answered, as JSON carries it: `{readable: true, ending?}` or
+- * `{readable: false, problem}`. `ending` is absent past JSON rather than `undefined`,
+- * which is why these assertions say `{readable: true}` and not `ending: undefined`.
+- */
+-interface ReadAnswer {
+-  readable: boolean;
+-  ending?: string;
+-  problem?: string;
+-}
+-
+-/** How the last run on #9 ended, through the real adapter with the fake `gh` answering. */
+-function lastEnding(bodies: string[]): ReadAnswer {
+-  return lastEndingStdout(JSON.stringify(asComments(bodies)));
+-}
+-
+-/** The same, from raw stdout and an exit code -- the shapes `gh` itself writes. */
+-function lastEndingStdout(stdout: string, code = 0): ReadAnswer {
+-  const script = `
+-    const { lastEnding } = await import(${JSON.stringify(SRC)});
+-    process.stdout.write(JSON.stringify(lastEnding("o/r", 9)));
+-  `;
+-  const proc = Bun.spawnSync({
+-    cmd: [process.execPath, "-e", script],
+-    stdout: "pipe",
+-    stderr: "pipe",
+-    env: {
+-      ...process.env,
+-      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+-      FAKE_GH_RESPONSES: JSON.stringify([
+-        { match: ["repos/o/r/issues/9/comments"], stdout, code },
+-      ]),
+-      // Nothing here may reach the real CLI; see `fake-gh-env.ts`.
+-      GH_TOKEN: "fake-gh-must-be-used",
+-      GITHUB_TOKEN: "fake-gh-must-be-used",
+-    },
+-  });
+-  const out = proc.stdout.toString();
+-  if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+-  return JSON.parse(out) as ReadAnswer;
+-}
+-
+-describe("lastEnding", () => {
+-  test("a start that failed with no stop on the thread is not held by a stop", () => {
+-    // `asComments` numbers from 1, so `ask=1` is the marker.
+-    expect(lastEnding(["<!-- atomaton:dispatch=engineer -->", "<!-- atomaton:handover=wrapped-up ask=1 run=0 -->"])).toEqual({
+-      readable: true,
+-    });
+-  });
+-
+-  test("returns the most recent ending", () => {
+-    expect(
+-      lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", "<!-- atomaton:ended=waiting answers=0 run=0 -->"]),
+-    ).toEqual({ readable: true, ending: "waiting" });
+-  });
+-
+-  test("finds nothing when no comment ends a run", () => {
+-    expect(lastEnding([])).toEqual({ readable: true });
+-    expect(lastEnding(["just a remark"])).toEqual({ readable: true });
+-  });
+-
+-  // The two answers that used to be one `undefined` (#1047). A read that failed used to
+-  // be "nothing interrupted here", so a node a stop held was left stopped with the log
+-  // saying nothing held it. The caller now warns; this is where the distinction exists.
+-  test("a thread that could not be read is not a thread with no ending", () => {
+-    const answer = lastEndingStdout('{"message":"Not Found"}', 1);
+-    expect(answer.readable).toBe(false);
+-    expect(answer.problem).toContain("could not read the thread on #9");
+-  });
+-
+-  // A person quoting the ending format in a fenced sample is writing ABOUT endings,
+-  // not ending anything (#304) -- the same fence rule the quotation skip applies to
+-  // the guard's notice, and the reason the walk reads prose.
+-  test("an ending quoted in a fenced sample is not the node's ending", () => {
+-    const quoted = [
+-      "Someone documenting the endings:",
+-      "```html",
+-      "<!-- atomaton:ended=waiting answers=0 run=0 -->",
+-      "```",
+-    ].join("\n");
+-    expect(lastEnding([quoted])).toEqual({ readable: true });
+-    expect(lastEnding([quoted, "<!-- atomaton:ended=stopped answers=0 run=0 -->"])).toEqual({
+-      readable: true,
+-      ending: "stopped",
+-    });
+-  });
+-
+-  // The notice's own line says the comment it replaced will not be acted on; the
+-  // quoted text inside it must not act either. The walk steps over the notice and
+-  // finds the ending underneath.
+-  test("the notice quoting a removed comment is not the node's ending", () => {
+-    const notice = [
+-      "<!-- atomaton:llm-context=exclude -->",
+-      "<!-- atomaton:quotes=5 -->",
+-      "@octocat Your comment was removed because the ball is with an agent on this issue/PR.",
+-      "<details><summary>Your comment, as you wrote it</summary>",
+-      "",
+-      "```",
+-      "<!-- atomaton:ended=waiting answers=0 run=0 -->",
+-      "```",
+-      "",
+-      "</details>",
+-    ].join("\n");
+-    expect(lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", notice])).toEqual({
+-      readable: true,
+-      ending: "stopped",
+-    });
+-  });
+-
+-  // A tag is a record only where the machinery wrote it (#972, #1192). A person
+-  // explaining the ending format writes prose, and a walk that read it as their node's
+-  // ending would report an interruption that never happened.
+-  test("a person's own ending tag is not the node's ending", () => {
+-    const person = [
+-      "The format, for the record:",
+-      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
+-    ].join("\n");
+-    expect(lastEndingStdout(JSON.stringify(asComments([person], "User", "MEMBER")))).toEqual({ readable: true });
+-    expect(
+-      lastEndingStdout(
+-        JSON.stringify([
+-          ...asComments([person], "User", "MEMBER"),
+-          { id: 9, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->", user: { type: "Bot" } },
+-        ]),
+-      ),
+-    ).toEqual({ readable: true, ending: "waiting" });
+-  });
+-
+-  // #1192: a report that samples the removal notice's marker in a code block is still a
+-  // report. Read as a quotation, its ending went with it -- and a node that ended
+-  // `stopped` was left looking like nothing had interrupted it.
+-  test("a report that samples the quotes marker still names its ending", () => {
+-    const report = [
+-      "<!-- atomaton:agent=engineer -->",
+-      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
+-      "The removal notice's marker, for reference:",
+-      "```html",
+-      "<!-- atomaton:quotes=9 -->",
+-      "```",
+-    ].join("\n");
+-    expect(lastEnding([report])).toEqual({ readable: true, ending: "stopped" });
+-  });
+-
+-  // With `--paginate`, `gh` writes one response body per page back to back: past one
+-  // page the stdout is TWO arrays, not one document, and a whole-output `JSON.parse`
+-  // throws. A read that parsed it as one document returned `undefined` for a thread
+-  // past 100 comments -- which `/resume` reads as "nothing was interrupted here",
+-  // silently skipping a stopped node. `listComments` splits the pages, so the answer
+-  // survives the boundary; this is the only test whose fake emits it.
+-  test("a thread past one page still names its ending", () => {
+-    const firstPage = JSON.stringify(asComments(["just a remark", "<!-- atomaton:ended=stopped answers=0 run=0 -->"]));
+-    const secondPage = JSON.stringify(asComments(["<!-- atomaton:ended=waiting answers=0 run=0 -->"]));
+-    expect(lastEndingStdout(firstPage + secondPage)).toEqual({ readable: true, ending: "waiting" });
+-  });
+-
+-  test("a response with no JSON in it is a thread with no comments", () => {
+-    // Exit 0 with something that is not JSON: `listComments` finds no page in it and
+-    // answers "no comments", so this function was handed an empty thread and has nothing
+-    // to say. That fold is the READER's -- the reader cannot tell an empty listing from
+-    // one it could not parse -- and it is the one place this distinction does not reach.
+-    // A read that FAILS is the case above.
+-    expect(lastEndingStdout("not json at all")).toEqual({ readable: true });
+-  });
+-});
+-
+ /**
+  * The receipt gate, through the real adapter: who a subtree-wide stop posts its prose
+  * to, and the three-state answer its caller reads.
+@@ -206,7 +16,7 @@ describe("lastEnding", () => {
+  * and "the tags went out instead" are one assertion each rather than a search for a
+  * sentence that might have been reworded.
+  */
+-describe("requestStopAcross", () => {
++describe("closeSubtreeUnder", () => {
+   const RECEIPT = "RECEIPT-PROSE";
+   const TAGS = join(import.meta.dir, "tags.ts");
+ 
+@@ -256,6 +66,8 @@ describe("requestStopAcross", () => {
+   };
+   const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
+   const POST = { match: ["issue", "comment"] };
++  // Closing a descendant is part of this path: a node left open after the stop is closed.
++  const CLOSE = { match: ["issue", "close"] };
+ 
+   interface StopRun {
+     result: { stopped: number[]; suppressed: number[]; root: string; problems: string[] };
+@@ -263,7 +75,7 @@ describe("requestStopAcross", () => {
+   }
+ 
+   /**
+-   * `requestStopAcross("o/r", 9, ...)`, in a child process with the fake `gh` answering.
++   * `closeSubtreeUnder("o/r", 9, ...)`, in a child process with the fake `gh` answering.
+    *
+    * `receiptExpr` is the body of the receipt callback, as source: a test that judges the
+    * receipt against what the propagation achieved has to compose one from `p`, and the one
+@@ -280,14 +92,14 @@ describe("requestStopAcross", () => {
+       const script = join(dir, "call.ts");
+       writeFileSync(
+         script,
+-        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
+-const result = requestStopAcross("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ${holding} });
++        `const { closeSubtreeUnder } = await import(${JSON.stringify(importable(SRC))});
++const result = closeSubtreeUnder("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ${holding} });
+ process.stdout.write(JSON.stringify(result));
+ `,
+       );
+       const r = runWithFakeGh(script, [], {
+         env: { GITHUB_REPOSITORY: "o/r" },
+-        rules: [...COMMENT_READBACK_RULES, ...rules, POST],
++        rules: [...COMMENT_READBACK_RULES, ...rules, POST, CLOSE],
+       });
+       if (r.status !== 0) throw new Error(`the adapter failed: ${r.stderr || r.stdout}`);
+       return {
+@@ -382,7 +194,7 @@ process.stdout.write(JSON.stringify(result));
+     expect(posts[0]).not.toContain("reached this work");
+     // Somebody else asked for #11 and did not act: the notice is what tells them why a
+     // stop arrived on an issue nobody typed on.
+-    expect(posts[1]).toContain("reached this work");
++    expect(posts[1]).toContain(closeReachedNotice(9));
+   });
+ 
+   /**
+@@ -431,8 +243,8 @@ process.stdout.write(JSON.stringify(result));
+       const script = join(dir, "call.ts");
+       writeFileSync(
+         script,
+-        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
+-const result = requestStopAcross("o/r", 9, {
++        `const { closeSubtreeUnder } = await import(${JSON.stringify(importable(SRC))});
++const result = closeSubtreeUnder("o/r", 9, {
+   receipt: () => ${JSON.stringify(RECEIPT)},
+   actor: "octocat",
+   rootReceiptOnlyRepeats: false,
+@@ -450,6 +262,7 @@ process.stdout.write(JSON.stringify(result));
+           NO_PRS,
+           subIssues(),
+           POST,
++          CLOSE,
+         ],
+       });
+       expect(r.status).toBe(0);
+diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
+index f8086e3519..4a038bb49d 100644
+--- a/src/adapters/github/work-tree.ts
++++ b/src/adapters/github/work-tree.ts
+@@ -43,9 +43,9 @@ import { commentOn, commentOnVerified } from "./ops/comment.ts";
+ import { closeIssue } from "./ops/issue.ts";
+ import { issueLinks } from "./issue-links.ts";
+ import { startedAtOf } from "./link-history.ts";
+-import { listComments, runInFlight, shapeComment } from "./thread.ts";
++import { runInFlight } from "./thread.ts";
+ import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
+-import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_FROM_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
++import { PARENT_ISSUE_TAG, STOP_FROM_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
+ import { requesterLookup } from "./notify.ts";
+ import { receiptRepeatsRunReport, sameLogin } from "../../domain/work/stop-receipt.ts";
+ import {
+@@ -54,7 +54,6 @@ import {
+   MAX_DEPTH,
+   nodesToClose,
+   nodesToStop,
+-  stopReachedNotice,
+   subtree,
+   type NodeState,
+   type RunHolding,
+@@ -304,74 +303,6 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
+   return { nodes, problems };
+ }
+ 
+-/**
+- * How the last run on `number` ended, or that the thread could not be read at all.
+- *
+- * Three answers, and they used to be two. `undefined` meant both "nothing on this
+- * thread says" — an issue whose runs all predate `ENDED_TAG`, or one that never ran —
+- * and "the read failed". `/resume` folded the second into the first: a node whose thread
+- * could not be read was reported as not interrupted, on the strength of a read that never
+- * happened (#1047). A union rather than an `undefined` with a flag beside it, so a caller
+- * cannot reach the ending without having answered whether there is one to read.
+- */
+-export type LastEnding =
+-  /** The thread was read: `ending` is the newest verb, or `undefined` when nothing says. */
+-  | { readonly readable: true; readonly ending: string | undefined }
+-  /** The thread was not read, so nothing follows about how the last run on it ended. */
+-  | { readonly readable: false; readonly problem: string };
+-
+-/**
+- * How the last run on `number` ended, from the most recent comment that says.
+- *
+- * A stop that arrived before the run began leaves no ending: `!stop` records the ask as a
+- * wrapped-up handover (`request-stop.ts`). That record answers `stopped` too, when a stop
+- * request lies between the ask and it. The same record without one is a start that failed
+- * for another reason, and no stop held it.
+- *
+- * Read newest first, and `ending: undefined` when the thread was read and nothing says.
+- * `/resume` treats that as "nothing interrupted here", which is the answer that starts no
+- * work it was not asked for; a thread that could not be read is not that answer, and
+- * comes back as itself.
+- *
+- * The comments arrive as whole objects and are read through `shapeComment`
+- * (`thread.ts`) — the one shaping — because the walk needs all three facts a body
+- * alone cannot give: whose words it is (the notice quoting a removed comment carries
+- * that comment verbatim, and an `atomaton:ended` tag inside it is the DELETED
+- * author's), whether the author is the machinery at all (a person explaining the
+- * format writes prose, not an ending), and where the body's fences are.
+- *
+- * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
+- * the splitting of those pages is `comment-list.ts`'s `listComments` — the one reader of
+- * "every comment on this node" (it used to be nine). A thread past 100 comments must
+- * still name its ending. The reader throws on a failed read and this function answers
+- * it as itself: that policy is this function's, the I/O is the reader's.
+- */
+-export function lastEnding(repo: string, number: number): LastEnding {
+-  let entries: (ReturnType<typeof shapeComment> & { id: number })[];
+-  try {
+-    entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+-  } catch (e) {
+-    return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
+-  }
+-  for (let i = entries.length - 1; i >= 0; i -= 1) {
+-    const entry = entries[i]!;
+-    if (entry.quoted === true) continue;
+-    // `readProse`: a person quoting `atomaton:ended` in a fenced sample is writing
+-    // about endings, not ending anything (#304).
+-    const ended = ENDED_TAG.readProse(entry.body);
+-    if (ended) return { readable: true, ending: ended.verb };
+-    const ask = HANDOVER_TAG.readProse(entry.body)?.ask;
+-    if (!ask) continue;
+-    const asked = entries.findIndex((e) => e.id === ask);
+-    // Quotations are not skipped here: the receipt for a `!stop` can quote the removed
+-    // comment, and its own stop tag is still the machinery's.
+-    if (asked >= 0 && entries.slice(asked + 1, i).some((e) => STOP_TAG.hasProse(e.body))) {
+-      return { readable: true, ending: "stopped" };
+-    }
+-  }
+-  return { readable: true, ending: undefined };
+-}
+-
+ /**
+  * What became of a node's person-facing receipt.
+  *
+@@ -511,8 +442,8 @@ export interface SubtreeClose extends SubtreeStop {
+ }
+ 
+ /**
+- * Ask every running node under `root` to stop, post the root's comment, and — for the
+- * close path — close what the stop covered.
++ * Ask every running node under `root` to stop, post the root's comment, and close what
++ * the stop covered.
+  *
+  * Two orders matter here, and both are the opposite of what they were:
+  *
+@@ -529,8 +460,7 @@ export interface SubtreeClose extends SubtreeStop {
+  * receipt has been read back (for the text it preserves) and that read-back is what the
+  * caller's fatal check reads.
+  *
+- * Shared by stop and close, which differ in the notice a descendant reads and in whether
+- * the descendants are closed — not in who they tell, or in how they decide whether to.
++ * Called only by `closeSubtreeUnder`.
+  */
+ function across(args: {
+   repo: string;
+@@ -538,10 +468,6 @@ function across(args: {
+   /** The subtree, root included. */
+   all: readonly WorkNode[];
+   request: SubtreeStopRequest;
+-  /** What a reached descendant reads: `stopReachedNotice` or `closeReachedNotice`. */
+-  reached: (root: number) => string;
+-  /** Close the open descendants, after every stop request has gone out. */
+-  closes: boolean;
+   problems: string[];
+ }): SubtreeClose {
+   const { repo, root, all, request, problems } = args;
+@@ -574,7 +500,7 @@ function across(args: {
+       });
+     const body = quiet
+       ? stopRequestTagsOnly(root)
+-      : withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_FROM_TAG.write(root), args.reached(root)].join("\n"));
++      : withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_FROM_TAG.write(root), closeReachedNotice(root)].join("\n"));
+     if (commentOn(repo, node.number, body)) {
+       stopped.push(node.number);
+       propagation.reached.push(node.number);
+@@ -585,17 +511,15 @@ function across(args: {
+     }
+   }
+ 
+-  if (args.closes) {
+-    for (const node of nodesToClose(descendants(all, root))) {
+-      // A pull request is closed through its own command; `gh issue close` refuses one.
+-      const closeIt = node.kind === "pr"
+-        ? closePullRequest(repo, node.number)
+-        : closeIssue(repo, node.number);
+-      if (closeIt.code === 0) propagation.closed.push(node.number);
+-      else {
+-        propagation.unclosed.push(node.number);
+-        problems.push(`could not close #${node.number}`);
+-      }
++  for (const node of nodesToClose(descendants(all, root))) {
++    // A pull request is closed through its own command; `gh issue close` refuses one.
++    const closeIt = node.kind === "pr"
++      ? closePullRequest(repo, node.number)
++      : closeIssue(repo, node.number);
++    if (closeIt.code === 0) propagation.closed.push(node.number);
++    else {
++      propagation.unclosed.push(node.number);
++      problems.push(`could not close #${node.number}`);
+     }
+   }
+ 
+@@ -654,31 +578,6 @@ function across(args: {
+   };
+ }
+ 
+-/**
+- * Ask every run in `root`'s subtree to stop, and leave the receipt where the person
+- * will look.
+- *
+- * The root's comment is posted whether or not a run holds it: it is the answer to what
+- * the person did, and a parent whose chain runs on its children has no run of its own
+- * to speak for it — unless the person who acted is the one a run's own report will
+- * reach, in which case the stop goes out there without the receipt around it.
+- *
+- * Descendants are told where the stop came from. Nobody typed anything on them, and an
+- * unexplained stop on an issue somebody is watching reads as a malfunction.
+- */
+-export function requestStopAcross(repo: string, root: number, request: SubtreeStopRequest): SubtreeStop {
+-  const { nodes, problems } = readWorkTree(repo, root);
+-  return across({
+-    repo,
+-    root,
+-    all: subtree(nodes, root),
+-    request,
+-    reached: stopReachedNotice,
+-    closes: false,
+-    problems,
+-  });
+-}
+-
+ /**
+  * Close everything under `root`, having asked every run in it to stop.
+  *
+@@ -693,8 +592,6 @@ export function closeSubtreeUnder(repo: string, root: number, request: SubtreeSt
+     root,
+     all: subtree(nodes, root),
+     request,
+-    reached: closeReachedNotice,
+-    closes: true,
+     problems,
+   });
+ }
+diff --git a/src/domain/work/closed-target.test.ts b/src/domain/work/closed-target.test.ts
+index 324add8c69..7414946f73 100644
+--- a/src/domain/work/closed-target.test.ts
++++ b/src/domain/work/closed-target.test.ts
+@@ -1,3 +1,4 @@
++import { startBlocker } from "./start-blocker.ts";
+ import { describe, expect, test } from "bun:test";
+ import {
+   canBeReopened,
+@@ -239,6 +240,21 @@ describe("commandOnClosedNotice", () => {
+ });
+ 
+ describe("dispatchRefusedNotice", () => {
++  test("lists every closed ancestor to open, the top one first", () => {
++    const node = (number: number, state: "open" | "closed") => ({ number, read: true, kind: "issue", state }) as const;
++    const verdict = startBlocker([node(30, "closed"), node(20, "closed"), node(10, "closed"), node(1, "open")], 0);
++    if (verdict.kind !== "blocked") throw new Error("expected a block");
++    const notice = dispatchRefusedNotice({
++      agent: "engineer",
++      number: 30,
++      context: "a run",
++      state: { known: true, kind: "issue", state: "abandoned" },
++      blocker: verdict,
++      notify: "",
++    });
++    expect(notice).toContain("Reopen #10, then #20, then #30 and comment");
++  });
++
+   const notice = dispatchRefusedNotice({
+     agent: "atomaton",
+     number: 803,
+diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
+index fb56000876..1e2bfafe85 100644
+--- a/src/domain/work/closed-target.ts
++++ b/src/domain/work/closed-target.ts
+@@ -310,7 +310,7 @@ export interface RefusedDispatch {
+    * The node that stopped the start when it is not this one, or was stopped or frozen rather than
+    * closed (`startBlocker`). Absent: `number` itself is closed or unreadable.
+    */
+-  blocker?: { node: number; reason: "closed" | "merged" | "stopped" | "frozen" };
++  blocker?: { node: number; reason: "closed" | "merged" | "stopped" | "frozen"; toOpen?: readonly number[] };
+   /** Who asked for this run, resolved by the chain that carries the login onward. */
+   notify: string;
+ }
+@@ -329,7 +329,11 @@ export interface RefusedDispatch {
+  */
+ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
+   const { agent, number, context, state, notify, blocker } = refused;
+-  if (blocker !== undefined && (blocker.node !== number || blocker.reason === "stopped" || blocker.reason === "frozen")) {
++  const toOpen = blocker?.toOpen ?? [];
++  if (
++    blocker !== undefined &&
++    (blocker.node !== number || blocker.reason === "stopped" || blocker.reason === "frozen" || toOpen.some((n) => n !== number))
++  ) {
+     const what = blocker.reason === "stopped" ? "stopped with `!stop`" : blocker.reason === "frozen" ? "frozen" : blocker.reason === "merged" ? "merged" : "closed";
+     return [
+       `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because #${blocker.node} is ${what}.`,
+@@ -340,10 +344,10 @@ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
+       "",
+       blocker.reason === "stopped"
+         ? `Comment \`/${agent}\` on #${number} to ask again, which lifts the stop for #${number} and what is under it, ` +
+-          `or \`!resume\` on #${blocker.node} to restart everything the stop held.`
++          `or \`!resume\` on #${blocker.node}, which wakes #${blocker.node} only and opens or starts nothing under it.`
+         : blocker.reason === "frozen"
+         ? `Comment \`!unfreeze\` on #${blocker.node}, then \`/${agent}\` on #${number} to ask again.`
+-        : `Reopen #${blocker.node} and comment \`/${agent}\` on #${number} to ask again, or file the work as a new issue.`,
++        : `Reopen ${(toOpen.length > 0 ? toOpen : [blocker.node]).map((n) => `#${n}`).join(", then ")} and comment \`/${agent}\` on #${number} to ask again, or file the work as a new issue.`,
+     ].join("\n");
+   }
+   const why = !state.known
 diff --git a/src/domain/work/control-commands.ts b/src/domain/work/control-commands.ts
-index d1c0d212f..0e138d8a4 100644
+index d1c0d212f1..0e138d8a4c 100644
 --- a/src/domain/work/control-commands.ts
 +++ b/src/domain/work/control-commands.ts
 @@ -42,14 +42,11 @@
@@ -230,8 +987,83 @@ index d1c0d212f..0e138d8a4 100644
   */
  
  /** Every control command, as it is typed after the bang. */
+diff --git a/src/domain/work/run-report.ts b/src/domain/work/run-report.ts
+index d3c0093222..4e6aa54e78 100644
+--- a/src/domain/work/run-report.ts
++++ b/src/domain/work/run-report.ts
+@@ -56,8 +56,8 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
+    * Whether a body QUOTES another comment — the guard's notice preserving a removed
+    * one, which carries the removed text verbatim. An `atomaton:ended` tag inside a
+    * quotation is the deleted author's words, not the thread's own ending, and the
+-   * walk steps over the whole body. Same rule as `adapters/github/work-tree.ts`'s
+-   * `lastEnding`.
++   * walk steps over the whole body. Same rule as the ending read in
++   * `adapters/github/work-tree.ts`.
+    */
+   quoted: (body: string) => boolean;
+   /**
+diff --git a/src/domain/work/start-blocker.test.ts b/src/domain/work/start-blocker.test.ts
+index 331854c38a..acfdad7641 100644
+--- a/src/domain/work/start-blocker.test.ts
++++ b/src/domain/work/start-blocker.test.ts
+@@ -23,7 +23,7 @@ describe("startBlocker", () => {
+   for (const at of [3, 2, 1] as const) {
+     describe(`node #${at}`, () => {
+       test("closed blocks", () => {
+-        expect(startBlocker(chainWith(at, (n) => ended(n, "closed")), 0)).toEqual({ kind: "blocked", node: at, reason: "closed" });
++        expect(startBlocker(chainWith(at, (n) => ended(n, "closed")), 0)).toEqual({ kind: "blocked", node: at, reason: "closed", toOpen: [at] });
+       });
+       test("merged blocks", () => {
+         expect(startBlocker(chainWith(at, (n) => ended(n, "merged")), 0)).toEqual({ kind: "blocked", node: at, reason: "merged" });
+@@ -45,6 +45,6 @@ describe("startBlocker", () => {
+   });
+ 
+   test("a node that blocks wins over one that could not be read", () => {
+-    expect(startBlocker([unread(3), ended(2, "closed")], 0)).toEqual({ kind: "blocked", node: 2, reason: "closed" });
++    expect(startBlocker([unread(3), ended(2, "closed")], 0)).toEqual({ kind: "blocked", node: 2, reason: "closed", toOpen: [2] });
+   });
+ });
+diff --git a/src/domain/work/start-blocker.ts b/src/domain/work/start-blocker.ts
+index e98880febb..cf53e6f84c 100644
+--- a/src/domain/work/start-blocker.ts
++++ b/src/domain/work/start-blocker.ts
+@@ -35,7 +35,13 @@ export type ChainNode =
+ 
+ export type StartBlock =
+   | { readonly kind: "clear" }
+-  | { readonly kind: "blocked"; readonly node: number; readonly reason: "closed" | "merged" | "stopped" | "frozen" }
++  | {
++      readonly kind: "blocked";
++      readonly node: number;
++      readonly reason: "closed" | "merged" | "stopped" | "frozen";
++      /** With `closed`: every closed node in the chain, the one nearest the root first. */
++      readonly toOpen?: readonly number[];
++    }
+   /** No node blocks, but one could not be read — the caller decides what not knowing means. */
+   | { readonly kind: "unreadable"; readonly node: number; readonly of: "state" | "thread" | "parent"; readonly why: string };
+ 
+@@ -56,12 +62,14 @@ export function startBlocker(chain: readonly ChainNode[], since: number): StartB
+   if (hold.kind === "frozen") return { kind: "blocked", node: hold.node, reason: "frozen" };
+   let unreadable: StartBlock | undefined;
+   for (const node of chain) {
+-    if (hold.kind !== "none" && hold.node === node.number) return { kind: "blocked", node: node.number, reason: hold.kind };
+-    if (!node.read) {
+-      unreadable ??= { kind: "unreadable", node: node.number, of: node.of, why: node.why };
+-      continue;
++    // Closed or merged is said ahead of a stop on the same node: it has to be opened first.
++    if (node.read && node.state === "closed") {
++      const toOpen = chain.flatMap((other) => (other.read && other.state === "closed" ? [other.number] : [])).reverse();
++      return { kind: "blocked", node: node.number, reason: "closed", toOpen };
+     }
+-    if (node.state !== "open") return { kind: "blocked", node: node.number, reason: node.state };
++    if (node.read && node.state === "merged") return { kind: "blocked", node: node.number, reason: "merged" };
++    if (hold.kind !== "none" && hold.node === node.number) return { kind: "blocked", node: node.number, reason: hold.kind };
++    if (!node.read) unreadable ??= { kind: "unreadable", node: node.number, of: node.of, why: node.why };
+   }
+   return unreadable ?? { kind: "clear" };
+ }
 diff --git a/src/domain/work/work-tree.test.ts b/src/domain/work/work-tree.test.ts
-index 59f91822e..f862c0cd9 100644
+index 59f91822ee..f862c0cd95 100644
 --- a/src/domain/work/work-tree.test.ts
 +++ b/src/domain/work/work-tree.test.ts
 @@ -4,9 +4,7 @@ import {
@@ -313,7 +1145,7 @@ index 59f91822e..f862c0cd9 100644
    });
  });
 diff --git a/src/domain/work/work-tree.ts b/src/domain/work/work-tree.ts
-index 60539b020..971c59e23 100644
+index 60539b020c..971c59e23d 100644
 --- a/src/domain/work/work-tree.ts
 +++ b/src/domain/work/work-tree.ts
 @@ -13,7 +13,7 @@
@@ -392,7 +1224,7 @@ index 60539b020..971c59e23 100644
  }
  
 diff --git a/src/entrypoints/defaults.yaml b/src/entrypoints/defaults.yaml
-index f65fb8e20..41cbf50e3 100644
+index f65fb8e20d..41cbf50e32 100644
 --- a/src/entrypoints/defaults.yaml
 +++ b/src/entrypoints/defaults.yaml
 @@ -222,8 +222,9 @@ tools:
@@ -406,8 +1238,26 @@ index f65fb8e20..41cbf50e3 100644
        # Above the server's own 120-second abort, so a call that never answers is
        # reported BY the server rather than cut off here. At the 60-second default the
        # `tools/call` is discarded while the server keeps working and nobody is waiting
+diff --git a/src/entrypoints/machinery/close-with-remove-branch.test.ts b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+index e85f3c59dd..fad0040751 100644
+--- a/src/entrypoints/machinery/close-with-remove-branch.test.ts
++++ b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+@@ -199,6 +199,13 @@ describe("close-with-remove-branch.ts", () => {
+     expect(r.closes).toEqual([]);
+   });
+ 
++  test("marks a sub-issue a stop closed as withdrawn: it no longer reads as unfinished", () => {
++    const stopped = thread(CHILD, JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=0 -->", user: { type: "Bot" } }]));
++    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT), refs(CHILD)], "issue", [stopped]);
++    const written = commentWrites(r.ghCalls).filter((write) => write.body.includes("atomaton:unfinished-lifted"));
++    expect(written.map((write) => write.number)).toContain(String(CHILD));
++  });
++
+   test("an issue with no branch left is just closed", () => {
+     const r = run([open(ROOT), tree(), refs(ROOT)]);
+     expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/close-with-remove-branch.ts b/src/entrypoints/machinery/close-with-remove-branch.ts
-index a92a5471c..bf72cafea 100644
+index a92a5471c0..bf72cafead 100644
 --- a/src/entrypoints/machinery/close-with-remove-branch.ts
 +++ b/src/entrypoints/machinery/close-with-remove-branch.ts
 @@ -33,6 +33,7 @@
@@ -446,8 +1296,76 @@ index a92a5471c..bf72cafea 100644
    const close = closeIssueAsNotPlannedByRest(repo, number);
    if (close.code !== 0) {
      console.error(`::error::Could not close #${number}: ${(close.stderr || close.stdout).trim()}`);
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+index 8fc45fc6eb..f7d48c1ab2 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule, unlinkedIssue } from "./testing/harness.ts";
+-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
++import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule, unlinkedIssue } from "./testing/harness.ts";
++import { LLM_CONTEXT_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+ import { readers } from "../../adapters/github/thread.ts";
++import { stopOnPrCloseBody } from "./stop-on-pr-close.ts";
+ import { wasLaunched } from "../../domain/work/thread.ts";
+ 
+ const subIssuesOf = (children: number[]): string =>
+@@ -33,7 +34,7 @@ const subIssuesOf = (children: number[]): string =>
+  */
+ function run(
+   body: string,
+-  rules: { match: string[]; stdout?: string; code?: number }[],
++  rules: { match: string[]; notMatch?: string[]; stdout?: string; code?: number }[],
+   options: { thread?: (string | { body: string; type: string })[]; payload?: string } = {},
+ ) {
+   const configDir = makeConfigDir({});
+@@ -78,6 +79,15 @@ function run(
+ const open = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "open" }) };
+ const closed = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) };
+ 
++/** Pull request 20 as GitHub reads it once merged. */
++const MERGED_PR = [
++  {
++    match: ["api", "repos/owner/repo/issues/20"],
++    notMatch: ["comments"],
++    stdout: JSON.stringify({ state: "closed", pull_request: { merged_at: "2026-01-01T00:00:00Z" } }),
++  },
++];
++
+ /** A PR body from an issue run: the two tags `create_pr` injects. */
+ const PARENT = "<!-- atomaton:parent-issue=17 -->";
+ const ORIGIN = "<!-- atomaton:origin-agent=engineer -->";
+@@ -346,6 +356,25 @@ describe("dispatch-post-merge.ts", () => {
+     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+   }, 30_000);
+ 
++  // Reopened and merged by a person after a `!stop` closed it, or stopped and then merged.
++  test("says the work is stopped, and stands the aggregation down, for a `!stop` on the merged pull request", () => {
++    const r = run(BODY, [...MERGED_PR, { match: ["issue", "comment"] }, { match: ["workflow", "run"] }, open], {
++      thread: [STOP_TAG.write("requested")],
++    });
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("reinvoked=true");
++    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
++    expect(commentWrites(r.ghCalls).map((write) => write.body).join("\n")).toContain("the work is stopped");
++  }, 30_000);
++
++  // The merge itself asks a run on the pull request to stop; that is not a `!stop`.
++  test("does not read the stop a merge posts as holding the work", () => {
++    const r = run(BODY, [...MERGED_PR, { match: ["issue", "comment"] }, { match: ["workflow", "run"] }, open], {
++      thread: [stopOnPrCloseBody({ number: 20, merged: true, receipt: false })],
++    });
++    expect(commentWrites(r.ghCalls).map((write) => write.body).join("\n")).not.toContain("the work is stopped");
++  }, 30_000);
++
+   // No origin agent tagged: the aggregate job is the fallback, so this stands down and
+   // lets it run -- the same fallback `mergePr`'s `close-directly` case is.
+   test("stands down so the aggregate job runs when no origin agent is tagged", () => {
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
-index c2bdbd037..4675dadd5 100644
+index c2bdbd0376..4675dadd50 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.ts
 @@ -41,6 +41,9 @@
@@ -477,9 +1395,22 @@ index c2bdbd037..4675dadd5 100644
    // The tag is a NAME; the destination is what the roster answers for it. Resolved
    // here, where the tag is read, so the decision below can only ever re-invoke an
    // agent a run could actually start -- and a tag naming a deleted agent falls through
+diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
+index 8e1581edee..6b66c902d8 100644
+--- a/src/entrypoints/machinery/lib/post-result/ending.ts
++++ b/src/entrypoints/machinery/lib/post-result/ending.ts
+@@ -25,7 +25,7 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
+  * the successor the ending promised will not come. The endings under each are in
+  * `docs/reference/glossary.md`'s table.
+  *
+- * `stopped` is the only value with a reader — `lastEnding` compares against it —
++ * `stopped` is the only value with a reader — the ending read compares against it —
+  * so the rest collapse to "not interrupted". Kept as its own function so the
+  * projection is visible rather than inlined into a tag write.
+  *
 diff --git a/src/entrypoints/machinery/lib/stop-close.ts b/src/entrypoints/machinery/lib/stop-close.ts
 new file mode 100644
-index 000000000..334fde413
+index 0000000000..334fde4135
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/stop-close.ts
 @@ -0,0 +1,187 @@
@@ -671,7 +1602,7 @@ index 000000000..334fde413
 +  return result;
 +}
 diff --git a/src/entrypoints/machinery/prune-rescue-branches.test.ts b/src/entrypoints/machinery/prune-rescue-branches.test.ts
-index 3063ebbc0..492261c23 100644
+index 3063ebbc02..492261c235 100644
 --- a/src/entrypoints/machinery/prune-rescue-branches.test.ts
 +++ b/src/entrypoints/machinery/prune-rescue-branches.test.ts
 @@ -13,7 +13,8 @@ describe("prune-rescue-branches.ts", () => {
@@ -715,7 +1646,7 @@ index 3063ebbc0..492261c23 100644
 +  });
  });
 diff --git a/src/entrypoints/machinery/prune-rescue-branches.ts b/src/entrypoints/machinery/prune-rescue-branches.ts
-index 5adcf2498..bef19cab8 100644
+index 5adcf2498d..bef19cab87 100644
 --- a/src/entrypoints/machinery/prune-rescue-branches.ts
 +++ b/src/entrypoints/machinery/prune-rescue-branches.ts
 @@ -12,6 +12,7 @@
@@ -752,7 +1683,7 @@ index 5adcf2498..bef19cab8 100644
      if (deleted.code !== 0) console.log(`::warning::could not delete ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
      else console.error(`prune-rescue-branches: deleted ${branch} (#${number} is closed)`);
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 2cb0659cf..d09883b06 100644
+index 2cb0659cf5..d09883b068 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
 +++ b/src/entrypoints/machinery/request-stop.test.ts
 @@ -4,22 +4,28 @@ import {
@@ -1213,7 +2144,7 @@ index 2cb0659cf..d09883b06 100644
  
    test("releases a descendant's launch waiting for CI", () => {
 diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
-index ea9c884c2..b78fefe6b 100644
+index ea9c884c2d..b78fefe6bb 100644
 --- a/src/entrypoints/machinery/request-stop.ts
 +++ b/src/entrypoints/machinery/request-stop.ts
 @@ -1,110 +1,22 @@
@@ -1700,8 +2631,23 @@ index ea9c884c2..b78fefe6b 100644
    if (failed) process.exit(1);
  }
  
+diff --git a/src/entrypoints/machinery/resolve-resume-agent.ts b/src/entrypoints/machinery/resolve-resume-agent.ts
+index 974a5a922f..815bd6277c 100644
+--- a/src/entrypoints/machinery/resolve-resume-agent.ts
++++ b/src/entrypoints/machinery/resolve-resume-agent.ts
+@@ -47,8 +47,8 @@ export { mostRecentAgent, mostRecentAgentOn };
+  *
+  * `mostRecentAgent`'s `""` is "nobody ran here"; a read that never happened used to arrive
+  * as the same `""`, and this script POSTS that answer on the issue — so a thread nobody
+- * read was reported as a confirmed "no previous run" (#1047). The shape is
+- * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a
++ * read was reported as a confirmed "no previous run" (#1047). The shape is a union, as the
++ * ending read in `work-tree.ts` gave it: a union rather than a value with a flag beside it, so a
+  * caller cannot reach the answer without saying whether there was one to read, and a
+  * failure carries the same `could not read the thread on #N` wording that one grep finds
+  * in both.
 diff --git a/src/entrypoints/machinery/resume-subtree-tree.test.ts b/src/entrypoints/machinery/resume-subtree-tree.test.ts
-index b601404df..f971ebea6 100644
+index b601404df2..f971ebea65 100644
 --- a/src/entrypoints/machinery/resume-subtree-tree.test.ts
 +++ b/src/entrypoints/machinery/resume-subtree-tree.test.ts
 @@ -1,6 +1,7 @@
@@ -1872,7 +2818,7 @@ index b601404df..f971ebea6 100644
 -  });
  });
 diff --git a/src/entrypoints/machinery/resume-subtree.test.ts b/src/entrypoints/machinery/resume-subtree.test.ts
-index 7d8b3afd6..33fea6545 100644
+index 7d8b3afd64..33fea6545a 100644
 --- a/src/entrypoints/machinery/resume-subtree.test.ts
 +++ b/src/entrypoints/machinery/resume-subtree.test.ts
 @@ -1,137 +1,31 @@
@@ -2056,7 +3002,7 @@ index 7d8b3afd6..33fea6545 100644
    });
  });
 diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
-index ea8758813..634cd2fcb 100644
+index ea8758813f..634cd2fcbf 100644
 --- a/src/entrypoints/machinery/resume-subtree.ts
 +++ b/src/entrypoints/machinery/resume-subtree.ts
 @@ -1,55 +1,26 @@
@@ -2290,12 +3236,13 @@ index ea8758813..634cd2fcb 100644
  if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/stop-close.test.ts b/src/entrypoints/machinery/stop-close.test.ts
 new file mode 100644
-index 000000000..25cfbc66d
+index 0000000000..f7ee8342ef
 --- /dev/null
 +++ b/src/entrypoints/machinery/stop-close.test.ts
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,128 @@
 +import { describe, expect, test } from "bun:test";
 +import { rmSync } from "node:fs";
++import type { FakeGhRule } from "./testing/harness.ts";
 +import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 +import { STOP_TAG } from "../../adapters/github/tags.ts";
 +
@@ -2327,7 +3274,7 @@ index 000000000..25cfbc66d
 +    }),
 +  });
 +
-+  function stop(overrides: { match: string[]; notMatch?: string[]; code?: number; stdout?: string }[] = []) {
++  function stop(overrides: FakeGhRule[] = []) {
 +    const configDir = makeConfigDir({});
 +    try {
 +      return runWithFakeGh(scriptPath("request-stop.ts"), ["--number", String(ROOT), "--commenter", "octocat"], {
@@ -2393,10 +3340,72 @@ index 000000000..25cfbc66d
 +    const receipt = commentWrites(r.ghCalls).map((write) => write.body).find((b) => b.includes("Could not close"));
 +    expect(receipt).toContain(`#${CHILD}`);
 +  }, 60_000);
++
++  test("a sub-issue filed while the tree was being closed is closed too", () => {
++    const LATE = 902;
++    const r = stop([
++      { ...subIssuesOf(ROOT, [CHILD, LATE]), after: ["not planned"] },
++      subIssuesOf(LATE, []),
++      linkHistoryRule(LATE, ROOT),
++      { match: ["api", `issues/${LATE}/comments`], stdout: IDLE },
++      { match: ["api", `issues/${LATE}`], notMatch: ["labels", "comments"], stdout: JSON.stringify({ state: "open", labels: [] }) },
++    ]);
++    const closed = r.ghCalls.filter((c) => c[0] === "issue" && c[1] === "close").map((c) => c.join(" "));
++    expect(closed.some((c) => c.includes(String(LATE)))).toBe(true);
++  }, 60_000);
++
++  test("a frozen sub-tree under the typed issue is closed: the stop ends the freeze", () => {
++    const comment = (id: number, body: string, created_at: string) => ({ id, body, created_at, user: { type: "Bot" } });
++    const freeze = comment(1, "<!-- atomaton:freeze=requested -->", "2026-01-01T00:00:00Z");
++    const mark = comment(2, STOP_TAG.write("requested"), new Date(Date.now() + 60_000).toISOString());
++    const r = stop([
++      // Once the mark is written, the thread holds it beside the freeze.
++      { match: ["api", `issues/${CHILD}/comments`], stdout: JSON.stringify([freeze, mark]), after: [STOP_TAG.write("requested"), String(CHILD)] },
++      { match: ["api", `issues/${CHILD}/comments`], stdout: JSON.stringify([freeze]) },
++    ]);
++    const calls = r.ghCalls.map((c) => c.join(" "));
++    expect(calls.some((c) => c.startsWith("pr close") && c.includes(String(PR)))).toBe(true);
++    expect(calls.some((c) => c.startsWith("issue close") && c.includes(String(CHILD)))).toBe(true);
++  }, 60_000);
 +});
+diff --git a/src/entrypoints/machinery/stop-on-pr-close.ts b/src/entrypoints/machinery/stop-on-pr-close.ts
+index 34a928b292..9fbc3361c7 100644
+--- a/src/entrypoints/machinery/stop-on-pr-close.ts
++++ b/src/entrypoints/machinery/stop-on-pr-close.ts
+@@ -63,7 +63,7 @@
+  *   stop-on-pr-close.ts --number N --merged true|false
+  */
+ import { parseArgs } from "node:util";
+-import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
++import { STOP_BY_MERGE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
+ import { openClaimStopState } from "../../adapters/github/thread.ts";
+ import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { looksTransient } from "../../adapters/github/gh.ts";
+@@ -81,6 +81,12 @@ export interface StopOnPrCloseArgs {
+ 
+ export const ref = defineScript<StopOnPrCloseArgs>(import.meta.url);
+ 
++export function stopOnPrCloseBody(args: { number: number; merged: boolean; receipt: boolean }): string {
++  // A merge ends the run and holds nothing: without the tag this would read as a `!stop`
++  // on the merged pull request, and its post-merge would start nothing.
++  return args.merged ? `${closeRequest(args)}\n${STOP_BY_MERGE_TAG.write("merged")}` : closeRequest(args);
++}
++
+ /**
+  * The whole comment, tags included.
+  *
+@@ -93,7 +99,7 @@ export const ref = defineScript<StopOnPrCloseArgs>(import.meta.url);
+  * who merged or closed the pull request is the one the run's own report will mention,
+  * so the notice would be the same news twice — see `domain/work/stop-receipt.ts`.
+  */
+-export function stopOnPrCloseBody(args: { number: number; merged: boolean; receipt: boolean }): string {
++function closeRequest(args: { number: number; merged: boolean; receipt: boolean }): string {
+   if (!args.receipt) return stopRequestTagsOnly();
+   return withLLMContext(
+     "exclude",
 diff --git a/src/entrypoints/tools/lib/held-writes.ts b/src/entrypoints/tools/lib/held-writes.ts
 new file mode 100644
-index 000000000..bb29f8cfb
+index 0000000000..bb29f8cfb0
 --- /dev/null
 +++ b/src/entrypoints/tools/lib/held-writes.ts
 @@ -0,0 +1,46 @@
@@ -2447,7 +3456,7 @@ index 000000000..bb29f8cfb
 +  };
 +}
 diff --git a/src/entrypoints/tools/lib/reopen-unfinished.ts b/src/entrypoints/tools/lib/reopen-unfinished.ts
-index c659eb63b..9108f3256 100644
+index c659eb63b7..9108f3256e 100644
 --- a/src/entrypoints/tools/lib/reopen-unfinished.ts
 +++ b/src/entrypoints/tools/lib/reopen-unfinished.ts
 @@ -13,7 +13,7 @@ import { issueLinks } from "../../../adapters/github/issue-links.ts";
@@ -2483,7 +3492,7 @@ index c659eb63b..9108f3256 100644
    const closed = marked && closeIssue(repo, issue, { reason: "not planned" }).code === 0;
    return closed
 diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
-index a8bdd5df7..6f5888a1d 100644
+index a8bdd5df7f..6f5888a1d1 100644
 --- a/src/entrypoints/tools/mcp/atomaton.ts
 +++ b/src/entrypoints/tools/mcp/atomaton.ts
 @@ -40,6 +40,7 @@ import { postTurnComment, recordEndingComment } from "../../../adapters/github/e
@@ -2513,7 +3522,7 @@ index a8bdd5df7..6f5888a1d 100644
    log("Starting atomaton-mcp-server (stdio transport)");
    await serveMcpServer({ name: "atomaton-mcp-server", version: "1.0.0", tools: TOOLS, dispatch, log });
 diff --git a/src/entrypoints/tools/mcp/attachments.ts b/src/entrypoints/tools/mcp/attachments.ts
-index 8fecf444d..d9fd1d179 100644
+index 8fecf444d5..d9fd1d1794 100644
 --- a/src/entrypoints/tools/mcp/attachments.ts
 +++ b/src/entrypoints/tools/mcp/attachments.ts
 @@ -90,6 +90,7 @@ export {
@@ -2543,7 +3552,7 @@ index 8fecf444d..d9fd1d179 100644
    await serveMcpServer({ name: "atomaton-attachments-mcp", version: "1.0.0", tools, dispatch, log });
  }
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index e99049c78..cb60e08f3 100644
+index e99049c78b..cb60e08f3d 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -31,6 +31,7 @@
@@ -2585,7 +3594,7 @@ index e99049c78..cb60e08f3 100644
    "get_issue_comments",
    "get_pr",
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index d37d96b8b..15c36f70b 100644
+index d37d96b8b3..f827f7c851 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -3577,7 +3577,7 @@ describe("mcp/github.ts", () => {
@@ -2615,7 +3624,41 @@ index d37d96b8b..15c36f70b 100644
        } finally {
          removeTemp(dir);
          rmSync(configDir, { recursive: true, force: true });
-@@ -12479,7 +12479,7 @@ describe("return_to_parent", () => {
+@@ -8039,6 +8039,8 @@ describe("mcp/atomaton.ts", () => {
+ 
+     async function launch(opts: {
+       note?: string;
++      /** A `!stop` closed the child: it needs no other issue. */
++      stopped?: boolean;
+       /** The child is open, its earlier run ended: not an unfinished one. */
+       open?: boolean;
+       /** How the needed issue reads; completed by default. */
+@@ -8083,7 +8085,7 @@ describe("mcp/atomaton.ts", () => {
+         { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
+         { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
+           bot(900, "<!-- atomaton:dispatch=engineer -->"),
+-          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
++          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : opts.stopped ? [launched, bot(2, "<!-- atomaton:unfinished=0 -->")] : unfinished),
+         ]) },
+         { match: ["label", "create"] },
+         { match: ["issue", "reopen"] },
+@@ -8176,6 +8178,15 @@ describe("mcp/atomaton.ts", () => {
+       expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
+     }, 30_000);
+ 
++    test("one a stop closed is opened and started on the same branch, with no other issue to look for", async () => {
++      const r = await launch({ stopped: true, note: "go on from the parser", needs: { state: "open" } });
++      expect(r.failed).toBe(false);
++      expect(r.reopened).toBeGreaterThanOrEqual(0);
++      expect(r.started).toBeGreaterThan(r.reopened);
++      expect(r.writes).toContain("atomaton:unfinished-lifted=reopened");
++      expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
++    }, 30_000);
++
+     test.each([
+       ["no reopen_note is given", {}, "reopen_note"],
+       ["the needed issue is still open", { note: "go on", needs: { state: "open" } }, "still open"],
+@@ -12479,7 +12490,7 @@ describe("return_to_parent", () => {
    test("under a freeze it writes nothing", async () => {
      const frozen = comments(3, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:freeze=requested -->" }]);
      const r = await call("return_to_parent", returning, [frozen, issueState(5), ...returnRules()]);
@@ -2624,7 +3667,7 @@ index d37d96b8b..15c36f70b 100644
      expect(r.closes).toEqual([]);
      expect(r.writes).toEqual([]);
    }, 30_000);
-@@ -12580,6 +12580,14 @@ describe("return_to_parent", () => {
+@@ -12580,6 +12591,14 @@ describe("return_to_parent", () => {
      });
    }
  
@@ -2639,7 +3682,7 @@ index d37d96b8b..15c36f70b 100644
    test("a parent with an unfinished sub-issue opens no pull request", async () => {
      const r = await call("create_pr", { title: "Deliver", reviewer: "" }, parentRules([unfinishedMark]), onParent);
      expect(r.result.isError).toBe(true);
-@@ -12587,6 +12595,14 @@ describe("return_to_parent", () => {
+@@ -12587,6 +12606,14 @@ describe("return_to_parent", () => {
      expect(r.calls.some((c) => c[0] === "pr" && c[1] === "create")).toBe(false);
    });
  
@@ -2654,7 +3697,7 @@ index d37d96b8b..15c36f70b 100644
    test("close_sub_issue withdraws an unfinished sub-issue, leaving the reason and the record", async () => {
      const r = await call(
        "close_sub_issue",
-@@ -12682,7 +12698,7 @@ describe("wait_for_issue", () => {
+@@ -12682,7 +12709,7 @@ describe("wait_for_issue", () => {
  
    test("under a freeze it parks nothing", async () => {
      const r = await wait(20, [thread(5, [{ id: 70, user: { type: "Bot" }, body: "<!-- atomaton:freeze=requested -->" }]), issueState(5, OPEN), issueState(20, OPEN), ...resumeOf5]);
@@ -2664,7 +3707,7 @@ index d37d96b8b..15c36f70b 100644
    });
  
 diff --git a/src/entrypoints/tools/mcp/search.ts b/src/entrypoints/tools/mcp/search.ts
-index c9871ddf0..253a1f394 100644
+index c9871ddf09..253a1f3944 100644
 --- a/src/entrypoints/tools/mcp/search.ts
 +++ b/src/entrypoints/tools/mcp/search.ts
 @@ -80,6 +80,7 @@ import {
@@ -2685,7 +3728,7 @@ index c9871ddf0..253a1f394 100644
    if (reason) {
      // Reported, not just logged: the next search rebuilds, and so does the one
 diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
-index 844983564..9a02f2af6 100644
+index 844983564b..9a02f2af6f 100644
 --- a/src/workflows/atomaton-manual-comment.wac.ts
 +++ b/src/workflows/atomaton-manual-comment.wac.ts
 @@ -261,7 +261,7 @@ const closeWithRemoveBranchStep = new TypedOutputsStep({
