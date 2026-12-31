@@ -26,6 +26,7 @@
 import { ghRead } from "./gh.ts";
 import { duplicateIssueOf, type OpenIssueTitle } from "../../domain/work/filed-issue.ts";
 import { DEFECT_TAG } from "./tags.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 
 /**
  * The open issue whose title is this one, `0` for none, or `null` when the search
@@ -100,4 +101,17 @@ export function findOpenIssueWithDefect(repo: string, key: string): number | nul
       : [],
   );
   return matches.length === 0 ? 0 : Math.min(...matches);
+}
+
+/** What a search above answered, with an issue it found as a view the report onto it is written from. */
+function viewOfFound(repo: string, found: number | null): Fresh<NodeRef> | 0 | null {
+  return found === null || found === 0 ? found : { repo, number: String(found), fresh: true };
+}
+
+export function restandOpenIssueWithTitle(repo: string, title: string): Fresh<NodeRef> | 0 | null {
+  return viewOfFound(repo, findOpenIssueWithTitle(repo, title));
+}
+
+export function restandOpenIssueWithDefect(repo: string, key: string): Fresh<NodeRef> | 0 | null {
+  return viewOfFound(repo, findOpenIssueWithDefect(repo, key));
 }

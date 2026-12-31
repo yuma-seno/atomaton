@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
+import type { GateStanding } from "../../../domain/work/launch-gate.ts";
 import type { CiRun } from "../../../adapters/actions/ci-run.ts";
 import type { LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
 import { holdLaunchForCi, type HoldDeps } from "./hold-launch.ts";
@@ -6,6 +8,9 @@ import { holdLaunchForCi, type HoldDeps } from "./hold-launch.ts";
 const SHA = "abc1234";
 const WORKFLOW = "atomaton-check.yml";
 const TASKS = [{ issue: 11, agent: "engineer" }];
+
+const parentWith = (standing: GateStanding | undefined): Fresh<NodeRef & { standing: GateStanding | undefined }> =>
+  ({ repo: "o/r", number: "1", standing, fresh: true });
 
 const ciRun = (overrides: Partial<CiRun> = {}): CiRun => ({
   id: 1,
@@ -30,8 +35,8 @@ function deps(overrides: Partial<HoldDeps> & { runsAfterRecord?: CiRun[]; runs0?
       return listings++ === 0 ? (overrides.runs0 ?? []) : (overrides.runsAfterRecord ?? []);
     },
     workflow: WORKFLOW,
-    standing: () => undefined,
-    writeRecord: (record) => {
+    standing: () => parentWith(undefined),
+    writeRecord: (_view, record) => {
       calls.push("record");
       records.push(record);
     },
@@ -86,7 +91,7 @@ describe("holdLaunchForCi", () => {
 
   test("the same plan after a red carries its count", () => {
     const d = deps({
-      standing: () => ({
+      standing: () => parentWith({
         record: { id: "old", sha: "9999999", by: "atomaton", reds: 1, tasks: TASKS },
         recordedAt: undefined,
         done: { id: "old", outcome: "red", reds: 2 },

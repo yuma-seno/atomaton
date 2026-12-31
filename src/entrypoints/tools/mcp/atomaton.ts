@@ -21,8 +21,8 @@
 import { gh } from "../../../adapters/github/gh.ts";
 import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
-import { commentOn } from "../../../adapters/github/comments.ts";
-import { listComments } from "../../../adapters/github/thread.ts";
+import { commentFromView } from "../../../adapters/github/comments.ts";
+import { restandThread } from "../../../adapters/github/node-snapshot.ts";
 import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
 import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
 import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
@@ -95,10 +95,13 @@ function liveHoldDeps(repo: string, parent: number): HoldDeps {
     branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
     runs: () => listCiRuns(repo, workflow),
     workflow,
-    standing: () => gateStanding(gateEntries(listComments(repo, parent))),
-    writeRecord: (record) => {
+    standing: () => {
+      const thread = restandThread(repo, parent);
+      return { ...thread, standing: gateStanding(gateEntries(thread.comments)) };
+    },
+    writeRecord: (view, record) => {
       const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
-      if (!commentOn(repo, parent, recordBody(record, sentence))) {
+      if (!commentFromView(view, recordBody(record, sentence)).ok) {
         throw new Error(`could not write the launch record on #${parent}`);
       }
     },

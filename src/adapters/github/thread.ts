@@ -1139,7 +1139,7 @@ function holdHealed(
 }
 
 /*
- * The three reads a dispatch writes from, as views (see `fresh.ts`).
+ * Reads a write is decided from, as views (see `fresh.ts`).
  */
 
 function viewOf<T extends object>(repo: string, number: string | number, read: T): Fresh<NodeRef & T> {
@@ -1152,6 +1152,10 @@ export function restandDispatchMarker(...args: Parameters<typeof checkDispatchMa
 
 export function restandAskState(...args: Parameters<typeof isAskSuperseded>): Fresh<NodeRef & ReturnType<typeof isAskSuperseded>> {
   return viewOf(args[0], args[1], isAskSuperseded(...args));
+}
+
+export function restandLaunched(repo: string, number: string | number): Fresh<NodeRef & { readonly launched: boolean }> {
+  return viewOf(repo, number, { launched: wasLaunchedOn(repo, number) });
 }
 
 export function restandThreadRequest(repo: string, number: string | number): Fresh<NodeRef & ThreadRequestRead> {
