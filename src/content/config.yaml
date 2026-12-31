@@ -32,6 +32,8 @@ environment:
 checks:
   # Each entry is its own job: it picks its own runner, they run in parallel, and a
   # failure names itself. `commands` run in order, stopping at the first failure.
+  # Each element, multi-line ones included, runs whole in its own `bash -e`, so a
+  # variable or a `set` in one element is not there in the next.
   #
   # `wave` groups them: entries in the same wave run at the same time, and a wave
   # starts when the one before it has finished. Default 1, so a list that never

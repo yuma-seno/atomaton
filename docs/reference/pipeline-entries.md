@@ -21,7 +21,7 @@ The accepted keys are those in `entryKeys` of `.github/atomaton-runtime/config-d
 | Key | `checks.jobs` | `deploy.on_merge` | `deploy.on_tag` | `deploy.on_demand` | Default | Meaning |
 | --- | --- | --- | --- | --- | --- | --- |
 | `name` | yes | yes | yes | yes | none | Job name. Lowercase letters, digits and single hyphens (`cloud-names`). In `deploy.on_demand` it is also the target you run by name. |
-| `commands` | yes | yes | yes | yes | none | Shell commands, run in order; the first failure stops the entry. |
+| `commands` | yes | yes | yes | yes | none | Shell commands, run in order; the first failure stops the entry. See [`commands`](#commands). |
 | `runs_on` | yes | yes | yes | yes | `ubuntu-latest` | A runner label, or a list of labels one runner must have. One runner per entry; for several, write several entries. |
 | `secrets` | yes | yes | yes | yes | none | Repository secret names this entry receives. The secret must already exist in the repository. |
 | `wave` | yes | yes | yes | yes | `1` | Which batch the entry runs in. Whole number from 1 to 5, numbered without gaps. |
@@ -29,6 +29,10 @@ The accepted keys are those in `entryKeys` of `.github/atomaton-runtime/config-d
 | `extras` | yes | no | no | no | none | Names from `environment.extras` this entry's job installs, after `setup_commands`. See [config.md](config.md#environmentextras). |
 | `tags` | no | no | yes, required | no | none | Tags that release the entry: a literal tag, or a prefix and a `*` (`v*`). |
 | `branches` | no | yes | yes | no | the default branch | Branch patterns, literal or a prefix and a `*`. See below. |
+
+## `commands`
+
+In `checks.jobs` and in a `deploy` list, each element runs whole in its own `bash -e`. An element may span several lines (a YAML `|` block): variables, `set`, `if` and heredocs carry from line to line, and a failing line stops the entry. Nothing carries between elements: a variable or a `set` in one is not there in the next. A command reads an empty standard input. The log groups each element under its first line.
 
 ## `runs_on`
 
