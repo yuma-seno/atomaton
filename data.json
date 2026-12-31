@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T23:05:58.037Z",
+  "generatedAt": "2026-12-31T23:09:38.746Z",
   "fullReadAt": "2026-12-31T22:10:55.562Z",
-  "runNumber": "5045",
+  "runNumber": "5046",
   "truncated": [],
   "issues": [
     {
@@ -371,11 +371,13 @@
           "title": "悪意のある PR への守り：PR のコードを、書き込みトークンとモデルの鍵から切り離す (#2262)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2543",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-31T22:57:53Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T23:09:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
