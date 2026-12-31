@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:12:58.505Z",
+  "generatedAt": "2026-12-31T18:15:46.743Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
+  "runNumber": "5010",
   "truncated": [],
   "issues": [
     {
@@ -602,6 +603,7 @@
                     "login": "yuma-seno",
                     "at": "2026-12-31T09:17:36Z"
                   },
+                  "agent": "atomaton",
                   "parent": 2479,
                   "children": [
                     {
@@ -761,8 +763,29 @@
                     "done": 3,
                     "total": 3
                   },
-                  "updatedAt": "2026-12-31T18:12:52Z",
-                  "prs": []
+                  "updatedAt": "2026-12-31T18:15:14Z",
+                  "prs": [
+                    {
+                      "number": 2535,
+                      "title": "段 3-3b: 機械側のコメント・印・起動・クローズ・マージを、直前に読んだビューから書く (#2493)",
+                      "url": "https://github.com/yuma-seno/atomaton/pull/2535",
+                      "state": "OPEN",
+                      "turnState": "open",
+                      "draft": false,
+                      "checks": "NONE",
+                      "labels": [],
+                      "updatedAt": "2026-12-31T18:15:11Z",
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": null,
+                      "issues": [
+                        2493
+                      ]
+                    }
+                  ]
                 },
                 {
                   "number": 2494,
