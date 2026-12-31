@@ -154511,6 +154511,19 @@
       ]
     },
     {
+      "path": "sessions/issue-2519/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-252/atomaton.json",
       "agent": "atomaton",
       "messages": 402,
@@ -154808,8 +154821,8 @@
     {
       "path": "sessions/issue-2523/engineer.json",
       "agent": "engineer",
-      "messages": 69,
-      "calls": 30,
+      "messages": 81,
+      "calls": 33,
       "failed": 1,
       "refused": 1,
       "skills": [
@@ -154817,20 +154830,21 @@
         "testing",
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 3,
         "grep": 8,
         "read": 7,
-        "bash": 8,
+        "bash": 10,
         "commit_and_push": 2,
         "create_pr": 1,
-        "update_pr": 1
+        "update_pr": 1,
+        "request_close_issue": 1
       },
       "acts": {
         "edit": 3,
-        "other": 2,
-        "verify": 2,
+        "other": 3,
+        "verify": 3,
         "search": 1
       },
       "runs": [
@@ -154876,6 +154890,24 @@
             },
             "shell": {
               "bash": 7
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T15:22:45Z",
+          "ended": "2026-12-31T15:23:05Z",
+          "seconds": 20,
+          "ended_because": "completed",
+          "messages": 81,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "request_close_issue": 1
+            },
+            "shell": {
+              "bash": 2
             }
           },
           "loop_recoveries": 0
@@ -249761,6 +249793,109 @@
             }
           },
           "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2522/archive/engineer-10.json",
+      "agent": "engineer",
+      "messages": 106,
+      "calls": 48,
+      "failed": 0,
+      "refused": 1,
+      "skills": [
+        "conventions",
+        "invariant-shape",
+        "japanese",
+        "testing"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 4,
+        "bash": 40,
+        "fetch": 2,
+        "write": 1,
+        "read": 1
+      },
+      "acts": {
+        "other": 37,
+        "edit": 3
+      },
+      "runs": [
+        {
+          "started": "2026-12-31T10:49:59Z",
+          "ended": "2026-12-31T11:11:53Z",
+          "seconds": 1314,
+          "ended_because": "completed",
+          "messages": 79,
+          "compactions": 1,
+          "iterations": 43,
+          "server_calls": {
+            "files": {
+              "edit": 3,
+              "read": 8,
+              "write": 4
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_comments": 1,
+              "get_issue_family": 1
+            },
+            "shell": {
+              "bash": 36
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T11:49:32Z",
+          "ended": "2026-12-31T11:52:31Z",
+          "seconds": 179,
+          "ended_because": "completed",
+          "messages": 60,
+          "compactions": 1,
+          "iterations": 6,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-31T12:05:22Z",
+          "ended": "2026-12-31T12:50:13Z",
+          "seconds": 2691,
+          "ended_because": "failed",
+          "messages": 96,
+          "compactions": 6,
+          "iterations": 142,
+          "server_calls": {
+            "files": {
+              "read": 13,
+              "write": 3
+            },
+            "github": {
+              "get_check_runs": 1,
+              "list_workflow_runs": 1
+            },
+            "shell": {
+              "bash": 128
+            },
+            "web": {
+              "fetch": 3
+            }
+          },
+          "loop_recoveries": 0,
+          "inference_failure": {
+            "kind": "quota",
+            "type": "rate_limit"
+          }
         }
       ]
     },
