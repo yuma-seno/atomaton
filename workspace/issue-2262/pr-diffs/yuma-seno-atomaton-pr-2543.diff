@@ -690,10 +690,10 @@ index 5a83150f1f..2de79f57a2 100644
        /(could not resolve host|failed to connect|couldn't connect|connection (refused|timed out)|returned error: (429|5[0-9][0-9])|early EOF|RPC failed|hung up unexpectedly|GnuTLS|SSL_ERROR|HTTP\/2 stream)/i.test(
 diff --git a/src/adapters/github/git-network.test.ts b/src/adapters/github/git-network.test.ts
 new file mode 100644
-index 0000000000..83e2fe79b8
+index 0000000000..7fee6fa124
 --- /dev/null
 +++ b/src/adapters/github/git-network.test.ts
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,135 @@
 +/**
 + * The two gits of a run, against a work tree whose `.git` was tampered with: the one
 + * that works on the tree runs as the untrusted user with no token, and the one that
@@ -778,6 +778,24 @@ index 0000000000..83e2fe79b8
 +    });
 +  });
 +
++  // The private repository belongs to another user than the one fetching from it, which
++  // the fake `sudo` cannot make true, so git is told to assume it. Only a git whose
++  // `upload-pack` checks ownership can fail here: Ubuntu 24.04's 2.43.0 does, 2.53 does not.
++  test("fetches from a private repository that another user owns", () => {
++    withRepo((repo) => {
++      const config = join(repo.root, "gitconfig");
++      // What the runner's system config holds: the work tree, and nothing else.
++      writeFileSync(config, `[safe]\n\tdirectory = ${repo.work}\n`);
++      const fetched = call(repo, "git-network", "gitFetch", ["refs/heads/main"], {
++        GIT_CONFIG_GLOBAL: config,
++        // A runner image may mark every directory safe in the system config.
++        GIT_CONFIG_NOSYSTEM: "1",
++        GIT_TEST_ASSUME_DIFFERENT_OWNER: "1",
++      });
++      expect(fetched.code, fetched.stderr).toBe(0);
++    });
++  });
++
 +  test("lists this repository's refs, whatever the tree calls origin", () => {
 +    withRepo((repo) => {
 +      const tip = git(repo.seed, "rev-parse", "HEAD");
@@ -813,10 +831,10 @@ index 0000000000..83e2fe79b8
 +}
 diff --git a/src/adapters/github/git-network.ts b/src/adapters/github/git-network.ts
 new file mode 100644
-index 0000000000..2d5f08adaf
+index 0000000000..efbe4ae040
 --- /dev/null
 +++ b/src/adapters/github/git-network.ts
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,258 @@
 +/**
 + * git-network.ts — the git that talks to the remote, and so holds the token.
 + *
@@ -1019,9 +1037,13 @@ index 0000000000..2d5f08adaf
 +      ...specs.map((spec, i) => `+${spec.src}:refs/fetched/${i}`),
 +    ]));
 +    if (fetched.code !== 0) return fetched;
++    // The private repository belongs to another user than the one fetching, and some git
++    // versions' `upload-pack` refuses that. A `-c` on the fetch does not reach it: git
++    // drops it from the environment of the `upload-pack` it starts. git hands this value
++    // to a shell.
++    const safe = `safe.directory=${repo.dir}`.replaceAll("'", `'\\''`);
 +    return gitRun(
-+      "-c", `safe.directory=${repo.dir}`,
-+      "fetch", "--no-tags", "--update-shallow", ...flags, repo.dir,
++      "fetch", "--no-tags", "--update-shallow", `--upload-pack=git -c '${safe}' upload-pack`, ...flags, repo.dir,
 +      ...specs.map((spec, i) => {
 +        const dst = spec.dst ?? `refs/remotes/origin/${spec.src.replace(/^refs\/heads\//, "")}`;
 +        return `${spec.force || spec.dst === undefined ? "+" : ""}refs/fetched/${i}:${dst}`;
