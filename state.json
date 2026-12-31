@@ -23416,7 +23416,10 @@
       "parentReadAt": "2026-12-31T10:14:39.466Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T10:21:06Z"
+      },
       "number": 2508,
       "title": "checks の複数行のコマンドが、行ごとに別のシェルで実行される",
       "labels": [
