@@ -30,13 +30,13 @@ function login(overrides: { token?: FakeGhRule; user?: FakeGhRule } = {}): FakeG
 
 const run = (
   dir: string,
-  options: { rules?: FakeGhRule[]; args?: string[]; latest?: string; openPr?: number; closedPr?: number; target?: Tree } = {},
+  options: { rules?: FakeGhRule[]; args?: string[]; latest?: string; openPr?: number; closedPr?: number; target?: Tree; env?: Record<string, string> } = {},
 ) =>
   runWithFakeGh(join(process.cwd(), "src/entrypoints/local/update.ts"), options.args ?? [], {
     cwd: dir,
     rules: [...(options.rules ?? login()), ...rules(options.latest ?? "v0.2.0", options)],
     // The local entrance reads the login, never the update token.
-    env: { ATOMATON_UPDATE_TOKEN: "" },
+    env: { ATOMATON_UPDATE_TOKEN: "", ...options.env },
   });
 
 const git = (dir: string, args: string[]): string => gitIn(dir, args).trim();
@@ -174,6 +174,18 @@ describe("a run that goes through", () => {
     expect(git(dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("feature");
     expect(git(dir, ["rev-parse", "HEAD"])).toBe(before);
     expect(git(dir, ["status", "--porcelain"])).toBe("");
+  });
+
+  test("fetches with the person's own environment, so a key held by ssh-agent reaches origin", () => {
+    const { dir, bare } = onAFeatureBranch();
+    // Stands in for ssh: it connects only when it can reach the agent, and serves locally.
+    const ssh = join(dir, "..", "fake-ssh.sh");
+    writeFileSync(ssh, '[ -n "$SSH_AUTH_SOCK" ] || { echo "Permission denied (publickey)." >&2; exit 255; }\nfor last; do :; done\nexec sh -c "$last"\n');
+    gitIn(dir, ["config", "core.sshCommand", `sh ${ssh}`]);
+    gitIn(dir, ["remote", "set-url", "origin", `ssh://person.test${bare}`]);
+    const r = run(dir, { env: { SSH_AUTH_SOCK: "/agent.sock" } });
+    expect(r.stderr).not.toContain("could not fetch");
+    expect(r.status).toBe(0);
   });
 
   test("--to takes the release it names instead of the latest", () => {
