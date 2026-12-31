@@ -1,0 +1,600 @@
+/**
+ * branch-reads.ts — the questions everything here asks about branches, each asked
+ * in one place.
+ *
+ *   - does `origin` have branch X, and at which commit;
+ *   - which branch is this checkout on;
+ *   - what is this project's base branch.
+ *
+ * They were answered in five, four and three places respectively (#346), and the
+ * answers disagreed where it costs most: a failed `git ls-remote` was read as "the
+ * branch is not there" in `branch-placement.ts`, which then CREATED the parent
+ * branch at whatever commit this run happened to have checked out — so one
+ * transient network failure could stack every sibling of an issue on the wrong
+ * base. The same failure in `mcp/attachments.ts` was a refusal, and in `create_pr`
+ * a tool error. `adapters/aggregation.ts` already states the rule these lacked — "not
+ * finding the marker and not being able to look are different answers, and only one
+ * of them means go ahead" — and this module is that rule for refs.
+ *
+ * ## Why the readers say whether they know
+ *
+ * `known: false` is a read that did not happen; `known: true, present: false` is
+ * `origin` answering "no such branch". Only the second is a fact a creation or a
+ * refusal may be based on, so they are separate fields rather than one falsy value.
+ * What a caller DOES with the first is its own to decide — cut from the base,
+ * refuse a pull request's base, fail the tool, scan nothing — and each says so
+ * where it decides, because that is the only place the question can be answered.
+ *
+ * `gitRun` takes no working directory, so every reader here answers about the
+ * checkout the process is in. That is the only tree these callers mean.
+ */
+import { gitRun } from "./gh.ts";
+import { getBaseBranch } from "../runner/config.ts";
+
+function log(message: string): void {
+  console.error(`[atomaton-branch-reads] ${message}`);
+}
+
+/**
+ * Whether `name` is a branch that exists locally — `refs/heads/<name>` — rather
+ * than a name git merely printed.
+ *
+ * Asked rather than assumed, because every route to "the current branch" can hand
+ * back a string that looks like a branch and is not one: `git branch --points-at
+ * HEAD` prints its own pseudo-entry for a detached HEAD, and `BRANCH` is set by the
+ * runner from whatever `git rev-parse --abbrev-ref HEAD` said. `git show-ref
+ * --verify` is the check git itself uses for "is this a ref", so a name that is not
+ * one — including the pseudo-entry, whose parentheses are not valid in a refname —
+ * fails here rather than at the push.
+ */
+export function isLocalBranch(name: string): boolean {
+  if (!name || name === "HEAD" || name.startsWith("(")) return false;
+  return gitRun("show-ref", "--verify", "--quiet", `refs/heads/${name}`).code === 0;
+}
+
+/**
+ * The branch this checkout has, or `undefined` when it has none.
+ *
+ * The literal question, and the only place it is asked: `resolveBranch` in
+ * `branch-placement.ts` builds its fallbacks on this, and the callers that must not
+ * fall back (`sync_branch`, which acts on the branch actually checked out; publishing
+ * drafts, which refuses to write into the work this run is delivering) use it
+ * directly.
+ *
+ * A detached HEAD answers `HEAD`, which is not a branch — the pseudo-entry a
+ * `pr` run has, and the string that once reached `git push` as a refspec.
+ */
+export function checkedOutBranch(): string | undefined {
+  const { code, stdout } = gitRun("rev-parse", "--abbrev-ref", "HEAD");
+  const name = code === 0 ? stdout.trim() : "";
+  return isLocalBranch(name) ? name : undefined;
+}
+
+/**
+ * Whether `origin` has this branch, and its tip when it does.
+ *
+ * One `ls-remote` per call: the sha is what `create_pr` compares against local HEAD,
+ * so the read that answers "is it there" answers "where is it" in the same round
+ * trip rather than leaving callers to ask twice and get two answers.
+ */
+export type OriginBranchRead =
+  /** `origin` answered: the branch is there, at `sha`. */
+  | { readonly known: true; readonly present: true; readonly sha: string }
+  /** `origin` answered: it has no such branch. */
+  | { readonly known: true; readonly present: false }
+  /** `origin` could not be read, so whether it has the branch is unknown. */
+  | { readonly known: false; readonly why: string };
+
+/** The tip of branch `branch` on `origin`, or that it is not there, or that this is unknown. */
+export function readOriginBranch(branch: string): OriginBranchRead {
+  const { code, stdout, stderr } = gitRun("ls-remote", "--heads", "origin", `refs/heads/${branch}`);
+  if (code !== 0) {
+    const why = `could not read '${branch}' from origin: ${stderr || stdout || `git ls-remote exited ${code}`}`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+  // Matched on the full ref rather than taken from the first line: `ls-remote` takes
+  // a pattern, and a name that matched something else would otherwise answer with
+  // that ref's sha as though it were this branch's.
+  const wanted = `refs/heads/${branch}`;
+  for (const line of stdout.split("\n")) {
+    const [sha, ref] = line.trim().split(/\s+/);
+    if (ref === wanted && sha) return { known: true, present: true, sha };
+  }
+  return { known: true, present: false };
+}
+
+/**
+ * The branch `HEAD` points at on `origin`, out of `git ls-remote --symref origin HEAD`.
+ *
+ * `origin/HEAD` is not set in a run's checkout — measured, it is not a symbolic ref
+ * there — so the name has to be asked of the remote. Split from the call so the
+ * parsing can be tested against output measured from a real remote.
+ */
+export function defaultBranchFrom(lsRemoteSymref: string): string | undefined {
+  return /^ref:\s+refs\/heads\/([^\s]+)\s+HEAD$/m.exec(lsRemoteSymref)?.[1];
+}
+
+/** `origin`'s default branch, or the reason it could not be read. */
+export type DefaultBranchRead =
+  | { readonly known: true; readonly branch: string }
+  | { readonly known: false; readonly why: string };
+
+/**
+ * The default branch of `origin`.
+ *
+ * Asked of git and the remote rather than of GitHub's API: it is the branch a push
+ * to `origin` lands on by default, which is the fact both callers act on — publishing
+ * refuses to write there because it would bypass review, and a merge has to fetch
+ * from a concrete name. It also needs no repository argument and no `gh`
+ * credential, so a caller that already holds a checkout can ask.
+ */
+export function readRemoteDefaultBranch(): DefaultBranchRead {
+  const symref = gitRun("ls-remote", "--symref", "origin", "HEAD");
+  if (symref.code !== 0) {
+    const why = `could not read origin, so its default branch is unknown: ${symref.stderr || symref.stdout}`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+  const branch = defaultBranchFrom(symref.stdout);
+  if (!branch) {
+    const why = "origin named no default branch (its HEAD is not a symbolic ref)";
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+  return { known: true, branch };
+}
+
+/**
+ * The branch this project calls its base: `base_branch` from `config.yaml` when it
+ * is set, otherwise the remote's default branch.
+ *
+ * The relationship between the two, written once. `getBaseBranch()` answers `""`
+ * for "nobody configured one", deliberately — `gh pr create` reads that as "the
+ * default branch, whatever it is" and resolves it on its own. A caller that needs a
+ * NAME (to fetch from, to compare against) cannot pass `""` on, so this is where
+ * the empty answer is turned into the remote's default.
+ *
+ * Not every caller of the base wants the configuration: publishing drafts guards
+ * against the remote's default branch specifically, because that is the branch
+ * review protects, so it asks `readRemoteDefaultBranch` instead. A `base_branch` of
+ * `develop` does not make `main` safe to publish onto.
+ */
+export function baseBranch(): DefaultBranchRead {
+  const configured = getBaseBranch().trim();
+  if (configured) return { known: true, branch: configured };
+  return readRemoteDefaultBranch();
+}
+src/entrypoints/machinery/checkout-pr-branch.ts:3: * checkout-pr-branch.ts — name the branch a `pr` run is already on, and re-label the
+src/entrypoints/machinery/checkout-pr-branch.ts:34: * The name comes from `resolve-pr-branch.ts`, which has already put it through
+src/entrypoints/machinery/resolve-pr-branch.test.ts:23:describe("resolve-pr-branch.ts", () => {
+src/entrypoints/machinery/resolve-pr-branch.test.ts:74:      const r = runWithFakeGh(scriptPath("resolve-pr-branch.ts"), args, {
+src/entrypoints/machinery/resolve-pr-branch.ts:3: * resolve-pr-branch.ts — the head branch of the pull request a `pr` run is on.
+src/entrypoints/machinery/resolve-pr-branch.ts:37: *   resolve-pr-branch.ts --repo owner/name --number 12
+src/entrypoints/machinery/resolve-pr-branch.ts:42:import { describePrHeadRefusal } from "../../domain/work/pr-head-branch.ts";
+src/entrypoints/machinery/resolve-pr-branch.ts:43:import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+src/entrypoints/machinery/resolve-pr-branch.ts:73:    const resolved = resolvePrHeadBranch(repo, number);
+src/entrypoints/machinery/resolve-pr-branch.ts:74:    if (resolved.refusal) log(describePrHeadRefusal(number, resolved.refusal));
+src/entrypoints/machinery/dispatch-pr-validation.ts:46:import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
+src/entrypoints/machinery/dispatch-pr-validation.ts:48:import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+src/entrypoints/machinery/dispatch-pr-validation.ts:133:  const { branch, refusal } = resolvePrHeadBranch(repo, Number(number));
+src/entrypoints/machinery/dispatch-pr-validation.ts:143:    `::error::${describePrHeadRefusal(Number(number), refusal)}; nothing was dispatched for PR #${number}`,
+src/entrypoints/machinery/notify-pr-rejected.ts:92:import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+src/entrypoints/machinery/notify-pr-rejected.ts:170:      const head = resolvePrHeadBranch(repo, Number(prNumber));
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:12: * whole gate on a real repository live in `resolve-pr-branch.test.ts` and
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:27:    // tell a person either way, and `resolvePrHeadBranch` says which of the two it was.
+src/entrypoints/machinery/lib/pr-head-branch.ts:18: * `resolve-pr-branch.ts`, `dispatch-pr-validation.ts` and `notify-pr-rejected.ts` are
+src/entrypoints/machinery/lib/pr-head-branch.ts:23:import { readOriginBranch } from "../../../adapters/github/branch-reads.ts";
+src/entrypoints/machinery/lib/pr-head-branch.ts:25:import type { PrHeadRefusal } from "../../../domain/work/pr-head-branch.ts";
+src/entrypoints/machinery/lib/pr-head-branch.ts:47:/** The fields `resolvePrHeadBranch` asks of a pull request. */
+src/entrypoints/machinery/lib/pr-head-branch.ts:59: * `known: false` for that, and `resolvePrHeadBranch` turns it into the `unreadable`
+src/entrypoints/machinery/lib/pr-head-branch.ts:77: * exactly what the step `resolve-pr-branch.ts` replaces used to write; names carrying
+src/entrypoints/machinery/lib/pr-head-branch.ts:95:  refusal: PrHeadRefusal | null;
+src/entrypoints/machinery/lib/pr-head-branch.ts:107:export function resolvePrHeadBranch(repo: string, number: number): PrHeadResolution {
+src/entrypoints/machinery/lib/pr-head-branch.ts:123:  const onOrigin = readOriginBranch(head.branch);
+src/entrypoints/machinery/lib/handoff-validation.ts:170: * rather than in `resolvePrHeadBranch`'s own read because the branch is only needed on
+src/entrypoints/machinery/checkout-branch.test.ts:8: * `resolve-pr-branch.ts` answer WHICH branch, and these two check it out. They share the
+src/entrypoints/machinery/checkout-branch.test.ts:132:      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "main" });
+src/entrypoints/machinery/checkout-branch.test.ts:147:      const result = run("checkout-pr-branch.ts", fixture, {});
+src/entrypoints/machinery/checkout-branch.test.ts:161:      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "atomaton/issue-9" });
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:21:  readOriginBranch,
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:352:  const read = readOriginBranch(branch);
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:26:import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:322:  const remote = readOriginBranch(branch);
+src/domain/work/pr-head-branch.test.ts:2:import { describePrHeadRefusal, validationNotDispatchedNotice } from "./pr-head-branch.ts";
+src/domain/work/pr-head-branch.test.ts:14:    expect(describePrHeadRefusal(12, { kind: "fork" })).toContain("comes from a fork");
+src/domain/work/pr-head-branch.test.ts:49:    expect(describePrHeadRefusal(12, { kind: "not-a-branch-name", branch: "HEAD" })).toContain(
+src/domain/work/pr-head-branch.test.ts:66:    expect(describePrHeadRefusal(12, refusal)).not.toContain("is not a branch of this repository");
+src/domain/work/pr-head-branch.ts:11: * `resolve-pr-branch.ts` has decided this for a `pr` run's own checkout since #803. The
+src/domain/work/pr-head-branch.ts:34:export type PrHeadRefusal =
+src/domain/work/pr-head-branch.ts:62:export function describePrHeadRefusal(number: number, refusal: PrHeadRefusal): string {
+src/domain/work/pr-head-branch.ts:96:  refusal: PrHeadRefusal,
+src/domain/work/pr-head-branch.ts:99:    `${mentionPrefix(commenter)}Atomaton: the run you asked for on #${number} was not started — ${describePrHeadRefusal(number, refusal)}.`,
+src/domain/work/pr-head-branch.ts:106:function advice(number: number, refusal: PrHeadRefusal): string {
+src/workflows/runner/branch.ts:8:import { ref as resolvePrBranchRef } from "../../entrypoints/machinery/resolve-pr-branch.ts";
+src/workflows/atomaton-runner.wac.ts:33:import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr-branch.ts";
+src/workflows/atomaton-runner.wac.ts:295:    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+src/adapters/github/branch-reads.test.ts:108:/** `readOriginBranch` as the shim printed it, or the error it threw. */
+src/adapters/github/branch-reads.test.ts:110:  const body = `process.stdout.write(JSON.stringify(reads.readOriginBranch(${JSON.stringify(branch)})));`;
+src/adapters/github/branch-reads.test.ts:114:describe("readOriginBranch", () => {
+src/adapters/github/branch-placement.ts:20:import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
+src/adapters/github/branch-placement.ts:380:    const read = readOriginBranch(branch);
+src/adapters/github/branch-placement.ts:466:  const tip = readOriginBranch(base.branch);
+src/adapters/github/base-edit.ts:32:import { baseBranch, readOriginBranch } from "./branch-reads.ts";
+src/adapters/github/base-edit.ts:115:  const tip = readOriginBranch(base);
+tests/contract/generated-workflows.test.ts:558:    expect(scriptsOf(resolve), "the head branch is asked for, not read off git").toContain("resolve-pr-branch.ts");
+tests/contract/pr-checkout.test.ts:10: * That behaviour lives in `checkout-pr-branch.ts` now, and it is measured there against a
+tests/contract/pr-checkout.test.ts:33:  test("the step runs checkout-pr-branch.ts from the machinery", () => {
+tests/contract/pr-checkout.test.ts:35:    expect(checkout?.run ?? "").toContain(".github/atomaton-runtime/scripts/checkout-pr-branch.ts");
+tests/contract/pr-checkout.test.ts:45:    expect(checkout?.env?.BRANCH_NAME ?? "", "fed by resolve-pr-branch.ts").toContain("steps.pr-branch.outputs.branch");
+  name: "Check the runner image has the tools this run needs",
+  shell: "bash",
+  run: `missing=""
+for tool in ${REQUIRED_TOOLS.join(" ")}; do
+  command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+done
+if [ -n "$missing" ]; then
+  echo "::error::this runner image lacks:$missing. Put them in the image (a self-hosted runner's image is not set up by this workflow), then run again."
+  exit 1
+fi
+`,
+});
+
+const runJob = new NormalJob("run", {
+  "runs-on": runsOn("agent"),
+  "timeout-minutes": JOB_TIMEOUT_MINUTES,
+  concurrency: {
+    group: "atomaton-${{ inputs.type }}-${{ inputs.number }}",
+    "cancel-in-progress": false,
+  },
+  permissions: ATOMATON_WORKFLOW_PERMISSIONS,
+  // `ATOMATON_MACHINERY_ROOT` is deliberately NOT a job-level `env:` any more. It used
+  // to be, set to the relative `atomaton-machinery`, and the step that moves the
+  // machinery out of the work tree then wrote the absolute path to `$GITHUB_ENV`.
+  //
+  // That worked only if the env file wins over a job-level `env:` -- which it does,
+  // but a run where it did not would break every path in every step at once, and
+  // the failure would look like a bad release rather than a precedence question. So
+  // there is one source: the move step writes it, and the three steps before that
+  // one (validate, make the run directory, checkout) do not read it.
+}).addSteps([
+  // Before everything: a self-hosted image is the one machine nothing here installs
+  // onto, so a missing tool is named here, all of them at once, rather than as the
+  // first of several failures later in the run.
+  preflightToolsStep,
+  // Next, before the checkout: nothing should run at all on an input this job
+  // is going to splice into shell text.
+  validateInputsStep,
+  // Second, and before anything slow. This is the clock the agent's budget is
+  // measured against, so it has to start before the work it is measuring does.
+  deadlineStep,
+  // Before the checkout, because it has nothing to do with the checkout: this is a
+  // directory in the runner's temp space, and putting it first means no later
+  // reordering can leave a writer ahead of it.
+  //
+  // It has to be here rather than in the step that creates the tool user, which is
+  // where the ACL below is added. Three steps write into this directory before that
+  // user exists -- "Fetch GitHub events", "Restore agent session" and "Merge GitHub
+  // context" -- so creating it there would fail all three.
+  new TypedOutputsStep({
+    name: "Make a place for this run's own files",
+    shell: "bash",
+    run: `mkdir -p "${RUN_DIR}"
+echo "this run's files: ${RUN_DIR}"
+# Under the run directory because that is what the tool users may write: the agent's
+# MCP servers inherit this variable and append their \`gh\` counts to the same file.
+echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
+# Not under the run directory, for the same reason the other way round: what a tool user
+# could write there, a 304 would hand to a decision. Only this user's steps keep answers.
+${ghEtagStoreCommand()}
+`,
+  }),
+  new ActionsCheckoutV4({
+    name: "Checkout repository",
+    with: {
+      ref: "${{ inputs.type == 'pr' && format('refs/pull/{0}/head', inputs.number) || '' }}",
+    },
+  }),
+  machineryCheckout(),
+  // Straight out again, before any step reads it. `actions/checkout` cannot write
+  // outside `GITHUB_WORKSPACE`, so this is the only way for the machinery to end up
+  // somewhere `git status` does not see -- and `git status` seeing it was the whole
+  // problem. The step also exports the root, which every later step's
+  // `EXPORTED_MACHINERY` resolves against; see `actions/machinery-checkout.ts`.
+  machineryMovedStep(),
+  // Required for every subsequent step / the "Run agent" step itself
+  // (tools.yaml spawns the atoma MCP servers via `bun run ...`) --
+  // GitHub-hosted runners do not ship Bun preinstalled.
+  ...setupBunSteps(),
+  new TypedOutputsStep({
+    name: "Log the API quota (start of job)",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
+  }),
+  // The two branch steps sit after Bun and before everything that reads the
+  // working tree: they run Atomaton's own scripts, and a later checkout would swap
+  // the files under steps that already inspected them.
+  //
+  // No branch is created here. Most runs never commit -- reporting a CI failure,
+  // confirming a merge, closing an issue -- and creating one for those left a
+  // branch behind per run. `commit_and_push` names one when a run turns out to
+  // need it.
+  //
+  // Deciding by what a run does rather than by which agent it is: agents are the
+  // adopter's to rename, edit and add to, so nothing may key off an agent's name.
+  resolveIssueBranchStep,
+  new TypedOutputsStep({
+    name: "Check out the branch this run starts from",
+    if: "inputs.type == 'issue'",
+    shell: "bash",
+    // `base` is read by `resolve-issue-branch.ts` through the typed reader, so this
+    // step names no config path: it checks out the branch the run starts from, and
+    // the branch it would start from instead came from the same step that resolved
+    // whether there was one to resume.
+    env: {
+      BRANCH_NAME: resolveIssueBranchStep.outputs.branch,
+      STACK_BRANCH: resolveIssueBranchStep.outputs.stack,
+      BASE_BRANCH: resolveIssueBranchStep.outputs.base,
+    },
+    // Resuming sets BRANCH; starting from the base deliberately does not. BRANCH
+    // is what `create_pr` reads as the head branch, and naming the base there
+    // would open a pull request from the base onto itself. With it unset, the
+    // branch `commit_and_push` creates is read back from HEAD.
+    // The checkout itself is `checkout-issue-branch.ts`, which is where the choice
+    // between the two values above, and whether `BRANCH` is published, is written down
+    // and can be tested.
+    run: scriptCommand(EXPORTED_MACHINERY, checkoutIssueBranchRef),
+  }),
+  // ── The branch a `pr` run pushes to ─────────────────────────────────────────
+  //
+  // A pull request run checks `refs/pull/N/head` out, and that is not a branch:
+  // git leaves the run detached, so there was nothing for `commit_and_push` to
+  // push to and it built a refspec out of git's own description of that state --
+  //
+  //     fatal: invalid refspec '(HEAD detached at pull/802/head)'
+  //
+  // This is the path `atomaton-validate-pr.yml` dispatches when CI fails, so the
+  // one agent whose job is to push a fix onto a red pull request was the one that
+  // could not. Twice: #247, and the run that filed #803.
+  //
+  // What a person does by hand, done here: name the branch the pull request is
+  // already from, and re-label the commit the run is on with it. Best-effort in
+  // both halves -- no branch resolved, or a fetch that fails, leaves the run
+  // detached rather than stopping it before the agent has said anything, and the
+  // tool that needs a branch then refuses with a message naming what is missing.
+  resolvePrBranchStep,
+  new TypedOutputsStep({
+    name: "Check out the pull request's head branch",
+    if: "inputs.type == 'pr'",
+    shell: "bash",
+    // No credential here: this step runs git only, over the credential
+    // `actions/checkout` already persisted into the local git config. The `gh`
+    // read that names the branch is the step above.
+    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
+    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+    // which carries why the tip fetched there — and not `HEAD` — is the re-label target
+    // (#301).
+    run: scriptCommand(EXPORTED_MACHINERY, checkoutPrBranchRef),
+  }),
+  // ── The Atoma CLI moved here, to be before the environment setup ────────────
+  //
+  // Both steps used to sit well below, after environment setup. They are here now
+  // because the credential check below needs the binary, and the check has to run
+  // BEFORE environment setup: that setup -- `bun install` and whatever else a
+  // project declared -- is the cost a run spends before it finds out its provider
+  // has no credential.
+  //
+  // What the move costs: on `atoma_version: source` the CLI is built with `cargo`,
+  // and an adopter whose `environment.setup_commands` installs Rust would now be
+  // building before that install. GitHub's own images carry a toolchain, which is
+  // what `source` has always rested on.
+  checkoutAtomaSourceStep,
+  ...installAtomaCli,
+  // Before the setup, and before anything a run's provider would be needed by.
+  // The one thing this costs when it is wrong is a dispatch, and the one it costs
+  // when it is absent is a whole runner: see the module comment.
+  providerCredentialCheckStep(EXPORTED_MACHINERY),
+  // Claim, label and dashboard come before the heavy installs below. None of these
+  // scripts needs `bun install`, the MCP packages or `setup_commands` (they are
+  // bundled and import only `node:` modules), and the label is what a person
+  // watches for: putting it behind the installs made it late by their whole cost.
+  notifyStep,
+  fetchEventsStep,
+  restoreSessionStep,
+  // Before the step that creates the tool user, and that is fine: the ACL pass
+  // there is `-R`, so it reaches what this already unpacked. Putting it after would
+  // work too -- what would NOT work is a `-d`-only ACL, which never touches a file
+  // that already exists. See the comment beside those setfacl lines.
+  restoreWorkspaceStep,
+  buildContextStep,
+  claimTurnStep,
+  readCalleesStep,
+  injectCalleesStep,
+  injectDispatcherStep,
+  new TypedOutputsStep({
+    // Added BEFORE the agent actually runs (not after) so it's visible to a
+    // human for the entire duration of the run, not just flickered on/off
+    // afterwards. Applies to both issues and PRs: GitHub treats every PR as an
+    // issue, and the label write goes through the issues endpoints for exactly
+    // that reason (`lib/turn-labels.ts`, #1154). Gated on the same condition as
+    // "Run agent" so the label isn't
+    // added for no-op runs that will be skipped entirely (`hasTurn` is false
+    // only when there is nothing new AND the run is neither a reload nor one
+    // the machinery dispatched with an ask: #1038 made `hasTurn` open for
+    // `inputs.ask != ''`, which covers nearly every machinery dispatch).
+    name: "Add atomaton/in-progress label (the turn is with a run)",
+    // `always()`, with the answer in the script: it moves the labels for a run that
+    // names a claim and moves nothing for one that does not (#1122 group 3). The claim
+    // step's output is the run's identity here, not the label move's trigger — a run that
+    // took no turn has no turn to label, and that is what an empty `ASK` says.
+    if: "always()",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      NUMBER: "${{ inputs.number }}",
+      ASK: claimTurnStep.outputs.ask,
+    },
+    // One call moves both labels, because they are complements: the
+    // waiting-for-person label comes off (the person's turn ended) and the
+    // in-progress guard goes on (#223).
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "taking", number: "\${NUMBER}", ask: "\${ASK}" })}
+`,
+  }),
+  // The start-of-run half of the dashboard (#1307): the turn is claimed, so the
+  // tree is about to change, and the page shows it before the agent does anything.
+  // Gated like "Run agent" - a no-op run (nothing to do, nothing claimed) has no
+  // start to show, and the end-of-run step covers the only state it moves.
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run start)",
+    if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
+  }),
+  // Everything from here to the tool user is the heavy setup the agent needs but the
+  // claim and the label do not: it runs after them.
+  //
+  // MCP サーバーパッケージのキャッシュ + グローバルインストール
+  // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化
+  new CacheAction({
+    name: "Cache MCP server package downloads",
+    with: {
+      path: "~/.npm",
+      key:
+        "mcp-npm-${{ hashFiles('" +
+        MACHINERY_DIR +
+        "/" +
+        TOOL_PACKAGES_FILE +
+        "', '" +
+        MACHINERY_DIR +
+        "/" +
+        CONFIG_FILE_PATH +
+        "') }}",
+      "restore-keys": "mcp-npm-",
+    },
+  }),
+  new TypedOutputsStep({
+    name: "Install MCP server packages",
+    shell: "bash",
+    run: `# Two lists: what the shipped servers need, and what a project declared
+# for a server of its own in \`tools.packages\`. Installed as one set, because a
+# runner does not care which half asked.
+MCP_PKGS_FILE="${MACHINERY}/${TOOL_PACKAGES_FILE}"
+PROJECT_CONFIG="${MACHINERY}/${CONFIG_FILE_PATH}"
+if [ ! -f "$MCP_PKGS_FILE" ]; then
+  echo "::error::$MCP_PKGS_FILE is missing. The shipped tool servers cannot be installed."
+  exit 1
+fi
+
+# Merged here rather than in a script, so the jq below reads one shape.
+MERGED_PKGS="${RUN_DIR}/packages.json"
+${scriptCommandWithArgs(EXPORTED_MACHINERY, mergeToolPackagesRef, {
+  shipped: "$MCP_PKGS_FILE",
+  config: "$PROJECT_CONFIG",
+  out: "$MERGED_PKGS",
+})}
+MCP_PKGS_FILE="$MERGED_PKGS"
+
+# Executables a tool server is started by name, installed globally.
+NPM_PKGS=$(jq -r '.npm[]? // empty' "$MCP_PKGS_FILE" 2>/dev/null || true)
+if [ -n "$NPM_PKGS" ]; then
+  echo "Installing npm MCP packages: $NPM_PKGS"
+  for pkg in $NPM_PKGS; do
+    npm install -g "$pkg"
+  done
+fi
+
+# The Claude Code CLI and its ACP adapter (\`claude-agent-acp\`), which atoma's
+# \`claude-code\` provider runs since v0.11.0. Not in \`packages.json\`: that npm list
+# is the executables a tool server is started BY, and atoma runs these itself. A
+# run's own shell is not a route to them -- \`shell-guard\` refuses \`claude\` and
+# \`claude-agent-acp\`.
+#
+# Unconditional, and here rather than in a project's \`environment.setup_commands\`:
+# every agent run may pick a CLI provider, and a provider's binary is the
+# machinery's to install.
+npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp
+
+# The Antigravity CLI (\`agy\`), which atoma's antigravity provider runs
+# (\`agy acp --stdio\`), from Google's own installer for the same reason and with
+# the same refusal in \`shell-guard\`.
+#
+# Installed into a directory this step owns and then placed by \`sudo install\`,
+# rather than piped straight into a root shell: the installer is fetched from the
+# network, and what a run needs from it is one binary at the path atoma looks for.
+# Its own default, \`~/.local/bin\`, is the runner user's home -- neither where
+# atoma looks nor readable by the user the agent runs as.
+curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir "\${RUNNER_TEMP}/antigravity-bin"
+sudo install -m 0755 "\${RUNNER_TEMP}/antigravity-bin/agy" /usr/local/bin/agy
+
+# The Codex ACP adapter (\`codex-acp\`), which atoma's \`codex\` provider spawns
+# since v0.11.0 (\`CODEX_API_KEY\`). Distributed directly on npm alongside the two
+# adapters above, and refused in \`shell-guard\` like them; adopters with a custom
+# binary can still override \`ATOMA_CODEX_ACP_BIN\` or \`ATOMA_CODEX_BIN\`.
+npm install -g @agentclientprotocol/codex-acp
+
+# Put the global bin directory on PATH so those names resolve. Outside the block
+# above because the shipped npm list is empty and this install is not.
+NPM_BIN=$(npm prefix -g)/bin
+echo "$NPM_BIN" >> "$GITHUB_PATH"
+echo "Added npm global bin to PATH: $NPM_BIN"
+
+# Packages a bundled script imports rather than spawns.
+#
+# The npm list above installs executables globally, which is right for a server
+# started by name. This list is for libraries a tool server imports; they are
+# excluded from the bundle because they reach native code a JavaScript bundler
+# cannot carry, so they have to be resolvable at run time.
+#
+# Installed NEXT TO THE MACHINERY, not in the work tree. Module resolution walks
+# up from the importing file looking for \`node_modules\`, and the servers now live
+# in \`$RUNNER_TEMP/atomaton-machinery\` -- so the walk goes to \`$RUNNER_TEMP\` and stops
+# at the root, never reaching the workspace. This was measured, not reasoned about:
+# moving the machinery out killed the search server with
+#
+#   Failed to initialize MCP server 'search': MCP server closed connection
+#   error: Unexpected while resolving package 'onnxruntime-common'
+#
+# and atoma treats a server that will not initialise as fatal, so one missing
+# library took the whole run down.
+#
+# Separate from the project's own \`node_modules\` is the better arrangement anyway.
+# A project whose \`environment.setup_commands\` install a conflicting version of one
+# of these would otherwise break a tool server, and nothing would connect the two.
+BUN_PKGS=$(jq -r '.bun[]? // empty' "$MCP_PKGS_FILE" 2>/dev/null || true)
+if [ -n "$BUN_PKGS" ]; then
+  echo "Installing bun MCP libraries: $BUN_PKGS"
+  # A manifest of its own, so \`bun add\` has somewhere to work and does not read a
+  # project's. \`--no-save\` still applies; this only gives it a directory to own.
+  if [ ! -f "\${RUNNER_TEMP}/package.json" ]; then
+    echo '{"name":"atomaton-mcp-libraries","private":true}' > "\${RUNNER_TEMP}/package.json"
+  fi
+  (cd "\${RUNNER_TEMP}" && bun add --no-save $BUN_PKGS)
+  echo "MCP libraries installed at \${RUNNER_TEMP}/node_modules, beside the machinery"
+fi
+
+# Python packages, for a tool server that ships as one.
+PIP_PKGS=$(jq -r '.pip[]? // empty' "$MCP_PKGS_FILE" 2>/dev/null || true)
+if [ -n "$PIP_PKGS" ]; then
+  echo "Installing pip MCP packages: $PIP_PKGS"
+  for pkg in $PIP_PKGS; do
+    pip install "$pkg"
+  done
+fi
+`,
+  }),
+  // ── The reranker's weights, kept between runs ──────────────────────────────
+  //
+  // The search server starts loading its reranker the moment it starts, and does
+  // not wait for it: a search that arrives during the load awaits the same
+  // promise, so it costs whatever is left of it. In the run that measured
+  // this there were 47 seconds between the server connecting and the first search,
+  // which absorbed most of a 63.9s load.
+  //
+  // What it did not absorb is bandwidth. The cache lived under `$RUNNER_TEMP`,
+  // which a job does not keep, so **544MB was downloaded on every run** whether or
+  // not anything searched. This keeps it. What remains is the ONNX session

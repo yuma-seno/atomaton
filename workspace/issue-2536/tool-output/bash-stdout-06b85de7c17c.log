@@ -1,0 +1,148 @@
+249-
+250-/** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
+251:export function gh(...args: string[]): RunResult {
+252-  return runGh(args);
+253-}
+254-
+255-/**
+256- * The REST path that starts a `workflow_dispatch` without saying `workflow run`.
+257- *
+258- * `gh api repos/{owner}/{repo}/actions/workflows/<file>/dispatches` is the documented
+259- * way to do what `gh workflow run` does, and it is the shape a scan for the two words
+260- * misses. Matched with its trailing boundary so a READ of the same workflows — `...
+261- * /actions/workflows/<file>/runs`, which `merge-signals.ts` and
+262- * `validate-pull-request.ts` both make — is not caught by it.
+263- */
+264-const REST_DISPATCH = /(?:^|\/)actions\/workflows\/[^/]+\/dispatches(?:[?#]|$)/;
+265-
+--
+437- * its call changes nothing.
+438- */
+439:export function ghRead(...args: string[]): RunResult {
+440-  refuseWriteInRead(args);
+441-  return retryRead(args, () => gh(...args));
+442-}
+443-
+444-/**
+445- * Three attempts, widening, because the point is to outlast a blip rather than to
+446- * sit out an outage: a run holds a runner while it sleeps.
+447- */
+448:const READ_RETRY_DELAY_MS: readonly number[] = [2_000, 6_000];
+449-
+450-/**
+451- * The retry every read shares, whoever it is read as.
+452- *
+453- * One body rather than a second loop beside this one, because the two reads differ
+454- * only in the environment of the child: the delays, `looksTransient` and the warning
+455- * line are the same statement about the same failure, and a copy would let the
+456- * token-bearing read drift into being a slightly different read.
+457- *
+458- * `argv` is passed rather than the built result so the warning names what was asked
+459- * even on the first attempt, and `attempt` is a thunk so a retry re-runs exactly the
+460- * call that failed.
+461- */
+462-function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult {
+463-  let result = attempt();
+464:  for (const delay of READ_RETRY_DELAY_MS) {
+465-    if (result.code === 0 || !looksTransient(result)) return result;
+466-    console.error(
+467-      `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
+468-    );
+469-    pause(delay);
+470-    result = attempt();
+471-  }
+472-  return result;
+473-}
+474-
+475-/**
+476- * Run a READ as `token`, retrying the way `ghRead` does.
+477- *
+478- * The update lane's reads are reads. `ghAs` is one attempt because it is used for
+--
+637-
+638-/** Run a `git` command. */
+639:export function gitRun(...args: string[]): RunResult {
+640-  return run(["git", ...args]);
+641-}
+642-
+643-/** What a caller of `gitRunWith` may add to one invocation. */
+644-export interface GitRunOptions {
+645-  /** Variables added to the inherited environment, for this one process. */
+646-  env: Record<string, string>;
+647-  /** Text for the command's stdin, for the commands that take one (`hash-object --stdin`). */
+648-  stdin?: string;
+649-}
+650-
+651-/**
+652- * Run one `git` command with variables added to its environment.
+653- *
+--
+669- * will eventually restate one of them wrongly.
+670- */
+671:export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult {
+672-  const proc = Bun.spawnSync({
+673-    cmd: ["git", ...args],
+674-    stdout: "pipe",
+675-    stderr: "pipe",
+676-    ...(options.stdin !== undefined ? { stdin: Buffer.from(options.stdin) } : {}),
+677-    env: { ...process.env, ...options.env },
+678-  });
+679-  return {
+680-    code: proc.exitCode ?? 1,
+681-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
+682-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
+683-  };
+684-}
+685-
+--
+858- * validation).
+859- */
+860:export const DISPATCH_RETRY_DELAY_MS: readonly number[] = [1_000, 2_000];
+861-
+862-/** What `dispatchWorkflowRetrying` has to say: whether a run was started, and when not, why and how often. */
+863-export type DispatchRetry =
+864-  | { readonly started: true }
+865-  | {
+866-      readonly started: false;
+867-      /** What `gh` printed on the last refusal, exactly as GitHub returned it. */
+868-      readonly cause: string;
+869-      readonly attempts: number;
+870-      readonly rejection: DispatchRejection;
+871-    };
+872-
+873-/**
+874- * Start a workflow, retrying the refusals a second call can clear.
+875- *
+876- * The refusal is classified from the text `gh` printed (`classifyDispatchRejection`): a rate
+877: * limit, a 5xx or a transport failure is tried again within `DISPATCH_RETRY_DELAY_MS`, and a
+878- * `403`, a `404`, a `422`, a bad token or anything unrecognised is not, because those are the
+879- * same on the next call. Every refusal is logged with GitHub's own words by the attempt
+880- * itself, so the text a person reads in the log is the text GitHub sent.
+881- *
+882- * A rejected call started nothing, and the one shape that could — GitHub refusing the
+883- * RESPONSE after accepting the dispatch — is the caller's to catch downstream.
+884- *
+885- * `onRefused` is called once per refused attempt, so a caller that keeps a record of
+886- * attempts (`dispatchRunner`'s ops log) writes it without owning the loop.
+887- */
+888-export function dispatchWorkflowRetrying(
+889-  context: string,
+890-  workflow: DispatchableWorkflow,
+891-  args: string[],
+--
+896-): DispatchRetry {
+897-  const log = options.log ?? ((message: string) => console.error(message));
+898:  const attempts = DISPATCH_RETRY_DELAY_MS.length + 1;
+899-  for (let attempt = 1; ; attempt++) {
+900-    const call = dispatchWorkflowAttempt(context, workflow, args, options.log);
+901-    if (call.ok) return { started: true };
+902-    const rejection = classifyDispatchRejection(call.error);
+903-    options.onRefused?.({ attempt, rejection, error: call.error });
+904:    const delay = DISPATCH_RETRY_DELAY_MS[attempt - 1];
+905-    if (rejection === "permanent" || delay === undefined) {
+906-      return { started: false, cause: call.error, attempts: attempt, rejection };
+907-    }
+908-    log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
+909-    pause(delay);
+910-  }
+911-}

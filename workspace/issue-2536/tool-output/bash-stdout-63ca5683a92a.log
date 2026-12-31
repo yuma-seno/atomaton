@@ -1,0 +1,42 @@
+report-pre-claim-failure.test.ts
+report-pre-claim-failure.ts
+entrypoints/machinery/post-result-comment.ts:492:  const isPullRequest = values.type === "pr";
+entrypoints/machinery/close-with-remove-branch.ts:82:  if (values.type === "pr") refuse({ kind: "pull-request" }, false);
+entrypoints/machinery/patrol-turns.ts:466:  type: "issue" | "pr";
+entrypoints/machinery/patrol-turns.ts:498:  const what = args.type === "pr" ? "pull request" : "issue";
+entrypoints/machinery/patrol-turns.ts:550:  type: "issue" | "pr";
+entrypoints/machinery/patrol-turns.ts:898:      type: "pr",
+entrypoints/machinery/patrol-turns.ts:924:    type: "pr",
+entrypoints/machinery/patrol-turns.ts:1224:  const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
+entrypoints/machinery/patrol-turns.ts:1256:  if (type === "pr") {
+entrypoints/machinery/patrol-turns.ts:1408:  type: "issue" | "pr";
+entrypoints/machinery/resume-subtree.ts:50:  if (node.kind === "pr") return { read: true, waits: false };
+entrypoints/machinery/resume-subtree.ts:51:  if (nodes.some((child) => child.kind === "pr" && child.parent === node.number && child.state === "open")) {
+entrypoints/machinery/lib/stop-close.ts:111:      (node) => !seen.has(node.number) && !(node.kind === "pr" && node.state === "done"),
+entrypoints/machinery/lib/stop-close.ts:155:    for (const node of [...open.filter((n) => n.kind === "pr"), ...open.filter((n) => n.kind === "issue")]) {
+entrypoints/machinery/lib/stop-close.ts:157:      const close = node.kind === "pr"
+entrypoints/machinery/lib/post-result/run-facts.ts:121:      target: { known: true, kind: "pr", state: state === "open" ? "open" : mergedAt ? "done" : "abandoned" },
+entrypoints/machinery/lib/thaw-events.ts:46:  if (node.kind === "pr") return;
+entrypoints/machinery/lib/thaw-events.ts:76:        if (node.kind === "pr") rejudgePullRequest(repo, node.number, bases);
+entrypoints/machinery/lib/thaw-events.ts:82:      if (node.kind === "pr" && closing.merged) deleteBranchOfMergedPullRequest(repo, node.number);
+entrypoints/machinery/lib/handoff-validation.ts:116:  if (signals.kind !== "pr") {
+entrypoints/machinery/lib/handoff-validation.ts:198:  if (kind !== "pr") return;
+entrypoints/machinery/fetch-events.ts:137:  sessionType: "issue" | "pr";
+entrypoints/machinery/fetch-events.ts:461:  type: "issue" | "pr",
+entrypoints/machinery/fetch-events.ts:494:      return { events, sessionType: "pr", sessionNumber: number, complete: unread.length === 0 };
+entrypoints/machinery/fetch-events.ts:501:    sessionType: prResult.parentIssue ? "issue" : "pr",
+entrypoints/machinery/decide-turn-ending.ts:148:  const isPullRequest = values.type === "pr";
+entrypoints/machinery/claim-turn.ts:155:  /** The node's kind, `"issue"` or `"pr"` — the marker's visible line says which. */
+entrypoints/machinery/claim-turn.ts:330:  if (type !== "pr") return undefined;
+entrypoints/machinery/claim-turn.ts:360:  const noun = type === "pr" ? "pull request" : "issue";
+entrypoints/tools/hooks/archive-before-compaction.ts:70:  const type = process.env.TYPE === "pr" ? "pr" : "issue";
+entrypoints/tools/lib/return-to-parent.ts:77:  if (state.kind === "pr") return `#${needs} is a pull request. \`needs\` is the issue that has to be done first.`;
+entrypoints/tools/mcp/lib/github/merge.ts:130:  logDispatch("pr", "", { number: num, elsewhere: true });
+entrypoints/tools/mcp/lib/github/pr-write.ts:519:    logDispatch("pr", reviewer, { number: num, elsewhere: true });
+entrypoints/tools/mcp/lib/github/wait.ts:26:  if (state.kind === "pr") return `#${awaited} is a pull request. \`issue\` is the issue to wait for.`;
+adapters/runner/run-node.ts:33:  return raw === "issue" || raw === "pr" ? raw : undefined;
+adapters/runner/run-node.ts:37:  return nodeType() === "pr";
+adapters/actions/dispatch.ts:85:  type: "issue" | "pr";
+adapters/actions/dispatch.ts:597:  if (state.known && state.kind === "pr" && (blocker === undefined || blocker.node === Number(d.number))) {
+adapters/actions/dispatch.ts:822:        ? `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`
+adapters/actions/dispatch-targets.ts:987:    type: "pr",

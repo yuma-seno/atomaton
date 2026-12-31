@@ -1,0 +1,140 @@
+import { describe, expect, test } from "bun:test";
+import { parentChain, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { AGENT_TAG, ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { recoveryLines } from "../../domain/work/comment-command.ts";
+
+/**
+ * The settlement a run leaves when it stops before it claims the turn (#791, #847).
+ *
+ * Four facts are the whole of it, and any one missing puts the node back where it was:
+ * the record has to land (a dead run whose thread says nothing is what the issue is
+ * about); it has to name the ask and the run, because both are compared and neither can
+ * be read out of prose; it must NOT be written in the turn's vocabulary, because no turn
+ * was taken; and it must not be written at all where the thread says a run took or kept
+ * the ask — a claimed handover is a completed one.
+ */
+describe("report-pre-claim-failure.ts", () => {
+  const args = ["--number", "9", "--agent", "engineer", "--run-id", "4359"];
+  const url = "https://example.test/actions/runs/4359";
+  const env = { GITHUB_REPOSITORY: "acme/widgets" };
+
+  /**
+   * The rule that answers the thread read — before every other, because a listing's path
+   * carries "comment" too. `ids` names the comment ids where the test's question is about
+   * an ask's place on the thread (a request placed after another is an id, not a time).
+   */
+  const thread = (bodies: string[], code = 0, ids?: number[]) => ({
+    match: ["comments"],
+    stdout: JSON.stringify(
+      bodies.map((body, index) => ({ id: ids?.[index] ?? 100 + index, body, user: { type: "Bot" } })),
+    ),
+    code,
+  });
+  /** The node's state, as the canonical read's closure question asks it. */
+  const nodeState = (state: "open" | "closed") => ({
+    match: ["api", "issues/9"],
+    stdout: JSON.stringify({ state, labels: [] }),
+  });
+  const post = (code = 0) => ({ match: ["issue", "comment"], code });
+  /** The machinery's own marker: the request a dispatch put down for the successor run. */
+  const marker = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.";
+
+  /** The body of the comment this script posted, or "" when it posted none. */
+  function postedBody(r: ReturnType<typeof runWithFakeGh>): string {
+    const call = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment");
+    return call === undefined ? "" : (call[call.indexOf("--body") + 1] ?? "");
+  }
+
+  test("settles the handover with a record of its own, naming the ask and the run", () => {
+    const r = runWithFakeGh(
+      scriptPath("report-pre-claim-failure.ts"),
+      [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
+      { rules: [thread([]), post()], env },
+    );
+    expect(r.status).toBe(0);
+    const body = postedBody(r);
+    expect(HANDOVER_TAG.readProse(body)).toEqual({ state: "wrapped-up", ask: 55, run: 4359 });
+    // Not the turn's ending: no run took the turn this would have ended.
+    expect(ENDED_TAG.readProse(body)).toBeUndefined();
+    // Not a result comment either — tagging it as one would file it with the runs that
+    // reported.
+    expect(AGENT_TAG.readProse(body)).toBeUndefined();
+    // Addressed to a person, so the next run carries it rather than acting on it.
+    expect(LLM_CONTEXT_TAG.read(body)).toBe("exclude");
+    expect(body).toContain("@yuma-seno");
+    expect(body).toContain("no further run is coming for it");
+    // The log is where the failing step is named — the notice cannot name it.
+    expect(body).toContain(url);
+    for (const line of recoveryLines("engineer")) {
+      expect(body).toContain(line);
+    }
+  });
+
+  /**
+   * #1861: a run that stopped before it claimed has done nothing yet, so the patrol's
+   * restart of its request is safe, and a record would settle the ask the patrol is to
+   * restart. While the patrol will restart it, nothing is written and nobody is mentioned;
+   * a cancelled job is a stop the patrol leaves alone, so that one is still told.
+   */
+  describe("the patrol restarts the request", () => {
+    const withMarker = { rules: [thread([marker], 0, [55]), post()], env };
+
+    test("writes no record and no mention", () => {
+      const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--notify", "yuma-seno"], withMarker);
+      expect(r.status).toBe(0);
+      expect(postedBody(r)).toBe("");
+      expect(r.stdout).toContain("the patrol restarts it");
+    });
+
+    test("a cancelled job keeps the record and the mention", () => {
+      const r = runWithFakeGh(
+        scriptPath("report-pre-claim-failure.ts"),
+        [...args, "--ask", "55", "--notify", "yuma-seno", "--cancelled", "true"],
+        withMarker,
+      );
+      expect(r.status).toBe(0);
+      expect(HANDOVER_TAG.readProse(postedBody(r))).toEqual({ state: "wrapped-up", ask: 55, run: 4359 });
+      expect(postedBody(r)).toContain("@yuma-seno");
+    });
+  });
+
+  /**
+   * The parent context: a node whose parent is parked on the work under it. The run
+   * that just died is the one that would have carried this node to the close that park
+   * waits for, and no other thread says the parent is waiting (#621).
+   */
+  test("names the parent that is parked on the node", () => {
+    const r = runWithFakeGh(
+      scriptPath("report-pre-claim-failure.ts"),
+      [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
+      {
+        rules: [
+          // The parent's thread first: its path contains the state read's path, and both
+          // contain the word the generic thread rule below matches.
+          {
+            match: ["api", "repos/acme/widgets/issues/3/comments"],
+            stdout: JSON.stringify([
+              { id: 900, body: "<!-- atomaton:ended=waiting answers=41 run=9 -->", user: { type: "Bot" } },
+            ]),
+          },
+          { match: ["api", "repos/acme/widgets/issues/3"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+          ...parentChain(9, 3),
+          thread([]),
+          post(),
+        ],
+        env,
+      },
+    );
+    expect(r.status).toBe(0);
+    const body = postedBody(r);
+    expect(body).toContain("Parent #3");
+    expect(body).toContain("parked on the work under it");
+  });
+
+  test("a parent that is not parked is not named — the notice keeps its words", () => {
+    const r = runWithFakeGh(
+      scriptPath("report-pre-claim-failure.ts"),
+      [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
+      {
+        rules: [
+          {

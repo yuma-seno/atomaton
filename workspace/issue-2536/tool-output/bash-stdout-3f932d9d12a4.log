@@ -1,0 +1,75 @@
+src/entrypoints/machinery/checkout-pr-branch.ts:3: * checkout-pr-branch.ts — name the branch a `pr` run is already on, and re-label the
+src/entrypoints/machinery/checkout-pr-branch.ts:34: * The name comes from `resolve-pr-branch.ts`, which has already put it through
+src/entrypoints/machinery/resolve-pr-branch.test.ts:23:describe("resolve-pr-branch.ts", () => {
+src/entrypoints/machinery/resolve-pr-branch.test.ts:74:      const r = runWithFakeGh(scriptPath("resolve-pr-branch.ts"), args, {
+src/entrypoints/machinery/resolve-pr-branch.ts:3: * resolve-pr-branch.ts — the head branch of the pull request a `pr` run is on.
+src/entrypoints/machinery/resolve-pr-branch.ts:37: *   resolve-pr-branch.ts --repo owner/name --number 12
+src/entrypoints/machinery/resolve-pr-branch.ts:42:import { describePrHeadRefusal } from "../../domain/work/pr-head-branch.ts";
+src/entrypoints/machinery/resolve-pr-branch.ts:43:import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+src/entrypoints/machinery/resolve-pr-branch.ts:47:export interface ResolvePrBranchArgs {
+src/entrypoints/machinery/resolve-pr-branch.ts:52:export const ref = defineScript<ResolvePrBranchArgs>(import.meta.url);
+src/entrypoints/machinery/resolve-pr-branch.ts:73:    const resolved = resolvePrHeadBranch(repo, number);
+src/entrypoints/machinery/resolve-pr-branch.ts:74:    if (resolved.refusal) log(describePrHeadRefusal(number, resolved.refusal));
+src/entrypoints/machinery/dispatch-pr-validation.ts:46:import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
+src/entrypoints/machinery/dispatch-pr-validation.ts:48:import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+src/entrypoints/machinery/dispatch-pr-validation.ts:133:  const { branch, refusal } = resolvePrHeadBranch(repo, Number(number));
+src/entrypoints/machinery/dispatch-pr-validation.ts:143:    `::error::${describePrHeadRefusal(Number(number), refusal)}; nothing was dispatched for PR #${number}`,
+src/entrypoints/machinery/notify-pr-rejected.ts:92:import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+src/entrypoints/machinery/notify-pr-rejected.ts:170:      const head = resolvePrHeadBranch(repo, Number(prNumber));
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:12: * whole gate on a real repository live in `resolve-pr-branch.test.ts` and
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:27:    // tell a person either way, and `resolvePrHeadBranch` says which of the two it was.
+src/entrypoints/machinery/lib/pr-head-branch.ts:18: * `resolve-pr-branch.ts`, `dispatch-pr-validation.ts` and `notify-pr-rejected.ts` are
+src/entrypoints/machinery/lib/pr-head-branch.ts:23:import { readOriginBranch } from "../../../adapters/github/branch-reads.ts";
+src/entrypoints/machinery/lib/pr-head-branch.ts:25:import type { PrHeadRefusal } from "../../../domain/work/pr-head-branch.ts";
+src/entrypoints/machinery/lib/pr-head-branch.ts:47:/** The fields `resolvePrHeadBranch` asks of a pull request. */
+src/entrypoints/machinery/lib/pr-head-branch.ts:59: * `known: false` for that, and `resolvePrHeadBranch` turns it into the `unreadable`
+src/entrypoints/machinery/lib/pr-head-branch.ts:77: * exactly what the step `resolve-pr-branch.ts` replaces used to write; names carrying
+src/entrypoints/machinery/lib/pr-head-branch.ts:95:  refusal: PrHeadRefusal | null;
+src/entrypoints/machinery/lib/pr-head-branch.ts:107:export function resolvePrHeadBranch(repo: string, number: number): PrHeadResolution {
+src/entrypoints/machinery/lib/pr-head-branch.ts:123:  const onOrigin = readOriginBranch(head.branch);
+src/entrypoints/machinery/lib/handoff-validation.ts:170: * rather than in `resolvePrHeadBranch`'s own read because the branch is only needed on
+src/entrypoints/machinery/checkout-branch.test.ts:8: * `resolve-pr-branch.ts` answer WHICH branch, and these two check it out. They share the
+src/entrypoints/machinery/checkout-branch.test.ts:132:      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "main" });
+src/entrypoints/machinery/checkout-branch.test.ts:147:      const result = run("checkout-pr-branch.ts", fixture, {});
+src/entrypoints/machinery/checkout-branch.test.ts:161:      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "atomaton/issue-9" });
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:21:  readOriginBranch,
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:352:  const read = readOriginBranch(branch);
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:26:import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:322:  const remote = readOriginBranch(branch);
+src/workflows/runner/branch.ts:8:import { ref as resolvePrBranchRef } from "../../entrypoints/machinery/resolve-pr-branch.ts";
+src/workflows/runner/branch.ts:58:export const resolvePrBranchStep = new TypedOutputsStep(
+src/workflows/runner/branch.ts:65:    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, resolvePrBranchRef, {
+src/workflows/runner/loop.ts:18:import { resolvePrBranchStep } from "./branch.ts";
+src/workflows/runner/loop.ts:317:    BRANCH: resolvePrBranchStep.outputs.branch,
+src/workflows/atomaton-runner.wac.ts:33:import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr-branch.ts";
+src/workflows/atomaton-runner.wac.ts:37:import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
+src/workflows/atomaton-runner.wac.ts:286:  resolvePrBranchStep,
+src/workflows/atomaton-runner.wac.ts:294:    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
+src/workflows/atomaton-runner.wac.ts:295:    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+src/adapters/github/branch-reads.test.ts:108:/** `readOriginBranch` as the shim printed it, or the error it threw. */
+src/adapters/github/branch-reads.test.ts:110:  const body = `process.stdout.write(JSON.stringify(reads.readOriginBranch(${JSON.stringify(branch)})));`;
+src/adapters/github/branch-reads.test.ts:114:describe("readOriginBranch", () => {
+src/adapters/github/branch-placement.ts:20:import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
+src/adapters/github/branch-placement.ts:380:    const read = readOriginBranch(branch);
+src/adapters/github/branch-placement.ts:466:  const tip = readOriginBranch(base.branch);
+src/adapters/github/base-edit.ts:32:import { baseBranch, readOriginBranch } from "./branch-reads.ts";
+src/adapters/github/base-edit.ts:115:  const tip = readOriginBranch(base);
+tests/contract/generated-workflows.test.ts:558:    expect(scriptsOf(resolve), "the head branch is asked for, not read off git").toContain("resolve-pr-branch.ts");
+tests/contract/pr-checkout.test.ts:10: * That behaviour lives in `checkout-pr-branch.ts` now, and it is measured there against a
+tests/contract/pr-checkout.test.ts:33:  test("the step runs checkout-pr-branch.ts from the machinery", () => {
+tests/contract/pr-checkout.test.ts:35:    expect(checkout?.run ?? "").toContain(".github/atomaton-runtime/scripts/checkout-pr-branch.ts");
+tests/contract/pr-checkout.test.ts:45:    expect(checkout?.env?.BRANCH_NAME ?? "", "fed by resolve-pr-branch.ts").toContain("steps.pr-branch.outputs.branch");
+tests/test-timings.json:89:    "src/entrypoints/machinery/resolve-pr-branch.test.ts": 564,
+CONTRIBUTING.md
+README.md
+assets
+bun.lock
+docs
+examples
+node_modules
+package.json
+src
+tests
+tsconfig.json
+types
+wac.config.ts

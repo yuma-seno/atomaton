@@ -1,0 +1,98 @@
+(pass) report-pre-claim-failure.ts > settles the handover with a record of its own, naming the ask and the run [77.64ms]
+error: expect(received).toContain(expected)
+Expected to contain: "`could not fetch @topic`"
+Received: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=55 run=4359 -->\n@yuma-seno this run stopped before it took the turn — no further run is coming for it.\n\nNo agent ran for it, so it decided nothing and nothing of its own was committed or\nmerged. Its log names what stopped it:\nhttps://example.test/actions/runs/4359\n\n- Continue: comment `/engineer` and put what to do next on the following lines.\n- Start clean: comment `/engineer recover`, which archives this session and rebuilds\n  it from the issue."
+(fail) report-pre-claim-failure.ts > repeats the reason a setup step recorded, as code so it mentions nobody [76.99ms]
+(pass) report-pre-claim-failure.ts > the patrol restarts the request > writes no record and no mention [68.51ms]
+(pass) report-pre-claim-failure.ts > the patrol restarts the request > a cancelled job keeps the record and the mention [84.23ms]
+(pass) report-pre-claim-failure.ts > names the parent that is parked on the node [100.57ms]
+(pass) report-pre-claim-failure.ts > a parent that is not parked is not named — the notice keeps its words [101.46ms]
+(pass) report-pre-claim-failure.ts > the thread is read before anything is posted [91.45ms]
+(pass) report-pre-claim-failure.ts > a run with no ask records that it had none [82.18ms]
+(pass) report-pre-claim-failure.ts > an ask another run already claimed is not settled [48.26ms]
+(pass) report-pre-claim-failure.ts > a successor request after the ask is a run still coming, so nothing is declared dead [48.40ms]
+(pass) report-pre-claim-failure.ts > a closed node is not told that a person's turn has come [46.97ms]
+(pass) report-pre-claim-failure.ts > a run that already settled its handover does not settle it again [48.08ms]
+(pass) report-pre-claim-failure.ts > a thread that cannot be read writes nothing, and says so in the log [45.54ms]
+(pass) report-pre-claim-failure.ts > resolves the person to mention when none was passed at all [89.40ms]
+(pass) report-pre-claim-failure.ts > turns red when the comment does not land — the log is the only record left [73.69ms]
+(pass) resolve-pr-branch.ts > names the pull request's head branch when this repository has it [79.66ms]
+111 |   test("a head branch of HEAD is refused rather than passed on", () => {
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) resolve-pr-branch.ts > a head branch of HEAD is refused rather than passed on [57.00ms]
+(pass) resolve-pr-branch.ts > a fork's head branch is refused, even when a branch of that name exists here [55.22ms]
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) resolve-pr-branch.ts > a head branch this repository does not have is refused [67.43ms]
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) resolve-pr-branch.ts > an unreadable origin is not reported as a branch this repository lacks [32.23ms]
+177 |   test("a failed read fails the run", () => {
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) resolve-pr-branch.ts > a failed read fails the run [25.02ms]
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) resolve-pr-branch.ts > output that is not the JSON asked for is no branch either [24.85ms]
+197 |   test("missing arguments fail the run", () => {
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) resolve-pr-branch.ts > missing arguments fail the run [15.15ms]
+error: expect(received).toContain(expected)
+Expected to contain: "the pull request is closed"
+Received: "[atomaton-pr-branch] pull request #9's head branch 'atomaton/issue-9' is not a branch of this repository\n[atomaton-pr-branch] no head branch to check out; staying on the detached checkout\n[gh-calls] total=1 pr view=1\n"
+(fail) resolve-pr-branch.ts > a merged pull request whose branch is gone goes on detached, and says why [57.76ms]
+217 |   test("an origin read that fails transiently twice is retried", () => {
+error: expect(received).toBe(expected)
+Expected: "atomaton/issue-9"
+Received: ""
+(fail) resolve-pr-branch.ts > an origin read that fails transiently twice is retried [71.38ms]
+(pass) the branch a `pr` run pushes to > re-labels the tip this step fetched, not the commit the job started on (#301) [70.80ms]
+(pass) the branch a `pr` run pushes to > with no branch resolved it stays detached and says so [61.53ms]
+160 |   test("a branch that cannot be fetched fails the step and records why", () => {
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) the branch a `pr` run pushes to > a branch that cannot be fetched fails the step and records why [60.96ms]
+error: expect(received).toBe(expected)
+Expected: 1
+Received: 0
+(fail) the branch a `pr` run pushes to > a branch that cannot be checked out fails the step [64.30ms]
+error: expect(received).toBe(expected)
+Expected: "main"
+Received: undefined
+(fail) the branch a `pr` run pushes to > a fetch that fails transiently twice is retried [66.28ms]
+(pass) the branch an `issue` run starts from > a resumed branch is checked out and published [76.73ms]
+(pass) the branch an `issue` run starts from > the base branch is checked out without being published as BRANCH [68.03ms]
+(pass) the branch an `issue` run starts from > a stacked start is detached on the parent's tip and publishes no BRANCH [78.26ms]
+(pass) the branch an `issue` run starts from > a sub-issue starts on a parent branch that conflicts with main, and origin is left alone [116.25ms]
+(pass) the branch an `issue` run starts from > a resume wins over the base, so a run never re-starts on the base [77.89ms]
+(pass) the branch an `issue` run starts from > with neither, the run stays where it is and nothing is published [60.82ms]
+(pass) the branch an `issue` run starts from > a resolved branch that origin does not have fails the step [61.39ms]
+error: expect(received).toBe(expected)
+Expected: 0
+Received: 1
+(fail) the branch an `issue` run starts from > a fetch that fails transiently is retried [78.03ms]
+13 tests failed:
+(fail) report-pre-claim-failure.ts > repeats the reason a setup step recorded, as code so it mentions nobody [76.99ms]
+(fail) resolve-pr-branch.ts > a head branch of HEAD is refused rather than passed on [57.00ms]
+(fail) resolve-pr-branch.ts > a head branch this repository does not have is refused [67.43ms]
+(fail) resolve-pr-branch.ts > an unreadable origin is not reported as a branch this repository lacks [32.23ms]
+(fail) resolve-pr-branch.ts > a failed read fails the run [25.02ms]
+(fail) resolve-pr-branch.ts > output that is not the JSON asked for is no branch either [24.85ms]
+(fail) resolve-pr-branch.ts > missing arguments fail the run [15.15ms]
+(fail) resolve-pr-branch.ts > a merged pull request whose branch is gone goes on detached, and says why [57.76ms]
+(fail) resolve-pr-branch.ts > an origin read that fails transiently twice is retried [71.38ms]
+(fail) the branch a `pr` run pushes to > a branch that cannot be fetched fails the step and records why [60.96ms]
+(fail) the branch a `pr` run pushes to > a branch that cannot be checked out fails the step [64.30ms]
+(fail) the branch a `pr` run pushes to > a fetch that fails transiently twice is retried [66.28ms]
+(fail) the branch an `issue` run starts from > a fetch that fails transiently is retried [78.03ms]
+ 25 pass
+ 13 fail

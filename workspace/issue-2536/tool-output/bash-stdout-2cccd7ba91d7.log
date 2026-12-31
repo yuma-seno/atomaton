@@ -1,0 +1,170 @@
+  const outcome = state.known ? "refused-closed" : "refused-unreadable";
+  const what = state.known ? "not open" : "state not readable";
+  const log = d.log ?? ((message: string) => console.error(message));
+  // A start the machinery began says nothing on the thread: nobody is waiting for it, and
+  // a notice about a parent or a stop is noise a person did not ask for. A hand-off's
+  // ending rides in the notice, so one that names an ending still posts (#194). What
+  // stays is the log and the take-down below, which keeps the patrol from re-asking.
+  // A directive dispatch wrote the request itself, and an unread target is probably open:
+  // left as written it reads as a run still coming, and nobody is told how to start one.
+  // Rewritten in place, as `refuseBusyTarget` does.
+  if (!state.known && d.directive !== undefined && d.markerCommentId !== undefined) {
+    const notice = dispatchRefusedNotice({
+      agent: d.agent,
+      number: Number(d.number),
+      context: d.context,
+      state,
+      notify: d.notify ?? "",
+    });
+    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)})`);
+    return outcome;
+  }
+  if (!commandedByPerson && d.refusalEnding === undefined) {
+    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
+    closeAskOf(d, {
+      kind: "never-run",
+      reason: state.known
+        ? "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run."
+        : "The state of the issue could not be read, so this command was not run. Ask again to run it.",
+    });
+    return outcome;
+  }
+  // A pull request that is closed gets no comment at all (#1688): a merged one cannot
+  // be resumed, so the notice gives a person nothing to do, and an unmerged one was
+  // already announced on the parent issue by `atomaton-pr-closed`. A comment landing on
+  // a PR after it closed reads as the agent acting on its own. The ending that would
+  // have ridden in the same comment goes with it; the request's take-down below stays.
+  if (state.known && state.kind === "pr" && (blocker === undefined || blocker.node === Number(d.number))) {
+    log(`${d.context}: refused to dispatch onto #${d.number} (pull request, not open); no notice posted`);
+  } else {
+    const body = [
+/**
+ * step-output.ts — the one place a machinery script writes `$GITHUB_OUTPUT`.
+ *
+ * A script's answer reaches the next workflow step through `$GITHUB_OUTPUT`, and every
+ * script here was reading the variable and calling `appendFileSync` itself. The copies
+ * had already begun to differ: two planning scripts also wrote the line to stdout so a
+ * person could run them outside a workflow, and the rest wrote nothing when the
+ * variable was unset.
+ *
+ * So what differs between the callers is an argument, and the writing is here. The
+ * pre-check a script may do before any of this — refusing to start when there is
+ * nowhere to write the answer — stays in that script, because the message and the exit
+ * code are its own; `stepOutputPath` is the one call it needs for it.
+ *
+ * The bytes are the contract with the workflow: one `name=value` line per output, in
+ * the order given.
+ *
+ * `writeGitHubEnv` is the same idea for the other file a step writes: `$GITHUB_ENV`
+ * carries a value to the LATER STEPS of the job, where `$GITHUB_OUTPUT` carries it to the
+ * next step as an expression.
+ */
+import { appendFileSync } from "node:fs";
+
+/** A value `name=value` carries as it stands. */
+export type StepOutputValue = string | number | boolean;
+
+/**
+ * A value that has to travel in the heredoc form: `name<<DELIM`, the value, `DELIM`.
+ *
+ * For an answer that can contain any string at all — `summarize-run`'s report — so the
+ * delimiter is drawn fresh rather than fixed, and a report carrying a
+ * delimiter-looking line cannot close the block early.
+ */
+export interface MultilineOutput {
+  readonly multiline: string;
+}
+
+export interface StepOutputOptions {
+  /**
+   * Write the lines to stdout when `$GITHUB_OUTPUT` is unset, rather than dropping
+   * them.
+   *
+   * For a planning script, which a person runs by hand as well as from a workflow: the
+   * value is then the answer to the question they asked, and printing it is the only
+   * way they see it.
+   */
+  readonly stdout?: boolean;
+}
+
+/** The file `$GITHUB_OUTPUT` names, or undefined outside a workflow. */
+export function stepOutputPath(): string | undefined {
+  return process.env.GITHUB_OUTPUT;
+}
+
+/**
+ * Append the outputs, in the order given, as this step's outputs.
+ *
+ * Nothing is written when `$GITHUB_OUTPUT` is unset unless `stdout` says so: a script
+ * run outside a workflow has no step to hand anything to.
+ */
+export function writeStepOutput(
+  outputs: Readonly<Record<string, StepOutputValue | MultilineOutput>>,
+  options: StepOutputOptions = {},
+): void {
+  let text = "";
+  for (const [name, value] of Object.entries(outputs)) {
+    text += typeof value === "object" ? block(name, value.multiline) : `${name}=${value}\n`;
+  }
+  const path = stepOutputPath();
+  if (path) appendFileSync(path, text);
+  else if (options.stdout) process.stdout.write(text);
+}
+
+/** `name<<DELIM`, the value, `DELIM` — the form GitHub reads back whole. */
+function block(name: string, value: string): string {
+  const delimiter = Array.from(crypto.getRandomValues(new Uint8Array(15)))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  // A value already ending in a newline would otherwise put a blank line before the
+  // delimiter; GitHub strips the newline it is given and keeps the rest.
+  const body = value === "" || value.endsWith("\n") ? value : `${value}\n`;
+  return `${name}<<${delimiter}\n${body}${delimiter}\n`;
+}
+
+/**
+ * Append variables to `$GITHUB_ENV`, in the order given.
+ *
+ * Nothing is written outside a workflow, exactly as for the outputs: a script a person
+ * runs by hand has no later step to hand anything to, and a missing variable read there
+ * as `undefined` would otherwise be a crash in the middle of a working script.
+ */
+export function writeGitHubEnv(variables: Readonly<Record<string, string>>): void {
+  const path = process.env.GITHUB_ENV;
+  if (!path) return;
+  appendFileSync(path, Object.entries(variables).map(([name, value]) => `${name}=${value}\n`).join(""));
+}
+./entrypoints/machinery/checkout-pr-branch.ts:53:  const fetched = gitRun("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+./entrypoints/machinery/write-issue-tree-dashboard.ts:631:    const listed = inRepo("ls-remote", "--exit-code", "origin", DASHBOARD_BRANCH);
+./entrypoints/machinery/checkout-issue-branch.ts:53:  const fetched = gitRun("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+./entrypoints/machinery/lib/atomaton-data.ts:78:  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+./entrypoints/machinery/lib/atomaton-data.ts:88:  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+./entrypoints/machinery/lib/atomaton-data.ts:131:  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+./entrypoints/machinery/lib/atomaton-data.ts:141:  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+./entrypoints/machinery/lib/atomaton-data.ts:184:  const fetched = gitRun("fetch", "origin", branch, "--depth=1");
+./entrypoints/machinery/lib/atomaton-data.ts:319:    return () => gitRun("fetch", "origin", DATA_REFSPEC);
+./entrypoints/machinery/lib/atomaton-data.ts:322:    const fetched = gitRun("fetch", "--depth=1", "--filter=blob:none", "origin", DATA_REFSPEC);
+./entrypoints/machinery/lib/atomaton-data.ts:350:  const exists = () => gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 0;
+./entrypoints/machinery/lib/atomaton-data.ts:443:  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 2) return { kind: "absent" };
+./entrypoints/machinery/lib/atomaton-data.ts:532:  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) return undefined;
+./entrypoints/machinery/lib/atomaton-data.ts:534:  gitRun("fetch", "origin", DATA_BRANCH);
+./entrypoints/machinery/lib/atomaton-data.ts:612:  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return { restored: false };
+./entrypoints/machinery/lib/atomaton-data.ts:765:  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
+./entrypoints/machinery/lib/atomaton-data.ts:773:  gitRun("fetch", "origin", DATA_BRANCH);
+./entrypoints/machinery/lib/rescue.ts:308:  const out = must(run(["ls-remote", remote, ...refs]), "git ls-remote");
+./entrypoints/machinery/lib/rescue.ts:488:  const listed = at("ls-remote", "--exit-code", "origin", ref);
+./entrypoints/machinery/write-metrics-report.ts:429:  if (gitRun("fetch", "origin", BRANCH).code !== 0) {
+./entrypoints/machinery/prune-atomaton-data.ts:160:  if (gitRun("fetch", "origin", BRANCH).code !== 0) {
+./entrypoints/tools/mcp/lib/attachments/publish-draft.ts:746:      const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${branch}`);
+./entrypoints/tools/mcp/lib/github/family.ts:22:  const fetched = gitRun("fetch", "--depth=1", "origin", `+refs/heads/${DASHBOARD_BRANCH}:${tracking}`);
+./entrypoints/tools/mcp/lib/github/git.ts:558:  const fetch = gitRun("fetch", "origin", `refs/heads/${branch}:${remoteRef}`);
+./entrypoints/tools/mcp/lib/github/git.ts:682:  const fetch = gitRun("fetch", "--unshallow", "origin", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
+./entrypoints/tools/mcp/lib/github/git.ts:734:  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${parent}:${remoteRef}`));
+./entrypoints/tools/mcp/lib/github/git.ts:777:  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`));
+./entrypoints/local/update.ts:80:  const fetched = gitRun("fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
+./adapters/github/branch-placement.ts:242:    const fetched = gitRun("fetch", "origin", `refs/heads/${plan.name}:refs/remotes/origin/${plan.name}`);
+./adapters/github/branch-placement.ts:283:  const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
+./adapters/github/branch-reads.ts:90:  const { code, stdout, stderr } = gitRun("ls-remote", "--heads", "origin", `refs/heads/${branch}`);
+./adapters/github/branch-reads.ts:133:  const symref = gitRun("ls-remote", "--symref", "origin", "HEAD");
+./adapters/github/base-edit.ts:124:  const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`);
