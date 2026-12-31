@@ -19,7 +19,14 @@ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
 import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
-import { branchForCommit, resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
+import {
+  awaitsBranch,
+  branchForCommit,
+  checkedOutWorkBranch,
+  commitsNotOnOrigin,
+  resolveBranch,
+  stackedPrBase,
+} from "../../../../../adapters/github/branch-placement.ts";
 import { baseBranch, checkedOutBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
@@ -426,12 +433,23 @@ function timed<T>(stage: string, run: () => T): T {
   }
 }
 
+function worktreeIsClean(): boolean {
+  const status = gitRun("status", "--porcelain");
+  if (status.code) mcpFail(status.stderr || status.stdout);
+  return status.stdout.trim() === "";
+}
+
 export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
   const message = a.message;
   // Before anything is written. A commit message is the other place GitHub acts on a
   // closing keyword, and the harder of the two to notice afterwards: it is not in the
   // pull request's diff, and nobody opens the commit list to check.
   refuseClosingKeywords(message, "commit message");
+  // A branch with no commit of its own would stay on origin and keep the issue from
+  // being closed (#2523), so none is made for a call that has nothing to publish.
+  if (awaitsBranch() && worktreeIsClean() && commitsNotOnOrigin().length === 0) {
+    return JSON.stringify({ ok: true, committed: false, pushed: false });
+  }
   // Before the commit, so a failure to name a branch does not leave a commit
   // stranded on the base branch.
   const branch = branchForCommit(REPO);
@@ -707,6 +725,29 @@ export function mergeBaseIntoBranch(): string {
   }
 }
 
+/** `merge_base_into_branch` for a run with no branch: the parent's tip, detached. */
+function moveToParentTip(parent: string): string {
+  if (commitsNotOnOrigin().length > 0) {
+    mcpFail("This run has commits that are on no branch of origin yet. Call commit_and_push first.");
+  }
+  const remoteRef = `refs/remotes/origin/${parent}`;
+  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${parent}:${remoteRef}`));
+  if (fetch.code) mcpFail(`Cannot fetch base branch '${parent}': ${fetch.stderr || fetch.stdout}`);
+  const moved = gitRun("checkout", "--detach", remoteRef);
+  if (moved.code) mcpFail(`Cannot check out '${parent}': ${moved.stderr || moved.stdout}`);
+  const head = gitRun("rev-parse", "HEAD");
+  if (head.code) mcpFail(`Cannot resolve HEAD: ${head.stderr || head.stdout}`);
+  const baseSha = head.stdout.trim();
+  logOp("merge_base_into_branch", { base: parent, status: "up_to_date", base_sha: baseSha });
+  return JSON.stringify({
+    status: "up_to_date",
+    branch: null,
+    base: parent,
+    base_sha: baseSha,
+    note: "This run has no branch yet, so none was made or pushed. The worktree is at the base branch's tip.",
+  });
+}
+
 function mergeBaseIntoBranchOrThrow(): string {
   if (unfinishedMerge()) {
     mcpFail(
@@ -721,11 +762,13 @@ function mergeBaseIntoBranchOrThrow(): string {
   }
 
   // A sub-issue run may have no branch of its own yet: detached on its parent's tip, or on
-  // the base branch when the parent's branch was made after the run began. `resolveBranch`
-  // answers nothing for the first and the base branch for the second, which would merge the
-  // parent's work into the base and push it. `branchForCommit` keeps an issue branch that is
-  // already checked out, and otherwise cuts this issue's from the parent's.
-  const branch = stackedPrBase(REPO) ? branchForCommit(REPO) : resolveBranch();
+  // the base branch when the parent's branch was made after the run began. Merging there
+  // would push the parent's work into the base, and making a branch to merge into leaves
+  // one with no commit of its own (#2523).
+  const parent = stackedPrBase(REPO);
+  const own = parent ? checkedOutWorkBranch() : undefined;
+  if (parent && !own) return moveToParentTip(parent);
+  const branch = own ?? resolveBranch();
   const base = baseBranchForMerge();
   if (base === branch) {
     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);

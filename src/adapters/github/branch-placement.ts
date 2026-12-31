@@ -52,7 +52,7 @@ function noBranchMessage(): string {
   const state = "This run is on a detached checkout with no local branch, so there is no branch to push";
   return runIssueNumber() === undefined
     ? `${state}: commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.`
-    : `${state} yet. Call commit_and_push first: it creates and pushes this issue's branch, even with nothing to commit.`;
+    : `${state} yet. Call commit_and_push first: it creates and pushes this issue's branch once there is a change to publish.`;
 }
 
 /**
@@ -501,26 +501,42 @@ function baseTipOnOrigin(): BaseTipRead {
 function createStackedBranch(name: string, from: string): void {
   const worktree = gitRun("status", "--porcelain");
   mustSucceed(worktree, `read the worktree before creating branch '${name}'`);
+  const dirty = worktree.stdout.trim() !== "";
+  const local = commitsNotOnOrigin();
+  const start = gitRun("rev-parse", "HEAD");
+  mustSucceed(start, `read HEAD before creating branch '${name}'`);
 
-  if (!worktree.stdout.trim()) {
-    // Nothing of this run's to carry: the switch is the whole job.
-    const created = gitRun("checkout", "-b", name, `origin/${from}`);
-    mustSucceed(created, `create branch '${name}'`);
-    return;
+  if (dirty) {
+    const staged = gitRun("add", "-A");
+    mustSucceed(staged, `stage this run's work before creating branch '${name}'`);
+    const stashed = gitRun("stash", "push", "--message", `atomaton: this run's work, carried onto ${from}`);
+    mustSucceed(stashed, `set this run's work aside to create branch '${name}' from '${from}'`);
   }
-
-  const staged = gitRun("add", "-A");
-  mustSucceed(staged, `stage this run's work before creating branch '${name}'`);
-  const stashed = gitRun("stash", "push", "--message", `atomaton: this run's work, carried onto ${from}`);
-  mustSucceed(stashed, `set this run's work aside to create branch '${name}' from '${from}'`);
 
   const created = gitRun("checkout", "-b", name, `origin/${from}`);
   if (created.code) {
     // The work goes back where it was before the failure is reported: a branch that
     // was not created must not also cost the run its worktree.
-    gitRun("stash", "pop");
+    if (dirty) gitRun("stash", "pop");
   }
   mustSucceed(created, `create branch '${name}'`);
+
+  // Cherry-picked rather than merged: commits made on the base branch would bring the
+  // base's newer history into the child with them.
+  if (local.length > 0) {
+    const picked = gitRun("cherry-pick", "--ff", ...local);
+    if (picked.code) {
+      gitRun("cherry-pick", "--abort");
+      gitRun("checkout", "--detach", start.stdout.trim());
+      gitRun("branch", "-D", name);
+      if (dirty) gitRun("stash", "pop");
+      throw new Error(
+        `This run's commits could not be carried onto '${from}', so branch '${name}' was not created and the ` +
+          `work is where it was: ${picked.stderr || picked.stdout}`,
+      );
+    }
+  }
+  if (!dirty) return;
 
   const applied = gitRun("stash", "pop");
   if (!applied.code) {
@@ -554,6 +570,29 @@ function unmergedPaths(): string[] {
   return unmerged.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
+/** The checked-out branch, when it is one this run's commits go on as it is. */
+export function checkedOutWorkBranch(): string | undefined {
+  const onBranch = checkedOutBranch();
+  if (onBranch && isIssueBranch(onBranch)) return onBranch;
+  // A restoring run for an update's follow-up issue starts ON the update branch
+  // (`resolve-issue-branch.ts`) and its commits belong there: a branch of its own
+  // would split the restore away from the pull request that is already in review.
+  if (onBranch && isUpdateBranch(onBranch)) return onBranch;
+  return undefined;
+}
+
+/** Whether this is an issue run that has no branch of its own yet. */
+export function awaitsBranch(): boolean {
+  return runIssueNumber() !== undefined && checkedOutWorkBranch() === undefined;
+}
+
+/** The commits under HEAD that no branch of origin holds, oldest first. */
+export function commitsNotOnOrigin(): string[] {
+  const listed = gitRun("rev-list", "--reverse", "HEAD", "--not", "--remotes=origin");
+  mustSucceed(listed, "look for this run's commits on origin");
+  return listed.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+}
+
 /**
  * The branch this commit belongs on, creating one if the run has none yet.
  *
@@ -566,12 +605,8 @@ function unmergedPaths(): string[] {
  * reusing a merged branch would build on history the base already contains.
  */
 export function branchForCommit(repo: string): string {
-  const onBranch = checkedOutBranch();
-  if (onBranch && isIssueBranch(onBranch)) return onBranch;
-  // A restoring run for an update's follow-up issue starts ON the update branch
-  // (`resolve-issue-branch.ts`) and its commits belong there: a branch of its own
-  // would split the restore away from the pull request that is already in review.
-  if (onBranch && isUpdateBranch(onBranch)) return onBranch;
+  const own = checkedOutWorkBranch();
+  if (own) return own;
 
   // Only an issue run may name a branch. On a pull request run `NUMBER` holds the
   // PR's number and the checkout is already the branch under review, so naming one
