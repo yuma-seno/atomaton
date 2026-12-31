@@ -3828,6 +3828,40 @@ describe("mcp/github.ts", () => {
     }
   });
 
+  // This token's close raises no event, so the tool itself resumes whoever waited for the child.
+  test("close_sub_issue resumes an issue waiting for the child it closed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-sub-issue-waiter-"));
+    const log = join(dir, "gh.log");
+    const bot = (body: string) => JSON.stringify([{ id: 1, body, user: { type: "Bot" } }]);
+    const rules: FakeGhRule[] = [
+      ...parentChain(7, 3),
+      linkHistoryRule(9, null),
+      {
+        match: ["api", "issues/7"],
+        notMatch: ["comments"],
+        after: ["not planned"],
+        stdout: JSON.stringify({ state: "closed", state_reason: "not_planned", body: "<!-- atomaton:waiting-issue=9 -->" }),
+      },
+      { match: ["api", "issues/7"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+      { match: ["api", "issues/7/comments"], stdout: "[]" },
+      { match: ["issue", "close"] },
+      { match: ["api", "issues/9/comments", "POST"], stdout: "900" },
+      { match: ["api", "issues/9/comments"], stdout: bot("<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=7 -->") },
+      { match: ["api", "issues/9"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+    ];
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "close_sub_issue", arguments: { issue: 7, reason: "The design changed." } } },
+        { ...fakeGhSeam(), TYPE: "issue", NUMBER: "3", FAKE_GH_LOG: log, FAKE_GH_RESPONSES: JSON.stringify(rules) },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(readFileSync(log, "utf8")).toContain("not completed: #7.");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
   test("create_sub_issue provisions the sub-issue label before creating a child", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-create-sub-issue-"));
     const log = join(dir, "gh.log");
