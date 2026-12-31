@@ -54,6 +54,17 @@ In `checks.jobs`, `secrets` decides which tree the commands run in:
 - An entry that names no secret runs in the pull request's tree, with no secret slot in the job. A command such as `bun test` reads the change in place.
 - An entry that names a secret runs in the default branch's tree and receives those secrets and no others. The pull request arrives as a path to read at `$ATOMATON_PR_TREE`: data, never something to execute.
 
+### How much history a check without secrets has
+
+Its working tree is a checkout of one commit (`fetch-depth: 1`), with no tags and no other branches. What a command can read beyond that depends on the repository:
+
+| | Public repository | Private repository |
+|---|---|---|
+| Before your command | one commit | history of HEAD and of the base branch; file contents only for HEAD and this branch's commits |
+| Fetching more | `git fetch --tags --unshallow origin` in the command | not possible: the job holds no token |
+
+On a private repository the job fetches that history before any of the pull request's code runs, for the secret scan, with a token that only that step holds. A command that needs tags, other branches or old file contents there (`git describe`, `git blame`) belongs in [`your_workflow`](#your_workflow), where your own checkout decides the depth.
+
 The check commands themselves are read from the default branch, so a pull request cannot add a check, rename one or widen what one reaches. A deployment's `secrets` work the same way: the entry receives its own and no others. Inside a deployment, `$ATOMATON_DEPLOY_TARGET` holds the entry's name, so one script can serve several entries. For a check that needs a real credential, see [config.md](config.md#checks).
 
 ## `wave` and `timeout_minutes`

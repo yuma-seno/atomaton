@@ -44,10 +44,24 @@
  * (`adapters/github/branch-reads.ts` states the rule — not finding and not being able
  * to look are different answers, and only one of them means go ahead).
  *
+ * ## The history it needs, from a checkout of one commit
+ *
+ * The check job checks out `fetch-depth: 1`, so this deepens the checkout itself: the
+ * commit graph of HEAD and of the base, without file contents (`--filter=blob:none`),
+ * then the contents of the commits in the range. A shallow checkout that could not be
+ * deepened fails: a merge base found in part of the history can name the wrong range.
+ *
+ * On a private repository a check has no token to fetch with, so the workflow runs
+ * `--fetch-only` before anything of the pull request's runs, and the scan after it
+ * finds the history already there.
+ *
  * Usage:
- *   scan-secrets.ts
+ *   scan-secrets.ts                the scan
+ *   scan-secrets.ts --fetch-only   only fetch what the scan reads, with the token in
+ *                                  `ATOMATON_FETCH_TOKEN`
  */
-import { gitRun, type RunResult } from "../../adapters/github/gh.ts";
+import { parseArgs } from "node:util";
+import { gitRun, gitRunWith, type RunResult } from "../../adapters/github/gh.ts";
 import { baseBranch as repositoryBaseBranch } from "../../adapters/github/branch-reads.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -115,11 +129,6 @@ export function baseBranch(env: NodeJS.ProcessEnv, projectBase: () => BaseRead):
 
 /** The commits this branch adds, as a range gitleaks can be pointed at. */
 export function branchRange(base: BaseRead, git: ScanDeps["git"]): RangeRead {
-  // `atomaton-check.yml` checks out shallow, and a merge base cannot be computed
-  // from one commit. Tolerated rather than required: a repository that is
-  // already complete refuses to unshallow, which is not a failure.
-  git("fetch", "--quiet", "--unshallow", "origin");
-
   // A pull request sets GITHUB_BASE_REF; a dispatch -- the agent path -- does not,
   // and the branches start from what this project calls its base.
   //
@@ -131,15 +140,26 @@ export function branchRange(base: BaseRead, git: ScanDeps["git"]): RangeRead {
   // the work does not come from, and either found nothing or scanned the wrong commits.
   if (!base.known) return { known: false, why: base.why };
 
+  const shallow = () => git("rev-parse", "--is-shallow-repository").stdout.trim() !== "false";
+  // Only these two histories, not every branch, and only when shallow: the filter would
+  // turn a complete clone into a partial one. A fetch that fails is judged below, by
+  // what the checkout then holds.
+  if (shallow()) {
+    const head = git("rev-parse", "HEAD").stdout.trim();
+    const baseRefspec = `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`;
+    git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "--unshallow", "origin", baseRefspec, head);
+  }
+
   let tip = "FETCH_HEAD";
   if (git("fetch", "--quiet", "origin", base.branch).code !== 0) {
-    // No token to fetch with: what the checkout brought will do, but only when it is the
-    // whole history. In a shallow one the range could stop short of the branch's commits.
+    // No token to fetch with: the copy of the base fetched before will do.
     tip = `refs/remotes/origin/${base.branch}`;
-    const complete = git("rev-parse", "--is-shallow-repository").stdout.trim() === "false";
-    if (!complete || git("rev-parse", "--verify", "--quiet", tip).code !== 0) {
+    if (git("rev-parse", "--verify", "--quiet", tip).code !== 0) {
       return { known: false, why: `could not fetch '${base.branch}' from origin, so there is no range to scan` };
     }
+  }
+  if (shallow()) {
+    return { known: false, why: `the history could not be fetched and the checkout is shallow, so there is no range to scan` };
   }
   const mergeBase = git("merge-base", tip, "HEAD");
   if (mergeBase.code !== 0 || !mergeBase.stdout.trim()) {
@@ -179,8 +199,11 @@ function didNotRun(deps: ScanDeps, cause: string): number {
   return 1;
 }
 
-/** Scan the branch and answer the exit code the job should end with. */
-export function scanSecrets(deps: ScanDeps): number {
+/**
+ * Scan the branch and answer the exit code the job should end with. `fetchOnly` stops
+ * once everything the scan reads is in the checkout.
+ */
+export function scanSecrets(deps: ScanDeps, { fetchOnly = false } = {}): number {
   const range = branchRange(baseBranch(deps.env, deps.projectBase), deps.git);
   if (!range.known) return didNotRun(deps, range.why);
 
@@ -192,6 +215,13 @@ export function scanSecrets(deps: ScanDeps): number {
     deps.out("0 commits: nothing this branch adds");
     return 0;
   }
+
+  // The same walk gitleaks makes. In a checkout without file contents it fetches them,
+  // and one it cannot fetch fails here rather than inside gitleaks.
+  if (deps.git("log", "--format=", "-p", "-U0", "--output=/dev/null", range.range).code !== 0) {
+    return didNotRun(deps, "could not read the contents of this branch's commits");
+  }
+  if (fetchOnly) return 0;
 
   // No `-L`: the redirect is what is asked for, not the page behind it.
   const latest = deps.curl("-sSf", "-o", "/dev/null", "-w", "%{redirect_url}", LATEST_RELEASE);
@@ -221,16 +251,36 @@ export function scanSecrets(deps: ScanDeps): number {
   return 0;
 }
 
+/**
+ * `git`, holding the token when `ATOMATON_FETCH_TOKEN` carries one: through each child's
+ * environment, so nothing is written to the checkout and nothing is in argv. Handed to
+ * the child explicitly, because `Bun.spawnSync` does not see a later `process.env`.
+ */
+function gitWithToken(env: NodeJS.ProcessEnv): ScanDeps["git"] {
+  const token = env.ATOMATON_FETCH_TOKEN;
+  if (!token) return gitRun;
+  const auth = {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `http.${env.GITHUB_SERVER_URL ?? "https://github.com"}/.extraheader`,
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+  };
+  return (...args) => gitRunWith({ env: auth }, ...args);
+}
+
 function main(): void {
-  const status = scanSecrets({
-    git: gitRun,
-    curl,
-    run,
-    env: process.env,
-    projectBase: repositoryBaseBranch,
-    out: (line) => console.log(line),
-    err: (line) => console.error(line),
-  });
+  const { values } = parseArgs({ options: { "fetch-only": { type: "boolean" } } });
+  const status = scanSecrets(
+    {
+      git: gitWithToken(process.env),
+      curl,
+      run,
+      env: process.env,
+      projectBase: repositoryBaseBranch,
+      out: (line) => console.log(line),
+      err: (line) => console.error(line),
+    },
+    { fetchOnly: values["fetch-only"] },
+  );
   if (status !== 0) process.exit(status);
 }
 
