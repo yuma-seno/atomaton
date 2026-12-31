@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hermeticEnv, importable, removeTemp } from "../../entrypoints/machinery/testing/harness.ts";
-import { git, plant, plantedRepo, TOKEN, type PlantedRepo } from "../../entrypoints/machinery/testing/planted-repo.ts";
+import { BASIC, git, plant, plantedRepo, TOKEN, type PlantedRepo } from "../../entrypoints/machinery/testing/planted-repo.ts";
 
 /** Call one export of an adapter in a process of its own, with the work tree as its directory. */
 function call(repo: PlantedRepo, module: "gh" | "git-network", name: string, args: string[], env: Record<string, string> = {}) {
@@ -17,6 +17,12 @@ function call(repo: PlantedRepo, module: "gh" | "git-network", name: string, arg
   const ran = spawnSync("bun", ["-e", code], { cwd: repo.work, encoding: "utf8", env: { ...hermeticEnv(), ...repo.env(), ...env } });
   expect(ran.status, ran.stderr).toBe(0);
   return JSON.parse(ran.stdout) as { code: number; stdout: string; stderr: string };
+}
+
+/** Neither the token nor the header it is sent in. */
+function expectNoToken(text: string): void {
+  expect(text).not.toContain(TOKEN);
+  expect(text).not.toContain(BASIC);
 }
 
 function withRepo(body: (repo: PlantedRepo) => void): void {
@@ -43,7 +49,8 @@ describe("git on the work tree", () => {
       call(repo, "gh", "gitRun", ["status", "--porcelain"]);
       call(repo, "gh", "gitRun", ["commit", "-am", "work"]);
       expect(repo.hookEnv(), "the planted hooks ran").toContain("pre-commit");
-      expect(repo.hookEnv()).not.toContain(TOKEN);
+      expect(repo.ranOutsideSudo()).toEqual([]);
+      expectNoToken(repo.hookEnv());
     });
   });
 });
@@ -70,7 +77,8 @@ describe("git that talks to the remote", () => {
       plant(repo);
       call(repo, "git-network", "gitFetch", ["+refs/heads/main:refs/remotes/origin/main"]);
       expect(readRef(repo, "refs/remotes/origin/main")).toBe(tip);
-      expect(repo.hookEnv()).not.toContain(TOKEN);
+      expect(repo.ranOutsideSudo()).toEqual([]);
+      expectNoToken(repo.hookEnv());
     });
   });
 
@@ -93,10 +101,12 @@ describe("git that talks to the remote", () => {
       writeFileSync(log, "");
       call(repo, "git-network", "gitLsRemote", ["--heads"], { GITHUB_SERVER_URL: "https://git.example.invalid" });
       const seen = readFileSync(log, "utf8");
-      const header = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${TOKEN}`).toString("base64")}`;
-      expect(seen).toContain(header);
-      expect(seen.split("\n")[0]).toContain("https://git.example.invalid/owner/repo");
-      expect(seen.split("\n")[0]).not.toContain(TOKEN);
+      const lines = seen.split("\n");
+      const argv = lines.filter((line) => line.startsWith("argv: ")).join("\n");
+      const environment = lines.filter((line) => !line.startsWith("argv: ")).join("\n");
+      expect(environment).toContain(`=AUTHORIZATION: basic ${BASIC}`);
+      expect(argv).toContain("https://git.example.invalid/owner/repo");
+      expectNoToken(argv);
     });
   });
 });

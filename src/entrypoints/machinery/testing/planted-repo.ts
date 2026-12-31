@@ -12,6 +12,15 @@ import { hermeticEnv } from "./harness.ts";
 
 export const TOKEN = "planted-repo-token";
 
+/** The token as git sends it, the other spelling a leak can take. */
+export const BASIC = Buffer.from(`x-access-token:${TOKEN}`).toString("base64");
+
+/**
+ * The umask the fake `sudo` leaves on what it starts. A umask reaches every descendant,
+ * through an `env -i` too, so a hook that records it says whether it ran under `sudo`.
+ */
+const SUDO_UMASK = "0037";
+
 export function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: hermeticEnv() }).trim();
 }
@@ -28,6 +37,8 @@ export interface PlantedRepo {
   sudoLog(): string;
   /** What the planted hooks and fsmonitor saw of the environment; empty when none ran. */
   hookEnv(): string;
+  /** The planted programs that ran without `sudo` above them, so as the caller's user. */
+  ranOutsideSudo(): string[];
   /** The environment a run's trusted process has. */
   env(): Record<string, string>;
 }
@@ -68,6 +79,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+umask ${SUDO_UMASK}
 exec "$@"`,
   );
   const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
@@ -78,6 +90,12 @@ exec "$@"`,
     work,
     sudoLog: () => read(join(root, "sudo.log")),
     hookEnv: () => read(join(root, "hook-env")),
+    ranOutsideSudo: () =>
+      read(join(root, "hook-env"))
+        .split(/^ran: /m)
+        .slice(1)
+        .filter((run) => !run.includes(`\numask: ${SUDO_UMASK}\n`))
+        .map((run) => run.slice(0, run.indexOf("\n"))),
     env: () => ({
       GH_TOKEN: TOKEN,
       GITHUB_SERVER_URL: pathToFileURL(root).href,
@@ -93,7 +111,7 @@ exec "$@"`,
  * leads elsewhere. Call it after the fixture's own git work is done.
  */
 export function plant(repo: PlantedRepo): void {
-  const record = `echo "ran: $0" >> "${join(repo.root, "hook-env")}"; env >> "${join(repo.root, "hook-env")}"`;
+  const record = `{ echo "ran: $0"; echo "umask: $(umask)"; env; } >> "${join(repo.root, "hook-env")}"`;
   for (const hook of ["pre-commit", "pre-push", "post-checkout", "reference-transaction"]) {
     script(join(repo.work, ".git", "hooks", hook), record);
   }

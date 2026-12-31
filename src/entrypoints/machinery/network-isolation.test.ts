@@ -3,10 +3,11 @@
  * They succeed against this repository, and nothing planted there sees the token.
  */
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
-import { git, plant, plantedRepo, TOKEN } from "./testing/planted-repo.ts";
+import { hermeticEnv, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { BASIC, git, plant, plantedRepo, TOKEN } from "./testing/planted-repo.ts";
 
 describe("in a tampered work tree", () => {
   test("save-agent-session.ts stores the session, running nothing planted", () => {
@@ -34,12 +35,17 @@ describe("in a tampered work tree", () => {
     try {
       git(repo.seed, "push", "--quiet", "origin", "main:topic");
       plant(repo);
-      const ran = runWithFakeGh(scriptPath("checkout-pr-branch.ts"), [], {
+      // Not `runWithFakeGh`, which puts its own `GH_TOKEN` over the one looked for below.
+      // The script calls no `gh`.
+      const ran = spawnSync("bun", ["run", scriptPath("checkout-pr-branch.ts")], {
         cwd: repo.work,
-        env: { ...repo.env(), BRANCH_NAME: "topic", GITHUB_ENV: join(repo.root, "github-env") },
+        encoding: "utf8",
+        env: { ...hermeticEnv(), ...repo.env(), BRANCH_NAME: "topic", GITHUB_ENV: join(repo.root, "github-env") },
       });
       expect(readFileSync(join(repo.work, ".git", "HEAD"), "utf8").trim(), ran.stdout + ran.stderr).toBe("ref: refs/heads/topic");
+      expect(repo.ranOutsideSudo()).toEqual([]);
       expect(repo.hookEnv()).not.toContain(TOKEN);
+      expect(repo.hookEnv()).not.toContain(BASIC);
     } finally {
       removeTemp(repo.root);
     }
