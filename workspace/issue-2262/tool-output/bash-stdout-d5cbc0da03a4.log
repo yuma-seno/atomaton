@@ -1,0 +1,352 @@
+=== src/entrypoints/machinery/run-environment-setup.ts
+1:#!/usr/bin/env bun
+24:import { existsSync, statSync } from "node:fs";
+25:import { fileURLToPath } from "node:url";
+26:import { parseArgs } from "node:util";
+27:import { getExtras, loadConfig } from "../../adapters/runner/config.ts";
+28:import { machineryRoot } from "../../adapters/runner/machinery.ts";
+29:import { selectExtras } from "../../domain/delivery/environment-extras.ts";
+30:import { grantTraversal, type TraversalOrigin } from "../../domain/machinery/tool-traversal.ts";
+31:import { cacheEnvEntries } from "./lib/agent-env.ts";
+32:import { defineScript } from "./lib/script-ref.ts";
+33:import { sudoTraversalEffects } from "./lib/traversal-effects.ts";
+34:
+35:export interface RunEnvironmentSetupArgs {
+36:  stage: "system" | "project";
+37:}
+38:
+39:export const ref = defineScript<RunEnvironmentSetupArgs>(import.meta.url);
+40:
+42:const RUNNER_ONLY = /^(GITHUB_(ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$|ACTIONS_)/;
+43:
+44:interface Invocation {
+45:  commands: string[];
+46:  cwd?: string;
+47:  argv: (command: string) => string[];
+48:  env: Record<string, string | undefined>;
+49:}
+50:
+51:function systemStage(): Invocation {
+52:  const names: string[] = JSON.parse(process.env.ATOMATON_EXTRAS || "[]");
+53:  let extras;
+54:  try {
+55:    extras = selectExtras(getExtras().extras, names);
+56:  } catch (error) {
+57:    console.error(`::error::${(error as Error).message}`);
+58:    process.exit(1);
+59:  }
+60:  return {
+61:    commands: [...(loadConfig().environment?.system_commands ?? []), ...extras.flatMap((extra) => extra.commands)],
+62:    cwd: machineryRoot(),
+63:    argv: (command) => ["bash", "-c", command],
+64:    env: process.env,
+65:  };
+66:}
+67:
+68:function projectStage(): Invocation {
+69:  const commands = loadConfig().environment?.setup_commands ?? [];
+70:  const user = process.env.ATOMATON_UNTRUSTED_USER ?? "";
+71:  if (user === "" || commands.length === 0) return { commands, argv: (command) => ["bash", "-c", command], env: process.env };
+72:
+74:  const dirs = [process.cwd(), process.env.RUNNER_TEMP ?? "", ...(process.env.PATH ?? "").split(":")];
+75:  const origins = dirs
+76:    .filter((dir) => dir.startsWith("/") && existsSync(dir) && statSync(dir).isDirectory())
+77:    .map((path): TraversalOrigin => ({ path, kind: "dir" }));
+78:  grantTraversal(origins, [user], sudoTraversalEffects);
+79:
+80:  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !RUNNER_ONLY.test(name)));
+81:  const toolCache = process.env.ATOMATON_TOOL_CACHE;
+82:  if (toolCache) Object.assign(env, Object.fromEntries(cacheEnvEntries(toolCache)));
+83:  const wrapper = fileURLToPath(new URL("../tools/run_as_untrusted.sh", import.meta.url));
+84:  console.log(`setup_commands run as ${user}, without sudo`);
+85:  return { commands, argv: (command) => ["bash", wrapper, "bash", "-c", command], env };
+86:}
+87:
+88:function main(): void {
+89:  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { stage: { type: "string" } } });
+90:  if (values.stage !== "system" && values.stage !== "project") {
+91:    console.error("usage: run-environment-setup.ts --stage system|project");
+92:    process.exit(2);
+93:  }
+94:  const project = values.stage === "project";
+95:  const { commands, cwd, argv, env } = project ? projectStage() : systemStage();
+96:  if (commands.length === 0) {
+97:    console.log(`No ${project ? "environment.setup_commands" : "environment.system_commands or extras"} configured; skipping.`);
+98:    return;
+99:  }
+100:  for (const cmd of commands) {
+101:    console.log(`Running environment setup command: ${cmd}`);
+102:    const result = Bun.spawnSync({ cmd: argv(cmd), cwd, env, stdout: "inherit", stderr: "inherit" });
+103:    if (result.exitCode !== 0) {
+104:      console.error(`environment setup command failed (exit ${result.exitCode}): ${cmd}`);
+105:      if (project && process.env.ATOMATON_UNTRUSTED_USER) {
+106:        console.error(
+107:          "::error::`environment.setup_commands` run without sudo and cannot write $HOME, $GITHUB_ENV or $GITHUB_PATH. " +
+108:            "Move a line that needs one of those to `environment.system_commands`, which is read from the default branch.",
+109:        );
+110:      }
+111:      process.exit(result.exitCode ?? 1);
+112:    }
+113:  }
+114:}
+115:
+116:if (import.meta.main) main();
+=== src/entrypoints/machinery/plan-environment-extras.ts
+1:#!/usr/bin/env bun
+16:import { agentExtras } from "../../adapters/runner/agent-definitions.ts";
+17:import { getExtras } from "../../adapters/runner/config.ts";
+18:import { extrasCacheKey, selectExtras } from "../../domain/delivery/environment-extras.ts";
+19:import { writeStepOutput } from "./lib/step-output.ts";
+20:import { defineScript } from "./lib/script-ref.ts";
+21:
+22:export const ref = defineScript(import.meta.url);
+23:
+24:function main(): void {
+25:  const declared = getExtras();
+26:  if (declared.problems.length > 0) {
+27:    for (const problem of declared.problems) console.error(`::error::${problem}`);
+28:    process.exit(1);
+29:  }
+30:  const fromJob: unknown = JSON.parse(process.env.ATOMATON_EXTRAS || "[]");
+31:  const agent = process.env.ATOMATON_EXTRAS_AGENT?.trim();
+32:  const names = [...new Set([...(Array.isArray(fromJob) ? (fromJob as string[]) : []), ...(agent ? agentExtras(agent) : [])])];
+33:
+34:  let selected;
+35:  try {
+36:    selected = selectExtras(declared.extras, names);
+37:  } catch (error) {
+38:    console.error(`::error::${(error as Error).message}`);
+39:    process.exit(1);
+40:  }
+41:  const paths = selected.flatMap((extra) => extra.cache);
+42:  writeStepOutput(
+43:    {
+44:      names: JSON.stringify(names),
+45:      "cache-paths": { multiline: paths.join("\n") },
+46:      "cache-key": paths.length > 0 ? extrasCacheKey(selected) : "",
+47:    },
+48:    { stdout: true },
+49:  );
+50:}
+51:
+52:if (import.meta.main) main();
+=== src/entrypoints/machinery/resolve-secret-names.ts
+=== src/workflows/actions/machinery-checkout.ts
+32:import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
+33:import type { Step } from "@github-actions-workflow-ts/lib";
+34:import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
+35:import { TypedOutputsStep } from "./base.ts";
+36:
+43:const DEFAULT_BRANCH_REF = "${{ github.event.repository.default_branch }}";
+44:
+52:export const MACHINERY_DIR = "atomaton-machinery";
+53:
+71:export const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
+72:
+79:export function defaultBranchCheckout(name: string): ActionsCheckoutV4 {
+80:  return new ActionsCheckoutV4({ name, with: { ref: DEFAULT_BRANCH_REF } });
+81:}
+82:
+93:export function dataCheckout(
+94:  name: string,
+95:  at: { readonly ref: string; readonly path: string; readonly "fetch-depth"?: number },
+96:): ActionsCheckoutV4 {
+97:  return new ActionsCheckoutV4({ name, with: at });
+98:}
+99:
+104:export interface CheckoutCredentials {
+105:  readonly persistCredentials?: false;
+106:}
+107:
+109:export function machineryCheckout({ persistCredentials }: CheckoutCredentials = {}): ActionsCheckoutV4 {
+110:  return new ActionsCheckoutV4({
+111:    name: "Checkout the delivery machinery from the default branch",
+112:    with: {
+113:      ref: DEFAULT_BRANCH_REF,
+114:      path: MACHINERY_DIR,
+115:      ...(persistCredentials === false ? { "persist-credentials": false } : {}),
+116:    },
+117:  });
+118:}
+119:
+128:export function machineryMovedStep(): TypedOutputsStep {
+129:  return new TypedOutputsStep({
+130:    name: "Move the machinery out of the work tree",
+131:    shell: "bash",
+132:    run: `rm -rf "${MACHINERY_ABS}"
+133:mv "${MACHINERY_DIR}" "${MACHINERY_ABS}"
+134:echo "${MACHINERY_ROOT_VAR}=${MACHINERY_ABS}" >> "$GITHUB_ENV"
+135:echo "machinery moved to ${MACHINERY_ABS}; the work tree holds only the repository"
+136:`,
+137:  });
+138:}
+139:
+147:export function machinerySteps(credentials: CheckoutCredentials = {}): Step[] {
+148:  return [machineryCheckout(credentials), machineryMovedStep()];
+149:}
+=== src/domain/delivery/declared-secrets.ts
+50:import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
+51:
+60:export const SECRET_SLOTS = 10;
+61:
+63:export const SECRET_SLOT_PREFIX = "ATOMATON_SECRET_";
+64:
+66:export const SECRET_NAMES_VAR = "ATOMATON_SECRET_NAMES";
+67:
+76:const NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+77:
+79:export interface SecretDestination {
+81:  readonly field: string;
+92:  readonly reserved: ReadonlySet<string>;
+93:}
+94:
+115:export const RUN_CREDENTIALS: readonly string[] = [
+116:  "OPENAI_API_KEY",
+122:  "OPENROUTER_API_KEY",
+123:  "ORCAROUTER_API_KEY",
+124:  "ANTHROPIC_API_KEY",
+125:  "ATOMA_COPILOT_TOKEN",
+133:  "CLAUDE_CODE_OAUTH_TOKEN",
+141:  "ANTIGRAVITY_OAUTH_TOKEN_FILE",
+142:  "ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE",
+149:  "CODEX_API_KEY",
+150:  "GH_TOKEN",
+151:];
+152:
+180:export const AGENT_ENV_NAMES: readonly string[] = [
+183:  "HOME",
+184:  "PATH",
+186:  "AGENT",
+191:  "ATOMATON_UNTRUSTED_USER",
+194:  "ATOMATON_UNTRUSTED_BUN_CACHE",
+198:  MACHINERY_ROOT_VAR,
+199:  "GITHUB_REPOSITORY",
+200:  "GITHUB_SERVER_URL",
+201:  "BRANCH",
+207:  "NUMBER",
+208:  "NOTIFY",
+209:  "TYPE",
+214:  "ATOMATON_RELOAD_COUNT",
+215:  "ATOMATON_OPS_LOG",
+221:  "ATOMATON_GH_CALLS_FILE",
+227:  "ATOMATON_RUN_DIR",
+228:  "ATOMATON_RUN_URL",
+232:  "ATOMATON_DISPATCHED_BY",
+237:  "ATOMATON_ASK_ID",
+238:  "GITHUB_RUN_ID",
+241:  "MCP_TOOL_TIMEOUT",
+242:  "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
+244:  "XDG_CACHE_HOME",
+245:  "XDG_CONFIG_HOME",
+246:  "XDG_DATA_HOME",
+247:  "BUN_INSTALL_CACHE_DIR",
+248:  "npm_config_cache",
+249:  "PIP_CACHE_DIR",
+250:  "CARGO_HOME",
+254:  "OPENAI_BASE_URL",
+258:  "ATOMA_CLAUDE_BIN",
+259:  "ATOMA_CLAUDE_ACP_BIN",
+260:  "ATOMA_ANTIGRAVITY_BIN",
+261:  "ATOMA_ANTIGRAVITY_EFFORT",
+262:  "ATOMA_CODEX_BIN",
+263:  "ATOMA_CODEX_ACP_BIN",
+264:];
+265:
+274:const RUN_STEP_NAMES: readonly string[] = [
+278:  "OPENROUTER_BASE_URL",
+279:  "ORCAROUTER_BASE_URL",
+280:  "ANTHROPIC_BASE_URL",
+281:  "COPILOT_BASE_URL",
+285:  "ATOMA_PROVIDER",
+290:  "OPENAI_BASE_URL_IN",
+291:  "ATOMA_CLAUDE_BIN_IN",
+292:  "ATOMA_CLAUDE_ACP_BIN_IN",
+293:  "ATOMA_ANTIGRAVITY_BIN_IN",
+294:  "ATOMA_ANTIGRAVITY_EFFORT_IN",
+295:  "ATOMA_CODEX_BIN_IN",
+296:  "ATOMA_CODEX_ACP_BIN_IN",
+297:];
+298:
+308:export const TOOL_SECRETS: SecretDestination = {
+309:  field: "tools.secrets",
+310:  reserved: new Set([...RUN_CREDENTIALS, ...AGENT_ENV_NAMES, ...RUN_STEP_NAMES]),
+311:};
+312:
+321:
+322:
+333:const JOB_ENV: readonly string[] = ["ATOMATON_COMMANDS", "GH_TOKEN"];
+334:
+342:export const PR_TREE_VAR = "ATOMATON_PR_TREE";
+343:
+353:export const CHECK_JOB_RESERVED: ReadonlySet<string> = new Set([...JOB_ENV, MACHINERY_ROOT_VAR, PR_TREE_VAR]);
+354:
+366:export const DEPLOY_JOB_RESERVED: ReadonlySet<string> = new Set([...JOB_ENV, "ATOMATON_DEPLOY_TARGET"]);
+367:
+368:export interface SecretsResolution {
+370:  readonly names: readonly string[];
+372:  readonly problems: readonly string[];
+373:}
+374:
+384:export function resolveDeclaredSecrets(raw: unknown, destination: SecretDestination): SecretsResolution {
+385:  const { field, reserved } = destination;
+386:  if (raw === undefined || raw === null) return { names: [], problems: [] };
+387:
+388:  if (!Array.isArray(raw)) {
+389:    return { names: [], problems: [`\`${field}\` must be an array of secret names.`] };
+390:  }
+391:
+392:  const problems: string[] = [];
+393:  const names: string[] = [];
+394:  const seen = new Set<string>();
+395:
+396:  for (const entry of raw) {
+397:    if (typeof entry !== "string") {
+398:      problems.push(`\`${field}\` entries must be strings; found ${JSON.stringify(entry)}.`);
+399:      continue;
+400:    }
+401:    const name = entry.trim();
+402:    if (!NAME_PATTERN.test(name)) {
+403:      problems.push(
+404:        `\`${field}\`: '${name}' is not a usable secret name. Expected uppercase letters, digits and underscores, starting with a letter — e.g. 'SLACK_TOKEN'.`,
+405:      );
+406:      continue;
+407:    }
+408:    if (reserved.has(name)) {
+409:      problems.push(
+410:        `\`${field}\`: '${name}' is already part of the environment this workflow provides, so declaring it would replace that value rather than add a credential. Give the secret another name.`,
+411:      );
+412:      continue;
+413:    }
+414:    if (name.startsWith(SECRET_SLOT_PREFIX)) {
+415:      problems.push(
+416:        `\`${field}\`: '${name}' collides with the slots this mechanism uses internally. Give the secret another name.`,
+417:      );
+418:      continue;
+419:    }
+420:    if (seen.has(name)) {
+421:      problems.push(`\`${field}\`: '${name}' is declared more than once.`);
+422:      continue;
+423:    }
+424:    seen.add(name);
+425:    names.push(name);
+426:  }
+427:
+428:  if (names.length > SECRET_SLOTS) {
+429:    problems.push(
+430:      `\`${field}\` declares ${names.length} secrets but a run carries at most ${SECRET_SLOTS}. Raising the cap needs a new release, since each slot is a line of generated workflow YAML.`,
+431:    );
+432:  }
+433:
+434:  return problems.length > 0 ? { names: [], problems } : { names, problems };
+435:}
+=== src/workflows/actions/permissions.ts
+30:import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+31:
+32:export const ATOMATON_WORKFLOW_PERMISSIONS: GWT.PermissionsEvent = {
+33:  actions: "write",
+34:  issues: "write",
+35:  "pull-requests": "write",
+36:  contents: "write",
+44:  checks: "read",
+45:};
+src/workflows/actions/secret-slots.ts:66:export function secretNamesStep(): TypedOutputsStep<"names"> {

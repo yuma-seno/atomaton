@@ -1,0 +1,107 @@
+# Security: who can start a run, and what it can cost
+
+Only a person with write access to the repository can start an agent, so outside contributors can neither inject instructions nor spend your model budget. Secrets are confined: a tool only receives what its own configuration names, and the shell tool runs as a separate OS user that cannot read the run's keys. Cost is bounded by who may start a run, by a stop on runs that change nothing, and by a four-hour job limit; there is no token or spend ceiling, so set a limit with your model provider. A few protections exist only as GitHub settings, listed at the end.
+
+## Who can start an agent
+
+Anyone can open issues, comment and raise pull requests, but none of that dispatches an agent unless the actor has write (or admin) permission on the repository, which the issue and comment entry points ask GitHub's collaborator permission API before starting anything. The event's `author_association` is not used: a private organisation member can arrive as `NONE`. Agents themselves reach the runner through `workflow_dispatch`, which an outside contributor cannot invoke.
+
+Two workflows listen on `pull_request_target`, which runs in your base repository's context: `atomaton-pr-entry.yml` and `atomaton-pr-closed.yml`. `atomaton-pr-closed.yml` acts on a merge and on a close without merge. For a close it requires the pull request's branch to be in your own repository, so a fork cannot start an agent that way. These are the two files to allow in your Actions policy ([GitHub settings](../setup/github-settings.md)). Review that trust model before adding any `pull_request_target` workflow of your own.
+
+## Reserved variables
+
+Some names are reserved: you cannot put them in `tools.secrets`. A reserved name is rejected when the configuration is read, rather than silently skipped. They fall into these groups:
+
+- The run's own credentials, such as `ORCAROUTER_API_KEY` and `CODEX_API_KEY`.
+- Variables the runner sets for the agent, such as `GH_TOKEN`, `GITHUB_RUN_ID`, `ATOMATON_RUN_DIR`, `ATOMATON_RUN_URL`, `ATOMATON_DISPATCHED_BY`, `ATOMATON_ASK_ID`, and the `XDG_*` and package-cache directory variables.
+- Anything that moves a credential: each provider's `*_BASE_URL` (`OPENROUTER`, `ORCAROUTER`, `ANTHROPIC`, `COPILOT`, `OPENAI`), `ATOMA_PROVIDER` (retired: nothing reads it, but the name stays reserved), the `ATOMA_*_BIN` variables and `ATOMA_ANTIGRAVITY_EFFORT`. The endpoint is where a key is sent and the binary is which program receives it, so letting a definition set either would let it redirect a key.
+
+Checks and deployments have their own separate reserved lists.
+
+## Which credentials a tool holds
+
+Credentials are never inherited. A tool server receives only the secrets named in its own `env:` block, and `shell` receives none. A delegated sub-run gets provider keys from a file that is deleted before any tool starts, not through its environment. See [tools](tools.md).
+
+## Separate OS users
+
+The `shell` server, and any server you add yourself, run as the `atomaton-untrusted` user. The runner may start commands as that user and as nobody else. The shipped servers that hold credentials run as a different user, and the credentials directory is mode `0700`. A command in `shell` therefore cannot read the keys the run holds.
+
+This protects a key from a tool that was not given it. It does not protect a key you route to a third-party server: assume that server and the other untrusted servers can read it.
+
+## Cost limits
+
+- **Who may start a run.** The member check above is the first bound: untrusted input spends nothing.
+- **Repeating runs.** A chain of handoffs stops when an agent has named itself twice in a row, or when two agents have named each other four times in a row (two round trips), with no commit pushed by any of those runs. The run still finishes and reports; only the handoff is withheld, and a comment says which agent would have run next. `/<agent>` resumes it. A person's comment, a pushed commit, a run that names nobody or a third agent resets the count. A loop through three or more agents is not stopped. Neither number is configurable.
+- **One run's time.** The runner job times out at 240 minutes. The agent must finish five minutes earlier, to leave time to save the session and report. This is not configurable. A run stopped on that budget saves its session and `/<agent>` continues it; a run killed by the job timeout is lost.
+- **No token or spend ceiling.** Chain length is not capped, and nothing limits tokens. Use your provider's spend limit for a hard cap.
+
+## What agents will not merge
+
+With `merge.policy: auto`, agents still leave these to a person ([pull requests](pull-requests.md)):
+
+- A pull request that changes a path in `merge.governed_paths`, which ships as `.github/**`.
+- A pull request that a `merge.gates` entry claims.
+- A pull request a person opened.
+
+## What GitHub settings must protect
+
+These live in repository settings. Merging a file does not apply them, and a workflow cannot apply them for you.
+
+- **Workflow permissions.** A workflow's `permissions` block can narrow its token but never widen it. In Settings > Actions > General, allow read and write permissions and turn on "Allow GitHub Actions to create and approve pull requests".
+- **Actions policy.** Allow `pull_request_target` for the two workflows named above, and no others.
+- **The branch ruleset.** `.github/atomaton/rulesets/main.json` targets your default branch: no deletion, no force-push, a pull request required with merge commits as the only method, and the `atomaton-check` status required. A person with admin must import it; a workflow cannot, and if it is missing nothing reports that.
+- **Merge method.** Allow merge commits only, and delete head branches automatically. Squash and rebase rewrite commits, so a tag on a branch's own commits could not deploy.
+- **Held checks.** GitHub holds `pull_request` runs on an agent's pull request for approval, so a check can sit at `action_required`. That is expected; do not delete the held run.
+
+No agent definition declares a provider-side web tool, so web access goes through the `web` server, which is logged and size-capped.
+
+Setup steps are in [GitHub settings](../setup/github-settings.md).
+docs/how-to/install-dependencies.md:7:  system_commands:          # needs sudo or a global install
+docs/how-to/install-dependencies.md:8:    - sudo apt-get install -y libpq-dev
+docs/how-to/install-dependencies.md:9:  setup_commands:           # installs what the tree declares
+docs/how-to/install-dependencies.md:13:`system_commands` run first, with `sudo`, in the default branch's tree. `setup_commands` run after them in the job's working tree; in an agent run that is a pull request's, so they run without `sudo` a
+docs/how-to/install-dependencies.md:15:## Moving an existing `setup_commands`
+docs/how-to/install-dependencies.md:17:If your `setup_commands` use `sudo`, install globally (`npm install -g`, `pip install`), or write `$HOME`, `$GITHUB_ENV` or `$GITHUB_PATH`, move those lines to `system_commands`. A line left behind fai
+docs/how-to/install-dependencies.md:21:An agent has no `sudo` and cannot write outside the repository, so a missing tool has two routes:
+docs/how-to/install-dependencies.md:26:| A system package or a global CLI | Adds it to `environment.system_commands`, reports and **stops**: the config needs your merge. |
+docs/how-to/install-dependencies.md:29:A reload runs both stages again and starts a new run. The commands come from the default branch and `setup_commands` reads the work tree, so a dependency an agent added to a manifest is installed by yo
+docs/how-to/install-dependencies.md:35:If an agent reported a missing dependency rather than installing it, it has already rebuilt as many times as it may. Add the system package or CLI to `environment.system_commands`, and raise the cap on
+docs/how-to/run-on-a-self-hosted-runner.md:1:# Run every job on a self-hosted runner
+docs/how-to/run-on-a-self-hosted-runner.md:12:behind them. It has not been run end to end on a self-hosted pool; what is not measured
+docs/how-to/run-on-a-self-hosted-runner.md:18:   name, such as `self-hosted`, `linux` and `runpool`.
+docs/how-to/run-on-a-self-hosted-runner.md:23:   ["self-hosted","linux","runpool"]
+docs/how-to/run-on-a-self-hosted-runner.md:26:   It must be a JSON array. A bare label such as `self-hosted` is a valid `runs_on` in
+docs/how-to/run-on-a-self-hosted-runner.md:30:   self-hosted runner shows under the name you registered it with.
+docs/how-to/run-on-a-self-hosted-runner.md:54:`sudo`, `useradd`, `visudo`, `setfacl`, `git`, `gh`, `jq`, `curl`, `node`, `npm`, `pip3`
+docs/how-to/run-on-a-self-hosted-runner.md:56:The runner is expected to be a non-root user with passwordless `sudo`: the job creates
+docs/how-to/run-on-a-self-hosted-runner.md:58:`sudo`. `bun`, `atoma`, the agent CLI and its adapter, and the npm tool-server packages
+docs/how-to/run-on-a-self-hosted-runner.md:61:Before any of its work, right after the [reused-runner check](#safety), the `run` job's
+docs/how-to/run-on-a-self-hosted-runner.md:65:partway through. The job does not install anything for you on a self-hosted image: put
+docs/how-to/run-on-a-self-hosted-runner.md:69:has `sudo` without a password, `useradd`, `visudo`, `git`, `gh`, `jq`, `curl`, `node`
+docs/how-to/run-on-a-self-hosted-runner.md:116:  self-hosted runner on a public repository would run a stranger's code on your
+docs/how-to/run-on-a-self-hosted-runner.md:120:  that names a self-hosted label in a public repository is not blocked, because a label
+docs/how-to/run-on-a-self-hosted-runner.md:122:  only draws a warning. Do not use a self-hosted runner for a public repository.
+docs/how-to/run-on-a-self-hosted-runner.md:134:  reused, is not enough. An image that already holds the file stops its first job, so
+docs/how-to/run-on-a-self-hosted-runner.md:145:  root or `sudo`, so how strong the container's root is decides how well the host is
+docs/how-to/run-on-a-self-hosted-runner.md:154:| the same | the repository is public and a `runs_on` in `checks.jobs` or `deploy.on_merge` names a self-hosted label | "… names a self-hosted runner in a public repository" |
+docs/how-to/run-on-a-self-hosted-runner.md:166:- A run on a real self-hosted pool of the whole path above.
+docs/reference/config.md:20:| `environment.system_commands` | `[]` | list of shell commands |
+docs/reference/config.md:21:| `environment.setup_commands` | `[]` | list of shell commands |
+docs/reference/config.md:22:| `environment.extras` | `{}` | map of name to `{commands, cache}` |
+docs/reference/config.md:66:Setup has two stages, in this order: `system_commands` and the extras the job named, then `setup_commands`. Both run through `bash -c`, stop on the first failure, and receive no secret.
+docs/reference/config.md:68:| | `system_commands`, extras | `setup_commands` |
+docs/reference/config.md:71:| User in an agent run | the runner's, with `sudo` | one without `sudo` |
+docs/reference/config.md:75:### `environment.system_commands`
+docs/reference/config.md:77:What needs privileges: system packages, global installs, toolchains, anything that writes `$HOME`, `$GITHUB_ENV` or `$GITHUB_PATH`. What it writes to `$GITHUB_ENV` and `$GITHUB_PATH` reaches the later steps, `set
+docs/reference/config.md:81:  system_commands:
+docs/reference/config.md:82:    - sudo apt-get install -y libpq-dev
+docs/reference/config.md:85:### `environment.setup_commands`
+docs/reference/config.md:87:Installs what the tree declares (`bun install --frozen-lockfile`, say). It runs in the job's working tree, so in an agent run what a pull request's packages run at install time (a `postinstall`, say) runs here, a
+docs/reference/config.md:91:  setup_commands:
+docs/reference/config.md:97:Named additions to the environment, for setup too heavy to run on every job (an Android SDK, say). `system_commands` and `setup_commands` run on every job, so a heavy install there makes every check, deployment a
+docs/reference/config.md:101:  setup_commands: [bun install --frozen-lockfile]   # every job: keep it light
+docs/reference/config.md:105:      cache: [~/android-sdk]
+docs/reference/config.md:114:- A job runs `system_commands` first, then the commands of each extra it named, in the order named, then `setup_commands`. Extras run like `system_commands`: with `sudo`, in the default branch's tree. An extra c
+docs/reference/config.md:115:- `cache` lists paths restored before the setup runs. Agent runs and checks that name a secret also save them after the job. A check that names no secret only restores, because it runs the pull request's code an
+docs/reference/config.md:118:A check reads `environment.extras` and its own `extras` from the configuration on the default branch, as it reads `system_commands` and `setup_commands`. The pull request that adds an extra therefore does not ru
+docs/reference/config.md:287:What a server of yours needs installed on the runner. `tools.packages.npm` names executables (installed globally, so a `command:` naming a program works); `tools.packages.bun` names libraries a server imports; `

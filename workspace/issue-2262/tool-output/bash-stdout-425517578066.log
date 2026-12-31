@@ -1,0 +1,105 @@
+ * The path is the deployed one, derived from the script's own `ref` and resolved
+ * against the machinery's checkout, so the only way to miss it is a machinery
+ * root older than this text. That degrades exactly the way an unreadable
+ * declaration does above -- no credentials reach the run, a warning says what was
+ * searched, and the run is not failed. One failure shape per log, not two.
+ */
+export function secretNamesStep(): TypedOutputsStep<"names"> {
+  const trustedConfig = "$RUNNER_TEMP/atomaton-declared-secrets.yaml";
+  return new TypedOutputsStep(
+    {
+      name: "Resolve which repository secrets may reach this run",
+      id: SECRET_NAMES_STEP_ID,
+      shell: "bash",
+      run: `DECLARED="${machineryRoot("exported")}/${CONFIG_FILE}"
+TRUSTED_CONFIG="${trustedConfig}"
+
+if cp "$DECLARED" "$TRUSTED_CONFIG" 2>/dev/null; then
+  echo "Read the credential declaration from the default branch."
+else
+  echo '{}' > "$TRUSTED_CONFIG"
+  echo "::warning::The default branch has no readable ${CONFIG_FILE}; this run reaches no declared credentials."
+fi
+
+SCRIPT=${scriptFile("exported", readSecretNamesRef)}
+if [ ! -f "$SCRIPT" ]; then
+  # Nothing would read the declaration file on this path, so the empty answer goes
+  # where this step's answers go: the output the slots read.
+  echo "::warning::no read-secret-names script at $SCRIPT; this run reaches no declared credentials."
+  echo "names=[]" >> "$GITHUB_OUTPUT"
+  exit 0
+fi
+${ISOLATED_BUN} run "$SCRIPT" --config "$TRUSTED_CONFIG"
+`,
+    },
+    ["names"] as const,
+  );
+}
+
+/**
+ * `env:` entries carrying the declared credentials into a step.
+ *
+ * `|| '[]'` keeps an empty output — a skipped or failed resolve step — from
+ * making `fromJSON` throw, which would fail every run in a repository that
+ * declares no secrets at all. That is the common case, so it must not be the
+ * fragile one.
+ */
+/**
+ * Every credential the run supplies, as `NAME: ${{ secrets.NAME }}` lines.
+ *
+ * Generated from `RUN_CREDENTIALS`, which is the list that decides what "the run's own
+ * credentials" means — `write-credentials-file.ts` iterates the same one. The step used to
+3: * The wave slots the two matrix jobs are written out for, and the plan outputs they read.
+7: * no job to run in — which is why `wave` above five is refused at configuration time
+8: * rather than silently dropped. `domain/delivery/wave-plan.ts` holds the number.
+17:  `[.[] | select((.secrets // []) | length ${named})] | map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_CHECK_TIMEOUT_MINUTES})})`;
+20: * What the plan step does when the default branch's planner predates the waves.
+22: * The pre-wave planner published one list and the workflow split it by whether an entry
+23: * named a secret — the rule `CHECK_SPLITS` applies to a wave-capable planner's entries,
+43:      value: "the default branch's planner predates the wave outputs and published no list to repack",
+46:      "The planner on the default branch predates the wave outputs; its one list was repacked into wave 1, split by whether an entry named a secret, and the checks run as the previous release ran them. This clears once the upgrade reaches the default branch.",
+48:      "The planner on the default branch predates the wave outputs and published no list to repack, so no check could be planned. The verdict counts this run as degraded, and it clears once the upgrade reaches the default branch.",
+57:/** The plan output one wave slot's job reads, for the two kinds of check. */
+62:/** Atomaton's own check, which is nobody's configuration to remove. */
+68:const PLAN_JOB = "plan-checks";
+69:const PLAN_STEP_ID = "plan";
+78: * Empty is not a hole: `actions/checkout` treats an empty `ref:` as the ref the run was
+3:import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+62: * The head branch this runs against is always one of this repository's own, and each
+64: * goes through `dispatch-pr-validation.ts`, which resolves the head branch with the
+65: * same three gates a `pr` run uses (`entrypoints/machinery/lib/pr-head-branch.ts`) and
+66: * refuses a fork's head with a comment instead of dispatching it; `create_pr` and the
+67: * push re-validation pass a branch the agent itself pushed here. A fork's head
+71:const PR_HEAD_DIR = "pr-head";
+128: * from the pull request's own tree instead: the tree's `.github/atomaton-release.json` names a tag, and the head's machinery paths
+146: * ones the head must not differ from. Without it a pull request could claim the older tag
+357: * refuses the read without it — measured in `permissions.ts`'s note. It is a read, and it
+360:const machineryJob = new DefinedJob(
+377:      ref: "${{ inputs.branch }}",
+411:    // runner executes the entry from that directory against `pr-head`: what executes
+427:const definitionsJob = new DefinedJob(
+451:    // script here; `pr-head` beside it is the tree it judges, read as data and never run, and
+455:      ref: "${{ inputs.branch }}",
+514:      "head-tree": PR_HEAD_DIR,
+571: * `executeMerge` bridges the deploy. Which one a merge uses, and whether it may be made
+574: * `statuses: read` is what the provenance status on the head is read with; this job holds
+575: * no `statuses: write`, which is exactly what makes that status proof of who wrote it.
+580:function autoMergeJob(validateJob: DefinedJob<Record<"auto_merge", string>>): DefinedJob {
+581:  return new DefinedJob(
+601:        statuses: "read",
+613:          ATOMATON_UPDATE_TOKEN: "${{ secrets.ATOMATON_UPDATE_TOKEN }}",
+698:      // `statuses: read` for the provenance status that decides whether this is the
+700:      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write", statuses: "read" },
+715:        ref: "${{ inputs.branch }}",
+783:          // dispatched and finished — refuses quietly.
+812:      // failing on the head — on red, every time — and that validation's verdict would
+src/workflows/atomaton-pr-closed.wac.ts:32:// check-sub-issue-closure.ts's header for why the level below cannot answer it (#150).
+src/workflows/atomaton-pr-closed.wac.ts:57:// nothing on this side. It is gated on the pull request's head branch being
+src/workflows/atomaton-pr-closed.wac.ts:78://   dispatch-rejected (NOT merged, and the pull request's head branch is this
+src/workflows/atomaton-pr-closed.wac.ts:286: * head repository, not the author's association).
+src/workflows/atomaton-pr-closed.wac.ts:328:    // the head-repository test, two forged tags in that body would start an
+src/workflows/atomaton-pr-closed.wac.ts:337:    // `atomaton-sub-issue-closed.wac.ts`). The head repository holds both ways.
+src/workflows/atomaton-pr-closed.wac.ts:339:      // `head.repo` is nullable in the webhook schema (a deleted fork head), so
+src/workflows/atomaton-pr-closed.wac.ts:341:      // same, and a null head cannot be this repository's own.
+src/workflows/atomaton-pr-closed.wac.ts:342:      JobCondition.from(isOwnPullRequest(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.head.repo?.full_name))),
+src/workflows/atomaton-pr-closed.wac.ts:376: * person's merge or close (see the header). The script asks the thread whether a run holds

@@ -1,0 +1,77 @@
+src/workflows/atomaton-deploy.wac.ts:159:const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before", string>>(
+src/workflows/atomaton-deploy.wac.ts:388:const dispatchNewTagsJob = new DefinedJob(
+src/workflows/atomaton-patrol.wac.ts:142:        new DefinedJob(
+src/workflows/atomaton-patrol.wac.ts:230:  new DefinedJob(
+src/workflows/actions/declared-job.ts:150:  return new DefinedJob(
+src/workflows/actions/reusable-workflow.ts:61:      return new ReusableWorkflowCallJob(jobName, {
+src/workflows/actions/base.ts:643:    const job = new DefinedJob(name, jobProps, steps);
+src/workflows/atomaton-runner.wac.ts:171:const runJob = new NormalJob("run", {
+src/workflows/atomaton-merge-queue.wac.ts:30:const advance = new DefinedJob(
+src/workflows/atomaton-check.wac.ts:261:const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string>>(
+src/workflows/atomaton-check.wac.ts:447:const toolsJob = new DefinedJob<{ degraded: string }>(
+src/workflows/atomaton-check.wac.ts:575:export const checkResultJob = new DefinedJob<Record<"parent", string>>(
+src/workflows/atomaton-check.wac.ts:700:export const launchGateJob = new DefinedJob(
+src/workflows/atomaton-check.wac.ts:749:export const signalValidationJob = new DefinedJob(
+src/workflows/atomaton-validate-pr.wac.ts:360:const machineryJob = new DefinedJob(
+src/workflows/atomaton-validate-pr.wac.ts:427:const definitionsJob = new DefinedJob(
+src/workflows/atomaton-validate-pr.wac.ts:581:  return new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:236:const branchGuard = new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:294:        new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:325:      new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:338:      new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:349:      new DefinedJob("resume-waiting", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+src/workflows/atomaton-sub-issue-closed.wac.ts:354:      new DefinedJob("prune", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+src/workflows/atomaton-sub-issue-closed.wac.ts:359:      new DefinedJob("dashboard", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+src/workflows/atomaton-pr-closed.wac.ts:116:const freezeGuardJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:129:const parseJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:176:const resolveParentJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:242:const reinvokeJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:314:const notifyRejectedJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:395:const stopRunJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:434:const stripTurnLabelsJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:464:  new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:514:  new DefinedJob(
+src/workflows/atomaton-run-watch.wac.ts:191:  new DefinedJob("watch", {
+  // After that the condition is evaluated whatever the dependencies did, which is what
+  // makes a skipped wave a pass and a failed one a stop. `!failure()` is then the
+  // planning job's own result AND every wave before this one: `always()` switches the
+  // implicit `success()` off, and a plan that failed publishes no matrices — so without
+  // it the job would run against an empty output and fail on `fromJSON` instead of
+  // skipping.
+  if (after.length > 0) {
+    condition = JobCondition.of("always() && !cancelled() && !failure()").and(condition);
+  }
+
+  return new DefinedJob(
+    jobName,
+    {
+      // Named, because GitHub builds a matrix job's name from EVERY field of its
+      // entry when it is not. Measured on the first run of this shape:
+      //
+      //   pull-request-checks (verify, ["ubuntu-latest"], bun run src/entrypoints/machinery/scan_…
+      //
+      // — truncated by the UI, and the one part a person needs is the entry's name,
+      // which is buried among the commands and the runner. That name is also what a
+      // failing job reports itself as, so it is the whole of what somebody sees when
+      // they are looking for which one went wrong.
+      name: `${jobName} (\${{ matrix.name }})`,
+      needs: [planJob, ...after],
+      if: condition,
+      "runs-on": "${{ fromJSON(matrix.runs_on) }}" as unknown as string,
+      "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,
+      permissions: options.permissions,
+      machinery: options.machinery,
+      ...(options.cacheMode === undefined ? {} : { "cache-mode": options.cacheMode }),
+      // Every matrix job runs a declared entry's commands, from the tree it checked out, as
+      // this user: no store of kept answers for them to write (`gh-conditional.ts`).
+      keptReads: false,
+      strategy: {
+        // No `max-parallel`: everything in a wave runs at the same time, and the batches
+        // are the wave jobs' `needs` chain rather than one job's inner queue.
+        "fail-fast": options.failFast,
+        matrix: { include: `\${{ fromJSON(${published}) }}` },
+      },
+    },
+    steps as never[],
+  );
+}

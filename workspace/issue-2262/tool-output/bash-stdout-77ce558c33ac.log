@@ -1,0 +1,146 @@
+        ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
+        ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+        ATOMATON_REPO: "${{ github.repository }}",
+        // The two ends of what a push delivered. A tag can become deployable without
+        // any event naming it -- tag a commit on a branch, merge the branch, and the
+        // tag now points inside the protected branch -- and `before...after` is
+        // exactly the commits that arrived, so nothing has to be remembered between
+        // runs. Both empty for a dispatch, which added no commits: that pair is what
+        // tells the planner a push is what it is looking at.
+        ATOMATON_PUSH_BEFORE: "${{ inputs.push_before }}",
+        ATOMATON_PUSH_AFTER: "${{ inputs.push_after }}",
+        // To read the branch's rules, which is how this job finds out whether the
+        // commit being deployed had to pass through a pull request. Nothing declared
+        // reaches this job, so there is no credential here to shadow.
+        GH_TOKEN: "${{ github.token }}",
+      },
+      // The default branch may predate this script, and says so rather than answering
+      // as though it had looked. It happens during an upgrade: a branch carrying the
+      // new workflow is pushed before the release reaches the default branch, and the
+      // workflow file comes from the branch while this checkout comes from the default
+      // branch.
+      //
+      // `[]` is what it publishes, because there is nothing it can plan — for EVERY wave
+      // slot, not one list: an output left unwritten is an empty string, and the wave
+      // jobs read `!= '[]'` as "there is something to run", so a missing slot would run a
+      // matrix over `fromJSON('')` and fail the run this path exists to keep green. The
+      // warning is what keeps the skip from being silent: "no entry wanted this ref" and
+      // "the question could not be asked" look identical afterwards, and only one of them
+      // is a repository that deploys nothing here.
+      run: [
+        `PLANNER=${scriptFile(WORKTREE_MACHINERY, planDeployRef)}`,
+        'if [ ! -f "$PLANNER" ]; then',
+        '  echo "::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it."',
+        ...WAVE_SLOTS.map((slot) => `  echo "${deployOutput(slot)}=[]" >> "\$GITHUB_OUTPUT"`),
+        "  exit 0",
+        "fi",
+        scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {
+          ref: "${ATOMATON_DEPLOY_REF}",
+          "default-branch": "${ATOMATON_DEFAULT_BRANCH}",
+          trigger: "${ATOMATON_DEPLOY_TRIGGER}",
+          target: "${ATOMATON_DEPLOY_TARGET_INPUT}",
+          repo: "${ATOMATON_REPO}",
+          before: "${ATOMATON_PUSH_BEFORE}",
+          after: "${ATOMATON_PUSH_AFTER}",
+        }),
+        // The planner is read from the default branch and this file is not, so during
+        // an upgrade the two can be different releases. See `deployWaveFallback`.
+        deployWaveFallback(),
+      ].join("\n"),
+    }),
+  ],
+);
+
+/**
+ * One deployment's commands, with the credentials that one entry named.
+ *
+ * The checkout is the ref being deployed, not the default branch the plan came from.
+ * A tag deployment builds and ships THAT tag; the commands say what to do and the
+ * tree says what to do it to.
+ */
+const runStep = new TypedOutputsStep({
+  name: "Run this deployment's commands",
+  shell: "bash",
+  env: {
+    ...matrixSecretEnv(),
+    [COMMANDS_VAR]: "${{ toJSON(matrix.commands) }}",
+    // Lets a command tell which deployment it is running under, so one script can
+    // serve several entries without each repeating its own name in every line.
+    ATOMATON_DEPLOY_TARGET: "${{ matrix.name }}",
+    // The other half of `contents: write`. That permission is what lets a deployment
+    // create a release or a tag, and this is what it uses to do it -- granting the
+    // one without the other is a permission nothing can reach.
+    GH_TOKEN: "${{ github.token }}",
+  },
+  run: renameSecretSlots() + "\n" + RUN_DECLARED_COMMANDS,
+});
+
+/**
+ * One deployment's job, as this list runs it: the entry's commands on the entry's
+ * machine, with the entry's credentials and nobody else's.
+ */
+function deploySteps(): readonly unknown[] {
+  return [
+    // Each entry says which tree it operates on, because they can differ within one
+    // run: a merge that makes a tag reachable deploys both that branch's entries and
+    // that tag's, and the tag's commands must see the TAG. Empty means the ref that
+    // started the run, which is what `actions/checkout` does when given no `ref`.
+    new ActionsCheckoutV4({
+      name: "Checkout the tree this deployment ships",
+      with: { ref: "${{ matrix.ref }}" },
+    }),
+    ...setupBunSteps(),
+    ...environmentSetupSteps(WORKTREE_MACHINERY),
+    runStep,
+  ];
+}
+
+/** The permissions one deployment job needs, whatever wave it is in. */
+const DEPLOY_PERMISSIONS = {
+  // Write because cutting a release is a deployment, and the commonest thing a
+  // deployment does on GitHub itself is create a release or a tag. Read would
+  // mean every project that ships that way needs a personal access token in its
+  // entry's `secrets` instead -- a long-lived credential, manually rotated,
+  // usually scoped wider than this. The weaker-looking permission produces the
+  // worse arrangement.
+  contents: "write",
+  // So a deployment can exchange the run's identity for short-lived cloud
+  // credentials instead of a long-lived key in a repository secret. Declared
+  // here because a job's `permissions:` is one of the few things a command
+  // genuinely cannot express -- unused, it grants nothing.
+  "id-token": "write",
+} as const;
+
+/**
+ * The wave jobs: one per slot, each waiting for the slot before it.
+ *
+ * `fail-fast: false` and no `max-parallel`: everything a wave selected runs at the same
+ * time, and one failure does not cancel its siblings — the wave boundary is what stops
+ * the run. See the header for why that is the deliberate opposite of what the single
+ * deployment job did.
+ *
+ * Each job's `timeout-minutes` is its entry's own, read from the matrix, because one
+ * list can hold a two-minute tag cut and a forty-minute cloud rollout.
+ */
+const deployWaveJobs: DefinedJob[] = [];
+{
+  let after: readonly DefinedJob<Record<string, string>>[] = [];
+  for (const slot of WAVE_SLOTS) {
+    const job = matrixJob(
+      `${DEPLOY_JOB}-w${slot}`,
+      planJob,
+      {
+        output: deployOutput(slot),
+        after,
+        failFast: false,
+        permissions: DEPLOY_PERMISSIONS,
+      },
+      deploySteps(),
+    );
+    deployWaveJobs.push(job);
+    after = [job];
+19:import { renameSecretSlots } from "./actions/secret-slots.ts";
+37:// GitHub job, so it picks its own machine and is handed the secrets it named and no
+153: * pushed branch choosing its own deployment and its own secrets.
+297:  // entry's `secrets` instead -- a long-lived credential, manually rotated,
+302:  // credentials instead of a long-lived key in a repository secret. Declared

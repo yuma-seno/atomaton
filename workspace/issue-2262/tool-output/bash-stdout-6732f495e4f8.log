@@ -1,0 +1,106 @@
+src/workflows/actions/setup-bun.ts:60:/** Where setup-bun puts the binary: `join(homedir(), ".bun", "bin", "bun")` in its source. */
+src/workflows/atomaton-runner.wac.ts:487:  # A manifest of its own, so \`bun add\` has somewhere to work and does not read a
+src/workflows/atomaton-check.wac.ts:520:        "  bun run test:e2e",
+src/content/config.yaml:23:# request's) and installs what that tree declares, such as `bun install`. In an
+src/content/config.yaml:58:  # at all — where most checks belong, because `bun test` should read the change.
+src/content/config.yaml:65:    #   commands: ["bun test"]
+src/content/skills/design/screenshot/SKILL.md:32:   チェックが `bun add playwright-core` と Chrome のインストールを案内
+src/content/skills/design/screenshot/scripts/shot.mjs:13:const USAGE = "usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]";
+src/content/skills/design/screenshot/scripts/shot.mjs:87:    console.error("  1. bun add playwright-core        # install the library (npm package)");
+src/content/skills/design/screenshot/templates/steps.html:64:        <p>【手順 1 の説明。コマンドは <code>bun install</code> のように書く】</p>
+src/content/skills/design/diagram/scripts/render.mjs:540:            console.log("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
+src/content/skills/design/diagram/scripts/render.mjs:551:        fail("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
+src/content/skills/design/explainer-video/scripts/deps.mjs:30:  if (run) roots.push(run);                                   // where tools.packages.bun installs
+src/content/skills/delivery/pipeline-setup/SKILL.md:41:    - bun install --frozen-lockfile
+src/content/skills/delivery/pipeline-setup/SKILL.md:45:the deployment. That is the point of the separate block. Putting `bun install` at
+src/content/skills/delivery/pipeline-setup/SKILL.md:75:        - bun run typecheck
+src/content/skills/delivery/pipeline-setup/SKILL.md:76:        - bun test
+src/content/skills/delivery/pipeline-setup/SKILL.md:212:working tree, so `bun test` reads the change in place with no credential in reach:
+src/content/skills/engineering/environment/SKILL.md:20:bun add zod          # or cargo add / pip install -r / go get
+src/content/skills/engineering/environment/SKILL.md:67:    - bun install --frozen-lockfile
+src/content/skills/engineering/environment/SKILL.md:116:`bun install --frozen-lockfile` fails because the lockfile is stale, the answer is
+src/domain/machinery/bun-isolation.ts:11:export const ISOLATED_BUN = ["bun", ...BUN_ISOLATION_FLAGS].join(" ");
+src/entrypoints/machinery/decide-reask.ts:89:  const run = spawnSync("bun", [...BUN_ISOLATION_FLAGS, "run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+src/entrypoints/machinery/check-live-tools.ts:341:    "bun", ...BUN_ISOLATION_FLAGS, "run", writer,
+src/entrypoints/machinery/ask-again.ts:67:  const run = spawnSync("bun", [...BUN_ISOLATION_FLAGS, "run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+src/entrypoints/machinery/merge-tool-packages.ts:48:const ECOSYSTEMS = ["npm", "bun", "pip"] as const;
+src/entrypoints/machinery/verify-followed-definitions.ts:188:      cmd: ["bun", ...BUN_ISOLATION_FLAGS, "run", program, "--root", resolve(root), "--report", report, "--cannot-check", cannotCheck],
+src/entrypoints/machinery/testing/harness.ts:216:    const r = spawnSync("bun", ["run", scriptAbsPath, ...args], {
+src/entrypoints/machinery/testing/harness.ts:415:  return spawnSync("bun", ["run", join(process.cwd(), SCRIPTS_DIR, name)], {
+src/entrypoints/tools/hooks/archive-before-compaction.ts:1:#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+src/entrypoints/tools/hooks/delegate-shell-guard.ts:1:#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+src/entrypoints/tools/hooks/note-file-opened.ts:1:#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+src/entrypoints/tools/hooks/shell-guard.ts:1:#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+src/entrypoints/tools/hooks/workspace-guard.ts:1:#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+src/entrypoints/tools/hooks/files-guard.ts:1:#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+src/entrypoints/tools/packages.json:3:  "bun": [
+src/entrypoints/defaults.yaml:58:      command: bun
+src/entrypoints/defaults.yaml:78:      command: bun
+src/entrypoints/defaults.yaml:111:      command: bun
+src/entrypoints/defaults.yaml:127:      command: bun
+src/entrypoints/defaults.yaml:156:      command: bun
+src/entrypoints/defaults.yaml:169:      command: bun
+src/entrypoints/defaults.yaml:182:      command: bun
+src/entrypoints/defaults.yaml:198:      command: bun
+src/entrypoints/defaults.yaml:236:      command: bun
+src/entrypoints/defaults.yaml:263:      command: bun
+src/entrypoints/defaults.yaml:293:      command: bun
+src/entrypoints/defaults.yaml:347:      command: bun
+.github/atomaton/config.yaml:26:    - "bun install --frozen-lockfile"
+.github/atomaton/config.yaml:70:        - "bun run typecheck"
+.github/atomaton/config.yaml:71:        - "bun run synth"
+.github/atomaton/config.yaml:75:        - "bun run test"
+.github/atomaton/config.yaml:327:      command: bun
+.github/atomaton/scripts/check-live-tools.sh:63:# `bun run synth` below -- so "the tree being checked" is unambiguous: it is the
+.github/atomaton/scripts/check-live-tools.sh:150:# caller that has to remember `bun run synth` first is a caller that can forget, and
+.github/atomaton/scripts/check-live-tools.sh:161:bun run synth
+.github/atomaton/scripts/check-live-tools.sh:169:  echo "::error::$MACHINERY/.github does not exist, so there is nothing to check. Build the deliverable first (bun run synth)."
+.github/atomaton/scripts/check-live-tools.sh:204:# `tools.packages` and runs `bun add --no-save` from `${RUNNER_TEMP}`, with a
+.github/atomaton/scripts/check-live-tools.sh:205:# manifest of its own so `bun add` has a directory to own rather than reading the
+.github/atomaton/scripts/check-live-tools.sh:223:  ( cd "$RUN_ROOT" && bun add --no-save $BUN_PKGS >/dev/null 2>&1 ) || {
+.github/atomaton/scripts/check-live-tools.sh:238:bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
+.github/atomaton/scripts/publish-release.sh:70:bun install --frozen-lockfile
+.github/atomaton/scripts/publish-release.sh:94:# It builds `dist/` itself, so `bun run synth` is not repeated here.
+
+== src/content/delegates/delegate/tools.yaml
+49:    command: bun
+50-    args:
+51-      - --config=/dev/null
+52-      - --no-env-file
+53-      - run
+--
+64:    command: bun
+65-    args:
+66-      - --config=/dev/null
+67-      - --no-env-file
+68-      - run
+== src/content/delegates/delegate_large/tools.yaml
+49:    command: bun
+50-    args:
+51-      - --config=/dev/null
+52-      - --no-env-file
+53-      - run
+--
+64:    command: bun
+65-    args:
+66-      - --config=/dev/null
+67-      - --no-env-file
+68-      - run
+== src/content/delegates/delegate_readonly/tools.yaml
+27:    command: bun
+28-    args:
+29-      - --config=/dev/null
+30-      - --no-env-file
+31-      - run
+== src/content/delegates/delegate_readonly_large/tools.yaml
+27:    command: bun
+28-    args:
+29-      - --config=/dev/null
+30-      - --no-env-file
+31-      - run
+113: * tools looks like a confused delegate rather than a broken configuration, and the
+135:    console.error(`[atomaton-delegate] ${toolsPath} declares no servers; refusing to start`);
+167: * here, and a project that edits its own `delegates/<folder>/tools.yaml` to add a
+384: * `delegates.yaml`, and a server with no tools starts and offers nothing.
+570:    // The tools file, read at startup from `delegates/` and handed to the sub-run
+897:  await serveMcpServer({ name: "atomaton-delegate-mcp", version: "1.0.0", tools, dispatch, log });

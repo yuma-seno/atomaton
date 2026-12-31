@@ -1,0 +1,195 @@
+d458db823 Merge pull request #2538 from yuma-seno/atomaton/issue-2503
+8c20237c9 fix: a pull request's code cannot write a cache a later run restores (#2503)
+0e5b9a70f test: a pull request's code must not write a cache a later run restores (#2503)
+1441ca39d Merge pull request #2534 from yuma-seno/atomaton/issue-2505
+a907b0d2a fix(setup): PR の木の setup_commands を sudo のないユーザーで動かす
+c8d8e887f Merge pull request #2522 from yuma-seno/atomaton/issue-2501
+b60b0dd09 作業ツリーまでの権限を、git を動かす最初のステップより前に付ける
+df71d7d88 checkout がトークンを残していた頃のコメントを直す
+src:
+adapters
+build-dist.ts
+compose-for-check.ts
+content
+domain
+entrypoints
+shared
+synth-workflows.ts
+verify-release-archive.ts
+workflows
+
+src/adapters/github:
+actor.test.ts
+actor.ts
+agent-on-issue.test.ts
+agent-on-issue.ts
+artifacts.ts
+author-can-write.test.ts
+author-can-write.ts
+awaited-issues.ts
+base-edit.ts
+branch-for-commit.test.ts
+branch-names.test.ts
+branch-names.ts
+branch-placement.ts
+branch-reads.test.ts
+branch-reads.ts
+branch-rules.test.ts
+branch-rules.ts
+busy-descendants.test.ts
+busy-descendants.ts
+ci-wait-read.ts
+comment-list.ts
+duplicate-issue.test.ts
+duplicate-issue.ts
+ending-comment.ts
+freeze-gate.ts
+gh-call-file.test.ts
+gh-call-file.ts
+gh-conditional.test.ts
+gh-conditional.ts
+gh-counting.test.ts
+gh.test.ts
+gh.ts
+git-network.test.ts
+git-network.ts
+git-tags.ts
+handover-record.ts
+hold-gate.test.ts
+hold-gate.ts
+hold-reads.ts
+issue-branches.ts
+issue-comments.test.ts
+issue-comments.ts
+issue-images.ts
+issue-index.test.ts
+issue-index.ts
+issue-links.ts
+launch-gate-thread.ts
+link-cleanup.test.ts
+link-cleanup.ts
+link-history.test.ts
+link-history.ts
+merge-execution.test.ts
+merge-execution.ts
+merge-queue-thread.test.ts
+merge-queue-thread.ts
+merge-signals.test.ts
+merge-signals.ts
+merge-standing.ts
+merged-node.test.ts
+merged-node.ts
+mirror-checks.test.ts
+mirror-checks.ts
+node-body.ts
+node-lock.test.ts
+node-lock.ts
+notify.ts
+ops
+outcome.ts
+parent-issue.ts
+parked-parent.ts
+participants.test.ts
+participants.ts
+pull-request.test.ts
+pull-request.ts
+quota-gate.ts
+remaining-branches.ts
+removed-comment.test.ts
+removed-comment.ts
+reopened.ts
+repo-comments.ts
+repo-slug.test.ts
+repo-slug.ts
+request-fields.ts
+request-thread.test.ts
+request-thread.ts
+run-status.test.ts
+run-status.ts
+run-verdict.test.ts
+sibling-check.ts
+start-chain.ts
+sub-issue-report.test.ts
+sub-issue-report.ts
+tags.test.ts
+tags.ts
+target-state.ts
+thread.test.ts
+thread.ts
+turn-comment.test.ts
+turn-comment.ts
+unfinished.test.ts
+unfinished.ts
+update-token.test.ts
+update-token.ts
+validation-refusal.ts
+wire-types.ts
+work-tree-git.ts
+work-tree.test.ts
+work-tree.ts
+workspace-scope.ts
+
+src/workflows:
+actions
+atomaton-check-signal.test.ts
+atomaton-check.wac.ts
+atomaton-deploy-entry.wac.ts
+atomaton-deploy.wac.ts
+atomaton-entry.wac.ts
+atomaton-manual-comment.wac.ts
+atomaton-merge-queue.wac.ts
+atomaton-new-release.wac.ts
+atomaton-patrol.wac.ts
+atomaton-pr-closed.wac.ts
+atomaton-pr-entry.wac.ts
+atomaton-run-watch.wac.ts
+atomaton-runner.test.ts
+atomaton-runner.wac.ts
+atomaton-sub-issue-closed.wac.ts
+atomaton-update.wac.ts
+atomaton-validate-pr.wac.ts
+runner
+
+src/workflows/runner:
+branch.ts
+caches.ts
+context.ts
+fonts.ts
+inputs.ts
+loop.ts
+paths.ts
+preflight.ts
+prepare.ts
+report.ts
+rescue.ts
+run-agent.ts
+    33 src/workflows/atomaton-check-signal.test.ts
+   810 src/workflows/atomaton-check.wac.ts
+   124 src/workflows/atomaton-deploy-entry.wac.ts
+   480 src/workflows/atomaton-deploy.wac.ts
+    84 src/workflows/atomaton-entry.wac.ts
+   593 src/workflows/atomaton-manual-comment.wac.ts
+    51 src/workflows/atomaton-merge-queue.wac.ts
+   114 src/workflows/atomaton-new-release.wac.ts
+   249 src/workflows/atomaton-patrol.wac.ts
+   559 src/workflows/atomaton-pr-closed.wac.ts
+   127 src/workflows/atomaton-pr-entry.wac.ts
+   254 src/workflows/atomaton-run-watch.wac.ts
+   502 src/workflows/atomaton-runner.test.ts
+  1180 src/workflows/atomaton-runner.wac.ts
+   365 src/workflows/atomaton-sub-issue-closed.wac.ts
+   105 src/workflows/atomaton-update.wac.ts
+   929 src/workflows/atomaton-validate-pr.wac.ts
+    71 src/workflows/runner/branch.ts
+    60 src/workflows/runner/caches.ts
+   113 src/workflows/runner/context.ts
+    62 src/workflows/runner/fonts.ts
+    36 src/workflows/runner/inputs.ts
+   428 src/workflows/runner/loop.ts
+   183 src/workflows/runner/paths.ts
+   119 src/workflows/runner/preflight.ts
+   221 src/workflows/runner/prepare.ts
+   685 src/workflows/runner/report.ts
+    73 src/workflows/runner/rescue.ts
+   309 src/workflows/runner/run-agent.ts
+  8919 total

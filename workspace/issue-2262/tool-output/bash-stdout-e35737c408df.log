@@ -1,0 +1,44 @@
+src/workflows/atomaton-check.wac.ts:342:const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY, cacheMode: "read" } as const;
+src/workflows/atomaton-check.wac.ts:351:      with: { ref: PR_HEAD_REF, "fetch-depth": 0, "persist-credentials": false },
+src/workflows/atomaton-check.wac.ts:358:    ...machinerySteps({ persistCredentials: false }),
+src/workflows/atomaton-check.wac.ts:360:    ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS, { restoreOnly: true }),
+src/workflows/atomaton-check.wac.ts:454:    "cache-mode": "read",
+src/workflows/atomaton-check.wac.ts:462:      with: { ref: PR_HEAD_REF, "persist-credentials": false },
+src/workflows/atomaton-check.wac.ts:464:    ...machinerySteps({ persistCredentials: false }),
+src/workflows/atomaton-check.wac.ts:466:    ...environmentSetupSteps(EXPORTED_MACHINERY, {}, { restoreOnly: true }),
+src/workflows/atomaton-check.wac.ts:467:    ...installAtomaCliSteps(ATOMA_DEFAULT_VERSION, { restoreOnly: true }),
+src/workflows/atomaton-runner.wac.ts:7:import { ghCallSteps, ghEtagStoreCommand, JobCondition, refuseReusedRunnerStep, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+src/workflows/atomaton-runner.wac.ts:25:  saveNpmCache,
+src/workflows/atomaton-runner.wac.ts:26:  saveRerankerCache,
+src/workflows/atomaton-runner.wac.ts:171:const runJob = new NormalJob("run", {
+src/workflows/atomaton-runner.wac.ts:190:  refuseReusedRunnerStep(),
+src/workflows/atomaton-runner.wac.ts:228:      "persist-credentials": false,
+src/workflows/atomaton-runner.wac.ts:231:  machineryCheckout({ persistCredentials: false }),
+src/workflows/atomaton-runner.wac.ts:559:  saveNpmCache,
+src/workflows/atomaton-runner.wac.ts:561:  saveRerankerCache,
+src/workflows/runner/caches.ts:9:import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
+src/workflows/runner/caches.ts:27:export const saveNpmCache = new CacheSaveAction({
+src/workflows/runner/caches.ts:54:export const saveRerankerCache = new CacheSaveAction({
+src/workflows/runner/fonts.ts:17:import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
+src/workflows/runner/fonts.ts:45:const save = new CacheSaveAction({
+src/workflows/actions/atoma-cli.ts:15:import { BOUNDED_CACHE_STEP, CACHE_LAYOUT_SCRIPT, CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+src/workflows/actions/atoma-cli.ts:32:  with: { repository: "yuma-seno/atoma", path: "atoma-src", "persist-credentials": false },
+src/workflows/actions/atoma-cli.ts:91:  { restoreOnly = false }: { readonly restoreOnly?: boolean } = {},
+src/workflows/actions/atoma-cli.ts:191:  if (restoreOnly) return [key, restore, discard, install];
+src/workflows/actions/atoma-cli.ts:193:  const save = new CacheSaveAction({
+src/workflows/actions/base.ts:351:  "cache-mode"?: "read";
+src/workflows/actions/base.ts:404:export function refuseReusedRunnerStep(): Step {
+src/workflows/actions/base.ts:581:    if (steps.length > 0) this.addSteps([refuseReusedRunnerStep(), ghCallFileStep(keptReads), ...steps, ...ghCallSteps(machinery, { matrix: rest.strategy !== undefine
+src/workflows/actions/cache.ts:24:export class CacheSaveAction extends CustomAction<{ path: string; key: string }> {
+src/workflows/actions/declared-job.ts:127:    readonly cacheMode?: "read";
+src/workflows/actions/declared-job.ts:169:      ...(options.cacheMode === undefined ? {} : { "cache-mode": options.cacheMode }),
+src/workflows/actions/environment-setup.ts:82:import { CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+src/workflows/actions/environment-setup.ts:115:  { restoreOnly = false }: { readonly restoreOnly?: boolean } = {},
+src/workflows/actions/environment-setup.ts:143:  if (restoreOnly) return [plan, cache, setup];
+src/workflows/actions/environment-setup.ts:145:  const save = new CacheSaveAction({
+src/workflows/actions/environment-setup.ts:170:  options: { readonly restoreOnly?: boolean } = {},
+src/workflows/actions/machinery-checkout.ts:105:  readonly persistCredentials?: false;
+src/workflows/actions/machinery-checkout.ts:109:export function machineryCheckout({ persistCredentials }: CheckoutCredentials = {}): ActionsCheckoutV4 {
+src/workflows/actions/machinery-checkout.ts:115:      ...(persistCredentials === false ? { "persist-credentials": false } : {}),
+src/workflows/actions/setup-bun.ts:56:import { BOUNDED_CACHE_STEP, CACHE_LAYOUT_SCRIPT, CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+src/workflows/actions/setup-bun.ts:107:  const save = new CacheSaveAction({

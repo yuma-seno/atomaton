@@ -1,0 +1,112 @@
+import { readFileSync } from "node:fs";
+import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
+import { GH_CALLS_FILE_ENV } from "../../../domain/record/gh-calls.ts";
+export function cacheEnvEntries(toolCache: string): [string, string][] {
+  return [
+    ["XDG_CACHE_HOME", toolCache],
+    ["XDG_CONFIG_HOME", `${toolCache}/config`],
+    ["XDG_DATA_HOME", `${toolCache}/data`],
+    ["BUN_INSTALL_CACHE_DIR", `${toolCache}/bun`],
+    ["npm_config_cache", `${toolCache}/npm`],
+    ["PIP_CACHE_DIR", `${toolCache}/pip`],
+    ["CARGO_HOME", `${toolCache}/cargo`],
+  ];
+}
+
+export function buildAgentEnv(
+  source: Record<string, string | undefined>,
+  paths: { toolCache: string; runDir: string },
+): string[] {
+  const entries: Array<[string, string]> = [
+    ["HOME", source.HOME ?? ""],
+    ["PATH", source.PATH ?? ""],
+    ["AGENT", source.AGENT ?? ""],
+    [MACHINERY_ROOT_VAR, source[MACHINERY_ROOT_VAR] ?? ""],
+    ["ATOMATON_UNTRUSTED_USER", source.ATOMATON_UNTRUSTED_USER ?? ""],
+    ["ATOMATON_UNTRUSTED_BUN_CACHE", source.ATOMATON_UNTRUSTED_BUN_CACHE ?? ""],
+    ["GITHUB_REPOSITORY", source.GITHUB_REPOSITORY ?? ""],
+    ["GITHUB_SERVER_URL", source.GITHUB_SERVER_URL ?? ""],
+    ["BRANCH", source.BRANCH ?? ""],
+    ["NUMBER", source.NUMBER ?? ""],
+    ["NOTIFY", source.NOTIFY ?? ""],
+    ["TYPE", source.TYPE ?? ""],
+    ["ATOMATON_RELOAD_COUNT", source.ATOMATON_RELOAD_COUNT ?? ""],
+    ["ATOMATON_DISPATCHED_BY", source.ATOMATON_DISPATCHED_BY ?? ""],
+    ["ATOMATON_ASK_ID", source.ATOMATON_ASK_ID ?? ""],
+    ["GITHUB_RUN_ID", source.GITHUB_RUN_ID ?? ""],
+    ["ATOMATON_OPS_LOG", source.ATOMATON_OPS_LOG ?? ""],
+    [GH_CALLS_FILE_ENV, source[GH_CALLS_FILE_ENV] ?? ""],
+    ["ATOMATON_RUN_DIR", paths.runDir],
+    ["ATOMATON_RUN_URL", `${source.GITHUB_SERVER_URL ?? ""}/${source.GITHUB_REPOSITORY ?? ""}/actions/runs/${source.GITHUB_RUN_ID ?? ""}`],
+    ["MCP_TOOL_TIMEOUT", "3720000"],
+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
+    ...cacheEnvEntries(paths.toolCache),
+  ];
+
+  for (const name of [
+    "OPENAI_BASE_URL",
+    "ATOMA_CLAUDE_BIN",
+    "ATOMA_CLAUDE_ACP_BIN",
+    "ATOMA_ANTIGRAVITY_BIN",
+    "ATOMA_ANTIGRAVITY_EFFORT",
+    "ATOMA_CODEX_BIN",
+    "ATOMA_CODEX_ACP_BIN",
+  ] as const) {
+    const value = source[`${name}_IN`];
+    if (value !== undefined && value !== "") entries.push([name, value]);
+  }
+
+  return entries.map(([name, value]) => `${name}=${value}`);
+}
+
+export function agentBudget(
+  deadlineAt: number,
+  now: number,
+  minBudgetSecs: number,
+): { budget: number; floored: boolean } {
+  const left = Math.floor(deadlineAt - now);
+  if (left < minBudgetSecs) return { budget: minBudgetSecs, floored: true };
+  return { budget: left, floored: false };
+}
+
+export function changedSoFar(opsLogPath: string | undefined): boolean {
+  if (!opsLogPath) return false;
+  let content: string;
+  try {
+    content = readFileSync(opsLogPath, "utf8");
+  } catch {
+    return false;
+  }
+  return content.split("\n").some(
+    (line) =>
+      /"op":"(commit_and_push|create_pr|merge_pr)"/.test(line) || /"op":"merge_base_into_branch".*"status":"merged"/.test(line),
+  );
+}
+import { isAbsolute, join, resolve } from "node:path";
+import type { ConfiguredServer } from "./tool-server.ts";
+
+export const RUN_AS_UNTRUSTED = "run_as_untrusted.sh";
+
+const SHIPPED_UNTRUSTED: ReadonlySet<string> = new Set(["shell"]);
+
+export function isUntrustedServer(name: string, shippedNames: ReadonlySet<string>): boolean {
+  return SHIPPED_UNTRUSTED.has(name) || !shippedNames.has(name);
+}
+
+export function asUntrustedServer(server: ConfiguredServer, toolsDir: string): ConfiguredServer {
+  if (typeof server.command !== "string") return server;
+  const args = Array.isArray(server.args) ? server.args : [];
+  return {
+    ...server,
+    command: "bash",
+    args: [wrapperPath(toolsDir), server.command, ...args],
+  };
+}
+
+function wrapperPath(toolsDir: string): string {
+  const from = isAbsolute(toolsDir) ? toolsDir : resolve(toolsDir);
+  return join(from, RUN_AS_UNTRUSTED).split("\\").join("/");
+}
+export const BUN_ISOLATION_FLAGS: readonly string[] = ["--config=/dev/null", "--no-env-file"];
+
+export const ISOLATED_BUN = ["bun", ...BUN_ISOLATION_FLAGS].join(" ");

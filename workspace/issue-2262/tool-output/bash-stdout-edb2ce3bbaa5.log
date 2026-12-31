@@ -1,0 +1,87 @@
+const AGENT_JOB = "atomaton-runner.yml run";
+
+const jobs: [string, Job][] = readdirSync(WORKFLOWS)
+  .filter((file) => file.startsWith("atomaton-") && file.endsWith(".yml"))
+  .sort()
+  .flatMap((file) => {
+    const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, file), "utf8")) as { jobs?: Record<string, Job> };
+    return Object.entries(workflow.jobs ?? {}).map(([name, job]): [string, Job] => [`${file} ${name}`, job]);
+  });
+
+/** A checkout of a pull request's head with no `path:` makes it the tree the job's commands run in. */
+const runsPullRequestCode = ({ steps = [] }: Job): boolean =>
+  steps.some(
+    (step) =>
+      step.uses?.startsWith("actions/checkout@") === true &&
+      step.with?.path === undefined &&
+      /pr_head|inputs\.branch|refs\/pull|pull_request\.head|head_ref/.test(String(step.with?.ref ?? "")),
+  );
+
+describe("a job that runs a pull request's code", () => {
+  test("may only read the cache, and no other job's cache access is changed", () => {
+    const expected = jobs
+      .filter(([name, job]) => name !== AGENT_JOB && runsPullRequestCode(job))
+      .map(([name]) => [name, "read"]);
+    expect(expected.map(([name]) => name)).toContain("atomaton-check.yml checks-w1");
+    expect(expected.map(([name]) => name)).toContain("atomaton-check.yml atomaton-tools");
+
+    const declared = jobs.flatMap(([name, job]) => (job["cache-mode"] === undefined ? [] : [[name, job["cache-mode"]]]));
+    expect(declared).toEqual(expected);
+  });
+});
+
+describe("the agent's job", () => {
+  const steps = jobs.find(([name]) => name === AGENT_JOB)?.[1].steps ?? [];
+  const indexOf = (name: string): number => steps.findIndex((step) => step.name === name);
+  /** Where the pull request's code first runs. */
+  const projectSetup = indexOf("Run configured environment setup");
+  const systemSetup = indexOf("Run configured system setup");
+
+  const restoreOf = (path: string): number =>
+    steps.findIndex((step) => step.uses === "actions/cache/restore@v4" && String(step.with?.path).includes(path));
+  const saveOf = (path: string): number =>
+    steps.findIndex((step) => step.uses === "actions/cache/save@v4" && String(step.with?.path).includes(path));
+
+  test("has no step that saves a cache once the pull request's code has run, post processing included", () => {
+    // Every action is listed, because one that saves in its post step looks like any other.
+    expect([...new Set(steps.flatMap((step) => (step.uses === undefined ? [] : [step.uses])))].sort()).toEqual([
+      "actions/cache/restore@v4",
+      "actions/cache/save@v4",
+      "actions/checkout@v4",
+      "actions/upload-artifact@v4",
+      "oven-sh/setup-bun@v2",
+    ]);
+    expect(steps.find((step) => step.uses === "oven-sh/setup-bun@v2")?.with?.["no-cache"]).toBe(true);
+    expect(steps.slice(projectSetup).filter((step) => step.uses === "actions/cache/save@v4")).toEqual([]);
+  });
+
+  for (const [what, path] of [
+    ["the MCP server package downloads", "~/.npm"],
+    ["the reranker model", "atomaton-transformers"],
+    ["the environment extras", "steps.environment-extras.outputs.cache-paths"],
+  ] as const) {
+    test(`saves ${what} on a miss, after the system setup and before the pull request's code`, () => {
+      const restore = steps[restoreOf(path)];
+      const at = saveOf(path);
+      const save = steps[at];
+      expect(save, "a save of its own").toBeDefined();
+      expect(at).toBeGreaterThan(systemSetup);
+      expect(at).toBeLessThan(projectSetup);
+      expect(save?.with?.path).toBe(restore?.with?.path);
+      expect(save?.with?.key).toBe(restore?.with?.key);
+      expect(restore?.id, "the restore is asked whether it hit").toBeDefined();
+      expect(save?.if ?? "").toContain(`steps.${restore?.id}.outputs.cache-hit != 'true'`);
+    });
+  }
+
+  // The search server loads the model while the agent runs, which is after the save.
+  test("downloads the reranker model itself on a miss, and saves it only when that succeeded", () => {
+    const fetchAt = steps.findIndex((step) => step.run?.includes("fetch-reranker.ts") === true);
+    const fetch = steps[fetchAt];
+    expect(fetch, "a step that downloads the model").toBeDefined();
+    expect(fetchAt).toBeGreaterThan(restoreOf("atomaton-transformers"));
+    expect(fetchAt).toBeLessThan(saveOf("atomaton-transformers"));
+    expect(fetch?.id).toBeDefined();
+    expect(steps[saveOf("atomaton-transformers")]?.if ?? "").toContain(`steps.${fetch?.id}.outcome == 'success'`);
+  });
+});

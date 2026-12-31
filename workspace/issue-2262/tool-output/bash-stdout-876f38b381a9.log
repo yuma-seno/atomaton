@@ -1,0 +1,127 @@
+.github/atomaton-runtime/tools:
+hooks
+mcp
+packages.json
+run_as_untrusted.sh
+
+.github/atomaton-runtime/tools/hooks:
+archive-before-compaction.ts
+delegate-shell-guard.ts
+files-guard.ts
+note-file-opened.ts
+shell-guard.ts
+workspace-guard.ts
+
+src/entrypoints/tools:
+hooks
+lib
+mcp
+packages.json
+run_as_untrusted.sh
+
+src/entrypoints/tools/hooks:
+archive-before-compaction.test.ts
+archive-before-compaction.ts
+delegate-shell-guard.ts
+files-guard.ts
+note-file-opened.ts
+shell-guard.test.ts
+shell-guard.ts
+workspace-guard.ts
+==> src/entrypoints/tools/hooks/archive-before-compaction.test.ts <==
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+
+==> src/entrypoints/tools/hooks/archive-before-compaction.ts <==
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+/**
+
+==> src/entrypoints/tools/hooks/delegate-shell-guard.ts <==
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+/**
+
+==> src/entrypoints/tools/hooks/files-guard.ts <==
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+/**
+
+==> src/entrypoints/tools/hooks/note-file-opened.ts <==
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+/**
+
+==> src/entrypoints/tools/hooks/shell-guard.test.ts <==
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+
+==> src/entrypoints/tools/hooks/shell-guard.ts <==
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+/**
+
+==> src/entrypoints/tools/hooks/workspace-guard.ts <==
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+/**
+==> .github/atomaton-runtime/tools/hooks/archive-before-compaction.ts <==
+#!/usr/bin/env bun
+// @bun
+
+==> .github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts <==
+#!/usr/bin/env bun
+// @bun
+
+==> .github/atomaton-runtime/tools/hooks/files-guard.ts <==
+#!/usr/bin/env bun
+// @bun
+
+==> .github/atomaton-runtime/tools/hooks/note-file-opened.ts <==
+#!/usr/bin/env bun
+// @bun
+
+==> .github/atomaton-runtime/tools/hooks/shell-guard.ts <==
+#!/usr/bin/env bun
+// @bun
+
+==> .github/atomaton-runtime/tools/hooks/workspace-guard.ts <==
+#!/usr/bin/env bun
+// @bun
+src/content/config.yaml:255:  # Your own hooks, run after Atomaton's on every call to every server.
+src/entrypoints/defaults.yaml:9:# the one this run's tools file is written from: the servers, and the hooks that
+src/entrypoints/defaults.yaml:19:    after_tool:
+src/entrypoints/defaults.yaml:20:      - ./hooks/workspace-guard.ts
+src/entrypoints/defaults.yaml:22:    # first. atoma runs the file-wide `before_compaction` hooks before it replaces
+src/entrypoints/defaults.yaml:28:      - ./hooks/archive-before-compaction.ts
+src/entrypoints/defaults.yaml:68:      hooks:
+src/entrypoints/defaults.yaml:73:        before_tool: ./hooks/files-guard.ts
+src/entrypoints/defaults.yaml:74:        after_tool: ./hooks/note-file-opened.ts
+src/entrypoints/defaults.yaml:105:      hooks:
+src/entrypoints/defaults.yaml:106:        before_tool: ./hooks/files-guard.ts
+src/entrypoints/defaults.yaml:107:        after_tool: ./hooks/note-file-opened.ts
+src/entrypoints/defaults.yaml:122:      hooks:
+src/entrypoints/defaults.yaml:123:        before_tool: ./hooks/shell-guard.ts
+src/entrypoints/defaults.yaml:135:      hooks:
+src/entrypoints/defaults.yaml:164:      hooks:
+src/entrypoints/defaults.yaml:177:      hooks:
+src/entrypoints/defaults.yaml:191:      hooks:
+src/entrypoints/defaults.yaml:210:      hooks:
+src/entrypoints/defaults.yaml:258:      hooks:
+src/entrypoints/machinery/decide-reask.ts:54:import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+src/entrypoints/machinery/decide-reask.ts:89:  const run = spawnSync("bun", [...BUN_ISOLATION_FLAGS, "run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+src/entrypoints/machinery/check-live-tools.ts:68:import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+src/entrypoints/machinery/ask-again.ts:28:import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+src/entrypoints/machinery/ask-again.ts:67:  const run = spawnSync("bun", [...BUN_ISOLATION_FLAGS, "run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+src/entrypoints/machinery/verify-followed-definitions.ts:62:import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:10:import { BUN_ISOLATION_FLAGS } from "../../../../../domain/machinery/bun-isolation.ts";
+src/adapters/github/gh.ts:19:import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+src/workflows/actions/secret-slots.ts:24:import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+src/workflows/actions/script-arrival.ts:29:import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+src/workflows/actions/script-call.ts:36:import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+src/workflows/atomaton-runner.wac.ts:2:import { ISOLATED_BUN } from "../domain/machinery/bun-isolation.ts";
+/**
+ * What every bun the machinery starts is given, right after the program name.
+ *
+ * Bun reads `bunfig.toml` (whose `preload` runs code) and `.env` from its working
+ * directory, which in a run is the pull request's tree. A child bun does not inherit
+ * these, so each start carries its own.
+ */
+export const BUN_ISOLATION_FLAGS: readonly string[] = ["--config=/dev/null", "--no-env-file"];
+
+/** The start of a shell command that runs bun. */
+export const ISOLATED_BUN = ["bun", ...BUN_ISOLATION_FLAGS].join(" ");

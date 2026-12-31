@@ -1,0 +1,201 @@
+src/workflows/atomaton-deploy.wac.ts:388:const dispatchNewTagsJob = new DefinedJob(
+src/workflows/atomaton-patrol.wac.ts:142:        new DefinedJob(
+src/workflows/atomaton-patrol.wac.ts:230:  new DefinedJob(
+src/workflows/runner/caches.ts:9:import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
+src/workflows/runner/caches.ts:27:export const saveNpmCache = new CacheSaveAction({
+src/workflows/runner/caches.ts:54:export const saveRerankerCache = new CacheSaveAction({
+src/workflows/runner/fonts.ts:17:import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
+src/workflows/runner/fonts.ts:45:const save = new CacheSaveAction({
+src/workflows/actions/declared-job.ts:150:  return new DefinedJob(
+src/workflows/actions/declared-job.ts:169:      ...(options.cacheMode === undefined ? {} : { "cache-mode": options.cacheMode }),
+src/workflows/actions/atoma-cli.ts:15:import { BOUNDED_CACHE_STEP, CACHE_LAYOUT_SCRIPT, CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+src/workflows/actions/atoma-cli.ts:32:  with: { repository: "yuma-seno/atoma", path: "atoma-src", "persist-credentials": false },
+src/workflows/actions/atoma-cli.ts:193:  const save = new CacheSaveAction({
+src/workflows/actions/cache.ts:24:export class CacheSaveAction extends CustomAction<{ path: string; key: string }> {
+src/workflows/actions/machinery-checkout.ts:105:  readonly persistCredentials?: false;
+src/workflows/actions/machinery-checkout.ts:109:export function machineryCheckout({ persistCredentials }: CheckoutCredentials = {}): ActionsCheckoutV4 {
+src/workflows/actions/machinery-checkout.ts:115:      ...(persistCredentials === false ? { "persist-credentials": false } : {}),
+src/workflows/actions/base.ts:351:  "cache-mode"?: "read";
+src/workflows/actions/base.ts:404:export function refuseReusedRunnerStep(): Step {
+src/workflows/actions/base.ts:581:    if (steps.length > 0) this.addSteps([refuseReusedRunnerStep(), ghCallFileStep(keptReads), ...steps, ...ghCallSteps(machinery, { matrix: rest.strategy !== undefined, keep: ghCalls })]);
+src/workflows/actions/base.ts:643:    const job = new DefinedJob(name, jobProps, steps);
+src/workflows/actions/setup-bun.ts:56:import { BOUNDED_CACHE_STEP, CACHE_LAYOUT_SCRIPT, CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+src/workflows/actions/setup-bun.ts:107:  const save = new CacheSaveAction({
+src/workflows/actions/environment-setup.ts:82:import { CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+src/workflows/actions/environment-setup.ts:145:  const save = new CacheSaveAction({
+src/workflows/atomaton-runner.wac.ts:7:import { ghCallSteps, ghEtagStoreCommand, JobCondition, refuseReusedRunnerStep, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+src/workflows/atomaton-runner.wac.ts:25:  saveNpmCache,
+src/workflows/atomaton-runner.wac.ts:26:  saveRerankerCache,
+src/workflows/atomaton-runner.wac.ts:171:const runJob = new NormalJob("run", {
+src/workflows/atomaton-runner.wac.ts:190:  refuseReusedRunnerStep(),
+src/workflows/atomaton-runner.wac.ts:228:      "persist-credentials": false,
+src/workflows/atomaton-runner.wac.ts:231:  machineryCheckout({ persistCredentials: false }),
+src/workflows/atomaton-runner.wac.ts:559:  saveNpmCache,
+src/workflows/atomaton-runner.wac.ts:561:  saveRerankerCache,
+src/workflows/atomaton-merge-queue.wac.ts:30:const advance = new DefinedJob(
+src/workflows/atomaton-check.wac.ts:351:      with: { ref: PR_HEAD_REF, "fetch-depth": 0, "persist-credentials": false },
+src/workflows/atomaton-check.wac.ts:358:    ...machinerySteps({ persistCredentials: false }),
+src/workflows/atomaton-check.wac.ts:454:    "cache-mode": "read",
+src/workflows/atomaton-check.wac.ts:462:      with: { ref: PR_HEAD_REF, "persist-credentials": false },
+src/workflows/atomaton-check.wac.ts:464:    ...machinerySteps({ persistCredentials: false }),
+src/workflows/atomaton-check.wac.ts:700:export const launchGateJob = new DefinedJob(
+src/workflows/atomaton-check.wac.ts:749:export const signalValidationJob = new DefinedJob(
+src/workflows/atomaton-validate-pr.wac.ts:360:const machineryJob = new DefinedJob(
+src/workflows/atomaton-validate-pr.wac.ts:427:const definitionsJob = new DefinedJob(
+src/workflows/atomaton-validate-pr.wac.ts:581:  return new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:236:const branchGuard = new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:294:        new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:325:      new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:338:      new DefinedJob(
+src/workflows/atomaton-sub-issue-closed.wac.ts:349:      new DefinedJob("resume-waiting", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+src/workflows/atomaton-sub-issue-closed.wac.ts:354:      new DefinedJob("prune", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+src/workflows/atomaton-sub-issue-closed.wac.ts:359:      new DefinedJob("dashboard", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+src/workflows/atomaton-pr-closed.wac.ts:116:const freezeGuardJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:129:const parseJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:176:const resolveParentJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:242:const reinvokeJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:314:const notifyRejectedJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:395:const stopRunJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:434:const stripTurnLabelsJob = new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:464:  new DefinedJob(
+src/workflows/atomaton-pr-closed.wac.ts:514:  new DefinedJob(
+src/workflows/atomaton-run-watch.wac.ts:191:  new DefinedJob("watch", {
+348-   * The job's access to the cache, enforced by GitHub on its token. `read` for a job that
+349-   * runs a pull request's code (#2503); the library's type does not know the key yet.
+350-   */
+351:  "cache-mode"?: "read";
+352-  /**
+353-   * The job's condition.
+354-   *
+355-   * A `JobCondition`, and nothing else. It was `string | JobCondition`, and the
+356-   * string half was the hole: a job-level `if:` cannot read `steps.`, and text
+357-   * pasted in from a step is exactly how that happened. `JobCondition.of` is the
+358-   * escape hatch for the conditions this module cannot build, and it refuses the
+359-   * one thing that must not appear.
+360-   */
+361-  if?: JobCondition;
+362-  /**
+363-   * The jobs this one depends on.
+364-   *
+365-   * `DefinedJob`s, not names. A `needs:` entry that names nothing is not an error
+366-   * to GitHub — it is a dependency that does not exist, so the job runs
+367-   * immediately and reads empty outputs from a job that never ran. Taking the job
+368-   * itself is what makes a typo a compile error, and it is the same argument
+369-   * `JobOutputRef` makes about reading an output.
+370-   */
+371-  needs?: DefinedJob[];
+372-  /**
+373-   * Which tree the job's machinery scripts come from; see `MachineryTree`. It decides
+374-   * where the closing `gh`-call record step finds its script, so a job that moved the
+375-   * machinery out of its work tree says `EXPORTED_MACHINERY` here.
+376-   */
+377-  machinery?: MachineryTree;
+378-  /**
+379-   * How the job's closing `gh`-call record is kept; see `ghCallSteps`. `"artifact"`
+380-   * unless said otherwise. `"data-branch"` is for a job that has `contents: write` and runs no
+381-   * project command, and `tests/contract/gh-call-steps.test.ts` names every such job.
+--
+401- * `RUNNER_TEMP` between jobs, and `/tmp` does not survive a reboot that cleans nothing
+402- * else. `/var/tmp` is not there on every runner an entry's `runs_on` may name.
+403- */
+404:export function refuseReusedRunnerStep(): Step {
+405-  return new TypedOutputsStep({
+406-    name: "Refuse a runner that has already run a job",
+407-    shell: "bash",
+408-    run: `marker="$HOME/.atomaton-runner-used"
+409-if [ -e "$marker" ]; then
+410-  echo "::error::This runner has already run an Atomaton job ($marker exists), so what that job left could reach this one."
+411-  echo "::error::Use runners that are discarded after one job (a fresh container or VM for each). See docs/how-to/run-on-a-self-hosted-runner.md."
+412-  exit 1
+413-fi
+414-: > "$marker"
+415-`,
+416-  });
+417-}
+418-
+419-/**
+420- * The second step of every job: it names the one file every process of the job -- the
+421- * steps, and the MCP tool servers an agent starts, which inherit the env file -- appends
+422- * its `gh` call counts to. It is a step and not a job-level `env:` because GitHub does
+423- * not offer the `runner` context there, and a workflow that uses it is refused at load
+424- * time with zero jobs (v0.45.21).
+425- *
+426- * With `keptReads`, it also makes the job's store of kept REST answers, `0700` and this
+427- * user's, and names it only when it made it: a directory already there was not made by
+428- * this job, and is not used.
+429- */
+430-export function ghCallFileStep(keptReads = true): Step {
+431-  const store = keptReads ? `${ghEtagStoreCommand()}\n` : "";
+432-  return new TypedOutputsStep({
+433-    name: "Name the file this job's gh calls are counted in",
+434-    shell: "bash",
+--
+543- */
+544-export const SCRIPT_JOB_TIMEOUT_MINUTES = 10;
+545-
+546:export class DefinedJob<TOutputsMap extends Record<string, string> = Record<never, string>> extends NormalJob {
+547-  readonly outputs: Record<keyof TOutputsMap & string, string>;
+548-  readonly rawOutputs: Record<keyof TOutputsMap & string, JobOutputRef>;
+549-  /**
+550-   * This job's `result`, as a reference a `JobCondition` can be built from.
+551-   *
+552-   * `needs.<job>.result` is `success` / `failure` / `cancelled` / `skipped`, and
+553-   * GitHub sets it — but it is referenced by job name exactly like an output, so
+554-   * it is the same hazard: a literal `needs.deploy.result` is a name renaming the
+555-   * job does not update, and an unknown job reference resolves to the empty
+556-   * string, which is not `success`.
+557-   */
+558-  readonly rawResult: JobResultRef;
+559-
+560-  constructor(
+561-    name: string,
+562-    jobProps: DefinedJobProps<TOutputsMap>,
+563-    steps: Step[] = [],
+564-  ) {
+565-    // `if:` is normalised here rather than at every call site, so a `JobCondition`
+566-    // can be passed straight in and read as what it is. The library types the field
+567-    // as `string | number | boolean`, which a class is not — and widening the
+568-    // parameter is the one place that difference has to be reconciled.
+569-    //
+570-    // `needs:` is taken out for the same reason in the other direction: the library
+571-    // wants names, and this class takes the jobs themselves. `this.needs()` is what
+572-    // turns them back into names, from the jobs' own `name`.
+573-    const { if: condition, needs: dependencies, machinery = WORKTREE_MACHINERY, ghCalls = "artifact", keptReads = true, ...rest } = jobProps;
+574-    super(name, {
+575-      ...rest,
+576-      ...(condition === undefined ? {} : { if: condition.toString() }),
+--
+578-    if (dependencies && dependencies.length > 0) this.needs(dependencies);
+579-    // Every job ends by recording its `gh` calls, so a job added later is counted
+580-    // without anyone remembering to; `gh-call-steps.test.ts` holds the exceptions.
+581:    if (steps.length > 0) this.addSteps([refuseReusedRunnerStep(), ghCallFileStep(keptReads), ...steps, ...ghCallSteps(machinery, { matrix: rest.strategy !== undefined, keep: ghCalls })]);
+582-
+583-    this.outputs = {} as Record<keyof TOutputsMap & string, string>;
+584-    this.rawOutputs = {} as Record<keyof TOutputsMap & string, JobOutputRef>;
+585-    for (const key of Object.keys(jobProps.outputs ?? {}) as (keyof TOutputsMap & string)[]) {
+586-      const ref = `needs.${name}.outputs.${key}`;
+587-      this.outputs[key] = `\${{ ${ref} }}`;
+588-      this.rawOutputs[key] = new JobOutputRef(ref);
+589-    }
+590-    this.rawResult = new JobResultRef(`needs.${name}.result`);
+591-  }
+592-}
+593-
+594-/**
+595- * Express a "producer job -> consumer job -> ..." dependency as an actual
+596- * fluent chain of calls -- each link sits at the same indentation level,
+597- * reading top to bottom, instead of a named `const producerJob = ...` the
+598- * caller has to declare purely so it can be passed to the next job AND
+599- * separately remembered in `addJobs([...])`:
+600- *
+601- *   .addJobs(
+602- *     startJob("parse", { ...outputs: {...} }, [step1, step2])
+603- *       .then((parseJob) => dispatchToAtomaRunner(parseJob, "inherit"))
+604- *       .jobs(),
+605- *   )
+606- *
+607- * An EARLIER version of this expressed the same idea as a single function
+608- * call, `chainJob(name, props, steps, next)`, with `next` as a positional
+609- * argument -- that reads fine when `next` is a one-liner (as above), but
+610- * once `next` itself builds a whole multi-line job (see
+611- * atomaton-sub-issue-closed.wac.ts), it degenerates into a callback buried
