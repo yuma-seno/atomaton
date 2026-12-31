@@ -1,0 +1,187 @@
+src/entrypoints/machinery/request-stop.ts:588:      if (commentOn(repo, number, doneBody(done, text))) released.push("the launch waiting for CI");
+src/entrypoints/machinery/request-stop.ts:620:    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park, parkedAgent));
+src/entrypoints/machinery/request-stop.ts:659:      const record = gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
+src/entrypoints/machinery/request-stop.ts:675:          const cancel = gh("run", "cancel", String(id), "--repo", repo);
+src/entrypoints/machinery/request-stop.ts:687:    const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
+src/entrypoints/machinery/request-stop.ts:699:      if (liveRun([claim.run]) === undefined && !commentOn(repo, number, deadClaimNotice(claim, claim.agent))) {
+src/entrypoints/machinery/request-stop.ts:710:  if (released.length > 0) commentOn(repo, number, stopReleasedNotice(released));
+src/entrypoints/machinery/request-stop.ts:763:  const result = requestStopAcross(repo, root, {
+src/entrypoints/machinery/request-stop.ts:821:    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+src/entrypoints/machinery/request-stop.ts:832:  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+src/entrypoints/machinery/request-stop.ts:833:    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+src/entrypoints/machinery/request-stop.ts:839:    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+src/entrypoints/machinery/resume-subtree.ts:110:  if (!commentOn(repo, number, body)) return false;
+src/entrypoints/machinery/resume-subtree.ts:121:  return commentOn(
+src/entrypoints/machinery/resume-subtree.ts:155:    commentOn(
+src/entrypoints/machinery/resume-subtree.ts:221:    const outcome = dispatchRunner({
+src/entrypoints/machinery/resume-waiting-issue.ts:93:    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return "failed";
+src/entrypoints/machinery/resume-waiting-issue.ts:124:    const noted = commentOn(
+src/entrypoints/machinery/dispatch-if-siblings-done.ts:43:  const result = dispatchOrchestratorIfReady({
+src/entrypoints/machinery/resolve-resume-agent.ts:87:    commentOn(
+src/entrypoints/machinery/stop-on-pr-close.ts:171:  let posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/stop-on-pr-close.ts:186:      posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/aggregate-sub-issues.ts:60:  const result = dispatchOrchestratorIfReady({
+src/entrypoints/machinery/notify-new-release.ts:646:    const closed = gh(
+src/entrypoints/machinery/notify-new-release.ts:856:      ? gh("issue", "create", "--repo", repo, "--title", title, "--body", body)
+src/entrypoints/machinery/notify-new-release.ts:857:      : gh("issue", "edit", String(existing), "--repo", repo, "--title", title, "--body", body);
+src/entrypoints/machinery/dispatch-agent.ts:360:  const outcome = dispatchRunner({
+src/entrypoints/machinery/auto-merge.ts:58:  commentOn(repo, number, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
+src/entrypoints/machinery/auto-merge.ts:65:  if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
+src/entrypoints/machinery/patrol-turns.ts:469:  const posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/patrol-turns.ts:602:  const cancel = gh("run", "cancel", String(runId), "--repo", repo);
+src/entrypoints/machinery/patrol-turns.ts:608:  const posted = commentOnDetailed(repo, number, unstoppedRunBody(repo, runId));
+src/entrypoints/machinery/patrol-turns.ts:989:  const outcome = dispatchRunner({
+src/entrypoints/machinery/patrol-turns.ts:1176:  const outcome: DispatchOutcome = dispatchRunner({
+src/entrypoints/machinery/patrol-runner-health.ts:85:      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.`);
+src/entrypoints/machinery/patrol-runner-health.ts:93:      ? gh("issue", "create", "--repo", repo, "--title", RUNNER_STALL_TITLE, "--body", stalledRunsBody(stalled, QUEUED_ALERT_MINUTES, repo.split("/")[0]))
+src/entrypoints/machinery/patrol-runner-health.ts:94:      : gh("issue", "edit", String(notice), "--repo", repo, "--body", stalledRunsBody(stalled));
+src/entrypoints/machinery/patrol-runner-health.ts:144:        ? gh("issue", "create", "--repo", repo, "--title", JOBLESS_RUN_TITLE, "--body", body)
+src/entrypoints/machinery/patrol-runner-health.ts:145:        : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
+src/entrypoints/machinery/patrol-runner-health.ts:155:    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo queued run without jobs is left in the latest pass.`);
+src/entrypoints/machinery/reconcile-run-ending.ts:467:  const posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/reconcile-run-ending.ts:601:  const posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/report-pre-claim-failure.ts:232:  const posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/close-with-remove-branch.ts:67:    if (!commentOn(repo, number, `${LLM_CONTEXT_TAG.write("exclude")}\n${body}`)) {
+src/entrypoints/machinery/close-with-remove-branch.ts:106:  const close = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
+src/entrypoints/machinery/save-agent-session.ts:106:  const commentId = commentOnWithId(repo, number, body);
+src/entrypoints/machinery/validate-pull-request.ts:422:  const posted = commentOnDetailed(repo, number, bodyWith(told ? "" : mention));
+src/entrypoints/machinery/validate-pull-request.ts:539:  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", body));
+src/entrypoints/machinery/validate-pull-request.ts:557:  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
+src/entrypoints/machinery/validate-pull-request.ts:724:    gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
+src/entrypoints/machinery/validate-pull-request.ts:916:  const posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/validate-pull-request.ts:1185:    const started = dispatchWorkflowRetrying(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, { log });
+src/entrypoints/machinery/validate-pull-request.ts:1304:  const posted = commentOnDetailed(
+src/entrypoints/machinery/validate-pull-request.ts:1325:  const posted = commentOnDetailed(
+src/entrypoints/machinery/validate-pull-request.ts:1367:  const posted = commentOnWithIdDetailed(repo, number, holdReleasedRecord(claim.state === "answered" ? claim.ask : park.id));
+src/entrypoints/machinery/validate-pull-request.ts:1918:      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
+src/entrypoints/machinery/dispatch-pr-validation.ts:136:  const posted = commentOnDetailed(repo, number, withLLMContext("exclude", notice));
+src/entrypoints/machinery/report-config-findings.ts:163:    const existing = gh(
+src/entrypoints/machinery/report-config-findings.ts:187:    const created = gh(
+src/entrypoints/machinery/lib/definition-diff-comments.ts:61:    const posted = stale ? updateCommentDetailed(repo, stale.id, body) : commentOnDetailed(repo, pr, body);
+src/entrypoints/machinery/lib/superseded-updates.ts:84:  const closed = gh(
+src/entrypoints/machinery/lib/superseded-updates.ts:114:  const told = commentOnDetailed(repo, number, said);
+src/entrypoints/machinery/lib/merge-queue-ports.ts:66:    if (!commentOn(repo, number, body)) throw new Error(`could not hand #${number} to a person`);
+src/entrypoints/machinery/lib/merge-queue-ports.ts:78:      if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
+src/entrypoints/machinery/lib/merge-queue-ports.ts:127:      await handOffAfterMerge({ repo, number, ending: endingIdentity(), onClosed: (issue) => resumeWaiters(repo, issue) });
+src/entrypoints/machinery/lib/merge-queue-ports.ts:130:      const result = gh("api", `repos/${repo}/merges`, "--method", "POST", "-f", `base=${branch}`, "-f", `head=${base}`);
+src/entrypoints/machinery/lib/merge-queue-ports.ts:141:      if (!commentOn(repo, number, hold)) throw new Error(`could not leave the validation hold on #${number}`);
+src/entrypoints/machinery/lib/posted-comment.ts:73:  const posted = commentOnVerified(repo, args.number, args.body);
+src/entrypoints/machinery/lib/validation-failure.ts:78:  const posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/lib/follow-up-issue.ts:98:  const created = gh(
+src/entrypoints/machinery/lib/follow-up-issue.ts:126:  const closed = gh(
+src/entrypoints/machinery/lib/lost-wake.ts:91:    const { kind } = dispatchOrchestratorIfReady({ repo, parent: number, closedNum: child.number, fromPatrol: true });
+src/entrypoints/machinery/lib/declined-update.ts:108:  const said = commentOnDetailed(repo, target, declinedUpdateComment(declined.tag, declined.branch, declined.pr));
+src/entrypoints/machinery/lib/post-result/footer.ts:123:  const current = gh(
+src/entrypoints/machinery/lib/post-result/footer.ts:144:  const updated = gh(
+src/entrypoints/machinery/lib/post-result/footer.ts:147:    "--method",
+src/entrypoints/machinery/lib/turn-labels.ts:155:  const add = (label: string) => gh("api", "--method", "POST", labelsPath, "-f", `labels[]=${label}`);
+src/entrypoints/machinery/lib/turn-labels.ts:172:    const result = gh("api", "--method", "DELETE", `${labelsPath}/${encodeURIComponent(label)}`);
+src/entrypoints/machinery/lib/turn-labels.ts:187:    gh("label", "create", label, "--force", "-c", color, "-d", description, ...(repo ? ["--repo", repo] : []));
+src/entrypoints/machinery/reopen-if-branch-remains.ts:46:  const reopen = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=open");
+src/entrypoints/machinery/reopen-if-branch-remains.ts:53:  if (!commentOn(repo, number, `${LLM_CONTEXT_TAG.write("exclude")}\n${notice}`)) {
+src/entrypoints/machinery/expire-checks-wait.ts:722:    const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, decision.claim, takenDown));
+src/entrypoints/machinery/expire-checks-wait.ts:750:  const posted = commentOnDetailed(
+src/entrypoints/machinery/launch-gate.ts:264:      if (!commentOn(repo, parent, body)) throw new Error(`could not write the settled record on #${parent}`);
+src/entrypoints/machinery/launch-gate.ts:267:      commentOn(repo, parent, withLLMContext("include", text));
+src/entrypoints/machinery/launch-gate.ts:268:      const outcome = dispatchRunner({
+src/entrypoints/machinery/launch-gate.ts:280:      commentOn(repo, parent, withLLMContext("exclude", `${who ? `@${who} ` : ""}${text}`));
+src/entrypoints/machinery/claim-turn.ts:329:  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
+src/entrypoints/machinery/claim-turn.ts:366:  const posted = gh(
+src/entrypoints/machinery/claim-turn.ts:367:    "api", `repos/${repo}/issues/${number}/comments`, "--method", "POST",
+src/entrypoints/machinery/claim-turn.ts:501:        gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${withLLMContext("exclude", notice)}`),
+src/entrypoints/machinery/claim-turn.ts:665:  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId, head })}`, "--jq", ".id");
+src/entrypoints/machinery/claim-turn.ts:689:    claimHeld(thread, () => mustSucceed(gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE"), `release the claim on #${number}`));
+src/entrypoints/machinery/claim-turn.ts:694:  const removed = gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE");
+src/entrypoints/machinery/update-atomaton.ts:563:  const told = commentOnDetailed(repo, thread, said);
+src/entrypoints/machinery/update-atomaton.ts:579:  const told = commentOnDetailed(repo, thread, said);
+src/entrypoints/machinery/update-atomaton.ts:801:      const said = commentOnDetailed(repo, source,
+src/entrypoints/machinery/update-atomaton.ts:861:      const said = commentOnDetailed(repo, source,
+src/entrypoints/machinery/update-atomaton.ts:1056:    const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report));
+src/entrypoints/machinery/update-atomaton.ts:1073:    const created = gh(
+src/entrypoints/machinery/update-atomaton.ts:1105:      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
+src/entrypoints/machinery/update-atomaton.ts:1186:    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
+src/entrypoints/machinery/update-atomaton.ts:1200:    const told = commentOnDetailed(repo, source, said);
+src/entrypoints/machinery/notify-pr-rejected.ts:195:      const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
+src/entrypoints/machinery/guard-comment-during-run.ts:299:  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+src/entrypoints/machinery/guard-comment-during-run.ts:300:    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+src/entrypoints/machinery/guard-comment-during-run.ts:336:  const notice = commentOnDetailed(
+src/entrypoints/machinery/guard-command-on-closed.ts:73:  const posted = commentOnDetailed(
+src/entrypoints/machinery/stop-on-close.ts:150:  const result = closeSubtreeUnder(repo, root, {
+src/adapters/github/gh.ts:719:  return dispatchWorkflowAttempt(context, workflow, args, log).ok;
+src/adapters/github/gh.ts:813:    const call = dispatchWorkflowAttempt(context, workflow, args, options.log);
+src/adapters/github/comments.ts:37:  return gh("issue", "comment", String(number), "--repo", repo, "--body", body).code === 0;
+src/adapters/github/comments.ts:62:  const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
+src/adapters/github/comments.ts:91:  return commentOnWithIdDetailed(repo, number, body).id;
+src/adapters/github/comments.ts:107:  const result = gh(
+src/adapters/github/comments.ts:110:    "--method",
+src/adapters/github/comments.ts:137:  const result = gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
+src/adapters/github/comments.ts:193:  const posted = commentOnWithIdDetailed(repo, number, body);
+src/adapters/github/work-tree.ts:529:    if (commentOn(repo, node.number, body)) {
+src/adapters/github/work-tree.ts:543:        ? gh("pr", "close", String(node.number), "--repo", repo)
+src/adapters/github/work-tree.ts:544:        : gh("issue", "close", String(node.number), "--repo", repo);
+src/adapters/github/work-tree.ts:583:    const posted = commentOnVerified(repo, root, rootBody);
+src/adapters/github/branch-placement.ts:280:  const { code, stderr, stdout } = gh(
+src/adapters/github/sub-issue-report.ts:246:  const { code, stdout, stderr } = gh(
+src/adapters/github/sub-issue-report.ts:249:    "--method",
+src/adapters/github/sub-issue-report.ts:289:  const { code, stdout, stderr } = gh("issue", "comment", String(parent), "--repo", repo, "--body", body);
+src/adapters/github/link-cleanup.ts:42:    const posted = commentOnDetailed(repo, number, body);
+src/adapters/github/ending-comment.ts:148:  return postTurnCommentDetailed(args).commentId;
+src/adapters/github/removed-comment.ts:319:    const posted = repo !== "" ? commentOn(repo, opts.number, record) : gh("issue", "comment", String(opts.number), "--body", record).code === 0;
+src/adapters/github/removed-comment.ts:339:    gh("api", "--method", "DELETE", `${apiPath}/issues/comments/${opts.askId}`).code === 0;
+src/adapters/github/removed-comment.ts:351:    if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
+src/adapters/github/removed-comment.ts:352:  } else if (gh("issue", "comment", String(opts.number), "--body", notice).code !== 0) {
+src/adapters/github/notify.ts:95:  const { code, stderr, stdout } = gh(
+src/adapters/github/git-tags.ts:49:  const { code, stdout } = gh(
+src/adapters/github/merge-execution.ts:337:  const { code, stderr, stdout } = gh(
+src/adapters/post-merge.ts:200:  const view = gh("issue", "view", String(num), "--repo", repo, "--json", "author");
+src/adapters/post-merge.ts:225:    const posted = commentOnDetailed(
+src/adapters/post-merge.ts:236:  const { code, stdout, stderr } = gh("issue", "close", String(num), "--repo", repo);
+src/adapters/post-merge.ts:282:    reportSubIssueToParent(repo, parentIssue, "");
+src/adapters/post-merge.ts:289:      const aggregation = await dispatchOrchestratorIfSubIssueReady(repo, parentIssue, { continuesChain: true });
+src/adapters/actions/workflow-change-notice.ts:89:  const posted = commentOnDetailed(repo, prNumber, noticeBody());
+src/adapters/actions/dispatch-targets.ts:194:    dispatchWorkflowRetrying(context, PR_VALIDATION_WORKFLOW, dispatchArgs, {
+src/adapters/actions/dispatch-targets.ts:235:  if (!commentOn(repo, prNumber, body)) {
+src/adapters/actions/dispatch-targets.ts:401:  const outcome = dispatchDirective(repo, subIssueNum, agent, {
+src/adapters/actions/dispatch-targets.ts:423:    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+src/adapters/actions/dispatch-targets.ts:588:  return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
+src/adapters/actions/dispatch-targets.ts:593:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:613:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:628:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:682:  return dispatchDeploy("dispatchCd", "merge", branchRef(baseRef));
+src/adapters/actions/dispatch-targets.ts:701:  return dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:726:  return dispatchWorkflow(`dispatchDeployForPush: ${push.ref}`, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:755:  return dispatchWorkflow(context, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:878:  return dispatchDirective(repo, issue, agent, {
+src/adapters/actions/dispatch-targets.ts:937:  return dispatchDirective(repo, issue, agent, {
+src/adapters/actions/dispatch-targets.ts:954:  return dispatchDirective(repo, issue, agent, {
+src/adapters/actions/dispatch-targets.ts:966:  return dispatchDirective(repo, number, agent, {
+src/adapters/actions/dispatch-targets.ts:1007:  const markerCommentId = commentOnWithId(repo, number, body);
+src/adapters/actions/dispatch-targets.ts:1012:  return dispatchRunner({
+src/adapters/actions/dispatch-targets.ts:1036:  const started = dispatchWorkflowRetrying(`CI for ${branch}`, workflow, dispatch.args);
+src/adapters/actions/dispatch.ts:607:    const { code, stdout, stderr } = gh(
+src/adapters/actions/dispatch.ts:643:  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+src/adapters/actions/dispatch.ts:675:    const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+src/adapters/actions/dispatch.ts:832:  const { code, stdout, stderr } = gh(
+src/adapters/actions/dispatch.ts:835:    "--method",
+src/adapters/actions/dispatch.ts:970:    gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${markerId}`);
+src/adapters/actions/dispatch.ts:1025:            gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${reposted}`);
+src/adapters/actions/dispatch.ts:1032:        gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${reposted}`);
+src/adapters/actions/dispatch.ts:1160:  const { code, stdout, stderr } = gh(
+src/adapters/actions/dispatch.ts:1387:  const { code, stderr, stdout } = gh(
+src/adapters/actions/dispatch.ts:1436:  const result = dispatchWorkflowRetrying(d.context, runnerWorkflow(), args, {
+src/adapters/actions/dispatch.ts:1564:    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+src/adapters/actions/dispatch.ts:1600:  gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+src/adapters/actions/dispatch.ts:1647:    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${d.markerCommentId}`);
+src/adapters/actions/dispatch.ts:1754:      gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+src/adapters/aggregation.ts:363:      if (!mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line)) {
+src/adapters/aggregation.ts:364:        const posted = commentOn(
+src/adapters/aggregation.ts:510:  const markerId = commentOnWithId(
+src/adapters/aggregation.ts:536:  const outcome = dispatchRunner({
+src/adapters/aggregation.ts:574:    const removed = gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${markerId}`);
+src/adapters/aggregation.ts:595:    const { code, stdout, stderr } = gh(
+src/adapters/aggregation.ts:598:      "--method",
+src/adapters/aggregation.ts:657:    if (!opts.fromPatrol) commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
+src/adapters/aggregation.ts:810:  if (!commentOn(opts.repo, opts.parent, body)) {
+src/adapters/aggregation.ts:866:  if (!commentOn(opts.repo, opts.parent, body)) {
+src/adapters/aggregation.ts:955:  if (!commentOn(opts.repo, opts.parent, notice)) {
+src/adapters/aggregation.ts:1014:  return dispatchOrchestratorIfReady({ repo, parent: found.parent, closedNum: subIssueNum, retry: true, continuesChain: options.continuesChain });

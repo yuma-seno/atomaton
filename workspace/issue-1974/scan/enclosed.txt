@@ -1,0 +1,101 @@
+src/entrypoints/machinery/request-stop.ts:390 => 373:   const lines = [
+src/entrypoints/machinery/request-stop.ts:588 => 567: function releaseNode(
+src/entrypoints/machinery/request-stop.ts:699 => 567: function releaseNode(
+src/entrypoints/machinery/request-stop.ts:710 => 567: function releaseNode(
+src/entrypoints/machinery/request-stop.ts:821 => 763:   const result = requestStopAcross(repo, root, {
+src/entrypoints/machinery/request-stop.ts:833 => 763:   const result = requestStopAcross(repo, root, {
+src/entrypoints/machinery/request-stop.ts:839 => 763:   const result = requestStopAcross(repo, root, {
+src/entrypoints/machinery/resume-subtree.ts:110 => 99:   const body = turnCommentBody({
+src/entrypoints/machinery/resume-subtree.ts:121 => 120: function withdrawStop(repo: string, number: number, ask: number): boolean {
+src/entrypoints/machinery/resume-subtree.ts:155 => 151:   const rootNode = nodes.find((node) => node.number === root);
+src/entrypoints/machinery/resume-waiting-issue.ts:93 => 70:   const state = readTargetState(waiting, repo);
+src/entrypoints/machinery/resolve-resume-agent.ts:87 => 73:   const target = resumeTarget(repo, values.number);
+src/entrypoints/machinery/stop-on-pr-close.ts:130 => 124:   const standing = standNode(read, Date.now());
+src/entrypoints/machinery/stop-on-pr-close.ts:171 => 169:   const body = stopOnPrCloseBody({ number, merged, receipt });
+src/entrypoints/machinery/stop-on-pr-close.ts:186 => 169:   const body = stopOnPrCloseBody({ number, merged, receipt });
+src/entrypoints/machinery/notify-new-release.ts:647 => 627:   const latest = { tag: latestTag };
+src/entrypoints/machinery/notify-new-release.ts:856 => 854:   const written =
+src/entrypoints/machinery/notify-new-release.ts:857 => 854:   const written =
+src/entrypoints/machinery/dispatch-agent.ts:314 => 312:   const claimId = Number((values["claim-id"] ?? "").trim());
+src/entrypoints/machinery/dispatch-agent.ts:315 => 312:   const claimId = Number((values["claim-id"] ?? "").trim());
+src/entrypoints/machinery/dispatch-agent.ts:322 => 312:   const claimId = Number((values["claim-id"] ?? "").trim());
+src/entrypoints/machinery/auto-merge.ts:58 => 55: function handBack(repo: string, number: number, detail: string): void {
+src/entrypoints/machinery/auto-merge.ts:65 => 64:   const record = { kind: "entered", head, base, approvedAt: Math.floor(Date.now() / 1000) } as const;
+src/entrypoints/machinery/patrol-runner-health.ts:93 => 91:   const result =
+src/entrypoints/machinery/patrol-runner-health.ts:94 => 91:   const result =
+src/entrypoints/machinery/patrol-runner-health.ts:144 => 140:   const body = joblessRunsBody(jobless, existing, recovered);
+src/entrypoints/machinery/patrol-runner-health.ts:145 => 140:   const body = joblessRunsBody(jobless, existing, recovered);
+src/entrypoints/machinery/close-with-remove-branch.ts:67 => 66:   const say = (body: string): void => {
+src/entrypoints/machinery/validate-pull-request.ts:1379 => 1377:   const addressee = addresseeOf(resolve(request.addressee ?? ""));
+src/entrypoints/machinery/validate-pull-request.ts:1861 => 1851:   const starting = outcome.adopt ?? outcome.repair;
+src/entrypoints/machinery/validate-pull-request.ts:2058 => 1941:   const brief = queued
+src/entrypoints/machinery/report-config-findings.ts:188 => 150:   const agent = getConfigFindingAgent();
+src/entrypoints/machinery/lib/superseded-updates.ts:85 => 84:   const closed = gh(
+src/entrypoints/machinery/lib/merge-queue-ports.ts:66 => 60:   const handToPerson = (number: number, why: string): void => {
+src/entrypoints/machinery/lib/merge-queue-ports.ts:78 => 60:   const handToPerson = (number: number, why: string): void => {
+src/entrypoints/machinery/lib/merge-queue-ports.ts:127 => 60:   const handToPerson = (number: number, why: string): void => {
+src/entrypoints/machinery/lib/merge-queue-ports.ts:141 => 60:   const handToPerson = (number: number, why: string): void => {
+src/entrypoints/machinery/lib/follow-up-issue.ts:99 => 98:   const created = gh(
+src/entrypoints/machinery/lib/follow-up-issue.ts:127 => 126:   const closed = gh(
+src/entrypoints/machinery/lib/turn-labels.ts:187 => 186:   const create = (label: string, color: string, description: string) =>
+src/entrypoints/machinery/reopen-if-branch-remains.ts:53 => 52:   const notice = reopenedNotice(resolveNotify(repo, number), number, left.branches, left.unreadable);
+src/entrypoints/machinery/launch-gate.ts:264 => 233:   const resolveAgent = agentResolver();
+src/entrypoints/machinery/launch-gate.ts:267 => 233:   const resolveAgent = agentResolver();
+src/entrypoints/machinery/launch-gate.ts:280 => 233:   const resolveAgent = agentResolver();
+src/entrypoints/machinery/claim-turn.ts:329 => 328: function patchCommentBody(repo: string, commentId: number, body: string): { code: number; stdout: string; stderr: string } {
+src/entrypoints/machinery/claim-turn.ts:367 => 366:   const posted = gh(
+src/entrypoints/machinery/claim-turn.ts:385 => 384:   const link = DISPATCHES_TAG.readProse(marker.body);
+src/entrypoints/machinery/claim-turn.ts:501 => 467:   const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[], release: () => void): void => {
+src/entrypoints/machinery/claim-turn.ts:689 => 687:   const outcome = raceOutcome(thread, { id: claimId, ask }, (run) => runFinishedOn(repo, run));
+src/entrypoints/machinery/update-atomaton.ts:1074 => 1050:   const existing = atUse.kind === "open" ? atUse.number : 0;
+src/entrypoints/machinery/guard-comment-during-run.ts:300 => 297:   const commands = commandsIn(proseOnly(original)).map(commandLabel);
+src/adapters/github/gh.ts:719 => 713: export function dispatchWorkflow(
+src/adapters/github/comments.ts:37 => 36: export function commentOn(repo: string, number: number | string, body: string): boolean {
+src/adapters/github/comments.ts:91 => 90: export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
+src/adapters/github/work-tree.ts:529 => 509:   const rootRepeats =
+src/adapters/github/work-tree.ts:543 => 509:   const rootRepeats =
+src/adapters/github/work-tree.ts:544 => 509:   const rootRepeats =
+src/adapters/github/ending-comment.ts:148 => 147: export function postTurnComment(args: TurnCommentArgs): string | undefined {
+src/adapters/github/removed-comment.ts:339 => 337:   const removed =
+src/adapters/github/removed-comment.ts:351 => 341:   const notice = takenDownNotice({
+src/adapters/github/removed-comment.ts:352 => 341:   const notice = takenDownNotice({
+src/adapters/github/run-status.ts:390 => 389:   const read = ghRead(
+src/adapters/github/run-status.ts:451 => 446: export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_WORKFLOWS): LiveRunListing {
+src/adapters/post-merge.ts:184 => 184: function closeIssue(request: PostMergeRequest, num: number): CloseOutcome {
+src/adapters/post-merge.ts:282 => 253:   const stillOpen = { closed_issue: null, parent_issue: parentIssue };
+src/adapters/actions/dispatch-targets.ts:194 => 193:   const startRun = () =>
+src/adapters/actions/dispatch-targets.ts:235 => 226:   const body = withLLMContext(
+src/adapters/actions/dispatch-targets.ts:423 => 401:   const outcome = dispatchDirective(repo, subIssueNum, agent, {
+src/adapters/actions/dispatch-targets.ts:588 => 583:   const dispatch = ciDispatchArgs(repo, workflow, prHead, branch);
+src/adapters/actions/dispatch-targets.ts:593 => 592: export function dispatchMergeQueue(repo: string, base: string): boolean {
+src/adapters/actions/dispatch-targets.ts:613 => 612: export function dispatchUpdate(repo: string, source: number): boolean {
+src/adapters/actions/dispatch-targets.ts:628 => 627: export function dispatchIssueClosed(repo: string, issue: number, closer: string): boolean {
+src/adapters/actions/dispatch-targets.ts:682 => 660: export function dispatchCd(baseRef: string): boolean {
+src/adapters/actions/dispatch-targets.ts:701 => 697:   const ref = `refs/tags/${tag}`;
+src/adapters/actions/dispatch-targets.ts:726 => 723: export function dispatchDeployForPush(repo: string, push: { ref: string; before: string; after: string }): boolean {
+src/adapters/actions/dispatch-targets.ts:755 => 753: function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, repo?: string): boolean {
+src/adapters/actions/dispatch-targets.ts:1012 => 1007:   const markerCommentId = commentOnWithId(repo, number, body);
+src/adapters/actions/dispatch.ts:608 => 558:   const log = d.log ?? ((message: string) => console.error(message));
+src/adapters/actions/dispatch.ts:786 => 785: function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
+src/adapters/actions/dispatch.ts:787 => 785: function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
+src/adapters/actions/dispatch.ts:810 => 810: function postDispatchMarker(d: RunnerDispatch): string | undefined {
+src/adapters/actions/dispatch.ts:970 => 968:   const removeMarker = (): void => {
+src/adapters/actions/dispatch.ts:1025 => 991:   const delays = [1_000, 2_000, 4_000];
+src/adapters/actions/dispatch.ts:1032 => 991:   const delays = [1_000, 2_000, 4_000];
+src/adapters/actions/dispatch.ts:1161 => 1150:   const body = [
+src/adapters/actions/dispatch.ts:1237 => 1236: function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "unidentified" | undefined {
+src/adapters/actions/dispatch.ts:1337 => 1336:   const newest = read.newest;
+src/adapters/actions/dispatch.ts:1388 => 1377:   const body = [
+src/adapters/actions/dispatch.ts:1564 => 1550:   const ending = d.refusalEnding;
+src/adapters/actions/dispatch.ts:1600 => 1599:   const body = settlement?.write === true ? handoverRecordBody(settlement.record, notice) : withLLMContext("exclude", notice);
+src/adapters/actions/dispatch.ts:1647 => 1641:   const log = d.log ?? ((message: string) => console.error(message));
+src/adapters/actions/dispatch.ts:1717 => 1694:   const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson, readLinks);
+src/adapters/actions/dispatch.ts:1720 => 1694:   const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson, readLinks);
+src/adapters/actions/dispatch.ts:1723 => 1694:   const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson, readLinks);
+src/adapters/actions/dispatch.ts:1754 => 1745:   const start = startRun(d, args);
+src/adapters/aggregation.ts:363 => 326:   const count = () => siblings().remaining;
+src/adapters/aggregation.ts:657 => 594:   const takeBackDispatchTag = (): void => {
+src/adapters/aggregation.ts:810 => 804:   const body = withLLMContext(
+src/adapters/aggregation.ts:866 => 851:   const body = withLLMContext(
+src/adapters/aggregation.ts:955 => 954:   const notice = withLLMContext("exclude", body);
+src/adapters/aggregation.ts:1014 => 981: export async function dispatchOrchestratorIfSubIssueReady(
