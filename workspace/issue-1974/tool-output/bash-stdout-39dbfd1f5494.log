@@ -1,0 +1,89 @@
+== 800,850p src/entrypoints/machinery/request-stop.ts
+      if (!releaseNode(repo, node, waits, liveRuns, liveRun, result.stopped.includes(node))) failed = true;
+    } catch (e) {
+      console.error(`::error::could not release #${node}: ${e}`);
+      failed = true;
+    }
+  }
+
+  if (result.root === "failed") {
+    console.error(
+      `::error::nothing was posted on #${root}, so the stop request did not reach it; ` +
+        `comment #${values["comment-id"]} is left in place, where its text still exists`,
+    );
+    process.exit(1);
+  }
+
+  // The other way the receipt can fail, and it is a different fact: the post answered with
+  // a comment id, so the receipt may well be on the thread saying the removal follows it.
+  // The read-back is the part that could not be trusted, so the comment stays — and the
+  // thread is told it stayed, because the receipt already promised it would not. That
+  // correction is the whole difference between this branch and `failed`.
+  if (result.root === "unverified") {
+    console.error(
+      `::error::the receipt on #${root} was posted but did not read back as it was written, so ` +
+        `comment #${values["comment-id"]} is left in place`,
+    );
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::#${number} could not be told that comment #${values["comment-id"]} stayed; the ` +
+          "receipt on the thread still says the removal followed it",
+      );
+    }
+    process.exit(1);
+  }
+
+  // The removal, now that the receipt that preserves the comment's text has been read
+  // back. This used to run first, so a failed post took the person's words with it.
+  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+  );
+  if (delCode !== 0) {
+    // The receipt said the removal follows it, and it did not happen. The correction is
+    // its own comment because the receipt is already posted and could not know.
+    console.error(`::warning::failed to delete comment #${values["comment-id"]} on #${number}: ${delErr || delOut}`);
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::comment #${values["comment-id"]} could not be removed and #${number} could not be told so; ` +
+          "it may end up in the agent's context with nothing on the thread saying why",
+      );
+      failed = true;
+    }
+  }
+== 90,110p src/entrypoints/machinery/save-agent-session.ts
+function saveOrWhy(sessionPath: string, target: string, commitMessage: string): string | undefined {
+  try {
+    return saveSession(target, readFileSync(sessionPath, "utf8"), commitMessage);
+  } catch (error) {
+    return error instanceof Error && error.message ? error.message : String(error);
+  }
+}
+
+/**
+ * Post the notice on the node and read it back.
+ *
+ * A post that returned is not yet a comment the next reader can see, and a notice
+ * nobody can see is the same silent loss this exists to end. `ghRead` retries, so the
+ * loop is only about the first moment after the write.
+ */
+function postNotice(repo: string, number: string, body: string): void {
+  const commentId = commentOnWithId(repo, number, body);
+  if (commentId === null) {
+    throw new Error(`could not post the notice that this run's session was not saved on #${number}: the comments API failed. The session is not saved and the thread has no record of it`);
+  }
+  for (let attempt = 0; ; attempt++) {
+== 418,431p src/entrypoints/machinery/validate-pull-request.ts
+  const told = mention !== "" && (standing?.body ?? "").includes(mention.trim());
+  if (standing !== undefined) {
+    const updated = updateCommentFromView(view!, standing.id, bodyWith(mention));
+    if (updated.ok) return;
+    log(
+      `WARN could not update this head's ${what} comment ${standing.id}, so a new one is posted: ` +
+        `${updated.stderr || updated.stdout}`,
+    );
+  }
+  const last = bodyWith(told ? "" : mention);
+  // No view where the thread could not be read: the verdict is reported all the same.
+  const posted = view ? commentFromView(view, last) : commentOnDetailed(repo, number, last);
+  if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);
+}

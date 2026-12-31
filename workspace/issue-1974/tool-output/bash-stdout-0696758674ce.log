@@ -1,0 +1,72 @@
+function liveHoldDeps(repo: string, parent: number): HoldDeps {
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  let head: { value: string | undefined } | undefined;
+  return {
+    // Read once: the refusal path and the hold must agree on the head they saw.
+    branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
+    runs: () => listCiRuns(repo, workflow),
+    workflow,
+    standing: () => {
+      const thread = restandThread(repo, parent);
+      return { ...thread, standing: gateStanding(gateEntries(thread.comments)) };
+    },
+    writeRecord: (view, record) => {
+      const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
+      if (!commentFromView(view, recordBody(record, sentence)).ok) {
+        throw new Error(`could not write the launch record on #${parent}`);
+      }
+    },
+    startCi: (sha) => startCi(repo, workflow, sha, parentBranch(parent)),
+    newId: newGateId,
+  };
+}
+
+25:import { restandThread } from "../../../adapters/github/node-snapshot.ts";
+99:      const thread = restandThread(repo, parent);
+517:  const outcome = dispatchRunner({
+    throw new Error(`#${issue} has sub-issues still working, so ${name} was not started on it.`);
+  }
+  if (outcome === "refused-outstanding") {
+    // Somebody asked for an agent on this sub-issue before this dispatch reached it.
+    // The dispatch marker was removed, and the request that came first stands.
+    throw new Error(
+      `#${issue} already has an agent asked for on it, so ${name} was not started. ` +
+        "Wait for that run, or comment on the issue yourself.",
+    );
+  }
+  if (outcome === "unconfirmed") {
+    // Nothing was rejected by GitHub and nothing is running: the comment that records
+    // a dispatch could not be posted or was not visible, so the run would have been one
+    // the thread cannot account for. Retrying is the fix, so it is said rather than
+    // pointing at the log for an error that is not there.
+    throw new Error(
+      `nothing on #${issue} records a dispatch to ${name}, so ${name} was not started. ` +
+        "This is usually transient — try the launch again.",
+    // comments a running verdict is about to act on. After the dispatch, never before: a
+    // refused one leaves the session open, and a hold standing for a run nobody started
+    // would make the guard remove every comment a person writes on the pull request.
+    // What takes it down is `validate-pull-request.ts` where a verdict dispatches nobody,
+    // and the dispatch itself where the verdict named an agent and started none (#1230).
+    // The identity it carries (#1318): the head being validated and this run's own #285
+    // turn — the head so a second dispatch for it is recognised as one already running,
+    // the turn so the hold does not stand this run's own ending down.
+src/entrypoints/machinery/reconcile-run-ending.test.ts:334:  test("a newer run's claim stands the notice down", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:350:  test("a newer dispatch marker stands the notice down", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:362:  test("a newer run's takeover of the claimed ask stands the notice down", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:416:  test("the checks are never read on this path, so a conclusion on them stands nothing down", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:523:    test("a run that ended on its own is reconciled to the guard, not to waiting-for-person", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:741:  test("the machinery's own marker is a dispatched run's ask, not this entry run's", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:783:  test("the command's own run — it claimed the command — gets the notice when it dies", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:830:  test("a runner run that never claimed settles the marker its own dispatch created", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:157:  test("taking with an empty ask stands down: a run that took no turn moves nothing", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:730:    test("the labels move behind the run's own ending when nothing newer stands on the thread", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:751:    test("the dispatch marker that started the run does not stand the release down", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:807:    test("a cancelled run's own `stopped` ending anchors the move, and the labels move", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:835:    test("the same cancellation thread anchored on the claim alone stands down", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:858:    test("the claim anchors the move when the ending writer stood down", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:865:    test("a newer run's claim beside the ask stands the move down, and the why reaches the log", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:890:    test("a takeover on the ask's marker stands the move down", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:913:    test("a supersede record naming this run's ask stands the move down", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:936:    test("a newer dispatch on the thread stands the move down", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:959:    test("a newer person's command after the ending stands the move down", () => {
+src/entrypoints/machinery/manage-turn-labels.test.ts:977:    test("an unreadable thread stands the move down, and the step exits clean", () => {

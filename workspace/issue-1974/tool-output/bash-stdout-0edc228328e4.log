@@ -1,0 +1,1151 @@
+257a094a0 Merge pull request #2541 from yuma-seno/atomaton/issue-2479
+c663b4352 ラベル書き込みの古いコメントと、使われない import を直す (#2479)
+8299b053d Merge pull request #2539 from yuma-seno/atomaton/issue-2494
+e8d161181 道具の書き込みを、直前に読んだビュー Fresh<NodeRef> から行う (#2494)
+6dd61d93f Merge pull request #2535 from yuma-seno/atomaton/issue-2493
+29e050928 Merge pull request #2532 from yuma-seno/atomaton/issue-2519
+11bc9db09 fix(machinery): 定義の取り込みの通知と退避ブランチの削除も、読んだビューから書く (#2519)
+3112ebff3 fix(machinery): 集約・人への返事・patrol の書き込みも直前に組み立て直した姿から決める (#2519)
+ M .github/atomaton/records/thread-read-inventory.md
+ M src/adapters/github/thread.ts
+/**
+ * fresh.ts — the type a write is decided from: a node as a read made just before found it.
+ *
+ * Only a function that reads GitHub builds a `Fresh` value, and a write that is decided from
+ * a node takes one, so a view put together from an earlier read does not compile. A `Fresh`
+ * value held across other work still type-checks: the caller reads after its own last write
+ * and passes the result straight on.
+ *
+ * A write that no view decides takes none: a notice that a read or a call failed, a request
+ * for an agent (the start is judged when it is dispatched), the ask a run mints for itself,
+ * and a run taking back its own comment after a failed call.
+ */
+
+/** A value read after the caller's last write: what may be written from. */
+export type Fresh<T> = T & { readonly fresh: true };
+
+/** The node a comment, marker, claim or run is written to. */
+export interface NodeRef {
+  readonly repo: string;
+  readonly number: string;
+}
+/**
+ * handback.ts — destination a person, because nothing is running and nothing is queued:
+ * the one judgment every turn moving to a person passes before it writes (#998).
+ *
+ * ## The rule
+ *
+ * A path that is about to move a node's turn to a person — an expiry notice for a wait
+ * that never concluded, a run's own `waiting` or `stopped` ending, a refusal's label
+ * move, a stop's stranded-ask exit — re-reads the current holder first. The handover
+ * was decided on a read that is already seconds old by the time it writes, and the
+ * state it hands over ("nothing is running and nothing is queued; the turn is yours")
+ * is false the moment something newer took the turn. So the write stands down when the
+ * thread as it stands NOW says any of:
+ *
+ *   - a newer CLAIM holds the turn — a run took up an ask after this handover's word;
+ *   - a newer DISPATCH is on the thread — a marker or a person's command newer than
+ *     this handover's word, which a run is on its way to claim;
+ *   - the head's required CHECKS have passed, for a caller whose wait a green verdict
+ *     owns (`checksScope`) — a handover beside it answers a question that already has
+ *     its answer;
+ *   - the node is CLOSED — an issue closed, a pull request merged or dropped; a closed
+ *     node is nobody's turn to take;
+ *   - this handover's own word is no longer the thread's newest turn event — except the
+ *     dispatch marker that started this very run (see "The marker that started this run").
+ *
+ * Any of those: post nothing, move no labels. A held node a later event can still
+ * reach costs less than a node handed to a person over a state nobody could read.
+ *
+ * ## What the caller passes, and what it does not
+ *
+ * The read is the canonical one (#1066): `domain/work/thread-standing.ts`'s
+ * `readThreadStanding` reads the node's thread, its closure and the head's checks at the
+ * moment of this judgment, and folds them once. The caller passes that standing — not
+ * the reads it made on the way here. A snapshot taken at the top of a script, a read
+ * folded into the caller's own shape, and a caller's word about what it just wrote are
+ * exactly the stale views this judgment exists to catch, so none of them is an input.
+ *
+ *   - `standing` — what the thread says now, as `readThreadStanding` answers it. Its
+ *     `readable: false` is rule 1; its `nodeClosed`, `checks`, `comments`,
+ *     `newestTurnEvent` and `readers` are the facts the rules below are asked of.
+ *   - `checksScope` — what a conclusion on the head does to THIS handover: `"none"`
+ *     when nothing machinery-side stands behind the checks (an expiry for a wait no
+ *     validation ever ran for: CI concluded on its own, and the hand-back is the state
+ *     #937 exists to produce; and every result comment), `"passing"` when only a green
+ *     verdict's flow owns the hand-off (an expiry whose own verdict wrote the head's
+ *     failing mirror: the failing mirror is the state that expiry follows up on, so only
+ *     passing stands it down). A run's result comment never stands down on a check:
+ *     the verdict yields to a run holding a claim (`pr-validation.ts`'s `in-flight`), so
+ *     both would wait on each other and the answer would be lost (#2211).
+ *   - `anchor` — how the caller names its own words on the thread; see below. The
+ *     anchor is the caller's identity, not the thread's state: who is judging is the
+ *     caller's, and what the thread says about that identity is the standing's.
+ *
+ * ## The anchor: how a handover names its own words
+ *
+ * The vocabulary is #285's: an ask comment id, a run id, and the comment a word was
+ * written on. Every path knows some of the three, and each field it knows is a check
+ * the judgment can make; a field left out skips its check rather than guessing.
+ *
+ *   - `newest` — the comment id that must still be the thread's newest turn event:
+ *     an ending already on the thread (an expiry's parked `waiting` ending, a refusal
+ *     record), or the ask a run claimed when the ending it is ABOUT to write does not
+ *     exist yet (an inner writer posting its own ending — its claim's ask is its word,
+ *     because the claim keeps the turn and nothing after it may have moved it). The
+ *     dispatch marker that started the run is stepped over while the run's own claim
+ *     ties it to this handover (see "The marker that started this run").
+ *   - `ask` and `run` — the ask whose claim must still name this handover's run: the
+ *     turn's identity, `atomaton:took=<ask> run=<run>`. A run that ended the turn is
+ *     handing over the turn IT claimed, and the ask it claimed must still be its: a
+ *     newer run that took the ask over — in place on the marker, or beside it with the
+ *     sweep's supersede record (#827) — is the newer claim the rule stands down for.
+ *     An inner writer passes its own #285 identity here (`post-result-comment.ts`'s
+ *     `ask` and `run-id` arguments are exactly it); an expiry reads the pair off the
+ *     anchor ending's own tag (`ended=... answers=<ask> run=<run>`).
+ *
+ * ## What a newer claim looks like, and why it takes three readings
+ *
+ * A claim is not a turn event — `shapedThread` folds claims into the holder, not into
+ * the event list — so "a newer claim" cannot be read off the newest event, and it is
+ * written three ways, each caught where it is visible:
+ *
+ *   - in place on the ask's marker, which holds ONE took line: the ask comment's body
+ *     now names the run that holds the turn, and a run other than the anchor's is a
+ *     takeover;
+ *   - beside a person's ask, which keeps its own command and gains the sweep's
+ *     supersede record (#827) naming the ask the newer claim replaced;
+ *   - as a separate claim comment posted after this handover's word — a claim is not
+ *     an event, so the newest-event rule cannot see it, and position is what orders
+ *     it: any kept comment after the anchor word carrying a claim names a run that
+ *     took the turn after this handover spoke.
+ *
+ * A claim by the anchor's OWN run is not a takeover — a separate claim on a person's
+ * ask is how a run records taking it, and it sits after the ask by construction — so
+ * the run comparison is what keeps a handover from standing down on its own identity.
+ *
+ * ## The marker that started this run
+ *
+ * A hand-off does not give the next agent the marker: `runner/loop.ts`'s dispatch step
+ * passes the ENDING as the ask its successor claims (`ask = <ending id>`), and the
+ * dispatcher posts a marker of its own besides. So a run started that way leaves three
+ * words on the thread — the ending that asked (the ask it claims), that marker, and the
+ * claim — and the MARKER, not the ask, is the newest turn event. Read as the thread
+ * having moved, it stood the run's own ending down: a failed run's notice was never
+ * posted, the label release stopped on the same judgment, and #1122 wore `in-progress`
+ * for ten hours with nothing on the thread saying the run had died.
+ *
+ * A marker is not movement while the thread can tie it to this run, and the tie is the
+ * run's own claim: it names this handover's ask and run, and it sits AFTER the marker, so
+ * the marker was posted before this run took the turn it is now giving back. Nothing
+ * between the anchor's word and the marker, and nothing after it but that claim, may be
+ * another turn's word — a second marker, a request, an ending, a claim naming another ask
+ * or run, or a hold naming another turn all leave the handover standing down exactly as it
+ * did. That is the asymmetry below applied to one more case: only a marker the thread ties
+ * to this run is stepped over, never an absence and never a guess.
+ *
+ * ## The hold this run posted itself (#1318)
+ *
+ * A hold (`atomaton:hold=validation`) is a turn event, and it is written from inside the
+ * run: `commit_and_push`, `create_pr` and `check_merge_readiness` all start a validation
+ * and post the marker that says the node is held for its verdict. So a run's own hold sits
+ * after its claim — newer than the run's own last word — and reading it as the thread
+ * having moved stood the run's own ending down. Nothing posted the result comment, the
+ * `Arm the wait` step that needs that comment's id failed, and the expiry it runs told a
+ * person the validation "could not be started" while the validation was running (#1316).
+ *
+ * So the marker carries the turn that wrote it — `head=<sha> ask=<n> run=<n>` — and a hold
+ * whose ask and run are this handover's own is stepped over exactly like the dispatch
+ * marker that started the run. A hold naming another turn, and a hold naming nobody, is
+ * another turn's word and still stands the handover down; that is deliberate, because the
+ * hold is the machinery saying a verdict is coming, which a hand-back over it would deny.
+ * The guard's own rule (#965) is untouched by this: with no claim on the thread at all,
+ * nothing is a turn's own word, and a person's comment there is still taken down.
+ *
+ * ## Read lag, in the one direction the old behaviour went
+ *
+ * GitHub does not guarantee read-after-write: an anchor written seconds ago may be
+ * absent from the listing this read got back. An anchor NAMED but not visible is the
+ * read being behind, not the thread having moved, and the handover stands. An anchor
+ * that is visible but is not the newest event, or an ask whose claim names another
+ * run, is the thread having moved, and it stands down. The asymmetry is deliberate:
+ * a seconds-wide window stands a handover down only on EVIDENCE the thread carries,
+ * never on an absence this read could have caused.
+ *
+ * What the caller does with a stand-down is its own: an expiry posts nothing and
+ * leaves the labels (or strips them, over a closed node); a writer skips its post; a
+ * label move moves nothing. This module answers one question — does the handover
+ * still stand — and the writes around it stay with the paths.
+ */
+import { eventOf, type IdentifiedComment, type TurnReaders } from "./thread.ts";
+import type { ThreadStanding } from "./thread-standing.ts";
+
+/** What a conclusion on the head's required checks does to the handover. */
+export type ChecksScope =
+  /** Nothing machinery-side stands behind the checks; a conclusion stands nothing down. */
+  | "none"
+  /** Only a green verdict's flow owns the hand-off; passing stands it down. */
+  | "passing";
+
+/**
+ * How the caller names its own words on the thread. Every field known is a check the
+ * judgment makes; a field left out skips its check rather than guessing — see the
+ * module comment for which check each field buys.
+ */
+export interface HandoverAnchor {
+  /** The comment id that must still be the thread's newest turn event. */
+  readonly newest?: number;
+  /** The ask whose claim must still name `run`. */
+  readonly ask?: number;
+  /** The run whose claim on `ask` makes this handover the outstanding one. */
+  readonly run?: number;
+}
+
+/** Everything the judgment reads: the thread as it stands, and the caller's own identity. */
+export interface HandbackState {
+  /**
+   * What the thread says now, read at the moment of this judgment through the canonical
+   * read (`domain/work/thread-standing.ts`'s `readThreadStanding`). A snapshot the caller
+   * took earlier is not one: the handover was decided on a read that is already seconds
+   * old by the time it writes, and the state it hands over is false the moment something
+   * newer took the turn.
+   */
+  readonly standing: ThreadStanding;
+  /** What a conclusion on the head does to this handover. */
+  readonly checksScope: ChecksScope;
+  /** How this handover names its own words on the thread. */
+  readonly anchor: HandoverAnchor;
+}
+
+/**
+ * What the judgment says. `stands: true` is the handover proceeding — the caller
+ * writes what it came to write. `stands: false` is the stand-down, with the `why` in
+ * words a run's log can carry: post nothing, move no labels.
+ */
+export type Handback =
+  | { readonly stands: true }
+  | { readonly stands: false; readonly why: string };
+
+/** The ask comment's claim names a run other than the handover's own. */
+const NEWER_CLAIM = "a newer claim holds the turn";
+
+/**
+ * Whether the handover still stands, from the thread as it reads now (#998).
+ *
+ * The rules, in the order they are asked — each one a fact the thread carries, so a
+ * caller cannot come to a different answer than the readers that act on it:
+ *
+ *   1. An unreadable thread stands down — the conservative answer when nobody can
+ *      tell, the same rule `verdictHold`'s `unreadable` arm holds.
+ *   2. A closed node stands down — a closed node is nobody's turn to take.
+ *   3. Passing checks stand down, when the caller declared the `passing` scope — a green
+ *      verdict's flow owns the hand-off.
+ *   4. An anchor that names nothing stands down — nothing on the thread is identifiable
+ *      as this handover's own word. There is no caller's word accepted in its place: the
+ *      one handover that cannot name its own word (an expiry whose result comment was
+ *      never posted, so no id exists anywhere) hands back on no identity by design, and
+ *      `expire-checks-wait.ts`'s `waitAnchor` records what that leaves unchecked.
+ *   5. An anchor named but absent from the listing stands — read lag, not movement.
+ *   6. An anchor with a turn event after it stands down — a newer ask, dispatch,
+ *      hand-off, return, or a newer turn's own ending. By position, so an ask that is
+ *      not a turn event at all is not read as the thread having moved. The words this
+ *      handover's OWN turn wrote are not such events: the dispatch marker that started
+ *      its run (`ownStartMarker`) and the machinery holds its tools posted
+ *      (`isOwnHold`, #1318).
+ *   7. A newer claim stands down, in each of the three shapes it is written in.
+ */
+export function handbackStands(state: HandbackState): Handback {
+  const { standing, anchor } = state;
+  if (!standing.readable) {
+    return {
+      stands: false,
+      why: "the thread could not be read, so whether this handover is still the newest word could not be judged",
+    };
+  }
+  if (standing.nodeClosed) {
+    return { stands: false, why: "the node is closed, and a closed node is nobody's turn to hand to a person" };
+  }
+  if (state.checksScope === "passing" && standing.checks !== undefined && standing.checks.length > 0) {
+    if (standing.checks.every((verdict) => verdict.standing === "passing")) {
+      return {
+        stands: false,
+        why: "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off",
+      };
+    }
+  }
+  if (anchor.newest === undefined) {
+    return {
+      stands: false,
+      why: "the handover names no anchor on the thread, so it cannot be identified as the thread's newest word",
+    };
+  }
+  const { comments, readers } = standing;
+  const anchorIndex = comments.findIndex((entry) => entry.id === anchor.newest);
+  if (anchorIndex < 0) {
+    // The anchor is named but not in the listing — the read is behind a write made
+    // seconds ago, not the thread having moved.
+    return { stands: true };
+  }
+  // Position, not identity: a turn event AFTER this handover's own word is the thread
+  // having moved. Asking instead whether the anchor IS the newest turn event reads an ask
+  // that is no event at all as movement — `open_base_edit_pr`'s ask is a plain comment
+  // (`withLLMContext("exclude", …)`, no machinery hold, no `/agent` line), so `eventOf`
+  // never sees it as one, and a thread with nothing newer stood the handover down while
+  // saying it had. The decided words then went missing for a reason the thread does not
+  // carry.
+  const newest = standing.newestTurnEvent;
+  const newestAt = newest === undefined ? -1 : comments.findIndex((entry) => entry.id === newest.id);
+  // The dispatch marker that started this run is the run's own beginning, not the thread
+  // having moved past it (#1139) — see `ownStartMarker`. The hold this run's own tools
+  // posted is the same kind of word about itself (#1318) — see `isOwnHold`.
+  const moved =
+    newest !== undefined &&
+    newestAt > anchorIndex &&
+    ownStartMarker(comments, readers, anchor, anchorIndex) !== newest.id &&
+    !isOwnHold(comments[newestAt]?.body ?? "", anchor, readers);
+  if (moved) {
+    return { stands: false, why: "the thread's newest turn event is newer than this handover's own word" };
+  }
+  if (anchor.ask !== undefined) {
+    // In place on the marker: a marker holds one took line, so the ask comment's body
+    // names whichever run holds the turn now.
+    if (anchor.run !== undefined) {
+      const askEntry = comments.find((entry) => entry.id === anchor.ask);
+      if (askEntry !== undefined && !askEntry.quoted) {
+        const claim = readers.claim(askEntry.body);
+        if (claim !== undefined && claim.run !== anchor.run) return { stands: false, why: NEWER_CLAIM };
+      }
+    }
+    // Beside a person's ask: the sweep's supersede record (#827) names the ask the
+    // newer claim replaced. Read before any quotation skip, like `askStanding` — the
+    // record rides on a body that is also a quotation.
+    if (comments.some((entry) => readers.supersededAsk(entry.body) === anchor.ask)) {
+      return { stands: false, why: NEWER_CLAIM };
+    }
+  }
+  // A separate claim comment after the handover's word: a claim is not an event, so
+  // the newest-event rule cannot see it, and position is what orders it.
+  for (const entry of comments.slice(anchorIndex + 1)) {
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined && claim.run !== anchor.run) return { stands: false, why: NEWER_CLAIM };
+  }
+  return { stands: true };
+}
+
+/**
+ * Whether a body is a hold this handover's own turn wrote (#1318).
+ *
+ * A tool that starts a validation posts the hold from inside the run that called it, so
+ * the marker lands after that run's claim and is a turn event newer than the run's own
+ * last word. Read as the thread having moved, it stood the run's own ending down: nothing
+ * posted the result comment, the wait that comment arms was never armed, and the
+ * `not-armed` expiry told a person nothing was running while the validation was running
+ * (#1316). The tie is the identity the marker carries — the ask this handover answers and
+ * the run that answered it (#285) — and it is the same asymmetry `ownStartMarker` applies
+ * to the dispatch that started the run: only a word the thread ties to this turn is
+ * stepped over, never an absence and never a guess.
+ *
+ * A hold naming another turn, and one naming nobody (every marker written before the
+ * identity existed, and one written outside a run), is somebody else's word.
+ */
+function isOwnHold(body: string, anchor: HandoverAnchor, readers: TurnReaders): boolean {
+  if (anchor.ask === undefined || anchor.run === undefined || anchor.run <= 0) return false;
+  const hold = readers.machineryHold(body);
+  return hold !== undefined && hold.ask === anchor.ask && hold.run === anchor.run;
+}
+
+/**
+ * The dispatch marker this handover's run started from, when the thread carries proof of
+ * it (#1139). See "The marker that started this run" in the module comment.
+ *
+ * The proof is the run's own claim: it names `anchor.ask` and `anchor.run` and it sits
+ * after the marker, so the marker was posted before this run took the turn it is now
+ * giving back. Nothing before the marker but the anchor's own word, and nothing after it
+ * but that claim, may be another turn's word — a second marker, a request, an ending, a
+ * hold, or a claim naming another ask or run all answer `undefined`, which is rule 6
+ * standing the handover down exactly as it did: a marker the thread cannot tie to this
+ * run is a run on its way, and silence over it is the honest answer.
+ */
+function ownStartMarker(
+  comments: readonly IdentifiedComment[],
+  readers: TurnReaders,
+  anchor: HandoverAnchor,
+  from: number,
+): number | undefined {
+  // `0` is the sentinel `request-stop.ts` passes for an ask no run took up, and an ask
+  // without a run names no identity at all — neither is a run whose start can be tied.
+  if (anchor.ask === undefined || anchor.run === undefined || anchor.run <= 0) return undefined;
+  let marker: number | undefined;
+  let claimed = 0;
+  for (let index = from + 1; index < comments.length; index += 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined && (claim.ask !== anchor.ask || claim.run !== anchor.run)) return undefined;
+    // A hold is another turn's word, read the way `ownHold` reads one between the ask and
+    // the hold it adopts: the machinery holding the node for a verdict it dispatched —
+    // EXCEPT one this handover's own run wrote (#1318). That one is posted from inside the
+    // run, after its claim, so it is this run's own machinery and not the thread having
+    // moved; refusing on it stood the run's own ending down and left the wait it arms
+    // unarmed. A hold the thread cannot tie to this turn still answers `undefined` below.
+    if (readers.isMachineryHold(entry.body)) {
+      if (!isOwnHold(entry.body, anchor, readers)) return undefined;
+      continue;
+    }
+    if (eventOf(entry, readers) === undefined) {
+      if (claim !== undefined && marker !== undefined) claimed += 1;
+      continue;
+    }
+    // One marker, and the first event after the anchor's word: a second dispatch is a
+    // newer run coming, and an ask or an ending is a turn that already moved.
+    if (marker !== undefined || !readers.isDispatchMarker(entry.body)) return undefined;
+    marker = entry.id;
+    // A claim on the marker itself is the same evidence as one beside it.
+    if (claim !== undefined) claimed += 1;
+  }
+  return marker !== undefined && claimed > 0 ? marker : undefined;
+}
+src/entrypoints/machinery/request-stop.ts:51: * event is a `waiting` ending, and the claim it holds open has no run left to answer
+src/entrypoints/machinery/request-stop.ts:86: * waiting out the grace window would leave the guard removing everything said there. The
+src/entrypoints/machinery/request-stop.ts:179: *   - `parked` — the newest event is a `waiting` ending that no later claim has taken
+src/entrypoints/machinery/request-stop.ts:231: * The `waiting` ending this closes has two writers: a run that parks on a child, and
+src/entrypoints/machinery/request-stop.ts:232: * `post-result-comment`'s hold on unfinished checks (#937). "Parked on its subtree" was
+src/entrypoints/machinery/request-stop.ts:234: * subtree it never had — so the sentence says what holds for both: the stop ended the
+src/entrypoints/machinery/request-stop.ts:252:      ? "Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. " +
+src/entrypoints/machinery/request-stop.ts:263: * The comment that withdraws the request the thread still holds waiting.
+src/entrypoints/machinery/request-stop.ts:266: * ask the park's ending answers: the park's `waiting` ending is itself the request, and only
+src/entrypoints/machinery/request-stop.ts:268: * so no reader — guard, dispatch, patrol — takes the node for one still waiting. Its own
+src/entrypoints/machinery/request-stop.ts:310:    "Atomaton: the request this node was waiting on never reached a run — your stop ended the wait. " +
+src/entrypoints/machinery/request-stop.ts:486: * What a node's thread says the machinery is waiting on. Read apart from the release,
+src/entrypoints/machinery/request-stop.ts:498:  waiting: Request | undefined;
+src/entrypoints/machinery/request-stop.ts:505:  // parked on its subtree is the ONLY thing that returns the turn — the run that parked
+src/entrypoints/machinery/request-stop.ts:527:  let waiting: Request | undefined;
+src/entrypoints/machinery/request-stop.ts:530:    waiting = request?.state === "waiting" ? request : undefined;
+src/entrypoints/machinery/request-stop.ts:562:  return { view, park, parkedAgent, stranded, waiting, claim: dead };
+src/entrypoints/machinery/request-stop.ts:566: * Undo whatever the machinery is waiting on at one node a `!stop` reached, and hand the
+src/entrypoints/machinery/request-stop.ts:567: * node back to the person: a park, a request no run took up, a request still waiting and a
+src/entrypoints/machinery/request-stop.ts:568: * launch waiting for CI. One function for the named node and everything under it. `waits`
+src/entrypoints/machinery/request-stop.ts:583:  const { view, park, parkedAgent, stranded, waiting, claim } = waits;
+src/entrypoints/machinery/request-stop.ts:586:  // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
+src/entrypoints/machinery/request-stop.ts:587:  // launch waiting for CI is released here whatever the branches below
+src/entrypoints/machinery/request-stop.ts:595:      const text = "A person stopped this node, so the launch waiting for CI was dropped: no child starts and no agent restarts on its result.";
+src/entrypoints/machinery/request-stop.ts:596:      if (commentFromView(launch, doneBody(done, text)).ok) released.push("the launch waiting for CI");
+src/entrypoints/machinery/request-stop.ts:609:  // with it (#223): the in-progress guard comes off, the waiting-for-person label
+src/entrypoints/machinery/request-stop.ts:690:  if (waiting !== undefined && view !== undefined) {
+src/entrypoints/machinery/request-stop.ts:691:    const withdrawn = commentFromView(view, withdrawalNotice(waiting.ask));
+src/entrypoints/machinery/request-stop.ts:694:        `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
+src/entrypoints/machinery/request-stop.ts:748:  // The subtree, not this node. A person points at an issue and means the work under
+src/entrypoints/machinery/request-stop.ts:790:  // A stop that reaches a node undoes what the machinery is waiting on there too: a child
+src/entrypoints/machinery/patrol-runner-health.ts:8: * - such runs with NO job are not waiting on a runner: GitHub made nothing to run and refuses
+src/entrypoints/machinery/patrol-runner-health.ts:65:  // Jobless is the shared "dead" verdict; an unknown one stays "waiting for a runner".
+src/entrypoints/machinery/patrol-runner-health.ts:72:  const { waiting, jobless } = splitStalledRuns(stalled, joblessIds);
+src/entrypoints/machinery/patrol-runner-health.ts:73:  syncWaitingNotice(repo, waiting);
+src/entrypoints/machinery/patrol-runner-health.ts:134:  // the newest 100 queued runs, and an unreadable job count counts as waiting there.
+src/entrypoints/machinery/post-result-comment.ts:497:    // Work open UNDER the node is an issue-tree fact. A pull request has no subtree.
+src/entrypoints/machinery/post-result-comment.ts:549:  // yours"), and an `awaiting-checks` park holds it for the verdict flow the runner
+src/entrypoints/machinery/post-result-comment.ts:581:  const personWard = makesCompletionMention(standing, { ...mentionSignals, turn: awaited ? turn : undefined }) || ending.ended === "awaiting-checks";
+src/entrypoints/machinery/post-result-comment.ts:608:    const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
+src/entrypoints/machinery/validate-pull-request.ts:46: * ## Why the waiting happens here rather than in an agent
+src/entrypoints/machinery/validate-pull-request.ts:119: * ## A tree carrying conflict markers is waiting, not failing
+src/entrypoints/machinery/validate-pull-request.ts:124: * pull request holding them is waiting for somebody to resolve it rather than failing
+src/entrypoints/machinery/validate-pull-request.ts:180:import { waitingForChecks, type Request } from "../../domain/work/request.ts";
+src/entrypoints/machinery/validate-pull-request.ts:311:   * only because the waiting comment is the one thing a person-asked run owes that
+src/entrypoints/machinery/validate-pull-request.ts:318:   * `waiting` ending `create_pr` left (#285).
+src/entrypoints/machinery/validate-pull-request.ts:388: * failure brief, and the marker notice that replaces it when the tree is waiting for its
+src/entrypoints/machinery/validate-pull-request.ts:593: * waiting for markers nobody can see any more. The read is taken here, at the post.
+src/entrypoints/machinery/validate-pull-request.ts:617: * Say the tree is waiting for its conflict markers to be resolved, and where they are.
+src/entrypoints/machinery/validate-pull-request.ts:649:      "Atomaton: this pull request is waiting for its conflict markers to be resolved, so the checks on this tree are not a verdict on the work. Resolve them and push — the checks run their real judgement on the resolved tree.",
+src/entrypoints/machinery/validate-pull-request.ts:887:        pendingMirrorOutput(run.output?.title || "CI: waiting", summary),
+src/entrypoints/machinery/validate-pull-request.ts:902: * says a call is waiting, and a name written here would promise a run the result
+src/entrypoints/machinery/validate-pull-request.ts:927:  if (!posted.ok) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);
+src/entrypoints/machinery/validate-pull-request.ts:1058:  // would make the dispatched run invisible to the very poll waiting for it.
+src/entrypoints/machinery/validate-pull-request.ts:1070:  const waiting = pendingCiWait(headRuns ?? []);
+src/entrypoints/machinery/validate-pull-request.ts:1099:    const since = waiting?.since ?? new Date().toISOString();
+src/entrypoints/machinery/validate-pull-request.ts:1154:    if (waited.parked && !waiting) notifyCiWaiting(repo, number, askedByPerson, runUrlFor(existing.id));
+src/entrypoints/machinery/validate-pull-request.ts:1163:    log(`CI run ${existing.id} is already ${existing.status} for ${headSha.slice(0, 7)}; waiting for it`);
+src/entrypoints/machinery/validate-pull-request.ts:1351: * Write off a `waiting` ending that a concluded verdict leaves with nobody coming (#1347):
+src/entrypoints/machinery/validate-pull-request.ts:1365:  if (park === undefined || park.event !== "waiting") return undefined;
+src/entrypoints/machinery/validate-pull-request.ts:1736:    log(`waiting for CI on ${headSha.slice(0, 7)}; its last job starts the validation again`);
+src/entrypoints/machinery/validate-pull-request.ts:1759:  // the moment the verdict is decided: the newest request, when it is still waiting for the
+src/entrypoints/machinery/validate-pull-request.ts:1764:  // the run's own `awaiting-checks` result. The failure brief's sentence and the take-down of
+src/entrypoints/machinery/validate-pull-request.ts:1781:  const waiting = waitingForChecks(asked, headSha);
+src/entrypoints/machinery/validate-pull-request.ts:1782:  const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
+src/entrypoints/machinery/validate-pull-request.ts:1790:    waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
+src/entrypoints/machinery/validate-pull-request.ts:1988:  // one that can say whether IT is waiting.
+src/entrypoints/machinery/resolve-resume-agent.ts:43:// because this module's own tests and `resume-subtree.ts` import them from here.
+src/entrypoints/machinery/close-with-remove-branch.ts:42:import { subtree } from "../../domain/work/work-tree.ts";
+src/entrypoints/machinery/close-with-remove-branch.ts:85:  const tree = subtree(nodes, number);
+src/entrypoints/machinery/resume-waiting-issue.ts:3: * resume-waiting-issue.ts — an environment issue closed, so the issues that waited for it
+src/entrypoints/machinery/resume-waiting-issue.ts:6: * `create_root_issue` takes `waiting_issue` and writes `WAITING_ISSUE_TAG` into the new
+src/entrypoints/machinery/resume-waiting-issue.ts:27: * Usage: resume-waiting-issue.ts --number N
+src/entrypoints/machinery/resume-waiting-issue.ts:31:import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
+src/entrypoints/machinery/resume-waiting-issue.ts:67:  waiting: number,
+src/entrypoints/machinery/resume-waiting-issue.ts:70:  const state = readTargetState(waiting, repo);
+src/entrypoints/machinery/resume-waiting-issue.ts:72:    console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
+src/entrypoints/machinery/resume-waiting-issue.ts:76:    console.error(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:82:    if (!parkedAwaiting(repo, waiting, closed)) {
+src/entrypoints/machinery/resume-waiting-issue.ts:83:      console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:86:    const notify = resolveNotify(repo, waiting);
+src/entrypoints/machinery/resume-waiting-issue.ts:88:      `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +
+src/entrypoints/machinery/resume-waiting-issue.ts:90:    const view = restandThread(repo, waiting);
+src/entrypoints/machinery/resume-waiting-issue.ts:91:    const answers = openClaimOn(repo, waiting, () => view.comments)?.ask ?? 0;
+src/entrypoints/machinery/resume-waiting-issue.ts:95:    applyTurnLabels("with-person", restandWear(repo, waiting));
+src/entrypoints/machinery/resume-waiting-issue.ts:96:    console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:101:  if (heldFromAutoWake(repo, waiting)) {
+src/entrypoints/machinery/resume-waiting-issue.ts:102:    console.error(`#${waiting} is held by another environment issue or by a person. Left alone.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:106:  if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
+src/entrypoints/machinery/resume-waiting-issue.ts:107:    console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:113:    console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:116:  if (fromPatrol && workingChildren(repo, waiting).length === 0 && busyDescendants(repo, waiting).kind !== "idle") {
+src/entrypoints/machinery/resume-waiting-issue.ts:117:    console.error(`Work under #${waiting} is running. Left for a later pass.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:120:  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
+src/entrypoints/machinery/resume-waiting-issue.ts:121:  console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
+src/entrypoints/machinery/resume-waiting-issue.ts:123:  // no thread the waiting issue's next agent reads.
+src/entrypoints/machinery/resume-waiting-issue.ts:127:      waiting,
+src/entrypoints/machinery/resume-waiting-issue.ts:130:        `${RESUMED_BY_TAG.write(closed)}\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,
+src/entrypoints/machinery/resume-waiting-issue.ts:140: * Settle everyone waiting for `closed`. `false` when one of them could not be.
+src/entrypoints/machinery/resume-waiting-issue.ts:172:    console.error(`#${closed} names no waiting issue. Nothing to do.`);
+src/entrypoints/machinery/resume-waiting-issue.ts:176:  for (const waiting of waiters) {
+src/entrypoints/machinery/resume-waiting-issue.ts:179:      if (settleWaiter(repo, closed, issue.state_reason ?? "no reason", waiting) === "failed") failed = true;
+src/entrypoints/machinery/resume-waiting-issue.ts:181:      console.error(`::error::Could not settle waiting issue #${waiting}: ${(error as Error).message}`);
+src/entrypoints/machinery/resume-waiting-issue.ts:191:    console.error("usage: resume-waiting-issue.ts --number N");
+src/entrypoints/machinery/check-live-tools.ts:109: * is waiting on had been given this much.
+src/entrypoints/machinery/guard-comment-during-run.ts:49: * (#206). The comment is removed when the turn is the machinery's and it is waiting for
+src/entrypoints/machinery/guard-comment-during-run.ts:115: *     Answering "still held" keeps a deleted comment's owner waiting for nothing; answering
+src/entrypoints/machinery/guard-comment-during-run.ts:327:  // either, since `blocked=true` suppresses that — leaves them waiting for a run
+src/entrypoints/machinery/patrol-turns.ts:47: * - **A node waiting on work under it.** A parent that launched a sub-issue, or opened
+src/entrypoints/machinery/patrol-turns.ts:49: *   the park (`turn.ts`'s `waiting`). A request left on that parent is therefore not a
+src/entrypoints/machinery/patrol-turns.ts:258:  for (const label of turnLabelsFor("running").concat(turnLabelsFor("with-person"), turnLabelsFor("waiting-for-retry"))) {
+src/entrypoints/machinery/patrol-turns.ts:360:    return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
+src/entrypoints/machinery/patrol-turns.ts:370:      return `Atomaton: CI on the head commit of this ${what} was still unfinished after 6 hours, so the patrol stopped waiting for it.`;
+src/entrypoints/machinery/patrol-turns.ts:567:type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused" | "cancelled";
+src/entrypoints/machinery/patrol-turns.ts:724: * `undefined` is "no validation is waiting on this head".
+src/entrypoints/machinery/patrol-turns.ts:756:  log(`#${number}: a validation is waiting on CI and ${run ? `run ${run.id} is ${run.status}` : "no run was found"}`);
+src/entrypoints/machinery/patrol-turns.ts:767: * and by each validation of it, so what is left for this pass is a queue that ended waiting with
+src/entrypoints/machinery/patrol-turns.ts:1112:  // A waiting request names its agent in the hand-off tag, which holds however the call line was spelled.
+src/entrypoints/machinery/patrol-turns.ts:1122:  // A node whose turn is parked on the work under it is waiting, not stranded (#1176). A
+src/entrypoints/machinery/patrol-turns.ts:1134:      return "waiting-on-children";
+src/entrypoints/machinery/patrol-turns.ts:1354:    held: verdict === "waiting-on-children" || holdInForce(patrolled),
+src/entrypoints/machinery/patrol-turns.ts:1365:  const turn = new Set(turnLabelsFor("running").concat(turnLabelsFor("with-person"), turnLabelsFor("waiting-for-retry")));
+src/entrypoints/machinery/patrol-turns.ts:1375:      return [getLabel("waiting_for_person")];
+src/entrypoints/machinery/patrol-turns.ts:1376:    case "waiting-for-retry":
+src/entrypoints/machinery/patrol-turns.ts:1377:      return [getLabel("waiting_for_retry")];
+src/entrypoints/machinery/patrol-turns.ts:1430:    "waiting-on-children": 0,
+src/entrypoints/machinery/patrol-turns.ts:1461:    if (verdict !== "skipped" && verdict !== "waiting-on-children") {
+src/entrypoints/machinery/patrol-turns.ts:1479:      `${tally["waiting-on-children"]} waiting on their children, ` +
+src/entrypoints/machinery/expire-checks-wait.ts:9: * reports that and ends `awaiting-checks`: the guard is held, the node is not a
+src/entrypoints/machinery/expire-checks-wait.ts:11: * the waiting happens — and it can end without ever handing the node back:
+src/entrypoints/machinery/expire-checks-wait.ts:21: * held by `atomaton/in-progress`, written `waiting` on the thread, with nothing running
+src/entrypoints/machinery/expire-checks-wait.ts:28: * a newer dispatch, a newer claim, a newer turn that also ended `awaiting-checks`, a
+src/entrypoints/machinery/expire-checks-wait.ts:105: * A `no-conclusion` notice is written seconds after the verdict that gave up waiting, and
+src/entrypoints/machinery/expire-checks-wait.ts:132: * labels together (`in-progress` off, `waiting-for-person` on), both carrying `ended=done`
+src/entrypoints/machinery/expire-checks-wait.ts:139: * A turn that ended `awaiting-checks` wrote `ended=done answers=<ask> run=<run>
+src/entrypoints/machinery/expire-checks-wait.ts:159: * hand-back itself — the thread's newest word must stop being a `waiting` ending nothing
+src/entrypoints/machinery/expire-checks-wait.ts:196:   * The comment this wait's `waiting` ending was written on — the ask the validation
+src/entrypoints/machinery/expire-checks-wait.ts:202:   * The run the validation was waiting on, as `validate-pull-request.ts` reported it.
+src/entrypoints/machinery/expire-checks-wait.ts:223: * What the run the validation was waiting on was doing when this notice was written.
+src/entrypoints/machinery/expire-checks-wait.ts:279:    `${who}a turn on #${number} ended waiting for a required check before it could decide the merge, and that wait did not finish: ${WHY[why]}.`,
+src/entrypoints/machinery/expire-checks-wait.ts:307:  // Scoped to the runs a person is waiting on: a CI run can still be sitting in Actions'
+src/entrypoints/machinery/expire-checks-wait.ts:315:      ? "Nothing here is waiting on CI any more, and no agent run is going or queued to start"
+src/entrypoints/machinery/expire-checks-wait.ts:405: * itself, not the prose — a turn left parked on a `waiting` ending nothing will answer
+src/entrypoints/machinery/expire-checks-wait.ts:447:   * The run the validation was waiting on, as this script read it at the write (#1270).
+src/entrypoints/machinery/expire-checks-wait.ts:677:  // The run the validation was waiting on, read HERE rather than carried from the verdict:
+src/entrypoints/machinery/expire-checks-wait.ts:690:  // yours" otherwise reads the removed command as queued and waiting. From the SAME
+src/entrypoints/machinery/expire-checks-wait.ts:717:    // hand-back itself — the turn cannot stay parked on a `waiting` ending nothing
+src/entrypoints/machinery/expire-checks-wait.ts:749:  // The run the validation was waiting on, read above at the write and used here for the
+src/entrypoints/machinery/expire-checks-wait.ts:776:    `info: expired an awaiting-checks wait on #${num} (${WHY[why]}); ${turn}${posted.ok ? "" : ", but the notice was not posted"}`,
+src/entrypoints/machinery/expire-checks-wait.ts:787: * `waiting-for-person` over that is the same contradiction the notice is being fixed for:
+src/entrypoints/machinery/report-pre-claim-failure.ts:64: * NOTHING; the label step beside it asks the same decision and says `waiting-for-retry`.
+src/entrypoints/machinery/report-pre-claim-failure.ts:227:    // thread says the parent is waiting (`parked-parent.ts`).
+src/entrypoints/machinery/dispatch-ci.ts:20: * for this one left the release pull request waiting for a context nothing would
+src/entrypoints/machinery/launch-gate-waiting.ts:3: * launch-gate-waiting.ts -- exits 0 when a launch is held for CI on the parent's thread,
+src/entrypoints/machinery/launch-gate-waiting.ts:11: * be waiting, which is why it is said aloud; the patrol settles a record the job never saw.
+src/entrypoints/machinery/resume-subtree.ts:3: * resume-subtree.ts — bring back everything a stop held, not just the node it was
+src/entrypoints/machinery/resume-subtree.ts:22: * counts) is put back into the parked state instead: the `waiting` record and the
+src/entrypoints/machinery/resume-subtree.ts:51: *   resume-subtree.ts --number N --ask COMMENT_ID --asked-at ISO [--notify LOGIN]
+src/entrypoints/machinery/resume-subtree.ts:54:import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
+src/entrypoints/machinery/resume-subtree.ts:110: * Put a node back into waiting on the work under it. No claim goes with the
+src/entrypoints/machinery/resume-subtree.ts:161:    console.error("usage: resume-subtree.ts --number N --ask COMMENT_ID --asked-at ISO [--notify LOGIN]");
+src/entrypoints/machinery/resume-subtree.ts:184:  const candidates = resumeCandidates(descendants(subtree(nodes, root), root));
+src/entrypoints/machinery/resume-subtree.ts:200:  // finds its parent already waiting, and no stop left on it.
+src/entrypoints/machinery/resume-subtree.ts:229:        ? `Nothing under #${root} was waiting to be resumed.`
+src/entrypoints/machinery/resume-subtree.ts:230:        : `Nothing under #${root} was seen waiting to be resumed; how the last run on ${listNodes(unread)} ended could not be read.`,
+src/entrypoints/machinery/dispatch-pr-validation.ts:67:   * person's command for the manual-comment path, the `waiting` ending for
+src/entrypoints/machinery/dispatch-pr-validation.ts:114:    // waiting comment this step used to post; that step is gone -- #271 moved the
+src/entrypoints/machinery/dispatch-agent.ts:15: * minutes and opened a pull request nobody was waiting for), neither wrote the
+src/entrypoints/machinery/dispatch-agent.ts:87:   * own `awaiting-checks` result), or the pull request's own body, whose `/<agent>` line
+src/entrypoints/machinery/dispatch-agent.ts:390:  // move with it — the in-progress guard comes off and the waiting-for-person label goes
+src/entrypoints/machinery/notify-pr-rejected.ts:41: * `waiting answers=<ask>`, and a park keeps its claim open (#208) — so the guard still
+src/entrypoints/machinery/stop-on-pr-close.ts:47: * close's subtree propagation, which posts its own tag on any node that is running. The
+src/entrypoints/machinery/install-fonts.ts:28:/** `-n`: a runner whose sudo asks for a password fails here rather than waiting for one. */
+src/entrypoints/machinery/notify-limit-reached.ts:45: * awaiting-checks branch), so the runner arms no wait behind it (`armsChecksWait` is
+src/entrypoints/machinery/notify-limit-reached.ts:46: * the awaiting-checks park alone) and no verdict flow stands behind the head's checks
+src/entrypoints/machinery/notify-limit-reached.ts:95:   * task, which no amount of waiting supplies.
+src/entrypoints/machinery/notify-limit-reached.ts:176:  // is a larger `context_limit` or a smaller task rather than waiting less.
+src/entrypoints/machinery/inject-dispatcher-notice.ts:4: * agent's session.json messages array, so the run knows who is waiting on its
+src/entrypoints/machinery/inject-dispatcher-notice.ts:23: * dispatched by an atomaton had no way to tell that an atomaton was waiting, and
+src/entrypoints/machinery/inject-dispatcher-notice.ts:71:      `This run was started by the \`${dispatchedBy}\` agent, which is waiting on your result. ` +
+src/entrypoints/machinery/stop-on-close.ts:40:import { descendants, nodesToClose, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
+src/entrypoints/machinery/stop-on-close.ts:141:  const all = subtree(nodes, root);
+src/entrypoints/machinery/read-run-ending.ts:51: * sessions: a second spelling of "did it report" is a second answer waiting to
+src/entrypoints/machinery/notify-new-release.ts:57: * longer waiting, so a reader would see the settled one and the new one at once.
+src/entrypoints/machinery/notify-new-release.ts:641:    // version that is no longer the one waiting.
+src/entrypoints/machinery/notify-new-release.ts:778:  // waiting for somebody. A search that fails stops the run rather than reading as
+src/entrypoints/machinery/launch-gate.ts:112: * What a finished CI run means for the launch waiting on its commit, and doing it.
+src/entrypoints/machinery/launch-gate.ts:120:  // The branch head is read only when a launch is actually waiting: this runs at the end of
+src/entrypoints/machinery/launch-gate.ts:123:  const waiting = standing !== undefined && standing.done === undefined;
+src/entrypoints/machinery/launch-gate.ts:128:    branchHead: waiting ? deps.branchHead() : undefined,
+src/entrypoints/machinery/clone-declared-repositories.ts:25: * a repository that is NOT public fails immediately instead of waiting on a prompt
+src/entrypoints/machinery/lib/conflict-markers.ts:8: * and a pull request carrying them is not a pull request that failed: it is one waiting
+src/entrypoints/machinery/lib/update-branch.ts:5: * and the notice looks for a pull request standing on it so a release still waiting
+src/entrypoints/machinery/lib/follow-up-issue.ts:87: * whoever the project names, or it is waiting for a person, and starting an agent on
+src/entrypoints/machinery/lib/merge-queue-ports.ts:21:import { resumeWaiters } from "../resume-waiting-issue.ts";
+src/entrypoints/machinery/lib/post-result/comment-body.ts:74:  // STOPPED: the ordinary endings hand the node on, and the parent is not waiting on
+src/entrypoints/machinery/lib/post-result/comment-body.ts:142: * it gates on — the machinery's sentence to a person, and the `awaiting-checks`
+src/entrypoints/machinery/lib/post-result/ending.ts:12: * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones
+src/entrypoints/machinery/lib/post-result/ending.ts:24: * says a named agent holds it, `waiting` says the machinery does, and `refused` says
+src/entrypoints/machinery/lib/post-result/ending.ts:53:    case "awaiting-checks":
+src/entrypoints/machinery/lib/post-result/ending.ts:86:    case "awaiting-checks":
+src/entrypoints/machinery/lib/post-result/ending.ts:150: * `context_limit`, or a smaller task -- is different from waiting less.
+src/entrypoints/machinery/lib/atoma-launch.ts:47: * left waiting — a bound that still waits for a process nobody can stop is no bound
+src/entrypoints/machinery/lib/atoma-launch.ts:358:    /** SIGTERM, then SIGKILL, then give up waiting; the step's status is `status`. */
+src/entrypoints/machinery/lib/atoma-launch.ts:404:      say(`atoma-launch: stop request received; waiting up to ${stopRequest.graceSecs}s for atoma to end`);
+src/entrypoints/machinery/lib/turn-labels.ts:5: * a turn parked on agents working under it (#208). `atomaton/waiting-for-person`
+src/entrypoints/machinery/lib/turn-labels.ts:6: * says the turn came back and the machinery is waiting for a person (#223).
+src/entrypoints/machinery/lib/turn-labels.ts:7: * `atomaton/waiting-for-retry` says the turn stopped and the patrol will restart it by
+src/entrypoints/machinery/lib/turn-labels.ts:14: * a closed issue cannot be replied to through the machinery, so the waiting side
+src/entrypoints/machinery/lib/turn-labels.ts:31: * still live — an open node gets no write, so the release's `waiting-for-person`
+src/entrypoints/machinery/lib/turn-labels.ts:145:  const waitingForPerson = getLabel("waiting_for_person");
+src/entrypoints/machinery/lib/turn-labels.ts:146:  const waitingForRetry = getLabel("waiting_for_retry");
+src/entrypoints/machinery/lib/turn-labels.ts:206:    // just ran may have put `waiting-for-person` on it, and a park the ending
+src/entrypoints/machinery/lib/turn-labels.ts:219:  // a node that never started has no turn to hand over. `waiting-for-retry` hands nothing
+src/entrypoints/machinery/lib/turn-labels.ts:221:  const handoff = effective !== "untouched" && effective !== "waiting-for-retry" && options.handoffCheck !== false;
+src/entrypoints/machinery/lib/turn-labels.ts:230:        ? { label: waitingForPerson, color: "fbca04", description: "The turn is with a person on this issue or pull request" }
+src/entrypoints/machinery/lib/turn-labels.ts:231:        : effective === "waiting-for-retry"
+src/entrypoints/machinery/lib/turn-labels.ts:232:          ? { label: waitingForRetry, color: "d4c5f9", description: "Stopped; the patrol will restart it by itself" }
+src/entrypoints/machinery/lib/turn-labels.ts:237:  const ofInterest = [inProgress, waitingForPerson, waitingForRetry];
+src/entrypoints/machinery/lib/open-pull-request.ts:8: * is still waiting on one pull request.
+src/entrypoints/machinery/lib/open-pull-request.ts:39: * waiting.
+src/entrypoints/machinery/lib/park-handback.ts:5: * A park is a `waiting` ending, and it does not close the claim it answers (#208): the
+src/entrypoints/machinery/lib/park-handback.ts:18: * (`lockOf` and `shapedThread` both read the claim), and a second copy of it is a second
+src/entrypoints/machinery/lib/park-handback.ts:19: * answer waiting to disagree with the first.
+src/entrypoints/machinery/lib/park-handback.ts:48: * ask/run pair off the park's own `waiting` ending, which makes the claim this
+src/entrypoints/machinery/lib/lost-wake.ts:29:import { settleWaiter } from "../resume-waiting-issue.ts";
+src/entrypoints/machinery/lib/handoff-validation.ts:276: * rest of this codebase on purpose: a duplicate validation costs one waiting job, and
+src/entrypoints/machinery/lib/handoff-validation.ts:312: * own writer reading the same list before it posts a `waiting` ending is why this
+src/entrypoints/machinery/update-atomaton.ts:439: * a pull request whose overwrite replaced paths this repository had written is waiting
+src/entrypoints/machinery/update-atomaton.ts:781: * commit, push, open (or edit) the pull request. What follows it -- waiting for the
+src/entrypoints/machinery/claim-turn.ts:160:/** Delays between reads while waiting for the listing to show the claim. */
+src/entrypoints/machinery/claim-turn.ts:246: * comment left behind does not read as a request waiting for a turn and the next site to
+src/entrypoints/machinery/reconcile-run-ending.ts:187:  askAwaitingRun,
+src/entrypoints/machinery/reconcile-run-ending.ts:314: *   - the ask was PLACED before this run started (`askAwaitingRun`): a request placed
+src/entrypoints/machinery/reconcile-run-ending.ts:382:  const ask = askAwaitingRun(standing.comments, readers, args.startedAt);
+src/entrypoints/machinery/reconcile-run-ending.ts:676:  // patrol's own facts: `waiting-for-retry`, or a person's when it will not.
+src/entrypoints/machinery/signal-validation.ts:38:  if (!wait) return log(`no validation is waiting on ${head}`);
+src/entrypoints/machinery/auto-merge.ts:19: * A refusal is not a failed job. The pull request carries it — `waiting-for-person` and a
+src/entrypoints/machinery/auto-merge.ts:63:/** Records the head as waiting to be merged and starts the queue of its base. */
+src/entrypoints/tools/lib/conclude-issue.ts:25:import { resumeWaiters } from "../../machinery/resume-waiting-issue.ts";
+src/entrypoints/tools/lib/launch-readiness.ts:54: * parent nobody is waiting for; a dispatch that was refused can be made again on the
+src/entrypoints/tools/lib/launch-readiness.ts:77:  // answered the waiting ending rather than the claim's ask) reads a person's later command
+src/entrypoints/tools/lib/launch-readiness.ts:106: * `waiting` for parked children, `handoff`, `stopped`, `limit`, `refused` — is a turn
+src/entrypoints/tools/lib/child-run.ts:16:  /** `launched`: what the thread has waiting or running was asked for by a launch's marker. */
+src/entrypoints/tools/lib/dispatch-sub-agent.ts:22: * `dispatchedBy` is the agent starting this run -- the one waiting on its result.
+src/entrypoints/tools/lib/shared-load.ts:8: * How long after a search call began it stops waiting for the reranker and answers
+src/entrypoints/tools/mcp/files.ts:267:/** Whether `one` holds `other` as a strict subtree -- other sits beneath it, not at it. */
+src/entrypoints/tools/mcp/files.ts:662:  // already reached, so an operand sitting inside another operand's subtree was
+src/entrypoints/tools/mcp/atomaton.ts:253:  // SOME OTHER issue would be pulled into this subtree by a dispatch it does not
+src/entrypoints/tools/mcp/atomaton.ts:288:        "it would leave this issue waiting forever. `create_sub_issue` links a child under the issue its " +
+src/entrypoints/tools/mcp/atomaton.ts:388:  // `complete` is computed above, beside the `waiting` tag it also decides.
+src/entrypoints/tools/mcp/atomaton.ts:482:  // `handoff`, not `waiting`: the new run is on THIS node and continues this turn — the
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:405:/** Overridable only so a test can reach the timeout path without waiting for it. */
+src/entrypoints/tools/mcp/lib/attachments/shared.ts:27: * call first and the server's own answer arrives after nobody is waiting for it.
+src/entrypoints/tools/mcp/lib/github/pr-read.ts:75: * How long to keep waiting out a rate limit before reporting one.
+src/entrypoints/tools/mcp/lib/github/pr-read.ts:109:        `GitHub's code search quota is still exhausted after waiting ${Math.round(waited / 1000)}s, ` +
+src/entrypoints/tools/mcp/lib/github/pr-read.ts:381:  // op to decide whether the turn ended waiting for a check rather than handing the node
+src/entrypoints/tools/mcp/lib/github/merge.ts:23:import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:376:  // The `waiting` ending goes up BEFORE the dispatch, and its comment id is the ask
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:378:  // comment, so the waiting comment is the only identity the thread can give the
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:384:  // The `waiting` tag records that this run stopped to wait on a child (the pull
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:392:  let waitingCommentId: string | undefined;
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:393:  let waitingCommentError: string | undefined;
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:402:   * request waiting for somebody who was never told. So neither is allowed to end as a
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:414:    // by `unattendedNotice` on the pull request itself, and the waiting comment is
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:428:    waitingCommentId = posted.commentId;
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:429:    if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:450:  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch, { head: headSha });
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:452:    // The pull request's own hold (#965), posted only now. The `waiting` ending above is
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:466:    // Validate PR starts only a request waiting on the head's checks, and nothing else on
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:500:    // read as `finished` and the node went to `atomaton/waiting-for-person` while a
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:518:      // The session ends here, so the waiting comment IS this run's ending: recorded
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:521:      recordEndingComment(waitingCommentId, String(node));
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:524:      // it is waiting — and say what actually happened, with no ending, the way the
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:526:      if (waitingCommentId !== undefined) {
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:527:        gh("api", `repos/${REPO}/issues/comments/${waitingCommentId}`, "--method", "DELETE");
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:551:  // The notice is the person-facing half of the hand-over; `atomaton/waiting-for-person`
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:609:            "the waiting comment is on the issue."
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:624:              (waitingCommentError === undefined
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:627:                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:628:                  `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +
+src/entrypoints/tools/mcp/lib/github/conclude.ts:138:    // would also be defensible -- nothing is waiting on this node, and the human-facing
+src/entrypoints/tools/mcp/lib/github/plumbing.ts:325:  waiting_issue: z
+src/entrypoints/tools/mcp/lib/github/plumbing.ts:332:        "new one is fixed. It starts waiting as it would for a child and THIS SESSION ENDS, so " +
+src/entrypoints/tools/mcp/lib/github/plumbing.ts:361:        "waiting for a person once CI is green. A name with no agent definition under " +
+src/entrypoints/tools/mcp/lib/github/plumbing.ts:414:      "queued", "in_progress", "completed", "waiting", "requested", "pending",
+src/entrypoints/tools/mcp/lib/github/plumbing.ts:483:        "reviewer line, and a person is then told the pull request is waiting. A name with no agent definition " +
+src/entrypoints/tools/mcp/lib/github/git.ts:277:      // shape `create_pr` uses for its `waiting` ending (#285). Quoting the pushing
+src/entrypoints/tools/mcp/lib/github/git.ts:363:          // guard would remove every comment a person writes there waiting for a run
+src/entrypoints/tools/mcp/lib/github/git.ts:390:      // agent that pushed and expects CI to run would be waiting for something
+src/entrypoints/tools/mcp/lib/github/git.ts:516:  // was right -- there was a commit waiting to be pushed -- but a call that commits
+src/entrypoints/tools/mcp/lib/github/issues.ts:84: * `atomaton/in-progress` and `atomaton/waiting-for-person` are not vocabulary: they are
+src/entrypoints/tools/mcp/lib/github/issues.ts:99:  const turnLabels = [getLabel("in_progress"), getLabel("waiting_for_person"), getLabel("waiting_for_retry")];
+src/entrypoints/tools/mcp/lib/github/issues.ts:416:  const waiting = a.waiting_issue;
+src/entrypoints/tools/mcp/lib/github/issues.ts:417:  if (waiting !== undefined) refuseForeignWaiter(waiting);
+src/entrypoints/tools/mcp/lib/github/issues.ts:428:    if (Number(sameDefect.number) === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
+src/entrypoints/tools/mcp/lib/github/issues.ts:434:      waiting,
+src/entrypoints/tools/mcp/lib/github/issues.ts:440:    if (Number(duplicate.number) === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
+src/entrypoints/tools/mcp/lib/github/issues.ts:441:    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
+src/entrypoints/tools/mcp/lib/github/issues.ts:445:  // The tag is how the close of this issue finds the one waiting for it
+src/entrypoints/tools/mcp/lib/github/issues.ts:446:  // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
+src/entrypoints/tools/mcp/lib/github/issues.ts:449:  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
+src/entrypoints/tools/mcp/lib/github/issues.ts:459:  const wait = waiting === undefined ? undefined : enterWait(waiting, num);
+src/entrypoints/tools/mcp/lib/github/issues.ts:480:  }, waiting, wait);
+src/entrypoints/tools/mcp/lib/github/issues.ts:491:function refuseForeignWaiter(waiting: number): void {
+src/entrypoints/tools/mcp/lib/github/issues.ts:494:  if (waiting !== own) {
+src/entrypoints/tools/mcp/lib/github/issues.ts:496:      `waiting_issue must be this run's own issue${own === undefined ? ", which could not be found" : ` (#${own})`}, ` +
+src/entrypoints/tools/mcp/lib/github/issues.ts:497:        `not #${waiting}: the call ends this run and parks that issue. Nothing was filed.`,
+src/entrypoints/tools/mcp/lib/github/issues.ts:503: * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
+src/entrypoints/tools/mcp/lib/github/issues.ts:504: * `waiting` ending on the thread, the in-progress label kept, and the run over.
+src/entrypoints/tools/mcp/lib/github/issues.ts:506:function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
+src/entrypoints/tools/mcp/lib/github/issues.ts:508:    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
+src/entrypoints/tools/mcp/lib/github/issues.ts:512:    number: String(waiting),
+src/entrypoints/tools/mcp/lib/github/issues.ts:535:        body: `Atomaton: the issue this pull request delivers (#${waiting}) is waiting for #${on}.`,
+src/entrypoints/tools/mcp/lib/github/issues.ts:539:    applyTurnLabels("running", restandWear(REPO, waiting));
+src/entrypoints/tools/mcp/lib/github/issues.ts:547:  waiting: number | undefined,
+src/entrypoints/tools/mcp/lib/github/issues.ts:550:  if (waiting === undefined || wait === undefined) return JSON.stringify(result);
+src/entrypoints/tools/mcp/lib/github/issues.ts:552:    ? `${result.note} #${waiting} now waits for #${result.number}: this session ends here.`
+src/entrypoints/tools/mcp/lib/github/issues.ts:553:    : `${result.note} But #${waiting} is NOT waiting: the comment that parks it could not be posted (${wait.error}). ` +
+src/entrypoints/tools/mcp/lib/github/issues.ts:555:  return { text: JSON.stringify({ ...result, waiting: wait.entered, note }), ...(wait.entered ? { meta: { session_ends: true } } : {}) };
+src/entrypoints/tools/mcp/lib/github/issues.ts:625:      (unmarked && `The waiting-for-person mark could NOT be set (${unmarked}); say so in your closing message. `) +
+src/entrypoints/tools/mcp/lib/github/issues.ts:665: * `waiting` moves onto the comment as a tag, on its first line, because the existing
+src/entrypoints/tools/mcp/lib/github/issues.ts:666: * issue's body is not this call's to rewrite; `resume-waiting-issue.ts` reads both.
+src/entrypoints/tools/mcp/lib/github/issues.ts:711:  found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
+src/entrypoints/tools/mcp/lib/github/issues.ts:715:  const waiting = found.waiting === number ? undefined : found.waiting;
+src/entrypoints/tools/mcp/lib/github/issues.ts:718:    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting), `#${waiting} is waiting for this issue.`, ""]),
+src/entrypoints/tools/mcp/lib/github/issues.ts:741:  const wait = waiting !== undefined && posted.ok ? enterWait(waiting, number) : undefined;
+src/entrypoints/tools/mcp/lib/github/issues.ts:764:  }, waiting, wait);
+src/entrypoints/tools/mcp/shell.ts:115: * keeps the pipes open, so waiting for EOF alone never returns: measured, a
+src/entrypoints/tools/mcp/shell.ts:116: * `setsid sh -c "sleep 100" & sleep 100` with `timeout_seconds: 2` was still waiting
+src/entrypoints/tools/mcp/shell.ts:310:    // started can still hold the pipes this call is waiting on, and that is the case
+src/entrypoints/tools/mcp/shell.ts:334:      // Something that left the group still holds the pipes. Kill it, and stop waiting.
+src/entrypoints/tools/mcp/github.ts:80:    description: "Create a GitHub issue and link it under the issue THIS RUN is working on, as a child of it. Use this for durable work items and for the sub-issues a decomposition is made of; the new issue is always linked under the current issue and always carries the sub-issue label, and the call is refused on a pull request run and on a run with no current issue. To file an issue that is nobody's child -- a defect in the tools, or a decision somebody has to make -- use create_root_issue. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: a child's body is the work order the agent started on it is given. This mutates GitHub and records the operation in Atomaton's audit log.",
+src/entrypoints/tools/mcp/github.ts:109:      "investigation they are waiting on: end those by posting the report as your closing " +
+src/entrypoints/tools/mcp/github.ts:130:    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number; no other is accepted). THAT CALL ENDS THE SESSION: the issue starts waiting as it would for a child, so `commit_and_push` anything worth keeping first and do not plan further work after it. Closed as completed, the machinery comments on the waiting issue and starts an agent on it again; closed any other way, it is handed to a person. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
+src/domain/record/issue-tree-dashboard-view.ts:126:    const state = issue.subtreeState;
+src/domain/record/issue-tree-dashboard-view.ts:174:    const needs = issues.filter((i) => i.subtreeState === "needs").length;
+src/domain/record/issue-tree-dashboard-data.ts:79:  subtreeState: TreeState;
+src/domain/record/issue-tree-dashboard-data.ts:159:    subtreeState: node.dominant,
+src/domain/record/issue-tree-dashboard.ts:11: * state under it (needs you > running > open > done), so a folded subtree is still
+src/domain/record/issue-tree-dashboard.ts:34:export const WAITING_LABEL = "atomaton/waiting-for-person";
+src/domain/record/issue-tree-dashboard.ts:123:/** The strongest of the states, for a row that stands for its subtree. */
+src/domain/record/issue-tree-dashboard.ts:142:  /** The strongest state anywhere in the subtree, self included. */
+src/domain/delivery/merge-queue.ts:5: * it was called on. That record is the only record of "waiting to be merged": the queue is not
+src/domain/delivery/merge-queue.ts:120: * Queued when the queue's job can finish the merge by itself: merging the base in, or waiting for
+src/domain/delivery/wave-plan.ts:2: * wave-plan.ts — the batches one declared list runs in, and what a job waiting on them
+src/domain/delivery/wave-plan.ts:70: * The most a waiting job may be told to allow.
+src/domain/delivery/wave-plan.ts:80: * What a waiting job needs beyond the wait: its own checkouts, the verdict it writes,
+src/domain/delivery/wave-plan.ts:142: * What these waves cost a job waiting on them, before the ceiling.
+src/domain/delivery/wave-plan.ts:180:    `queue for each of the ${Math.max(waves.length, 1)} wave(s), and a job waiting on ` +
+src/domain/delivery/merge-readiness.ts:244:  | "awaiting-person";
+src/domain/delivery/merge-readiness.ts:683:      kind: "awaiting-person",
+src/domain/delivery/runner-health.ts:17: * few minutes; a run queued past this is waiting on capacity that is not coming, or on a
+src/domain/delivery/runner-health.ts:40: * The runs still `queued` for MORE than `thresholdMinutes`, longest-waiting first.
+src/domain/delivery/runner-health.ts:69: * Splits stalled runs into those with jobs (waiting for a runner) and those GitHub never
+src/domain/delivery/runner-health.ts:70: * gave a job (`joblessIds`, read by the caller). A run absent from `joblessIds` is waiting:
+src/domain/delivery/runner-health.ts:76:): { waiting: StalledRun[]; jobless: StalledRun[] } {
+src/domain/delivery/runner-health.ts:78:    waiting: stalled.filter((run) => !joblessIds.has(run.id)),
+src/domain/delivery/runner-health.ts:89: * The notice's body: the marker, what is wrong, and the runs, longest-waiting first.
+src/domain/delivery/declared-secrets.ts:230:  // believes is waiting on it.
+src/domain/delivery/declared-jobs.ts:81:   * waiting job has to allow for. Default 30 for a check and 60 for a deployment — the ceilings those jobs
+src/domain/delivery/declared-jobs.ts:257:  // list has to fit inside what the job waiting on it can last. Reporting the first is what makes the
+src/domain/delivery/main-ruleset.ts:8: * pull request waiting forever on a context that no job reports. The required context
+src/domain/delivery/shipped-workflows.ts:21: * dispatch a workflow that does not exist and leave every pull request waiting
+src/domain/delivery/standing-verdict.ts:111:   * its summary a validation waiting on CI (`ci-wait.ts`).
+src/domain/delivery/declared-config.ts:48: * vulnerability and a minor can be a feature nobody is waiting for. Whether a
+src/domain/delivery/declared-config.ts:128:export const CHAIN_LABELS = ["in_progress", "waiting_for_person", "waiting_for_retry", "sub_issue", "launched"] as const;
+src/domain/work/run-report.ts:227:export interface AwaitingAsk {
+src/domain/work/run-report.ts:263:export function askAwaitingRun(
+src/domain/work/run-report.ts:267:): AwaitingAsk | undefined {
+src/domain/work/run-report.ts:270:  let newest: AwaitingAsk | undefined;
+src/domain/work/run-report.ts:294: * the expiry's `awaiting-checks` hand-back, which answers the claim the park left open
+src/domain/work/parked-parent.ts:8: * the parent's turn is PARKED on those children (`turn.ts`'s `waiting` ending). The park
+src/domain/work/parked-parent.ts:13: * existed the report reached a person without saying the parent was waiting on it.
+src/domain/work/parked-parent.ts:39:   * Both halves are `adapters/github/thread.ts`'s `parkedOn`: a `waiting` ending that
+src/domain/work/parked-parent.ts:46: * The sentence, or `undefined` when no parent is waiting on this node.
+src/domain/work/parked-parent.ts:51: * cannot see: their run stopped, and something above it is waiting on the close that run
+src/domain/work/parked-parent.ts:55: * the park is waiting on — and the rule the park is collected by. It does not say that
+src/domain/work/workspace.ts:51: * "there is nothing there" are indistinguishable is a hallucination waiting to be
+src/domain/work/handback.ts:8: * that never concluded, a run's own `waiting` or `stopped` ending, a refusal's label
+src/domain/work/handback.ts:61: *     an ending already on the thread (an expiry's parked `waiting` ending, a refusal
+src/domain/work/handback.ts:208: *      tell, the same rule `verdictHold`'s `unreadable` arm holds.
+src/domain/work/stop-receipt.ts:18: * no other sign that the stop they are waiting on arrived. When the person who acted
+src/domain/work/stop-receipt.ts:80: * receipt speaks for the whole subtree below it, a descendant's for itself.
+src/domain/work/unattended-pull-request.ts:85: * waiting for a check that was never going to appear. The caller knows the answer before
+src/domain/work/turn.ts:122:   * `stale-lock.ts`'s `lockVerdict` reads for a thread that says it is waiting.
+src/domain/work/turn.ts:130:   * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
+src/domain/work/turn.ts:150:   * merged, or handed the work on has answered; nothing here is waiting for a check.
+src/domain/work/turn.ts:153:   * somebody's, and `atomaton/waiting-for-person` would say the opposite.
+src/domain/work/turn.ts:155:  | "awaiting-checks"
+src/domain/work/turn.ts:214:   * and says nothing about the subtree. The label still has to follow the work: a run
+src/domain/work/turn.ts:216:   * stamping `atomaton/waiting-for-person` says it has.
+src/domain/work/turn.ts:267:   * account of the node the guard asks about a `waiting` thread, so the two cannot
+src/domain/work/turn.ts:415:  if (next && signals.heldForChecks === true && !signals.merged) return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
+src/domain/work/turn.ts:421:  // subtree may be working is the one error nothing recovers from, while a park
+src/domain/work/turn.ts:431:  // that named somebody has answered and is not waiting on a check. Below the chain
+src/domain/work/turn.ts:433:  // have been waiting for is no longer what holds the node.
+src/domain/work/turn.ts:440:    return { ended: "awaiting-checks", ...continues };
+src/domain/work/turn.ts:491:  return ending.ended === "awaiting-checks";
+src/domain/work/handoff.ts:218: * A turn that parked on work under the node left `waiting answers=<ask>`, and that ending
+src/domain/work/handoff.ts:228: *   - the newest turn event is that park (`waiting`). A `free`, `chain` or `with-person`
+src/domain/work/handoff.ts:237:  if (thread.newestTurnEvent?.event !== "waiting") return undefined;
+src/domain/work/stale-lock.ts:11: * arrives that could release it. A park (`atomaton:ended=waiting`) is the same shape one
+src/domain/work/stale-lock.ts:152: * How long a turn that ended `awaiting-checks` is given before its hold is called dead.
+src/domain/work/stale-lock.ts:154: * The same shape as a park — a `waiting` ending with its claim still open — and a
+src/domain/work/stale-lock.ts:165: * the project's own instead (`lockVerdict`'s `awaitingChecksGraceMinutes`). A validation
+src/domain/work/stale-lock.ts:305:   * waiting here.
+src/domain/work/stale-lock.ts:483: * run has taken it up yet. `requestOf` reads that one as `waiting`, and the guard removes a
+src/domain/work/stale-lock.ts:497:  /** Whether the thread's newest event is a `waiting` ending — a parked turn (#208). */
+src/domain/work/stale-lock.ts:500:   * Whether that `waiting` ending is a VALIDATION's hold rather than a park (#937, #965).
+src/domain/work/stale-lock.ts:507:  readonly awaitingChecks?: boolean;
+src/domain/work/stale-lock.ts:516:  readonly awaitingChecksGraceMinutes?: number;
+src/domain/work/stale-lock.ts:554:    const checkWait = args.awaitingChecks === true;
+src/domain/work/stale-lock.ts:559:        : (args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES)
+src/domain/work/ending-calls.ts:56: *   - `awaiting-checks` names a validation the run already armed;
+src/domain/work/pr-head-branch.ts:87: * would make it happen — a refusal that leaves somebody waiting for a run that never
+src/domain/work/comment-command.ts:79: * definition of the syntax waiting to disagree with it.
+src/domain/work/pr-validation.ts:14: * (`waitingForChecks`), or for a `/<agent>` line nothing has answered yet (`requestToStart`):
+src/domain/work/pr-validation.ts:53: * `failed`               CI is red; the same call works next, where one is waiting, and
+src/domain/work/pr-validation.ts:159: * The run being judged, and the request waiting for it.
+src/domain/work/pr-validation.ts:171:   * The request this validation advances: the one the thread holds as waiting for this
+src/domain/work/pr-validation.ts:264:  /** Whose turn the pull request is in (`verdictHold`). Read for `repair` and `adopt` only; absent starts neither. */
+src/domain/work/pr-validation.ts:290: * A request waiting for the checks of the commit being validated (`waitingForChecks`),
+src/domain/work/pr-validation.ts:356: * `queued` is the ordinary one, and `requested`, `pending` and `waiting` are the same
+src/domain/work/pr-validation.ts:364:  return ["queued", "requested", "pending", "waiting"].includes(status.trim().toLowerCase());
+src/domain/work/pr-validation.ts:413:    ? "no request on the thread is waiting for this commit's checks"
+src/domain/work/pr-validation.ts:414:    : "the request waiting for this commit's checks names nobody who can be started";
+src/domain/work/pr-validation.ts:421: * a call waiting for this answer (`free`, or the `parked` whose collection this
+src/domain/work/pr-validation.ts:436: * that check a failing one. It starts the agent a waiting request names; with none, a
+src/domain/work/pr-validation.ts:448:  // An update pull request nobody is waiting on is the one red that starts an agent
+src/domain/work/pr-validation.ts:608: * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
+src/domain/work/pr-validation.ts:610: * The case it names is exactly one: green, and a request waiting for this commit's checks
+src/domain/work/pr-validation.ts:614: * `atomaton/waiting-for-person` can carry and the thread cannot show at a glance; the
+src/domain/work/pr-validation.ts:636: * the label write. Only a request that was waiting for this commit's checks is owed an
+src/domain/work/request.ts:20:export type RequestState = "waiting" | "handed-over" | "returned" | "withdrawn";
+src/domain/work/request.ts:80:  let state: RequestState = "waiting";
+src/domain/work/request.ts:105:  // is the ask the waiting ending answered, not the ending itself.
+src/domain/work/request.ts:107:  // and a request left waiting under that notice would be started again.
+src/domain/work/request.ts:109:  // `launched` and an old `waiting` are a run that ended, like `done`.
+src/domain/work/request.ts:110:  if (["done", "launched", "waiting"].includes(entry.ended?.verb ?? "") && (released === 0 || released === ask || (answered > 0 && released === answered))) {
+src/domain/work/request.ts:121: * The request, when it is still waiting for the checks of `headSha`.
+src/domain/work/request.ts:127:export function waitingForChecks(request: Request | undefined, headSha: string): Request | undefined {
+src/domain/work/request.ts:128:  if (request === undefined || request.state !== "waiting" || request.when.kind !== "checks") return undefined;
+src/domain/work/turn-standing.ts:74:   * Whether the run's own comment wrote its directive as waiting for the head's checks.
+src/domain/work/turn-standing.ts:136: * decision rather than a wait, and hands back: waiting cannot change it.
+src/domain/work/turn-standing.ts:140:type ChecksStanding = "waiting" | "settled" | "unread" | "not-asked";
+src/domain/work/turn-standing.ts:169:  if (signals.activeRuns.length > 0) return "waiting";
+src/domain/work/turn-standing.ts:178:  return required.some((check) => check.standing !== "passing") ? "waiting" : "settled";
+src/domain/work/turn-standing.ts:214:      heldForChecks: word.heldForChecks ?? (word.selfCall === true && checks === "waiting"),
+src/domain/work/turn-standing.ts:216:      checksNotLanded: checks === "waiting",
+src/domain/work/turn-standing.ts:220:      // turn's judgement landed, so nothing is waiting for a check.
+src/domain/work/turn-standing.ts:234: * parks: releasing a node whose subtree may be working is the one error nothing collects.
+src/domain/work/turn-labels.ts:8: * under the node, `atomaton/waiting-for-person` says the turn came back to a person, and
+src/domain/work/turn-labels.ts:47: * applied to an open node. `waiting-for-retry` is a stopped turn the patrol will restart
+src/domain/work/turn-labels.ts:50:export type TurnLabelPhase = "running" | "with-person" | "waiting-for-retry" | "closed" | "untouched";
+src/domain/work/turn-labels.ts:147:      ? to("waiting-for-retry", "the turn is stopped and the patrol will restart it")
+src/domain/work/turn-labels.ts:175:  if (request?.state === "waiting" && request.to === "person") {
+src/domain/work/turn-labels.ts:184:  if (newest?.event === "waiting") {
+src/domain/work/turn-labels.ts:187:  if (request?.state === "waiting" && !handedBackSince) {
+src/domain/work/turn-labels.ts:200:  if (request?.state === "waiting" && request.to === "person") return undefined;
+src/domain/work/launch-gate.ts:11:/** A launch waiting for CI, as the parent's thread carries it. */
+src/domain/work/launch-gate.ts:95: * What a finished CI run means for the launch waiting on its commit.
+src/domain/work/launch-gate.ts:103:  if (standing === undefined) return { kind: "ignore", why: "no launch is waiting on this thread" };
+src/domain/work/launch-gate.ts:116: * The mark a person's `!stop` writes over a launch still waiting for CI, or `undefined`
+src/domain/work/work-tree.ts:12: * the whole subtree**, and what separates them is not their reach but their finality:
+src/domain/work/work-tree.ts:16: * | stop | the node and everything under it | held | `!resume` over the same subtree |
+src/domain/work/work-tree.ts:122:export function subtree(nodes: readonly WorkNode[], root: number): WorkNode[] {
+src/domain/work/work-tree.ts:185: * subtree would be a request each for an answer most of them cannot use. So the rule
+src/domain/work/work-tree.ts:196: * over a subtree would restart every node that had ever run.
+src/domain/work/work-tree.ts:223: * recovery is named at the root as well: resuming one node of a subtree that was
+src/domain/work/thread.ts:77:  | "waiting"
+src/domain/work/thread.ts:104: * leave it waiting on a child. Neither carries `atomaton:agent` (tagging them as
+src/domain/work/thread.ts:126:   * One of `returned`, `handed-off`, `waiting` -- the same three `TurnEvent`s an ending
+src/domain/work/thread.ts:130:  ending: (body: string) => "returned" | "handed-off" | "waiting" | "";
+src/domain/work/thread.ts:311:  waitingAsk: number | undefined;
+src/domain/work/thread.ts:332:   * One ending does not hand the ball back while answering: `waiting` PARKS the
+src/domain/work/thread.ts:343:   * it (#208). The stop receipt reads this to end a PARK: the claim a `waiting`
+src/domain/work/thread.ts:409: * `waiting` counts (#208): a parked turn is not a returned one — the ball sits with the
+src/domain/work/thread.ts:415:  return newest === "asked" || newest === "handed-off" || newest === "waiting";
+src/domain/work/thread.ts:513: * just wrote, the `waiting` ending that opened a pull request), and this asks one
+src/domain/work/thread.ts:518: *   - An ending answers the quoted ask with `handed-off` or `waiting` — the ball
+src/domain/work/thread.ts:560:): "run-coming" | "handed-off" | "waiting" | "own-verdict" | "newer-open-ask" | "newer-claimed-ask" | undefined {
+src/domain/work/thread.ts:561:  let answeredHere: "returned" | "handed-off" | "waiting" | undefined;
+src/domain/work/thread.ts:597:  if (answeredHere === "waiting") return "waiting";
+src/domain/work/thread.ts:626: * it sits on the thread looking exactly like a request still waiting for its turn.
+src/domain/work/thread.ts:642: *     a request still waiting — and loses to `claimed`/`answered` because those name
+src/domain/work/thread.ts:806:        // A `waiting` ending does not close the claim it answers (#208): it PARKS
+src/domain/work/thread.ts:815:        if (answered !== undefined && answered === openClaim && event !== "waiting") openClaim = undefined;
+src/domain/work/thread.ts:823:  const waitingAsk = agentRequestWaiting(requests, ats, nowMs);
+src/domain/work/thread.ts:831:    agentTurn: openClaim !== undefined || waitingAsk !== undefined,
+src/domain/work/thread.ts:832:    waitingAsk,
+src/domain/work/thread.ts:848:  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
+src/domain/work/thread.ts:1010: * Where the ball sits when a validation's verdict lands, as `verdictHold` answers it.
+src/domain/work/thread.ts:1013: * only where a CALL is waiting for it. Everything else starts nothing.
+src/domain/work/thread.ts:1024:   * The newest event is a `waiting` ending: a run parked the turn on work under
+src/domain/work/thread.ts:1056: * `shapedThread` left it. A claim survives a `waiting` ending on purpose (#208) --
+src/domain/work/thread.ts:1064:export function verdictHold(events: readonly TurnEvent[], openClaim: { ask: number; run: number } | undefined): ThreadHold {
+src/domain/work/thread.ts:1067:    return newest === "waiting" ? { kind: "parked" } : { kind: "in-flight" };
+src/domain/work/thread.ts:1070:  if (newest === "waiting") return { kind: "parked" };
+src/domain/work/node-standing.ts:158: * run is still tidying up. A waiting ending written without a run number closes them all.
+src/domain/work/node-standing.ts:226:  const waiting = machine(node.isPullRequest && !ask.marked ? "checks" : "start");
+src/domain/work/node-standing.ts:228:  if (ask.at === undefined) return waiting;
+src/domain/work/node-standing.ts:230:  if (young && node.endingRun === undefined) return waiting;
+src/domain/work/node-standing.ts:235:  if (young && !runs.some((run) => run.id === node.endingRun && run.workflow === "agent")) return waiting;
+src/domain/work/node-standing.ts:237:  if (live.length > 0) return live.some((run) => run.workflow === "agent") ? machine("start") : waiting;
+src/domain/work/node-standing.ts:241:  return askExpired(ask.at, nowMs) ? stranded(ask.id) : waiting;
+src/domain/work/node-standing.ts:248: * An old `waiting` says only that a run ended, so its links are asked while it is the newest
+src/domain/work/node-standing.ts:254:  return comments[index]?.ended?.verb === "waiting" ? index : -1;
+src/domain/work/node-standing.ts:259:  if (ended === undefined || ended.verb === "waiting") return false;
+src/domain/work/close-request.ts:76: * one waiting on a person's answer, and a comment posted on an already-closed
+src/domain/work/close-request.ts:129:  // neither is waiting on anybody to close it.
+src/domain/work/closed-target.ts:502: * could not tell whether waiting would have been enough, and the thread carries no other
+src/domain/work/test-request-reader.ts:22:        : ending === "waiting"
+src/domain/work/completion-mention.ts:39:   * to look at work nothing is waiting on, which is not what a hand-off to somebody
+src/domain/work/completion-mention.ts:68: *   until then the parent is what is waiting, not a person. The dispatch happens
+src/domain/work/completion-mention.ts:76: * A fourth is read from the ending itself: a turn that ended `awaiting-checks` left
+src/domain/work/completion-mention.ts:77: * a validation armed for the checks its merge was waiting on, and that verdict starts
+src/domain/work/completion-mention.ts:82: * beside an ending tag that says `waiting` would be the machinery contradicting its own tag.
+src/domain/work/completion-mention.ts:107: * the parent is what is waiting, not a person — and that holds because the parent's
+src/domain/work/completion-mention.ts:128:  // A turn waiting for the checks its merge needed (#937) is the fourth way work
+src/domain/work/completion-mention.ts:133:  if (signals.ending.ended === "awaiting-checks") return false;
+src/domain/work/issue-links.ts:38: * know which are running before it stops a subtree. A parent or a pull request is
+src/domain/work/run-record.ts:110: * record needs the same answer, and two readings of one word is two answers waiting to
+src/workflows/atomaton-deploy.wac.ts:309: * The wave jobs: one per slot, each waiting for the slot before it.
+src/workflows/atomaton-deploy.wac.ts:469:  // target in a state nobody chose, which is worse than waiting. At the workflow
+src/workflows/atomaton-deploy.wac.ts:476:  // front of every branch's and every tag's deployment. A tag deploy waiting behind a
+src/workflows/runner/report.ts:257:  // facts about the same run and a second read is a second answer waiting to disagree.
+src/workflows/runner/report.ts:625:  // Reconciling, not a hand-back: the projection says `waiting-for-retry` when the patrol
+src/workflows/runner/report.ts:626:  // will restart the request the run was started for, and `waiting-for-person` when the
+src/workflows/runner/loop.ts:182:// hand-back whose release above just applied `waiting-for-person`, the park whose
+src/workflows/runner/loop.ts:267: * reports that and ends, and its turn ends `awaiting-checks`: the merge decision is
+src/workflows/runner/loop.ts:272: * one Validate PR for this pull request, whose run is where the waiting happens: it
+src/workflows/runner/loop.ts:344: * has already written `waiting` and held the guard: no validation is coming, so nothing
+src/workflows/runner/loop.ts:352: * result comment — the comment carrying the `waiting` ending — and it is what the
+src/workflows/actions/base.ts:491: * A step that then hangs — a network call with no timeout, a script waiting on
+src/workflows/actions/base.ts:492: * something that never answers — holds that job, and everything waiting behind it,
+src/workflows/atomaton-runner.wac.ts:359:    // waiting-for-person label comes off (the person's turn ended) and the
+src/workflows/atomaton-runner.wac.ts:916:    // a bigger window or a smaller task, neither of which waiting supplies — was the
+src/workflows/atomaton-runner.wac.ts:965:  // The run-end dashboard write sits AFTER the labels settle: waiting-for-person
+src/workflows/atomaton-runner.wac.ts:1083:   * Carried so the run can report back to whoever is waiting on it; see
+src/workflows/atomaton-runner.wac.ts:1123:   * CI has to finish first. That caller still resolves an agent name -- the waiting
+src/workflows/atomaton-deploy-entry.wac.ts:59:// one, waiting for a person, which is exactly what it did when this path was missing.
+src/workflows/atomaton-pr-entry.wac.ts:74:  // who opened the pull request is waiting with nothing to watch: the checks have not
+src/workflows/atomaton-check.wac.ts:26:import { ref as launchGateWaitingRef } from "../entrypoints/machinery/launch-gate-waiting.ts";
+src/workflows/atomaton-check.wac.ts:381: * The wave jobs: two per slot, each waiting for the slot before it.
+src/workflows/atomaton-check.wac.ts:541: * waiting on a name nothing reports, and an administrator is needed to undo it. So
+src/workflows/atomaton-check.wac.ts:597:    // Any run answers, whoever dispatched it: a launch waiting on this commit is found by
+src/workflows/atomaton-check.wac.ts:737: * waiting is read from that record rather than from an input, because a run this workflow's
+src/workflows/atomaton-check.wac.ts:758:      name: "Start the validation waiting on this commit's CI",
+src/workflows/atomaton-validate-pr.wac.ts:29:// group, so waiting for CI there would stall everything else queued behind that
+src/workflows/atomaton-validate-pr.wac.ts:498:      // comment, the `waiting` ending that opened the pull request. Two things are judged
+src/workflows/atomaton-validate-pr.wac.ts:512:      // them is waiting for somebody to resolve it rather than failing at the work, and
+src/workflows/atomaton-validate-pr.wac.ts:656:          description: "Whether a person asked for this run, which decides whether the CI-waiting comment is posted for them",
+src/workflows/atomaton-validate-pr.wac.ts:663:            "CI run id that resumes a validation waiting on the shipped CI, set by that run's last job or by the patrol. Empty otherwise",
+src/workflows/atomaton-validate-pr.wac.ts:741:        // than a call waiting for this answer -- a run in flight, a chain already
+src/workflows/atomaton-validate-pr.wac.ts:764:          // (the person's command, the push comment, the `awaiting-checks` result), which
+src/workflows/atomaton-validate-pr.wac.ts:817:      // `in-progress` as it adds `waiting-for-person`, and it writes nothing on a node
+src/workflows/atomaton-validate-pr.wac.ts:823:      // `waiting-for-person` written under a run that is already going. `--ask` is the
+src/workflows/atomaton-validate-pr.wac.ts:848:      // validation is holding a node that ended `awaiting-checks` — the guard is on and
+src/workflows/atomaton-validate-pr.wac.ts:849:      // the thread's newest word is `waiting` — so "nobody was dispatched" here means the
+src/workflows/atomaton-validate-pr.wac.ts:857:      // writing `waiting-for-person` under a run that is about to write `running`, is two
+src/workflows/atomaton-sub-issue-closed.wac.ts:14:import { ref as resumeWaitingIssueRef } from "../entrypoints/machinery/resume-waiting-issue.ts";
+src/workflows/atomaton-sub-issue-closed.wac.ts:106:    name: "Resume the issue waiting for this one",
+src/workflows/atomaton-sub-issue-closed.wac.ts:143: * it, the `waiting-for-person` of a turn the person held when they decided to
+src/workflows/atomaton-sub-issue-closed.wac.ts:169: * It renders the closed issue as `done` on its own, without waiting for the label
+src/workflows/atomaton-sub-issue-closed.wac.ts:330:      new DefinedJob("resume-waiting", { ghCalls: "data-branch", "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES, if: closeStood, needs: [branchGuard] }, [
+src/workflows/atomaton-pr-closed.wac.ts:45://      parent on a subtree that is not finished.
+src/workflows/atomaton-pr-closed.wac.ts:379: * `waiting-for-person` of a turn that was with the person when they merged (#335,
+src/workflows/atomaton-pr-closed.wac.ts:484:      // subtree whose sub-issue is still open. The merge gate is written here for
+src/workflows/atomaton-run-watch.wac.ts:169:    // that residual hole is why the read heals itself rather than waiting for an
+src/workflows/atomaton-manual-comment.wac.ts:16:import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree.ts";
+src/workflows/atomaton-manual-comment.wac.ts:90: * unusable while the node is waiting, which is exactly when a person reaches for it.
+src/workflows/atomaton-manual-comment.wac.ts:284: * work under it is put back to waiting, and `hold` says so (#2084).
+src/workflows/atomaton-manual-comment.wac.ts:291:  id: "resume-subtree",
+src/workflows/atomaton-manual-comment.wac.ts:378: * `asked-by-person` is one bit now: whether the CI-waiting comment is worth a
+src/workflows/atomaton-manual-comment.wac.ts:383: * There is deliberately no "CI is waiting" comment in this workflow, though the wait
+src/adapters/runner/config.ts:248:  waiting_for_person: "atomaton/waiting-for-person",
+src/adapters/runner/config.ts:250:  waiting_for_retry: "atomaton/waiting-for-retry",
+src/adapters/runner/config.ts:548: * that is still waiting must not have its lock released under it.
+src/adapters/runner/config.ts:550:export function awaitingChecksGraceMinutes(): number {
+src/adapters/actions/ci-run.ts:132: * Whether a run is worth waiting for rather than duplicating.
+src/adapters/actions/ci-run.ts:182: * A run still going is worth waiting for rather than duplicating: it is counting down
+src/adapters/actions/dispatch.ts:25: * request nobody was waiting for. None of the four call sites looked at the state of
+src/adapters/actions/dispatch.ts:113:   * is another agent, that agent is the one waiting on the result -- and the run
+src/adapters/actions/dispatch.ts:116:   * could not tell that an atomaton was waiting, and ended with a plain comment on
+src/adapters/actions/dispatch.ts:307:   * onto it moves the turn on, under it starts work and leaves the node waiting. One
+src/adapters/actions/dispatch.ts:562:  // A start the machinery began says nothing on the thread: nobody is waiting for it, and
+src/adapters/actions/dispatch.ts:662: * it reads as a request still waiting, and the patrol would ask it again.
+src/adapters/actions/dispatch.ts:777: * comment — a marker, a hand-off, the `waiting` ending that opened a pull request — is
+src/adapters/actions/dispatch.ts:917: * ## Unless this dispatch is the run that command is waiting for (#1207)
+src/adapters/actions/dispatch.ts:1013:    log(`${d.context}: the dispatch marker on #${d.number} is not visible yet; waiting ${delay}ms and reading again`);
+src/adapters/actions/dispatch.ts:1091:  // Only a request `requestOf` still returns as waiting holds a dispatch. The peer tie
+src/adapters/actions/dispatch.ts:1195: *     `askSuperseded` (`domain/work/thread.ts`): an answering `handed-off`/`waiting`
+src/adapters/actions/dispatch.ts:1275:        `waiting ${delay}ms and reading again`,
+src/adapters/actions/dispatch.ts:1291:    `${d.context}: the ask this dispatch answers on #${d.number} is no longer waiting ` +
+src/adapters/actions/dispatch.ts:1298:  // reasons are the thread having done something WITH this ask — a hand-off, a `waiting`
+src/adapters/actions/dispatch.ts:1370:    `${d.context}: the turn on #${d.number} is no longer waiting (${read.hold.kind}), ` +
+src/adapters/actions/dispatch.ts:1746:  // still waiting (#285, #1230) — its own marker would read as the request having been
+src/adapters/actions/dispatch.ts:1784:  // node waiting. `continuesChain` overrides it for the dispatch that is the run's
+src/adapters/actions/dispatch-targets.ts:28: * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
+src/adapters/actions/dispatch-targets.ts:134:    /** The CI run that resumes a validation waiting on it (`ci-wait.ts`). */
+src/adapters/actions/dispatch-targets.ts:183:    // a re-validation was armed with, the run's own `awaiting-checks` result. It is
+src/adapters/actions/dispatch-targets.ts:256: * Whether the run a dispatch started has any job, waiting a little for it to appear.
+src/adapters/actions/dispatch-targets.ts:640: * no `push` on the base branch and a deployment waiting on that chain never
+src/adapters/actions/dispatch-targets.ts:947: * Start `agent` again on an issue that was waiting for `waitedFor` to close.
+src/adapters/actions/dispatch-targets.ts:955:    context: `#${waitedFor} was completed, so ${agent} was asked to resume waiting issue #${issue}`,
+src/adapters/actions/dispatch-targets.ts:959:      `This issue was waiting for #${waitedFor}, which has been closed as completed. ` +
+src/adapters/actions/dispatch-targets.ts:985: * `notify` is empty for the dispatches nobody is waiting on, and named for the ones a
+src/adapters/post-merge.ts:136:          ? (["busy", "work under it is running, it is waiting for an environment issue, or one of those could not be read. The reason is on its thread."] as const)
+src/adapters/aggregation.ts:83: * leaves no `atomaton:agent`. The parent of every orchestrated subtree therefore
+src/adapters/aggregation.ts:159:   * rather than a silent `waiting`-like no-op because the run log is where a person
+src/adapters/aggregation.ts:165:  | { kind: "waiting"; remaining: number }
+src/adapters/aggregation.ts:253:    case "waiting":
+src/adapters/aggregation.ts:292:        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, or one it ` +
+src/adapters/aggregation.ts:373:        // the `waiting` answer below is the only other record of it.
+src/adapters/aggregation.ts:382:    return { kind: "waiting", remaining };
+src/adapters/aggregation.ts:646:      return { kind: "waiting", remaining: count() };
+src/adapters/mcp/mcp-report.ts:104: * Point reports at the connection, and send whatever was waiting for it.
+src/adapters/mcp/mcp-report.ts:111:  const waiting = held;
+src/adapters/mcp/mcp-report.ts:113:  for (const { level, message } of waiting) deliver(next, level, message);
+src/adapters/mcp/mcp-report.ts:122:/** For tests: what is waiting for a channel. */
+src/adapters/github/parked-parent.ts:23: * What the parent of `node` is waiting on, or `undefined` when there is nothing to say.
+src/adapters/github/awaited-issues.ts:14: * What the thread records about waiting: the issues awaited, whether a run has claimed the
+src/adapters/github/awaited-issues.ts:49:/** The issues the thread records `number` as waiting for, open or closed. */
+src/adapters/github/awaited-issues.ts:55: * The open issues `number` is waiting for. Throws when the thread or an issue cannot be
+src/adapters/github/awaited-issues.ts:56: * read: an unanswered read is not "waiting for nothing".
+src/adapters/github/awaited-issues.ts:67:export function parkedAwaiting(repo: string, number: number, issue: number): boolean {
+src/adapters/github/sub-issue-report.ts:142: * The line a parent's thread gets while its subtree is still open.
+src/adapters/github/agent-on-issue.ts:8: * whoever was on the parent, and a subtree resume walks every node asking the same
+src/adapters/github/agent-on-issue.ts:26: * way -- so the parent of every orchestrated subtree had no `atomaton:agent` on it,
+src/adapters/github/agent-on-issue.ts:120: * subtree had no `atomaton:agent` on it, and the aggregation gate -- which asks this
+src/adapters/github/git-tags.ts:66: * of tags waiting to become eligible.
+src/adapters/github/tags.ts:202: * `waiting` is the same fact for the OTHER way a run leaves work behind: not the next
+src/adapters/github/tags.ts:241:  String.raw`(stopped|limit|done|handoff|launched|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}|unread))?`,
+src/adapters/github/tags.ts:247:    // `subtree`, and the verb `waiting`, are read off old threads only: nothing writes them.
+src/adapters/github/tags.ts:248:    const to = match[4] === "subtree" ? undefined : (match[4] as "agent" | "person" | undefined);
+src/adapters/github/tags.ts:459: * On an environment issue filed by `create_root_issue`: the issue that is waiting for it.
+src/adapters/github/tags.ts:461: * added to an issue that already existed. Read when the environment issue closes, to resume the waiting one.
+src/adapters/github/tags.ts:463:export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
+src/adapters/github/tags.ts:464:/** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
+src/adapters/github/tags.ts:472: * On the comment that resumes a waiting issue: the environment issue whose close wrote it.
+src/adapters/github/tags.ts:584: * is waiting for its conflict markers to be resolved — and every one of them used to be
+src/adapters/github/tags.ts:655: * request: `create_pr` posts its `waiting` ending on the ISSUE, and the run it dispatches
+src/adapters/github/tags.ts:990: * A `launched` ending (and an old `waiting` one) is a run handing the node to the work under
+src/adapters/github/tags.ts:991: * it. An old `waiting` one with `atomaton:changed` beside it is the exception:
+src/adapters/github/tags.ts:992: * `post-result-comment` wrote it, as the report of a turn waiting for checks.
+src/adapters/github/tags.ts:1000:  return (verb !== "launched" && verb !== "waiting") || CHANGED_TAG.hasProse(body);
+src/adapters/github/tags.ts:1010: * Whether this ending leaves the node waiting on something that will move it: children it
+src/adapters/github/tags.ts:1011: * launched, a commit's checks, or an awaited issue. An old `waiting` alone says only that
+src/adapters/github/tags.ts:1014:export function parksTurn(body: string): boolean {
+src/adapters/github/tags.ts:1018:  return (ended.verb === "done" || ended.verb === "waiting") && (ended.checksSha !== undefined || AWAITS_TAG.hasProse(body));
+src/adapters/github/participants.ts:24: * same list is two answers waiting to disagree.
+src/adapters/github/busy-descendants.ts:106:  if (parked && requestOf(read.node.comments)?.state !== "waiting") return false;
+src/adapters/github/ending-comment.ts:155: * For the caller whose comment IS the action: `create_pr`'s waiting comment is the
+src/adapters/github/notify.ts:178: * leaves a person waiting on news that never comes.
+src/adapters/github/run-status.ts:43: * `requested`, `waiting` and `pending` for a run that has not finished, so the ONE
+src/adapters/github/run-status.ts:59: * `in_progress`, `requested`, `waiting`, `pending` — is a run that is not over, and a
+src/adapters/github/run-status.ts:177: * (waiting for a self-hosted runner). Unknown: a queued run past the threshold whose jobs
+src/adapters/github/run-status.ts:206: * `RunVerdict`). A hold waiting on it is waiting for nothing. Unreadable is not stranded.
+src/adapters/github/turn-comment.ts:58:   * `waiting` is the one to reach for when the run started work UNDER the node
+src/adapters/github/turn-comment.ts:72:   * It matters most for `waiting`. A run that parks on a child posts no result
+src/adapters/github/sibling-check.ts:84:  /** The open children the parent is waiting for. */
+src/adapters/github/sibling-check.ts:140: * open. The count keeps the parent waiting for its close; this only refuses a start that
+src/adapters/github/sibling-check.ts:187: * it with the rest of the subtree. This is the other half, read at the close
+src/adapters/github/node-snapshot.ts:398:    ((ended === undefined || ended.verb === "waiting" || ended.verb === "launched") &&
+src/adapters/github/removed-comment.ts:19: *     not read as a request waiting for a turn, and a second site reaching the same ask
+src/adapters/github/removed-comment.ts:382: * that at its word believes the removed command is queued and waiting: hisho PR #52's
+src/adapters/github/removed-comment.ts:394: *     `waiting` ending — the parked turn the expiry ends (#937) — and no claim follows
+src/adapters/github/removed-comment.ts:423:  if (shaped.events[shaped.events.length - 1] !== "waiting") return undefined;
+src/adapters/github/work-tree.ts:35: * A subtree that could not be read in full is reported as such rather than returned
+src/adapters/github/work-tree.ts:60:  subtree,
+src/adapters/github/work-tree.ts:207: * `problems` is not decoration: a caller that closes a subtree has to know whether the
+src/adapters/github/work-tree.ts:208: * subtree it is closing is the whole one.
+src/adapters/github/work-tree.ts:364: * What a subtree-wide stop or close actually achieved, in the words its receipt uses.
+src/adapters/github/work-tree.ts:368: * subtree first and composes the receipt from this, so every past tense on the thread is
+src/adapters/github/work-tree.ts:395: * What a subtree-wide stop posts on the node the person named.
+src/adapters/github/work-tree.ts:443:/** What a subtree-wide stop did, in the words its caller reports with. */
+src/adapters/github/work-tree.ts:448:   * The nodes under the root that may still be waiting on something: open, or with a run
+src/adapters/github/work-tree.ts:449:   * in flight. Parents before children. `stopped` is not this list — a launch waiting for
+src/adapters/github/work-tree.ts:472:/** What a subtree-wide close did. */
+src/adapters/github/work-tree.ts:505:  /** The subtree, root included. */
+src/adapters/github/work-tree.ts:522:  // first, so a subtree with no run left in it costs no lookup at all.
+src/adapters/github/work-tree.ts:626: * Ask every run in `root`'s subtree to stop, and leave the receipt where the person
+src/adapters/github/work-tree.ts:644:    all: subtree(nodes, root),
+src/adapters/github/work-tree.ts:666:    all: subtree(nodes, root),
+src/adapters/github/thread.ts:49:  parksTurn,
+src/adapters/github/thread.ts:60:import { awaitingChecksGraceMinutes } from "../runner/config.ts";
+src/adapters/github/thread.ts:70:  verdictHold,
+src/adapters/github/thread.ts:144:  // The ending is the tag that means "how this run ended". `handoff` and `waiting` are
+src/adapters/github/thread.ts:152:    if (parksTurn(body)) return "waiting";
+src/adapters/github/thread.ts:153:    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused" || ended === "waiting") return "returned";
+src/adapters/github/thread.ts:439: * which is the `waiting` ending's own comment.
+src/adapters/github/thread.ts:445:   * The park holding the turn (#208), when the newest event is an ending that parks (`parksTurn`).
+src/adapters/github/thread.ts:455:   * `awaitingChecks` says the wait is a VALIDATION's rather than an aggregation's (#937,
+src/adapters/github/thread.ts:460:  park?: { readonly at: string; readonly answers: number; readonly awaitingChecks: boolean };
+src/adapters/github/thread.ts:476:function lockOf<T extends DatedEntry>(entries: readonly T[], shaped: ShapedThread<T>): ThreadLock {
+src/adapters/github/thread.ts:477:  const park = shaped.events[shaped.events.length - 1] === "waiting" ? newestWaiting(entries) : undefined;
+src/adapters/github/thread.ts:505:): { at: string; answers: number; awaitingChecks: boolean } | undefined {
+src/adapters/github/thread.ts:509:    if (!parksTurn(entry.body)) continue;
+src/adapters/github/thread.ts:511:    return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: ended.checksSha !== undefined };
+src/adapters/github/thread.ts:520: * A park is an ending `parksTurn` accepts. The one a child-starting tool writes
+src/adapters/github/thread.ts:523: * (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for a child.
+src/adapters/github/thread.ts:539: *   - `awaitingChecks` — that ending is a hold on a commit's checks, not a
+src/adapters/github/thread.ts:540: *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
+src/adapters/github/thread.ts:546:  awaitingChecks: boolean;
+src/adapters/github/thread.ts:550:  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };
+src/adapters/github/thread.ts:551:  if (shaped.events[shaped.events.length - 1] !== "waiting") return neither;
+src/adapters/github/thread.ts:559:    if (parksTurn(entry.body)) break;
+src/adapters/github/thread.ts:563:  const awaitingChecks = ENDED_TAG.readProse(park.body)?.checksSha !== undefined;
+src/adapters/github/thread.ts:567:    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };
+src/adapters/github/thread.ts:569:  return { parked: true, claimed: false, awaitingChecks };
+src/adapters/github/thread.ts:578: * turn too and is a different wait, so `awaitingChecks` is excluded here.
+src/adapters/github/thread.ts:595:  return reading.parked && !reading.awaitingChecks;
+src/adapters/github/thread.ts:602: * The stop receipt reads this to end a park: a `waiting` ending holds the claim
+src/adapters/github/thread.ts:604: * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`
+src/adapters/github/thread.ts:608: * Both waits are ended here. A validation's hold on its checks and a park on a subtree
+src/adapters/github/thread.ts:610: * person who stops a node means the turn, not one of the two words for why it is waiting
+src/adapters/github/thread.ts:611: * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.
+src/adapters/github/thread.ts:709:  const { waitingAsk, events } = readThread(repo, number, excludeCommentId).shaped;
+src/adapters/github/thread.ts:711:  return waitingAsk !== undefined || events[events.length - 1] === "asked";
+src/adapters/github/thread.ts:801:  /** The request this dispatch is serving: waiting is not outstanding when it is the one waiting. */
+src/adapters/github/thread.ts:828:  const waiting = entries.find((entry) => entry.id === shaped.waitingAsk && entry.id !== servedAsk);
+src/adapters/github/thread.ts:832:    ...(waiting === undefined
+src/adapters/github/thread.ts:834:      : { outstanding: { ask: waiting.id, agent: readers.requestedAgent(waiting.body), human: waiting.isHuman } }),
+src/adapters/github/thread.ts:908: * waiting for what this dispatch delivers — is `domain/work/thread.ts`'s
+src/adapters/github/thread.ts:914: * must not read that as "the ask is still waiting".
+src/adapters/github/thread.ts:974:   * Where the ball sits when the verdict lands — `verdictHold`, from the same walk.
+src/adapters/github/thread.ts:976:   * waiting for it (`free`, or the park that promised the machinery would collect)
+src/adapters/github/thread.ts:1079: * `verdictHold` reads "a run holds an open claim" off the thread, and that is the
+src/adapters/github/thread.ts:1093: *     the hold becomes `free` — the dispatch a person's command was waiting for
+src/adapters/github/thread.ts:1112:  const hold = verdictHold(shaped.events, shaped.openClaim);
+src/adapters/github/thread.ts:1115:  // The lock facts from the SAME read — `lockOf` folds what `shapedThread` already
+src/adapters/github/thread.ts:1119:  const lock = lockOf(shaped.comments, shaped);
+src/adapters/github/thread.ts:1125:    awaitingChecks: lock.park?.awaitingChecks === true,
+src/adapters/github/thread.ts:1127:    awaitingChecksGraceMinutes: awaitingChecksGraceMinutes(),
+src/adapters/github/gh.ts:410: * request to wait, and waiting is what a retry does.
+src/adapters/github/gh.ts:821:    log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
+src/adapters/github/comments.ts:36:/** Post one comment, and say whether it landed. Used by every subtree-wide action. */
+src/adapters/github/merge-signals.ts:326:  // `in_progress` and, on some paths, `requested`, `waiting` or `pending`. Naming the
+src/adapters/github/mirror-checks.ts:87:    ...pendingMirrorOutput(mirrorCiTitle("waiting"), summary),
+src/adapters/github/issue-links.ts:33: * Two lists folded into one count, because a parked turn can be waiting on either and
+src/adapters/github/request-fields.ts:53:  // pull request still waiting for CI at the upgrade has no other record of its reviewer.
+src/adapters/github/request-fields.ts:57:      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }

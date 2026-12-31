@@ -1,0 +1,72 @@
+    const command = commandNamedBy(body);
+    return { ...common, ...(command === undefined ? {} : { command }) };
+  }
+  const entry = { ...common, ...requestFieldsOf(body) };
+  // A tag records something only where the machinery wrote it.
+  if (isQuotation(body)) return entry;
+  const ended = ENDED_TAG.readProse(body);
+  const tookRun = TOOK_TAG.readProse(body)?.run;
+  const agent = entry.dispatches ? DISPATCH_TAG.readProse(body) : undefined;
+  const launchedChildren =
+    LAUNCH_GATE_DONE_TAG.readProse(body)?.outcome === "launched" ||
+    // The line `launch_sub_agent` lists its children under. A partial launch keeps the session
+    // open and writes no ending.
+    ((ended === undefined || ended.verb === "waiting" || ended.verb === "launched") &&
+      body.includes("Atomaton: Launched sub-agent(s):"));
+  const launched = launchedChildren || ended?.verb === "launched";
+  // The aggregation gate's marker, written once no child an agent launched is left. It loses
+  // its dispatch tag when the parent was closed, and then collects nothing.
+  const aggregated = AGGREGATED_TAG.hasProse(body) && DISPATCH_TAG.readProse(body) !== undefined;
+  const mergeCollected = DISPATCH_TAG.readProse(body) !== undefined && body.includes(MERGED_DIRECTIVE_OPENING);
+  return {
+  const agent = AGENT_TAG.readProse(body);
+  const next = NEXT_TAG.readProse(body);
+  const ended = ENDED_TAG.readProse(body);
+  const dispatches = DISPATCHES_TAG.readProse(body);
+  const took = TOOK_TAG.readProse(body);
+  const hold = HOLD_TAG.readProse(body);
+  const handover = HANDOVER_TAG.readProse(body);
+  // Kept because `create_pr` used to write its request inside the hold (`next=`, `from=`): a
+  // pull request still waiting for CI at the upgrade has no other record of its reviewer.
+  // Delete this, with `HOLD_TAG`'s `next` and `from`, once no thread holds a hold with `next=`.
+  const review: RequestEntry["ended"] =
+    hold?.head !== undefined && hold.next !== undefined
+      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+      : undefined;
+  const sender = agent ?? hold?.from;
+  const addressee = next ?? hold?.next;
+/**
+ * fresh.ts — the type a write is decided from: a node as a read made just before found it.
+ *
+ * Only a function that reads GitHub builds a `Fresh` value, and a write that is decided from
+ * a node takes one, so a view put together from an earlier read does not compile. A `Fresh`
+ * value held across other work still type-checks: the caller reads after its own last write
+ * and passes the result straight on.
+ *
+ * A write that no view decides takes none: a notice that a read or a call failed, a request
+ * for an agent (the start is judged when it is dispatched), the ask a run mints for itself,
+ * and a run taking back its own comment after a failed call.
+ */
+
+/** A value read after the caller's last write: what may be written from. */
+export type Fresh<T> = T & { readonly fresh: true };
+
+/** The node a comment, marker, claim or run is written to. */
+export interface NodeRef {
+  readonly repo: string;
+  readonly number: string;
+}
+267:    test(`the reviewer is dispatched once in total, at once, and CI's ${conclusion} starts nobody`, () => {
+285:  test("validation of the pushed commit does not pick up a dispatch GitHub deferred", () => {
+313:    test(`the reviewer calling itself back is started by CI's ${conclusion}, not by its ending`, () => {
+326:  test("a call to another agent is not held for the checks", () => {
+331:  test("naming nobody, green releases the pull request to a person", () => {
+361:  test("green starts the reviewer it named, claiming the hold", () => {
+369:  test("a hold written with next= before the upgrade still starts its reviewer on green", () => {
+375:  test("red starts the reviewer it named, not the agent that opened the pull request", () => {
+379:  test("with nobody named, green starts nobody and gives the turn back over the hold", () => {
+386:  test("a verdict that starts somebody leaves the hold to the run that claims it", () => {
+395:  test("a second red on the same commit starts the same reviewer for the same request", () => {
+555:  test("Validate PR dispatches first: the hand-off's marker dispatch starts nobody", () => {
+563:  test("the hand-off's marker goes first: Validate PR starts nobody and writes nothing over the request", () => {
+572:  test("Validate PR dispatches twice: the second starts nobody", () => {

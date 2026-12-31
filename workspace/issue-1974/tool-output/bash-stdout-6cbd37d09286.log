@@ -1,0 +1,105 @@
+  return {
+    code: 1,
+    stdout: id,
+    stderr: `the comment on #${number} did not read back as it was written`,
+    ok: false,
+    id,
+    readBack,
+    readOk,
+    readError,
+  };
+}
+
+/*
+ * The same calls for a write that is decided from a node: they take the view and write to
+ * the node that was read. The ones above stay for comments no view decides (see `fresh.ts`).
+ */
+
+export function commentFromView(view: Fresh<NodeRef>, body: string): CommentPost {
+  return commentOnDetailed(view.repo, view.number, body);
+}
+
+export function commentFromViewWithId(view: Fresh<NodeRef>, body: string): CommentPostWithId {
+  return commentOnWithIdDetailed(view.repo, view.number, body);
+}
+
+export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+  return commentOnVerified(view.repo, view.number, body);
+}
+
+export function updateCommentFromView(view: Fresh<NodeRef>, commentId: number | string, body: string): CommentPost {
+  return updateCommentDetailed(view.repo, commentId, body);
+}
+
+export function deleteCommentFromView(view: Fresh<NodeRef>, commentId: number | string): CommentPost {
+  const result = gh("api", "--method", "DELETE", `repos/${view.repo}/issues/comments/${commentId}`);
+  return { ...result, ok: result.code === 0 };
+}
+src/entrypoints/machinery/validate-pull-request.ts:1328:function leaveQueueUnfetched(view: Fresh<NodeRef>): void {
+src/entrypoints/machinery/validate-pull-request.ts:1358:function liftChecksPark(view: Fresh<NodeRef & { readonly standing: ThreadStanding }>, askId: number): string | undefined {
+src/entrypoints/machinery/merge-queue.ts:134:const leave = (ports: QueuePorts, view: Fresh<NodeRef>, reason: string): void =>
+src/entrypoints/machinery/merge-queue.ts:154:function leaveToPerson(ports: QueuePorts, view: Fresh<NodeRef>, reason: string): true {
+src/entrypoints/machinery/guard-comment-during-run.ts:84:function turnOn(repo: string, number: string | number, options: SnapshotOptions): Fresh<NodeRef & { readonly turn: Turn }> {
+src/entrypoints/machinery/patrol-turns.ts:590:function cancelUnstoppedRun(view: Fresh<NodeRef>, standing: ReadableStanding, found: NodeRead): Verdict | undefined {
+src/entrypoints/machinery/resume-subtree.ts:95:function threadView(repo: string, number: number): Fresh<NodeThread> | undefined {
+src/entrypoints/machinery/resume-subtree.ts:105:function record(repo: string, number: number, view: Fresh<NodeThread> | undefined, body: string): boolean {
+src/entrypoints/machinery/resume-subtree.ts:137:function withdrawStop(repo: string, number: number, view: Fresh<NodeThread> | undefined, ask: number): boolean {
+src/entrypoints/machinery/launch-gate.ts:79:  readonly thread: () => Fresh<NodeThread>;
+src/entrypoints/machinery/launch-gate.ts:89:  readonly post: (seen: Fresh<NodeRef>, body: string) => void;
+src/entrypoints/machinery/launch-gate.ts:91:  readonly startAgent: (seen: Fresh<NodeRef>, agent: string, text: string) => boolean;
+src/entrypoints/machinery/lib/merge-queue-ports.ts:62:  const handToPerson = (view: Fresh<NodeRef>, why: string): void => {
+src/entrypoints/machinery/lib/declined-update.ts:127:function unsaidOn(repo: string, number: number, tag: string): Fresh<NodeThread> | undefined {
+src/entrypoints/machinery/lib/thread-standing.ts:115:export function restandThreadStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
+src/entrypoints/machinery/lib/thread-standing.ts:132:export function restandRecordStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
+src/entrypoints/machinery/update-atomaton.ts:597:function unsaidOn(repo: string, number: number, said: string): { readonly said: boolean; readonly view?: Fresh<NodeThread> } {
+src/entrypoints/machinery/claim-turn.ts:469:  const claimHeld = (thread: ReturnType<typeof readComments>, release: (seen: Fresh<NodeRef>) => void): void => {
+src/entrypoints/machinery/auto-merge.ts:64:function enqueue(view: Fresh<NodeRef>, head: string, base: string): void {
+src/entrypoints/tools/lib/hold-launch.ts:30:  readonly standing: () => Fresh<NodeRef & { readonly standing: GateStanding | undefined }>;
+src/entrypoints/tools/lib/hold-launch.ts:32:  readonly writeRecord: (view: Fresh<NodeRef>, record: LaunchGateRecordFields) => void;
+src/entrypoints/tools/mcp/lib/github/merge.ts:108:function enqueue(view: Fresh<NodeRef>, refs: PullRequestRefs, report: string): { text: string; meta: { session_ends: true } } {
+src/entrypoints/tools/mcp/lib/github/issues.ts:291:function guardUnlaunchedChild(issue: number, doing: string): Fresh<NodeRef> {
+src/adapters/actions/workflow-change-notice.ts:153:function unnotified(repo: string, prNumber: number): Fresh<NodeThread> | undefined {
+src/adapters/actions/dispatch.ts:640:function postRefusal(seen: Fresh<NodeRef>, d: RunnerDispatch, body: string): RunResult {
+src/adapters/actions/dispatch.ts:822:function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): string | undefined {
+src/adapters/actions/dispatch.ts:978:  const removeMarker = (seen: Fresh<NodeRef>): void => {
+src/adapters/actions/dispatch.ts:1245:function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "unidentified" | Fresh<NodeRef> {
+src/adapters/actions/dispatch.ts:1250:function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | Fresh<NodeRef> {
+src/adapters/actions/dispatch.ts:1330:function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string }): "superseded" | "unidentified" | Fresh<NodeRef> {
+src/adapters/actions/dispatch.ts:1384:function refuseUnidentified(d: RunnerDispatch, seen: Fresh<NodeRef> | undefined, why: string): "unidentified" {
+src/adapters/actions/dispatch.ts:1444:function startRun(seen: Fresh<NodeRef>, d: RunnerDispatch, ask: number | string | undefined): StartRun {
+src/adapters/actions/dispatch.ts:1505:function settleHandover(d: RunnerDispatch, ending: RefusalEnding): { seen: Fresh<NodeRef>; wrapUp: WrapUp } | undefined {
+src/adapters/aggregation.ts:805:function stoppedParentNotice(opts: DispatchGateOptions, parent: Fresh<NodeRef>, stopId: number): DispatchGateResult {
+src/adapters/github/merge-execution.ts:369:function deleteMergedBranch(view: Fresh<NodeRef>, branch: string): boolean {
+src/adapters/github/start-chain.ts:57:export function restandStartChain(repo: string, number: number, ownRun?: number): Fresh<NodeRef & { readonly chain: ChainNode[] }> {
+src/adapters/github/duplicate-issue.ts:107:function viewOfFound(repo: string, found: number | null): Fresh<NodeRef> | 0 | null {
+src/adapters/github/duplicate-issue.ts:111:export function restandOpenIssueWithTitle(repo: string, title: string): Fresh<NodeRef> | 0 | null {
+src/adapters/github/duplicate-issue.ts:115:export function restandOpenIssueWithDefect(repo: string, key: string): Fresh<NodeRef> | 0 | null {
+src/adapters/github/node-snapshot.ts:56:export function restandThread(repo: string, number: string | number): Fresh<NodeThread> {
+src/adapters/github/node-snapshot.ts:72:export function restandWear(repo: string, number: string | number): Fresh<NodeWear> {
+src/adapters/github/node-snapshot.ts:77:export function restandAuthor(repo: string, number: number): Fresh<NodeRef & { readonly actor: ActorKind }> {
+src/adapters/github/node-snapshot.ts:125:export function restand(repo: string, number: number, options: SnapshotOptions = {}): Fresh<Standing> {
+src/adapters/github/node-snapshot.ts:139:export function restandFound(repo: string, number: number): Fresh<NodeRef & { readonly read: NodeRead | { why: string } }> {
+src/adapters/github/work-tree.ts:200:function nodeIn(tree: WorkTreeView, number: number): Fresh<NodeRef> {
+src/adapters/github/work-tree.ts:438:  runHoldingRoot: () => Fresh<NodeRef & { readonly holding: RunHolding }>;
+src/adapters/github/thread.ts:1144:function viewOf<T extends object>(repo: string, number: string | number, read: T): Fresh<NodeRef & T> {
+src/adapters/github/thread.ts:1148:export function restandDispatchMarker(...args: Parameters<typeof checkDispatchMarker>): Fresh<NodeRef & MarkerCheck> {
+src/adapters/github/thread.ts:1152:export function restandAskState(...args: Parameters<typeof isAskSuperseded>): Fresh<NodeRef & ReturnType<typeof isAskSuperseded>> {
+src/adapters/github/thread.ts:1156:export function restandLaunched(repo: string, number: string | number): Fresh<NodeRef & { readonly launched: boolean }> {
+src/adapters/github/thread.ts:1160:export function restandThreadRequest(repo: string, number: string | number): Fresh<NodeRef & ThreadRequestRead> {
+src/adapters/github/comments.ts:242:export function commentFromView(view: Fresh<NodeRef>, body: string): CommentPost {
+src/adapters/github/comments.ts:246:export function commentFromViewWithId(view: Fresh<NodeRef>, body: string): CommentPostWithId {
+src/adapters/github/comments.ts:250:export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+src/adapters/github/comments.ts:254:export function updateCommentFromView(view: Fresh<NodeRef>, commentId: number | string, body: string): CommentPost {
+src/adapters/github/comments.ts:258:export function deleteCommentFromView(view: Fresh<NodeRef>, commentId: number | string): CommentPost {
+src/adapters/github/node-writes.ts:9:export function closeIssueFromView(view: Fresh<NodeRef>): RunResult {
+src/adapters/github/node-writes.ts:14:export function closePullFromView(view: Fresh<NodeRef>): RunResult {
+src/adapters/github/node-writes.ts:18:export function closeNotPlannedWithCommentFromView(view: Fresh<NodeRef>, comment: string): RunResult {
+src/adapters/github/node-writes.ts:22:export function editIssueBodyFromView(view: Fresh<NodeRef>, body: string): RunResult {
+src/adapters/github/node-writes.ts:26:export function editPullBodyFromView(view: Fresh<NodeRef>, body: string): RunResult {
+src/adapters/github/node-writes.ts:30:export function closeNotPlannedFromView(view: Fresh<NodeRef>): RunResult {
+src/adapters/github/node-writes.ts:34:export function reopenFromView(view: Fresh<NodeRef>): RunResult {
+src/adapters/github/node-writes.ts:38:export function deleteBranchFromView(view: Fresh<NodeRef>, branch: string): RunResult {
+src/adapters/github/node-writes.ts:42:export function cancelRunFromView(view: Fresh<NodeRef>, run: number): RunResult {
+src/adapters/github/node-writes.ts:47:export function mergeIntoBranchFromView(view: Fresh<NodeRef>, branch: string, head: string): RunResult {
+src/adapters/github/remaining-branches.ts:32:export function restandRemainingBranches(repo: string, issue: number): Fresh<NodeRef & RemainingBranches> {
+src/adapters/github/issue-links.ts:356:export function restandLinkDrift(repo: string, number: number, read?: GraphqlRead): Fresh<NodeRef & LinkDrift> {

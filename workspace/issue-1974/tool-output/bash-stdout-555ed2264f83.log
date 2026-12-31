@@ -1,0 +1,286 @@
+      if (!releaseNode(repo, node, waits, liveRuns, liveRun, result.stopped.includes(node))) failed = true;
+    } catch (e) {
+      console.error(`::error::could not release #${node}: ${e}`);
+      failed = true;
+    }
+  }
+
+  if (result.root === "failed") {
+    console.error(
+      `::error::nothing was posted on #${root}, so the stop request did not reach it; ` +
+        `comment #${values["comment-id"]} is left in place, where its text still exists`,
+    );
+    process.exit(1);
+  }
+
+  // The other way the receipt can fail, and it is a different fact: the post answered with
+  // a comment id, so the receipt may well be on the thread saying the removal follows it.
+  // The read-back is the part that could not be trusted, so the comment stays — and the
+  // thread is told it stayed, because the receipt already promised it would not. That
+  // correction is the whole difference between this branch and `failed`.
+  if (result.root === "unverified") {
+    console.error(
+      `::error::the receipt on #${root} was posted but did not read back as it was written, so ` +
+        `comment #${values["comment-id"]} is left in place`,
+    );
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::#${number} could not be told that comment #${values["comment-id"]} stayed; the ` +
+          "receipt on the thread still says the removal followed it",
+      );
+    }
+    process.exit(1);
+  }
+
+  // The removal, now that the receipt that preserves the comment's text has been read
+  // back. This used to run first, so a failed post took the person's words with it.
+  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+  );
+  if (delCode !== 0) {
+    // The receipt said the removal follows it, and it did not happen. The correction is
+    // its own comment because the receipt is already posted and could not know.
+    console.error(`::warning::failed to delete comment #${values["comment-id"]} on #${number}: ${delErr || delOut}`);
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::comment #${values["comment-id"]} could not be removed and #${number} could not be told so; ` +
+          "it may end up in the agent's context with nothing on the thread saying why",
+      );
+      failed = true;
+    }
+  }
+
+  // The receipt carries the tag, and so does the bare request a quiet one leaves.
+ * The save, with a raise turned into the same answer a failed push gives.
+ *
+ * `saveSession` writes through `node:fs` as well as through git — the worktree's temp
+ * directory, the file inside it, and the read of the session itself — and a full or
+ * unwritable disk raises instead of returning. A stack trace there was the one failure
+ * this notice could not see: the step died, `postResultCommentStep` had already run, and
+ * the thread kept a normal-looking ending over a session nobody had stored. The reason
+ * carried here is the error's message alone; a stack trace says where in this file it
+ * broke, which is of no use to the person reading the node.
+ */
+function saveOrWhy(sessionPath: string, target: string, commitMessage: string): string | undefined {
+  try {
+    return saveSession(target, readFileSync(sessionPath, "utf8"), commitMessage);
+  } catch (error) {
+    return error instanceof Error && error.message ? error.message : String(error);
+  }
+}
+
+/**
+ * Post the notice on the node and read it back.
+ *
+ * A post that returned is not yet a comment the next reader can see, and a notice
+ * nobody can see is the same silent loss this exists to end. `ghRead` retries, so the
+ * loop is only about the first moment after the write.
+ */
+function postNotice(repo: string, number: string, body: string): void {
+  const commentId = commentOnWithId(repo, number, body);
+  if (commentId === null) {
+    throw new Error(`could not post the notice that this run's session was not saved on #${number}: the comments API failed. The session is not saved and the thread has no record of it`);
+  }
+  for (let attempt = 0; ; attempt++) {
+    const read = ghRead("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", ".body");
+    if (read.code === 0 && SESSION_UNSAVED_TAG.hasProse(read.stdout ?? "")) return;
+    const delay = READ_DELAYS_MS[attempt];
+    if (delay === undefined) break;
+    Bun.sleepSync(delay);
+  }
+  throw new Error(
+    `the notice that this run's session was not saved (comment ${commentId} on #${number}) did not read back after ${READ_DELAYS_MS.length + 1} reads. Check whether the comment exists; the session is not saved`,
+  );
+}
+  // The head's slot is edited in place, and GitHub notifies a mention only when it first
+  // appears, so keeping it in each edit tells the person once per head. A fresh comment
+  // after a failed edit would tell them again, so it leaves the mention out.
+  const told = mention !== "" && (standing?.body ?? "").includes(mention.trim());
+  if (standing !== undefined) {
+    const updated = updateCommentFromView(view!, standing.id, bodyWith(mention));
+    if (updated.ok) return;
+    log(
+      `WARN could not update this head's ${what} comment ${standing.id}, so a new one is posted: ` +
+        `${updated.stderr || updated.stdout}`,
+    );
+  }
+  const last = bodyWith(told ? "" : mention);
+  // No view where the thread could not be read: the verdict is reported all the same.
+  const posted = view ? commentFromView(view, last) : commentOnDetailed(repo, number, last);
+  if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);
+}
+
+/**
+ * Leave whoever acts next what they need to act on.
+ *
+
+  if (remaining > 0) {
+    if (opts.progress) {
+      const line = subIssueProgressLine(opts.closedNum, remaining);
+      // The report the child's closing run posted on this thread is where this belongs:
+      // one completion is one comment, and an edit notifies nobody while a second
+      // comment notifies everyone watching. The POST below is the fallback, unchanged
+      // from when it was the only route — no report on the thread yet (a person merging
+      // a pull request is not a run with anything to say), or an edit that did not land.
+      // Either way the fallback costs a comment and never information.
+      const { merged, parent } = mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line);
+      if (!merged) {
+        const fallback = withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`);
+        // With the thread unread no view decides the line: it says what was counted, and
+        // nothing reads it back.
+        const posted = parent ? commentFromView(parent, fallback).ok : commentOn(opts.repo, opts.parent, fallback);
+        // Both routes are checked: an edit that did not land followed by a POST that did
+        // not land leaves the thread saying nothing about the siblings still open, and
+        // the `waiting` answer below is the only other record of it.
+        if (!posted) {
+          console.error(
+  }
+  // Work is still running under the parent (#2083). The claim is taken back so a later
+  // close aggregates, and the thread is told: a child a person started wakes nobody.
+  if (outcome === "refused-busy") {
+    takeBackMarker(`work under #${opts.parent} is still running`);
+    const line =
+      `Atomaton: #${opts.closedNum} completed, but \`${agent}\` was not started on #${opts.parent} because work under it ` +
+      `is still running. If nothing wakes it when that finishes, comment \`/${agent}\` here (\`!stop\` stops the work first).`;
+    // Not from the patrol, which comes back and would post this line on every pass.
+    if (!opts.fromPatrol) commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
+    return { kind: "parent-busy" };
+  }
+  // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
+    `Atomaton: this sub-issue's completion could not be aggregated into this issue — ` +
+      `${result.why}.\n\n` +
+      `Nothing will retry on its own, and the work under this issue is done. ` +
+      (canRetry
+        ? `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
+          `sub-issues again to retry the aggregation.`
+        : `Fix the cause and comment \`/atomaton\` here to continue. Closing a sub-issue again ` +
+          `will not retry it, because the aggregation marker could not be removed.`),
+  );
+  // The exit code is READ, not caught. `gh` returns a result and does not throw, so the
+  // `try { … } catch { }` that used to stand here caught nothing at all: a failed post
+  // of the notice that exists to say "this completion reached nobody" reached nobody
+  // either, silently. A guard around a call that cannot throw is not a guard.
+  if (!commentOn(opts.repo, opts.parent, body)) {
+    console.error(
+      `could not post the "could not aggregate" notice on #${opts.parent}, so nothing on the thread says ` +
+      : [
+          `${mentionPrefix(failed.notify)}Atomaton: all sub-tasks of #${opts.parent} are complete, ` +
+            `but no agent was started to aggregate them: this thread names no agent to re-invoke. ` +
+            `Nothing was sent to GitHub, so there is no rejected call to quote.`,
+          "",
+          `${retry} Comment a \`/agent\` command here, naming the one that should aggregate, ` +
+            `to start it by hand.`,
+        ].join("\n");
+  // Read rather than caught, for `withNotice`'s reason: `gh` answers with a result and
+  // never throws, so the `try/catch` that stood here was a guard around nothing and the
+  // failure notice could be dropped without a trace.
+  const notice = withLLMContext("exclude", body);
+  if (!commentOn(opts.repo, opts.parent, notice)) {
+    console.error(
+      `could not post the "the dispatch failed" notice on #${opts.parent}, so nothing on the thread says the ` +
+        `aggregation did not happen — the log line above is the only record`,
+    // `RunnerDispatch.continuesChain`.
+    continuesChain: true,
+  });
+  if (outcome === "failed" || outcome === "refused-outstanding") {
+    // Worded to hold when another request really is standing here, too. "Within an hour":
+    // a request comment still on the thread holds the turn until the patrol takes it up,
+    // so an earlier `/<agent>` would be removed.
+    const notice =
+      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` was not ` +
+      "started to judge it, so the issue was left open. If no run starts here within an hour, comment " +
+      `\`/${agent}\` to start it.`;
+    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+  }
+  return outcome;
+    notify?: string;
+    type?: "issue" | "pr";
+    continuesChain?: boolean;
+  },
+): DispatchOutcome {
+  // `dispatches=self` (#1299): this comment is both the marker and the request it
+  // dispatches — the caller wrote the directive and hands its id over as the marker, so
+  // there is no older request behind it to consume.
+  const body = withLLMContext(
+    "include",
+    `${DISPATCH_TAG.write(agent)}\n${DISPATCHES_TAG.write({ kind: "self" })}\n\n${request.directive}`,
+  );
+  const markerCommentId = commentOnWithId(repo, number, body);
+  if (markerCommentId === null) {
+    log(`${request.context}: could not post the directive on #${number}, so ${agent} was not started`);
+    return "failed";
+    // the turn so the hold does not stand this run's own ending down.
+    const run = endingIdentity();
+    const openerAgent = (process.env.AGENT ?? "").trim();
+    // The request for the reviewer, in the same comment as the hold so the ask keeps one id:
+    // Validate PR starts only a request waiting on the head's checks, and nothing else on
+    // this thread says who was named. The sender is who a red verdict gives it back to.
+    // `answers=0 run=0`: it answers no comment here and is no run's own ending.
+    const request =
+      reviewer === "" || headSha === ""
+        ? []
+        : [
+            ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
+            NEXT_TAG.write(reviewer),
+            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+          ];
+    const holdBody = withLLMContext(
+      "exclude",
+      [
+        HOLD_TAG.write({ ...(headSha === "" ? {} : { head: headSha }), ask: run.answers, run: run.run }),
+        ...request,
+        "Atomaton: CI is running on this pull request; the result routes what happens next.",
+      ].join("\n"),
+    );
+    // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
+    // marker is what the guard reads for the whole check. See `commentOnVerified`.
+    const hold = commentOnVerified(REPO, num, holdBody);
+    if (!hold.ok) {
+      unconfirmed.push(
+        `the validation hold could not be confirmed on PR #${num} (${hold.stderr}), so a comment a person writes ` +
+          `there while CI runs is removed` +
+          (request.length === 0 ? "" : ` -- and the request for \`${reviewer}\` rides on that comment, so check it is there`),
+      );
+    }
+    // The turn is PARKED: this session ends inside this call, the work it started runs
+    // on the pull request, and the node keeps its `atomaton/in-progress` label — the
+    // same treatment `launch_sub_agent`'s children get. The runner
+    // reads it back out of this run's own ops log by grepping for the op name
+    // `logDispatch` writes with `elsewhere`; without the entry, this run's ending was
+    // read as `finished` and the node went to `atomaton/waiting-for-person` while a
+
+  // The ask the dispatched validation's run claims: a fresh comment, the same shape
+  // `pushBranch` posts. Without one the dispatch is refused downstream — an
+  // answers-request dispatch with no ask has nothing to verify its wait against (#285).
+  const ask = commentOnWithId(
+    REPO,
+    number,
+    withLLMContext("exclude", `Atomaton: opened this pull request from \`${branch}\`. Running CI; the result routes what happens next.`),
+  );
+  let validationDispatched = false;
+  if (ask === null) {
+    report("warning", "could not post the opening comment, so the dispatched run would have no ask to claim; CI validation was NOT dispatched");
+  } else {
+    validationDispatched = dispatchValidation(number, branch, { ask });
+  }
+
+  // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
+  // pull request with no reviewer and nobody mentioned goes green and waits for somebody
+  // who was never told. Posted AFTER the dispatch, never before (#1045): the notice says
+  // what is going to happen to this pull request, and what happened to the validation is
+  // half of that. Promising "CI still runs" over a dispatch that failed contradicted the
+  // warning the same call reported.
+  let noticeProblem: string | undefined;
+  if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: fullBody })) {
+    const openedBy = originAgent || "an agent";
+    const notify = resolveNotify(REPO, number);
+    log(`openBaseEditPr: PR #${number} names no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
+    // Written to a pull request this call just opened, and confirmed (#1127): the notice
+    // is the only place the person it names is told, so a post that did not land is a
+    // failure of this call rather than a line in the log. Kept until after the op is
+    // recorded: the pull request and the commit exist either way, and an audit log
+    // missing the branch is a worse record than a failed answer.
+    const notice = commentOnVerified(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
+    if (!notice.ok) {
+      noticeProblem =
+        `PR #${number} is open on \`${tip.base}\` from \`${branch}\` at ${commit}, but the notice saying it has no ` +

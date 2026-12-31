@@ -1,0 +1,56 @@
+src/entrypoints/machinery/request-stop.ts:257:    ENDED_TAG.write({ verb: "stopped", answers: park.ask, run: 0 }),
+src/entrypoints/machinery/request-stop.ts:272:  return [LLM_CONTEXT_TAG.write("exclude"), ENDED_TAG.write({ verb: "stopped", answers: ask, run: 0 })].join("\n");
+src/entrypoints/machinery/request-stop.ts:325:    ENDED_TAG.write({ verb: "stopped", answers: claim.ask, run: claim.run }),
+src/entrypoints/machinery/lib/post-result/comment-body.ts:476:      : ENDED_TAG.write({ verb: endedTag(ending), ...identity, ...requestTags(ending, headShaOf(args.standin
+src/entrypoints/machinery/post-loop-limit-notice.ts:140:    ENDED_TAG.write({
+src/entrypoints/machinery/post-loop-limit-notice.ts-141-      verb: endedTag({ ended: "chain-over" }),
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:475:            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+src/adapters/actions/dispatch.ts:435:    ENDED_TAG.write({ verb: "refused", answers: d.refusalEnding.answers, run: d.refusalEnding.run }),
+src/adapters/github/turn-comment.ts:115:    ENDED_TAG.write({
+src/adapters/github/turn-comment.ts-116-      verb: h.ended,
+src/adapters/github/removed-comment.ts:314:      ENDED_TAG.write({ verb: "done", answers: opts.askId, run: 0 }),
+src/entrypoints/machinery/validate-pull-request.ts:1795:        : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
+src/entrypoints/machinery/lib/post-result/ending.ts:52:      return { to: "agent" };
+src/entrypoints/machinery/lib/post-result/ending.ts:55:      // while CI is running. No `to=`: a request on no commit is one nothing would start.
+src/entrypoints/machinery/lib/post-result/ending.ts:57:      return { ...(ending.next === undefined ? {} : { to: "agent" as const }), checksSha: headSha };
+src/entrypoints/tools/mcp/atomaton.ts:496:      to: "agent",
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:475:            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+src/domain/work/request.ts:8: * A request is made by an ending comment carrying `to=`, or by a person's `/<agent>` comment. Its state then moves only on
+src/adapters/github/tags.ts:235:  /** Who the request this ending makes is addressed to. Absent on endings written before `to=` existed. */
+src/adapters/github/tags.ts:241:  String.raw`(stopped|limit|done|handoff|launched|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@(
+src/adapters/github/tags.ts:259:    `${verb} answers=${answers} run=${run}${to === undefined ? "" : ` to=${to}`}${checksSha === undefined ? "" : ` when=checks@${checksSha
+src/adapters/github/request-fields.ts:57:      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+228- * an ending is not an ending: the machinery reads its own wire format strictly, so a
+229- * partially-written ending is silence rather than a half-truth.
+230- */
+231:export const ENDED_TAG = makeCompoundTag<{
+232-  verb: string;
+233-  answers: number;
+234-  run: number;
+235-  /** Who the request this ending makes is addressed to. Absent on endings written before `to=` existed. */
+236-  to?: "agent" | "person";
+237-  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. `unread` when the head could not be read. */
+238-  checksSha?: string;
+239-}>(
+240-  "ended",
+241-  String.raw`(stopped|limit|done|handoff|launched|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}|unread))?`,
+242-  (match) => {
+243-    const verb = match[1];
+244-    const answers = match[2];
+245-    const run = match[3];
+246-    if (verb === undefined || answers === undefined || run === undefined) return undefined;
+247-    // `subtree`, and the verb `waiting`, are read off old threads only: nothing writes them.
+248-    const to = match[4] === "subtree" ? undefined : (match[4] as "agent" | "person" | undefined);
+249-    const checksSha = match[5];
+250-    return {
+251-      verb,
+252-      answers: Number(answers),
+253-      run: Number(run),
+254-      ...(to === undefined ? {} : { to }),
+255-      ...(checksSha === undefined ? {} : { checksSha }),
+256-    };
+257-  },
+258-  ({ verb, answers, run, to, checksSha }) =>
+259-    `${verb} answers=${answers} run=${run}${to === undefined ? "" : ` to=${to}`}${checksSha === undefined ? "" : ` when=checks@${checksSha}`}`,
+260-  ({ verb }) => `atomaton:ended=${verb}`,
+261-);

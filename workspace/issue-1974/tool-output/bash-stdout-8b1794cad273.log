@@ -1,0 +1,74 @@
+src/entrypoints/machinery/request-stop.ts:825:    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+src/entrypoints/machinery/request-stop.ts:843:    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+src/entrypoints/machinery/save-agent-session.ts:106:  const commentId = commentOnWithId(repo, number, body);
+src/entrypoints/machinery/validate-pull-request.ts:429:  const posted = view ? commentFromView(view, last) : commentOnDetailed(repo, number, last);
+src/entrypoints/machinery/validate-pull-request.ts:546:  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", body));
+src/entrypoints/machinery/validate-pull-request.ts:567:  const posted = view ? commentFromViewWithId(view, body) : commentOnWithIdDetailed(repo, number, body);
+src/entrypoints/machinery/validate-pull-request.ts:926:  const posted = commentOnDetailed(repo, number, body);
+src/entrypoints/machinery/close-with-remove-branch.ts:67:    if (!commentOn(repo, number, `${LLM_CONTEXT_TAG.write("exclude")}\n${body}`)) {
+src/entrypoints/machinery/resume-waiting-issue.ts:120:  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
+src/entrypoints/machinery/resume-waiting-issue.ts:125:    const noted = commentOn(
+src/entrypoints/machinery/guard-comment-during-run.ts:353:  const notice = view ? commentFromView(view, body) : commentOnDetailed(repo, values.number, body);
+src/entrypoints/machinery/patrol-turns.ts:994:  const outcome = dispatchRunner({
+src/entrypoints/machinery/patrol-turns.ts:1184:  const outcome: DispatchOutcome = dispatchRunner({
+src/entrypoints/machinery/patrol-turns.ts:1295:  if (!recorded(number, commentOnDetailed(repo, number, args.body))) {
+src/entrypoints/machinery/launch-gate-waiting.ts:27:export function launchIsWaiting(comments: Parameters<typeof gateEntries>[0]): boolean {
+src/entrypoints/machinery/launch-gate-waiting.ts:35:    process.exit(launchIsWaiting(listComments(values.repo ?? "", values.parent ?? "")) ? 0 : 1);
+src/entrypoints/machinery/resume-subtree.ts:106:  return view ? commentFromView(view, body).ok : commentOn(repo, number, body);
+src/entrypoints/machinery/resume-subtree.ts:173:    commentOn(
+src/entrypoints/machinery/resume-subtree.ts:243:    const outcome = dispatchRunner({
+src/entrypoints/machinery/dispatch-pr-validation.ts:136:  const posted = commentOnDetailed(repo, number, withLLMContext("exclude", notice));
+src/entrypoints/machinery/dispatch-agent.ts:360:  const outcome = dispatchRunner({
+src/entrypoints/machinery/launch-atoma.ts:84:  const exitCode = await launchAtoma({
+src/entrypoints/machinery/launch-gate.ts:193:      (deps.launch(task, record.by) === "already-started" ? skipped : launched).push(task.issue);
+src/entrypoints/machinery/launch-gate.ts:240:    parentRefusal: () => launchRefusal(repo, parent),
+src/entrypoints/machinery/launch-gate.ts:271:      const outcome = dispatchRunner({
+src/entrypoints/machinery/launch-gate.ts:283:      commentOn(repo, parent, withLLMContext("exclude", `${who ? `@${who} ` : ""}${text}`));
+src/entrypoints/machinery/lib/superseded-updates.ts:117:  const told = view ? commentFromView(view, said) : commentOnDetailed(repo, number, said);
+src/entrypoints/machinery/lib/atoma-launch.ts:122:export function launchCeilingSecs(budgetSecs: number): number {
+src/entrypoints/machinery/lib/atoma-launch.ts:182:export async function launchAtoma(opts: LaunchOpts): Promise<number> {
+src/entrypoints/machinery/lib/atoma-launch.ts:200:    ceilingSecs: launchCeilingSecs(opts.budgetSecs),
+src/entrypoints/machinery/lib/posted-comment.ts:85:  const posted = args.view ? commentOnVerifiedFromView(args.view, args.body) : commentOnVerified(repo, number, args.body);
+src/entrypoints/machinery/ask-again.ts:125:  const secondExit = await launchAtoma({
+src/entrypoints/machinery/update-atomaton.ts:565:  const told = unsaid.view ? commentFromView(unsaid.view, said) : commentOnDetailed(repo, thread, said);
+src/entrypoints/machinery/update-atomaton.ts:582:  const told = unsaid.view ? commentFromView(unsaid.view, said) : commentOnDetailed(repo, thread, said);
+src/entrypoints/machinery/update-atomaton.ts:805:      const said = commentOnDetailed(repo, source,
+src/entrypoints/machinery/update-atomaton.ts:865:      const said = commentOnDetailed(repo, source,
+src/entrypoints/machinery/update-atomaton.ts:1204:    const told = commentOnDetailed(repo, source, said);
+src/entrypoints/tools/lib/launch-readiness.ts:57:export function launchRefusal(repo: string, parent: number): string | undefined {
+src/entrypoints/tools/lib/dispatch-sub-agent.ts:83:  const outcome = dispatchRunner({
+src/entrypoints/tools/mcp/atomaton.ts:237:    const refusal = launchRefusal(repo, parentIssue);
+src/entrypoints/tools/mcp/atomaton.ts:517:  const outcome = dispatchRunner({
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:487:    const hold = commentOnVerified(REPO, num, holdBody);
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:569:    const notice = commentOnVerified(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:819:  const ask = commentOnWithId(
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:847:    const notice = commentOnVerified(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
+src/entrypoints/tools/mcp/lib/github/issues.ts:321:      `#${issue} is already launched (its thread holds a dispatch record), so ${doing} did nothing to it. ` +
+src/entrypoints/tools/mcp/lib/github/issues.ts:608:  const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
+src/entrypoints/tools/mcp/lib/github/issues.ts:789:  const outcome = dispatchAgentOnFiledIssue(REPO, number, setting.agent, {
+src/adapters/actions/dispatch.ts:1694:export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:235:  if (!commentOn(repo, prNumber, body)) {
+src/adapters/actions/dispatch-targets.ts:423:    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+src/adapters/actions/dispatch-targets.ts:870:export function dispatchAgentOnFiledIssue(
+src/adapters/actions/dispatch-targets.ts:953:export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: string, waitedFor: number): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:1007:  const markerCommentId = commentOnWithId(repo, number, body);
+src/adapters/actions/dispatch-targets.ts:1012:  return dispatchRunner({
+src/adapters/aggregation.ts:370:        const posted = parent ? commentFromView(parent, fallback).ok : commentOn(opts.repo, opts.parent, fallback);
+src/adapters/aggregation.ts:538:  const outcome = dispatchRunner({
+src/adapters/aggregation.ts:659:    if (!opts.fromPatrol) commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
+src/adapters/aggregation.ts:868:  if (!commentOn(opts.repo, opts.parent, body)) {
+src/adapters/aggregation.ts:957:  if (!commentOn(opts.repo, opts.parent, notice)) {
+src/adapters/github/removed-comment.ts:319:    const posted = repo !== "" ? commentOn(repo, opts.number, record) : gh("issue", "comment", String(opts.number), "--body", record).code === 0;
+src/adapters/github/removed-comment.ts:351:    if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
+src/adapters/github/work-tree.ts:600:    const posted = commentOnVerifiedFromView(rootNow, rootBody);
+src/adapters/github/comments.ts:37:export function commentOn(repo: string, number: number | string, body: string): boolean {
+src/adapters/github/comments.ts:62:export function commentOnDetailed(repo: string, number: number | string, body: string): CommentPost {
+src/adapters/github/comments.ts:91:export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
+src/adapters/github/comments.ts:92:  return commentOnWithIdDetailed(repo, number, body).id;
+src/adapters/github/comments.ts:107:export function commentOnWithIdDetailed(repo: string, number: number | string, body: string): CommentPostWithId {
+src/adapters/github/comments.ts:190:export function commentOnVerified(repo: string, number: number | string, body: string): VerifiedCommentPost {
+src/adapters/github/comments.ts:194:  const posted = commentOnWithIdDetailed(repo, number, body);
+src/adapters/github/comments.ts:243:  return commentOnDetailed(view.repo, view.number, body);
+src/adapters/github/comments.ts:247:  return commentOnWithIdDetailed(view.repo, view.number, body);
+src/adapters/github/comments.ts:250:export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+src/adapters/github/comments.ts:251:  return commentOnVerified(view.repo, view.number, body);

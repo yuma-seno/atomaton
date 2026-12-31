@@ -1,0 +1,73 @@
+src/adapters/actions/dispatch-targets.ts:11: * Every stand-in for a suppressed event is here, in `dispatch.ts`'s `dispatchRunner`,
+src/adapters/actions/dispatch-targets.ts:13: * modules allowed to call `dispatchWorkflow` — and each names the event it replaces:
+src/adapters/actions/dispatch-targets.ts:31: * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
+src/adapters/actions/dispatch-targets.ts:42: * `dispatchRunner`'s closed-target guard and wrote no ops-log entry, which is the
+src/adapters/actions/dispatch-targets.ts:46: * `dispatchWorkflow` takes a `DispatchableWorkflow` (a type only
+src/adapters/actions/dispatch-targets.ts:57:import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapters/github/gh.ts";
+src/adapters/actions/dispatch-targets.ts:69:import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
+src/adapters/actions/dispatch-targets.ts:72:import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
+src/adapters/actions/dispatch-targets.ts:126:export function dispatchPrValidation(
+src/adapters/actions/dispatch-targets.ts:194:    dispatchWorkflowRetrying(context, PR_VALIDATION_WORKFLOW, dispatchArgs, {
+src/adapters/actions/dispatch-targets.ts:333:export function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {
+src/adapters/actions/dispatch-targets.ts:381:export function dispatchPostMergeAgent(
+src/adapters/actions/dispatch-targets.ts:484:export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): CiDispatchForm {
+src/adapters/actions/dispatch-targets.ts:581:export function dispatchCi(repo: string, prHead: string, branch: string): boolean {
+src/adapters/actions/dispatch-targets.ts:588:  return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
+src/adapters/actions/dispatch-targets.ts:592:export function dispatchMergeQueue(repo: string, base: string): boolean {
+src/adapters/actions/dispatch-targets.ts:593:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:612:export function dispatchUpdate(repo: string, source: number): boolean {
+src/adapters/actions/dispatch-targets.ts:613:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:627:export function dispatchIssueClosed(repo: string, issue: number, closer: string): boolean {
+src/adapters/actions/dispatch-targets.ts:628:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:660:export function dispatchCd(baseRef: string): boolean {
+src/adapters/actions/dispatch-targets.ts:696:export function dispatchTagDeploy(repo: string, tag: string): boolean {
+src/adapters/actions/dispatch-targets.ts:701:  return dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:723:export function dispatchDeployForPush(repo: string, push: { ref: string; before: string; after: string }): boolean {
+src/adapters/actions/dispatch-targets.ts:726:  return dispatchWorkflow(`dispatchDeployForPush: ${push.ref}`, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:755:  return dispatchWorkflow(context, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:870:export function dispatchAgentOnFiledIssue(
+src/adapters/actions/dispatch-targets.ts:901:export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): string {
+src/adapters/actions/dispatch-targets.ts:936:export function dispatchConfigFindingAgent(repo: string, issue: number, agent: string): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:953:export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: string, waitedFor: number): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:965:export function dispatchReturnedPullRequest(repo: string, number: number, agent: string, why: string): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:1007:  const markerCommentId = commentOnWithId(repo, number, body);
+src/adapters/actions/dispatch-targets.ts:1012:  return dispatchRunner({
+src/adapters/actions/dispatch-targets.ts:1033:export function startCi(repo: string, workflow: DispatchableWorkflow, headSha: string, branch: string): CiStart {
+src/adapters/actions/dispatch-targets.ts:1036:  const started = dispatchWorkflowRetrying(`CI for ${branch}`, workflow, dispatch.args);
+src/adapters/actions/dispatch.ts:29:import { dispatchWorkflowRetrying, gh, type RunResult } from "../../adapters/github/gh.ts";
+src/adapters/actions/dispatch.ts:33:import { restandStartChain } from "../../adapters/github/start-chain.ts";
+src/adapters/actions/dispatch.ts:34:import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+src/adapters/actions/dispatch.ts:47:  restandAskState,
+src/adapters/actions/dispatch.ts:48:  restandDispatchMarker,
+src/adapters/actions/dispatch.ts:49:  restandThreadRequest,
+src/adapters/actions/dispatch.ts:52:import { rememberingRuns, restand, restandThread, type LiveRun } from "../../adapters/github/node-snapshot.ts";
+src/adapters/actions/dispatch.ts:553:  seen: Fresh<NodeRef>,
+src/adapters/actions/dispatch.ts:640:function postRefusal(seen: Fresh<NodeRef>, d: RunnerDispatch, body: string): RunResult {
+src/adapters/actions/dispatch.ts:646:  seen: Fresh<NodeRef>,
+src/adapters/actions/dispatch.ts:666:  seen: Fresh<NodeRef>,
+src/adapters/actions/dispatch.ts:822:function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): string | undefined {
+src/adapters/actions/dispatch.ts:969:  started: Fresh<NodeRef>,
+src/adapters/actions/dispatch.ts:970:): "refused-outstanding" | "refused-peer" | "unconfirmed" | Fresh<NodeRef> {
+src/adapters/actions/dispatch.ts:978:  const removeMarker = (seen: Fresh<NodeRef>): void => {
+src/adapters/actions/dispatch.ts:1001:  let check: ReturnType<typeof restandDispatchMarker> | undefined;
+src/adapters/actions/dispatch.ts:1004:      check = restandDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils, d.restart?.judgedThrough);
+src/adapters/actions/dispatch.ts:1026:          const again = restandDispatchMarker(repoPath, d.number, reposted, undefined, d.fulfils, d.restart?.judgedThrough);
+src/adapters/actions/dispatch.ts:1102:    const standing = restand(repoPath, Number(d.number), {
+src/adapters/actions/dispatch.ts:1245:function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "unidentified" | Fresh<NodeRef> {
+src/adapters/actions/dispatch.ts:1250:function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | Fresh<NodeRef> {
+src/adapters/actions/dispatch.ts:1257:  let read: ReturnType<typeof restandAskState> | undefined;
+src/adapters/actions/dispatch.ts:1260:      read = restandAskState(repoPath, d.number, {
+src/adapters/actions/dispatch.ts:1330:function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string }): "superseded" | "unidentified" | Fresh<NodeRef> {
+src/adapters/actions/dispatch.ts:1333:  let read: ReturnType<typeof restandThreadRequest>;
+src/adapters/actions/dispatch.ts:1335:    read = restandThreadRequest(repo, d.number);
+src/adapters/actions/dispatch.ts:1384:function refuseUnidentified(d: RunnerDispatch, seen: Fresh<NodeRef> | undefined, why: string): "unidentified" {
+src/adapters/actions/dispatch.ts:1440: * was accepted writes no entry of its own: `dispatchRunner` writes the `dispatch` or
+src/adapters/actions/dispatch.ts:1444:function startRun(seen: Fresh<NodeRef>, d: RunnerDispatch, ask: number | string | undefined): StartRun {
+src/adapters/actions/dispatch.ts:1464:  const result = dispatchWorkflowRetrying(d.context, runnerWorkflow(), args, {
+src/adapters/actions/dispatch.ts:1505:function settleHandover(d: RunnerDispatch, ending: RefusalEnding): { seen: Fresh<NodeRef>; wrapUp: WrapUp } | undefined {
+src/adapters/actions/dispatch.ts:1508:    const seen = restandThread(repoOf(d), d.number);
+src/adapters/actions/dispatch.ts:1642: * comes through `dispatchRunner`, so a new caller cannot forget it.
+src/adapters/actions/dispatch.ts:1651:  seen: ReturnType<typeof restandStartChain>,
+src/adapters/actions/dispatch.ts:1694:export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+src/adapters/actions/dispatch.ts:1712:  const started = restandStartChain(repoOf(d), target);
+src/adapters/actions/dispatch.ts:1751:  let seen: Fresh<NodeRef>;

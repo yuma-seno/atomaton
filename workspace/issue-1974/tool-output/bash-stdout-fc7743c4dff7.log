@@ -1,0 +1,127 @@
+== 358,372p src/adapters/aggregation.ts
+      const line = subIssueProgressLine(opts.closedNum, remaining);
+      // The report the child's closing run posted on this thread is where this belongs:
+      // one completion is one comment, and an edit notifies nobody while a second
+      // comment notifies everyone watching. The POST below is the fallback, unchanged
+      // from when it was the only route — no report on the thread yet (a person merging
+      // a pull request is not a run with anything to say), or an edit that did not land.
+      // Either way the fallback costs a comment and never information.
+      const { merged, parent } = mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line);
+      if (!merged) {
+        const fallback = withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`);
+        // With the thread unread no view decides the line: it says what was counted, and
+        // nothing reads it back.
+        const posted = parent ? commentFromView(parent, fallback).ok : commentOn(opts.repo, opts.parent, fallback);
+        // Both routes are checked: an edit that did not land followed by a POST that did
+        // not land leaves the thread saying nothing about the siblings still open, and
+== 852,870p src/adapters/aggregation.ts
+  if (result.kind !== "undetermined" || opts.fromPatrol) return result;
+  const body = withLLMContext(
+    "exclude",
+    `Atomaton: this sub-issue's completion could not be aggregated into this issue — ` +
+      `${result.why}.\n\n` +
+      `Nothing will retry on its own, and the work under this issue is done. ` +
+      (canRetry
+        ? `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
+          `sub-issues again to retry the aggregation.`
+        : `Fix the cause and comment \`/atomaton\` here to continue. Closing a sub-issue again ` +
+          `will not retry it, because the aggregation marker could not be removed.`),
+  );
+  // The exit code is READ, not caught. `gh` returns a result and does not throw, so the
+  // `try { … } catch { }` that used to stand here caught nothing at all: a failed post
+  // of the notice that exists to say "this completion reached nobody" reached nobody
+  // either, silently. A guard around a call that cannot throw is not a guard.
+  if (!commentOn(opts.repo, opts.parent, body)) {
+    console.error(
+      `could not post the "could not aggregate" notice on #${opts.parent}, so nothing on the thread says ` +
+== 945,958p src/adapters/aggregation.ts
+      : [
+          `${mentionPrefix(failed.notify)}Atomaton: all sub-tasks of #${opts.parent} are complete, ` +
+            `but no agent was started to aggregate them: this thread names no agent to re-invoke. ` +
+            `Nothing was sent to GitHub, so there is no rejected call to quote.`,
+          "",
+          `${retry} Comment a \`/agent\` command here, naming the one that should aggregate, ` +
+            `to start it by hand.`,
+        ].join("\n");
+  // Read rather than caught, for `withNotice`'s reason: `gh` answers with a result and
+  // never throws, so the `try/catch` that stood here was a guard around nothing and the
+  // failure notice could be dropped without a trace.
+  const notice = withLLMContext("exclude", body);
+  if (!commentOn(opts.repo, opts.parent, notice)) {
+    console.error(
+== 415,425p src/adapters/actions/dispatch-targets.ts
+  if (outcome === "failed" || outcome === "refused-outstanding") {
+    // Worded to hold when another request really is standing here, too. "Within an hour":
+    // a request comment still on the thread holds the turn until the patrol takes it up,
+    // so an earlier `/<agent>` would be removed.
+    const notice =
+      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` was not ` +
+      "started to judge it, so the issue was left open. If no run starts here within an hour, comment " +
+      `\`/${agent}\` to start it.`;
+    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+  }
+  return outcome;
+== 995,1009p src/adapters/actions/dispatch-targets.ts
+    notify?: string;
+    type?: "issue" | "pr";
+    continuesChain?: boolean;
+  },
+): DispatchOutcome {
+  // `dispatches=self` (#1299): this comment is both the marker and the request it
+  // dispatches — the caller wrote the directive and hands its id over as the marker, so
+  // there is no older request behind it to consume.
+  const body = withLLMContext(
+    "include",
+    `${DISPATCH_TAG.write(agent)}\n${DISPATCHES_TAG.write({ kind: "self" })}\n\n${request.directive}`,
+  );
+  const markerCommentId = commentOnWithId(repo, number, body);
+  if (markerCommentId === null) {
+    log(`${request.context}: could not post the directive on #${number}, so ${agent} was not started`);
+== 466,495p src/entrypoints/tools/mcp/lib/github/pr-write.ts
+    // Validate PR starts only a request waiting on the head's checks, and nothing else on
+    // this thread says who was named. The sender is who a red verdict gives it back to.
+    // `answers=0 run=0`: it answers no comment here and is no run's own ending.
+    const request =
+      reviewer === "" || headSha === ""
+        ? []
+        : [
+            ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
+            NEXT_TAG.write(reviewer),
+            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+          ];
+    const holdBody = withLLMContext(
+      "exclude",
+      [
+        HOLD_TAG.write({ ...(headSha === "" ? {} : { head: headSha }), ask: run.answers, run: run.run }),
+        ...request,
+        "Atomaton: CI is running on this pull request; the result routes what happens next.",
+      ].join("\n"),
+    );
+    // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
+    // marker is what the guard reads for the whole check. See `commentOnVerified`.
+    const hold = commentOnVerified(REPO, num, holdBody);
+    if (!hold.ok) {
+      unconfirmed.push(
+        `the validation hold could not be confirmed on PR #${num} (${hold.stderr}), so a comment a person writes ` +
+          `there while CI runs is removed` +
+          (request.length === 0 ? "" : ` -- and the request for \`${reviewer}\` rides on that comment, so check it is there`),
+      );
+    }
+    // The turn is PARKED: this session ends inside this call, the work it started runs
+== 817,832p src/entrypoints/tools/mcp/lib/github/pr-write.ts
+  // `pushBranch` posts. Without one the dispatch is refused downstream — an
+  // answers-request dispatch with no ask has nothing to verify its wait against (#285).
+  const ask = commentOnWithId(
+    REPO,
+    number,
+    withLLMContext("exclude", `Atomaton: opened this pull request from \`${branch}\`. Running CI; the result routes what happens next.`),
+  );
+  let validationDispatched = false;
+  if (ask === null) {
+    report("warning", "could not post the opening comment, so the dispatched run would have no ask to claim; CI validation was NOT dispatched");
+  } else {
+    validationDispatched = dispatchValidation(number, branch, { ask });
+  }
+
+  // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
+  // pull request with no reviewer and nobody mentioned goes green and waits for somebody

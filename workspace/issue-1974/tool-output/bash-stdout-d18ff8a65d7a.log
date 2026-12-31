@@ -1,0 +1,75 @@
+  loopAbort?: LoopAbort;
+}): string {
+  // Once, and asked twice below. It was derived twice, which is one derivation more
+  // than there are facts.
+  const ending = endingHere(args.standing, args);
+  // A failed run is the one ending whose body is not the agent's text: the failure
+  // notice is (see `lib/failure-notice.ts`), because a run that died mid-work has no
+  // closing judgement to publish. #441 is the case — the step succeeded, so the
+  // workflow's own failure notice never ran, and the thread got nothing at all.
+  const failed = args.endedBecause === "failed";
+  const forPatrol = leavesForPatrol(args.endedBecause, args.failureKind, args.patrolOff);
+  const identity = { answers: Number(args.ask ?? 0) || 0, run: Number(args["run-id"] ?? 0) || 0 };
+
+  // This comment is the agent's own report, not a turn comment of the kind
+  // `turn-comment.ts` wraps: it carries `AGENT_TAG` and `CHANGED_TAG` as bookkeeping
+  // (which `withoutBookkeeping` strips on the way back in) and it is deliberately NOT
+  // `llm-context`-tagged, because it is the thing the next run is supposed to read. The
+  // one thing it shares with every other turn-ending comment is the ending, so that is
+  // what it has in common with them and nothing else.
+  const lines = [
+    AGENT_TAG.write(args.agent),
+    CHANGED_TAG.write(args.changed === true ? "yes" : "no"),
+    // How this run ended, so the thread can be asked later. `/resume` over a work tree
+    // needs to know which nodes under the one it was given were interrupted, and the
+    // alternative -- "has a saved session" -- is true of every node that ever ran.
+    //
+    // Three wire values rather than the domain's seven, because this tag answers one
+    // question and `/resume` is its only reader. A projection, taken from the ending
+    // rather than re-derived from the signals beside it -- which is what it was, in
+    // this same file, twelve lines from the other copy.
+    //
+    // `answers` and `run` are the turn's identity closing (#285): what this comment
+    // answers, and which run answered it. The runner passes the ask it claimed and its
+    // own run id; `0` on either is "claimed nothing", which matches no real id.
+    forPatrol
+      ? LEFT_FOR_PATROL_TAG.write(identity)
+      : ENDED_TAG.write({ verb: endedTag(ending), ...identity, ...requestTags(ending, headShaOf(args.standing)) }),
+    // Who this ending handed the node to (#1122). Written only where the ending named
+    // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
+    // dispatch then come from the word the thread carries rather than from a step output
+    // passed beside it. Deliberately not `atomaton:dispatch`: that marker is an ask, and
+    // the end of a turn is not one.
+    ...(ending.next === undefined ? [] : [NEXT_TAG.write(addresseeName(ending.next.agent))]),
+  ];
+  if (failed) {
+    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", kind: args.failureKind, patrolResumes: forPatrol }), "");
+  }
+  // Above the agent's text, where the other warnings are: a run the loop guard
+  // stopped did not write this comment's body as a conclusion, and the reader needs
+  // to know what repeated before reading whatever it left.
+  if (args.loopAbort !== undefined) {
+src/entrypoints/machinery/request-stop.ts:257:    ENDED_TAG.write({ verb: "stopped", answers: park.ask, run: 0 }),
+src/entrypoints/machinery/request-stop.ts:272:  return [LLM_CONTEXT_TAG.write("exclude"), ENDED_TAG.write({ verb: "stopped", answers: ask, run: 0 })].join("\n");
+src/entrypoints/machinery/request-stop.ts:325:    ENDED_TAG.write({ verb: "stopped", answers: claim.ask, run: claim.run }),
+src/entrypoints/machinery/lib/post-result/comment-body.ts:25:import { cutShort, endedTag, howItWasCutShort, requestTags } from "./ending.ts";
+src/entrypoints/machinery/lib/post-result/comment-body.ts:476:      : ENDED_TAG.write({ verb: endedTag(ending), ...identity, ...requestTags(ending, headShaOf(args.standing)) }),
+src/entrypoints/machinery/lib/post-result/ending.ts:63:export function endedTag(ending: TurnEnding): string {
+src/entrypoints/machinery/post-loop-limit-notice.ts:43:import { endedTag } from "./lib/post-result/ending.ts";
+src/entrypoints/machinery/post-loop-limit-notice.ts:134:  // The verb comes from `endedTag` rather than being spelled `refused` here: this is a
+src/entrypoints/machinery/post-loop-limit-notice.ts:140:    ENDED_TAG.write({
+src/entrypoints/machinery/post-loop-limit-notice.ts:141:      verb: endedTag({ ended: "chain-over" }),
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:475:            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+src/domain/work/run-report.ts:76:  ended: (body: string) => { verb: string; answers: number; run: number } | undefined;
+src/domain/work/stale-lock.ts:303:   * `refused` counts, and that is the point of reading the record rather than the verb: a
+src/domain/work/handover.ts:133:  ) => { readonly verb: string; readonly answers: number; readonly run: number } | undefined;
+src/domain/work/request.ts:46:    readonly verb: string;
+src/adapters/actions/dispatch.ts:435:    ENDED_TAG.write({ verb: "refused", answers: d.refusalEnding.answers, run: d.refusalEnding.run }),
+src/adapters/post-merge.ts:44:  ending: { answers?: number; run?: number };
+src/adapters/github/tags.ts:232:  verb: string;
+src/adapters/github/tags.ts:302: * ask, and which run claimed it. Deliberately not an `ENDED_TAG` verb: an ending answers
+src/adapters/github/turn-comment.ts:48: * from `Ending` is `post-result-comment`'s `endedTag`, and it stays there — one
+src/adapters/github/turn-comment.ts:115:    ENDED_TAG.write({
+src/adapters/github/turn-comment.ts:116:      verb: h.ended,
+src/adapters/github/removed-comment.ts:314:      ENDED_TAG.write({ verb: "done", answers: opts.askId, run: 0 }),
+src/adapters/github/request-fields.ts:67:            verb: ended.verb,

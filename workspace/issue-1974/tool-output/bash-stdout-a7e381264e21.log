@@ -1,0 +1,52 @@
+src/entrypoints/machinery/guard-comment-during-run.test.ts:538:  test("a pull request body naming a reviewer does not block a comment", () => {
+src/entrypoints/machinery/guard-comment-during-run.test.ts:1411:    test("with no jobs is dead: a person's /reviewer is not deleted", () => {
+src/entrypoints/machinery/write-credentials-file.test.ts:31:  test("puts a declared credential under its own name", () => {
+src/entrypoints/machinery/patrol-turns.test.ts:816:    expect(markerBody.split("\n").find((line) => !line.startsWith("<!--")), "the line a person would have written").toBe("/reviewer");
+src/entrypoints/machinery/patrol-turns.test.ts:1330:  test("a person's /reviewer run on a pull request is the node's live run, so the request is not re-dispatched", () => {
+src/entrypoints/machinery/request-path.test.ts:361:  test("green starts the reviewer it named, claiming the hold", () => {
+src/entrypoints/machinery/request-path.test.ts:369:  test("a hold written with next= before the upgrade still starts its reviewer on green", () => {
+src/entrypoints/machinery/request-path.test.ts:375:  test("red starts the reviewer it named, not the agent that opened the pull request", () => {
+src/entrypoints/machinery/request-path.test.ts:395:  test("a second red on the same commit starts the same reviewer for the same request", () => {
+src/entrypoints/machinery/inject-dispatcher-notice.test.ts:31:  test("a run dispatched by an agent of its own name is told nothing", () => {
+src/entrypoints/machinery/post-result-comment.test.ts:117:  test("a reviewer that merged, or handed off, is not waiting for checks", () => {
+src/entrypoints/tools/mcp/mcp.test.ts:1538:  test("create_pr refuses a call that leaves the reviewer out", async () => {
+src/entrypoints/tools/mcp/mcp.test.ts:1748:  test("create_pr refuses a reviewer with no agent definition", async () => {
+src/entrypoints/tools/mcp/mcp.test.ts:1780:  test("create_pr accepts a reviewer that has an agent definition", async () => {
+src/entrypoints/tools/mcp/mcp.test.ts:1806:  test("open_base_edit_pr refuses a reviewer with no agent definition", async () => {
+src/domain/machinery/update-follow-up.test.ts:108:  test("it says what done means: the ordinary checks and the reviewer, on that pull request", () => {
+src/domain/work/addressee.test.ts:35:  test("no name is nobody, not an unknown name", () => {
+src/domain/work/addressee.test.ts:42:  test("an unreadable roster leaves the name unverified, which is not an unknown name", () => {
+src/domain/work/thread.test.ts:876:  test("an ask answered by a hand-off is superseded (#283's hand-off ran the reviewer)", () => {
+src/domain/work/unattended-pull-request.test.ts:6:  test("a named reviewer is enough", () => {
+src/adapters/runner/agent-definitions.test.ts:62:  test("the empty name is nobody, not an unknown name", () => {
+src/adapters/actions/dispatch.test.ts:249:  test("a reviewer's own verdict on the quoted ask is refused — the #282 repro", () => {
+src/adapters/actions/dispatch.test.ts:270:  test("a green validation after a fix push dispatches the reviewer — the fix cycle (#211)", () => {
+src/adapters/actions/dispatch.test.ts:507:  test("a body-named reviewer is dispatched, on a marker recording the body line", () => {
+src/adapters/github/request-thread.test.ts:47:  test("the hold create_pr wrote is the request for the reviewer it named, for that commit's checks", () => {
+src/adapters/github/node-snapshot.test.ts:31:/** `restand` on #7 in a subprocess, with what it asked GitHub. */
+src/adapters/github/node-snapshot.test.ts:33:  const dir = mkdtempSync(join(tmpdir(), "atomaton-restand-"));
+src/adapters/github/node-snapshot.test.ts:34:  const shim = join(dir, "restand.ts");
+src/adapters/github/node-snapshot.test.ts:37:    `import { restand } from "${importable(join(import.meta.dir, "node-snapshot.ts"))}";
+src/adapters/github/node-snapshot.test.ts:38:console.log(JSON.stringify(restand("owner/repo", 7, ${JSON.stringify(options)})));\n`,
+src/adapters/github/node-snapshot.test.ts:61:describe("restand", () => {
+src/adapters/github/node-snapshot.test.ts:187:describe("restand for a run that is ending", () => {
+src/entrypoints/machinery/lib/turn-labels.test.ts:11:  // @ts-expect-error a node put together from an earlier read
+src/entrypoints/machinery/lib/turn-labels.test.ts:13:  // @ts-expect-error a state read earlier
+src/entrypoints/machinery/lib/turn-labels.test.ts:15:  // @ts-expect-error a fresh view of something else
+src/entrypoints/machinery/lib/open-pull-request.test.ts:191:   * satisfies the parameter again, `@ts-expect-error` has nothing to expect and
+src/entrypoints/machinery/lib/open-pull-request.test.ts:196:      // @ts-expect-error — `GITHUB_TOKEN` is a `string`; the update lane's credential is not one.
+src/entrypoints/machinery/lib/fresh-writes.test.ts:30:  // @ts-expect-error a node named from an earlier read
+src/entrypoints/machinery/lib/fresh-writes.test.ts:32:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:34:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:36:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:38:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:40:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:42:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:44:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:63:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:65:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:67:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:69:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:71:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:73:  // @ts-expect-error
+src/entrypoints/machinery/lib/fresh-writes.test.ts:75:  // @ts-expect-error

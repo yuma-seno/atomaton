@@ -1,0 +1,87 @@
+src/entrypoints/machinery/patrol-turns.ts:994:  const outcome = dispatchRunner({
+src/entrypoints/machinery/patrol-turns.ts:1184:  const outcome: DispatchOutcome = dispatchRunner({
+src/entrypoints/machinery/launch-gate-waiting.ts:27:export function launchIsWaiting(comments: Parameters<typeof gateEntries>[0]): boolean {
+src/entrypoints/machinery/launch-gate-waiting.ts:35:    process.exit(launchIsWaiting(listComments(values.repo ?? "", values.parent ?? "")) ? 0 : 1);
+src/entrypoints/machinery/resume-subtree.ts:243:    const outcome = dispatchRunner({
+src/entrypoints/machinery/dispatch-agent.ts:360:  const outcome = dispatchRunner({
+src/entrypoints/machinery/launch-atoma.ts:84:  const exitCode = await launchAtoma({
+src/entrypoints/machinery/launch-gate.ts:193:      (deps.launch(task, record.by) === "already-started" ? skipped : launched).push(task.issue);
+src/entrypoints/machinery/launch-gate.ts:240:    parentRefusal: () => launchRefusal(repo, parent),
+src/entrypoints/machinery/launch-gate.ts:271:      const outcome = dispatchRunner({
+src/entrypoints/machinery/lib/atoma-launch.ts:122:export function launchCeilingSecs(budgetSecs: number): number {
+src/entrypoints/machinery/lib/atoma-launch.ts:182:export async function launchAtoma(opts: LaunchOpts): Promise<number> {
+src/entrypoints/machinery/lib/atoma-launch.ts:200:    ceilingSecs: launchCeilingSecs(opts.budgetSecs),
+src/entrypoints/machinery/ask-again.ts:125:  const secondExit = await launchAtoma({
+src/entrypoints/tools/lib/launch-readiness.ts:57:export function launchRefusal(repo: string, parent: number): string | undefined {
+src/entrypoints/tools/lib/dispatch-sub-agent.ts:83:  const outcome = dispatchRunner({
+src/entrypoints/tools/mcp/atomaton.ts:237:    const refusal = launchRefusal(repo, parentIssue);
+src/entrypoints/tools/mcp/atomaton.ts:517:  const outcome = dispatchRunner({
+src/domain/delivery/shipped-workflows.ts:101:export const RUNNER_WORKFLOW = dispatchableWorkflow("atomaton-runner.yml");
+src/adapters/actions/dispatch.ts:74:  return dispatchableWorkflow(process.env.ATOMATON_DISPATCH_WORKFLOW || RUNNER_WORKFLOW);
+src/adapters/actions/dispatch.ts:1694:export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:381:export function dispatchPostMergeAgent(
+src/adapters/actions/dispatch-targets.ts:1012:  return dispatchRunner({
+src/adapters/aggregation.ts:538:  const outcome = dispatchRunner({
+src/adapters/github/run-status.ts:267:const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", ROUTER_WORKFLOW, VALIDATION_WORKFLOW] as const;
+src/adapters/github/run-status.ts:518:    RUNNER_WORKFLOW,
+src/adapters/github/node-snapshot.ts:497:  [RUNNER_WORKFLOW]: "agent",
+src/shared/code-search.test.ts:300:  test("a name asked about twice is reported once", () => {
+src/entrypoints/machinery/update-atomaton.test.ts:273:  test("the pull request this repository already has is edited, not opened again", () => {
+src/entrypoints/machinery/launch-gate.test.ts:95:  test("a run that died before writing the settled mark does not launch a child twice", () => {
+src/entrypoints/machinery/launch-gate.test.ts:152:  test("a child whose launch is already running is reported as already started, not as failed", () => {
+src/entrypoints/machinery/launch-gate.test.ts:214:  test("a red whose agent could not be started is held again, not left settled with nobody on it", () => {
+src/entrypoints/machinery/launch-gate.test.ts:264:  test("children already started before the job fell over are not started twice", () => {
+src/entrypoints/machinery/resume-waiting-issue.test.ts:46:  test("a waiter already resumed for this issue is not resumed again", () => {
+src/entrypoints/machinery/report-pre-claim-failure.test.ts:242:  test("a run that already settled its handover does not settle it again", () => {
+src/entrypoints/machinery/dispatch-new-tags.test.ts:159:    test("a `before` that is not a list of tags fails rather than comparing against nothing", () => {
+src/entrypoints/machinery/claim-turn.test.ts:22:  test("a claim with nothing older on the same ask holds the turn", () => {
+src/entrypoints/machinery/claim-turn.test.ts:27:  test("an older claim on the same ask wins, and this run backs off", () => {
+src/entrypoints/machinery/reconcile-run-ending.test.ts:442:  test("a handover the failed run already settled is not settled again", () => {
+src/entrypoints/machinery/guard-comment-during-run.test.ts:1719:    test("says the turn could not be read again rather than picking a side", () => {
+src/entrypoints/machinery/validate-pull-request.test.ts:2647:    test("a mirror that recorded no CI answer is moved to record it, and never twice", () => {
+src/entrypoints/machinery/update-definition-diff.test.ts:95:  test("is not posted twice by a second run: only what is missing goes", () => {
+src/entrypoints/machinery/stop-on-pr-close.test.ts:248:    test("a transient-shaped failure posts once more, and only once more", () => {
+src/entrypoints/machinery/verify-followed-definitions.test.ts:141:  test("no release directory is a failure, not a run against the tree's copy", () => {
+src/entrypoints/machinery/notify-new-release.test.ts:740:  test("a closed update pull request is not dispatched again", () => {
+src/entrypoints/machinery/patrol-turns.test.ts:750:  test("that waits on children when there are none is not told again once a person was told", () => {
+src/entrypoints/machinery/patrol-turns.test.ts:1102:  test("a run cancelled for the request is not started again, and nobody is told", () => {
+src/entrypoints/machinery/patrol-turns.test.ts:1119:    test("is restarted for the same agent and the same request, with a record that mentions nobody", () => {
+src/entrypoints/machinery/patrol-turns.test.ts:2051:  test("a node a person has already been told about is not told again", () => {
+src/entrypoints/machinery/patrol-turns.test.ts:2218:  test("a node with no turn label and no comment is not read again for its labels", () => {
+src/entrypoints/machinery/patrol-turns.test.ts:2312:  test("is resumed for the same request, with nobody mentioned", () => {
+src/entrypoints/machinery/lib/font-files.test.ts:26:  test("a restored file that still matches is not downloaded again", async () => {
+src/entrypoints/machinery/lib/post-result/ending.test.ts:6:  test("a run that ended on work already started, or on CI, ended", () => {
+src/entrypoints/machinery/lib/update-follow-up.test.ts:126:  test("an issue that already stands is not opened again", () => {
+src/entrypoints/machinery/request-path.test.ts:395:  test("a second red on the same commit starts the same reviewer for the same request", () => {
+src/entrypoints/machinery/request-path.test.ts:572:  test("Validate PR dispatches twice: the second starts nobody", () => {
+src/entrypoints/machinery/collect-metrics.test.ts:217:  test("a first one whose cache cannot be read writes nothing, so the next is the first again", () => {
+src/entrypoints/machinery/merge-queue.test.ts:89:  test("a run that overlaps one still handling a merge merges nothing twice", async () => {
+src/entrypoints/tools/hooks/shell-guard.test.ts:109:    test("another run's searching does not count against this one", () => {
+src/entrypoints/tools/lib/hold-launch.test.ts:74:  test("a run that is still going is left to find the record, and CI is not started again", () => {
+src/entrypoints/tools/mcp/mcp.test.ts:8052:    test("a launch whose run is not listed yet is not started twice either", async () => {
+src/entrypoints/tools/mcp/mcp.test.ts:10391:  test("a mode it does not have, and a mode given twice, both refuse", () => {
+src/entrypoints/tools/mcp/mcp.test.ts:10847:  test("an operand contained in another operand is searched once, not twice over", async () => {
+src/domain/machinery/release-manifest.test.ts:57:  test("the same path listed twice is listed once", () => {
+src/domain/machinery/models-config.test.ts:59:  test("rejects a provider listed twice in one list", () => {
+src/domain/record/collect.test.ts:135:  test("an artifact whose key the ledger holds is not downloaded again", () => {
+src/domain/record/collect.test.ts:141:  test("an artifact the report's cache was read from is not downloaded again under its own key", () => {
+src/domain/record/collect.test.ts:152:  test("older than the window, named without a key, or listed twice: not taken", () => {
+src/domain/record/issue-tree-dashboard.test.ts:335:  test("a pull request under two issues is counted once, and the header says it is listed twice", () => {
+src/domain/record/metrics.test.ts:615:  test("a call that failed or was refused is not counted again here", () => {
+src/domain/record/metric-records.test.ts:164:  test("the files not folded in yet are added; one the ledger holds is not counted twice", () => {
+src/domain/delivery/merge-readiness.test.ts:781:  test("the delivery merge is refused for its check once, not twice", () => {
+src/domain/delivery/check-jobs.test.ts:48:  test("one name declared twice is reported, and the second entry is dropped", () => {
+src/domain/work/turn.test.ts:220:  test("a tool call having already dispatched does not make this node a hand-off", () => {
+src/domain/work/node-standing.test.ts:121:  test("a merged pull request's record is not waited for again, and the children's is", () => {
+src/domain/work/closed-target.test.ts:307:  test("says nothing will retry, and names the command that starts it again", () => {
+src/domain/work/handover.test.ts:191:  test("a settlement already on the thread is not written twice", () => {
+src/domain/work/mention.test.ts:123:  test("an already escaped mention is not escaped twice", () => {
+src/domain/work/completion-mention.test.ts:40:  test("says nothing when a tool call already dispatched the next run", () => {
+src/domain/work/completion-mention.test.ts:186:  test("silence does not wake anybody when a tool call already dispatched the next run", () => {
+src/domain/work/pr-head-branch.test.ts:38:  test("a pull request that could not be read is told to try again, not to move a branch", () => {
+src/domain/work/run-report.test.ts:199:  test("nothing asked, or nothing to compare against, is no ask at all", () => {
+src/domain/work/progress.test.ts:30:  test("an agent naming itself twice", () => {
+src/domain/work/progress.test.ts:40:  test("not when the same agent is named again instead of answering", () => {
+src/domain/work/thread.test.ts:479:  test("a marker with no link spends nothing, so the hand-off stands again", () => {
+src/domain/work/ending-calls.test.ts:57:  test("the same name twice is one call", () => {
+src/domain/work/request.test.ts:95:  test("a request already handed over or given back is not advanced again", () => {

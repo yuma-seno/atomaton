@@ -1,0 +1,84 @@
+  // Fenced, so no mention, command line or tag in it acts from this thread; the fence is
+  // longer than any the text holds.
+  const filing = `Title: ${title}\n\nInstalled version: ${String(manifest.version)}\nPath: ${path}\n\n${withoutTags(body)}`;
+  const fence = "`".repeat(Math.max(3, ...(filing.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  const comment = [
+    `\`${path}\` is a copy a release delivered, so nothing was filed here and the copy is not to be patched.`,
+    "",
+    `**For a person:** check [${UPSTREAM_REPOSITORY}'s issues](https://github.com/${UPSTREAM_REPOSITORY}/issues?q=is%3Aissue), ` +
+      "open and closed, for the same defect. If there is none, file the text below there.",
+    "",
+    fence,
+    filing,
+    fence,
+  ].join("\n");
+
+  const node = nodeNumber();
+  const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
+  let unmarked = "this run has no issue or pull request";
+  if (node !== undefined) {
+    try {
+      // No hand-off check: the run is still going, and its own ending makes that one.
+      applyTurnLabels("with-person", restandWear(REPO, node), { handoffCheck: false });
+      unmarked = "";
+    } catch (error) {
+      unmarked = (error as Error).message;
+== agg 650,661
+  }
+  // Work is still running under the parent (#2083). The claim is taken back so a later
+  // close aggregates, and the thread is told: a child a person started wakes nobody.
+  if (outcome === "refused-busy") {
+    takeBackMarker(`work under #${opts.parent} is still running`);
+    const line =
+      `Atomaton: #${opts.closedNum} completed, but \`${agent}\` was not started on #${opts.parent} because work under it ` +
+      `is still running. If nothing wakes it when that finishes, comment \`/${agent}\` here (\`!stop\` stops the work first).`;
+    // Not from the patrol, which comes back and would post this line on every pass.
+    if (!opts.fromPatrol) commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
+    return { kind: "parent-busy" };
+  }
+== agg 860,870
+          `sub-issues again to retry the aggregation.`
+        : `Fix the cause and comment \`/atomaton\` here to continue. Closing a sub-issue again ` +
+          `will not retry it, because the aggregation marker could not be removed.`),
+  );
+  // The exit code is READ, not caught. `gh` returns a result and does not throw, so the
+  // `try { … } catch { }` that used to stand here caught nothing at all: a failed post
+  // of the notice that exists to say "this completion reached nobody" reached nobody
+  // either, silently. A guard around a call that cannot throw is not a guard.
+  if (!commentOn(opts.repo, opts.parent, body)) {
+    console.error(
+      `could not post the "could not aggregate" notice on #${opts.parent}, so nothing on the thread says ` +
+== agg 948,960
+            `Nothing was sent to GitHub, so there is no rejected call to quote.`,
+          "",
+          `${retry} Comment a \`/agent\` command here, naming the one that should aggregate, ` +
+            `to start it by hand.`,
+        ].join("\n");
+  // Read rather than caught, for `withNotice`'s reason: `gh` answers with a result and
+  // never throws, so the `try/catch` that stood here was a guard around nothing and the
+  // failure notice could be dropped without a trace.
+  const notice = withLLMContext("exclude", body);
+  if (!commentOn(opts.repo, opts.parent, notice)) {
+    console.error(
+      `could not post the "the dispatch failed" notice on #${opts.parent}, so nothing on the thread says the ` +
+        `aggregation did not happen — the log line above is the only record`,
+    // so an earlier `/<agent>` would be removed.
+    const notice =
+      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` was not ` +
+      "started to judge it, so the issue was left open. If no run starts here within an hour, comment " +
+      `\`/${agent}\` to start it.`;
+    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+  }
+    log("the open notice could not be looked up, so nothing was written");
+    return;
+  }
+  if (stalled.length === 0) {
+    if (notice > 0) {
+      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in 
+      log(`#${notice}: no stalled run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
+    }
+    return;
+  }
+  // The mention rides on the creation only; an edit rewrites the body without it.
+  const result =
+    notice === 0

@@ -1,0 +1,75 @@
+src/entrypoints/machinery/request-stop.ts:222:  if (openClaim === undefined || !openClaim.parked || openClaim.claimed) return undefined;
+src/entrypoints/machinery/request-stop.ts:252:      ? "Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. " +
+src/entrypoints/machinery/request-stop.ts:257:    ENDED_TAG.write({ verb: "stopped", answers: park.ask, run: 0 }),
+src/entrypoints/machinery/request-stop.ts:530:    waiting = request?.state === "waiting" ? request : undefined;
+src/entrypoints/machinery/validate-pull-request.ts:1154:    if (waited.parked && !waiting) notifyCiWaiting(repo, number, askedByPerson, runUrlFor(existing.id));
+src/entrypoints/machinery/validate-pull-request.ts:1365:  if (park === undefined || park.event !== "waiting") return undefined;
+src/entrypoints/machinery/validate-pull-request.ts:1366:  if (askId > 0 && askId !== park.id) {
+src/entrypoints/machinery/validate-pull-request.ts:1367:    log(`the park on #${number} is not the wait this validation was armed for (ask ${askId}, park ${park.id}), so 
+src/entrypoints/machinery/validate-pull-request.ts:1370:  const anchor = endingAnchor(standing, park.id);
+src/entrypoints/machinery/validate-pull-request.ts:1377:  const posted = commentFromViewWithId(view, holdReleasedRecord(claim.state === "answered" ? claim.ask : park.id))
+src/entrypoints/machinery/validate-pull-request.ts:1734:  if (ci.parked) {
+src/entrypoints/machinery/validate-pull-request.ts:1782:  const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
+src/entrypoints/machinery/lib/lost-wake.ts:106:  if (!handed || park === undefined || park.event === "asked" || standing.standingStop !== undefined) return undefined;
+src/entrypoints/machinery/lib/lost-wake.ts:111:    const parkedAt = Date.parse(listComments(repo, number).find((comment) => comment.id === park.id)?.created_at ?? "");
+src/entrypoints/tools/mcp/lib/github/plumbing.ts:414:      "queued", "in_progress", "completed", "waiting", "requested", "pending",
+src/domain/work/parked-parent.ts:60:  if (wait === undefined || wait.parent <= 0 || !wait.open || !wait.parked) return undefined;
+src/domain/work/handoff.ts:237:  if (thread.newestTurnEvent?.event !== "waiting") return undefined;
+src/domain/work/stale-lock.ts:507:  readonly awaitingChecks?: boolean;
+src/domain/work/stale-lock.ts:516:  readonly awaitingChecksGraceMinutes?: number;
+src/domain/work/stale-lock.ts:549:  if (args.parked) {
+src/domain/work/stale-lock.ts:554:    const checkWait = args.awaitingChecks === true;
+src/domain/work/stale-lock.ts:559:        : (args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES)
+src/domain/work/pr-validation.ts:364:  return ["queued", "requested", "pending", "waiting"].includes(status.trim().toLowerCase());
+src/domain/work/request.ts:20:export type RequestState = "waiting" | "handed-over" | "returned" | "withdrawn";
+src/domain/work/request.ts:80:  let state: RequestState = "waiting";
+src/domain/work/request.ts:110:  if (["done", "launched", "waiting"].includes(entry.ended?.verb ?? "") && (released === 0 || released === ask || (answered > 0 && released
+src/domain/work/request.ts:128:  if (request === undefined || request.state !== "waiting" || request.when.kind !== "checks") return undefined;
+src/domain/work/turn-standing.ts:140:type ChecksStanding = "waiting" | "settled" | "unread" | "not-asked";
+src/domain/work/turn-standing.ts:169:  if (signals.activeRuns.length > 0) return "waiting";
+src/domain/work/turn-standing.ts:178:  return required.some((check) => check.standing !== "passing") ? "waiting" : "settled";
+src/domain/work/turn-standing.ts:214:      heldForChecks: word.heldForChecks ?? (word.selfCall === true && checks === "waiting"),
+src/domain/work/turn-standing.ts:216:      checksNotLanded: checks === "waiting",
+src/domain/work/turn-labels.ts:175:  if (request?.state === "waiting" && request.to === "person") {
+src/domain/work/turn-labels.ts:184:  if (newest?.event === "waiting") {
+src/domain/work/turn-labels.ts:187:  if (request?.state === "waiting" && !handedBackSince) {
+src/domain/work/turn-labels.ts:200:  if (request?.state === "waiting" && request.to === "person") return undefined;
+src/domain/work/thread.ts:77:  | "waiting"
+src/domain/work/thread.ts:130:  ending: (body: string) => "returned" | "handed-off" | "waiting" | "";
+src/domain/work/thread.ts:415:  return newest === "asked" || newest === "handed-off" || newest === "waiting";
+src/domain/work/thread.ts:560:): "run-coming" | "handed-off" | "waiting" | "own-verdict" | "newer-open-ask" | "newer-claimed-ask" | undefined {
+src/domain/work/thread.ts:561:  let answeredHere: "returned" | "handed-off" | "waiting" | undefined;
+src/domain/work/thread.ts:597:  if (answeredHere === "waiting") return "waiting";
+src/domain/work/thread.ts:815:        if (answered !== undefined && answered === openClaim && event !== "waiting") openClaim = undefined;
+src/domain/work/thread.ts:848:  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
+src/domain/work/thread.ts:1064:export function verdictHold(events: readonly TurnEvent[], openClaim: { ask: number; run: number } | undefined): ThreadHold {
+src/domain/work/thread.ts:1067:    return newest === "waiting" ? { kind: "parked" } : { kind: "in-flight" };
+src/domain/work/thread.ts:1070:  if (newest === "waiting") return { kind: "parked" };
+src/domain/work/node-standing.ts:254:  return comments[index]?.ended?.verb === "waiting" ? index : -1;
+src/domain/work/node-standing.ts:259:  if (ended === undefined || ended.verb === "waiting") return false;
+src/workflows/atomaton-validate-pr.wac.ts:881:          `${validateStep.rawOutputs.parked} != 'true' && ` +
+src/workflows/atomaton-validate-pr.wac.ts:911:        if: `always() && job.status == 'failure' && ${validateStep.rawOutputs.failure_reported} != 'true' && ${validateStep.
+src/adapters/runner/config.ts:550:export function awaitingChecksGraceMinutes(): number {
+src/adapters/aggregation.ts:165:  | { kind: "waiting"; remaining: number }
+src/adapters/aggregation.ts:253:    case "waiting":
+src/adapters/aggregation.ts:382:    return { kind: "waiting", remaining };
+src/adapters/aggregation.ts:646:      return { kind: "waiting", remaining: count() };
+src/adapters/github/tags.ts:1000:  return (verb !== "launched" && verb !== "waiting") || CHANGED_TAG.hasProse(body);
+src/adapters/github/tags.ts:1014:export function parksTurn(body: string): boolean {
+src/adapters/github/tags.ts:1018:  return (ended.verb === "done" || ended.verb === "waiting") && (ended.checksSha !== undefined || AWAITS_TAG.hasProse(body));
+src/adapters/github/busy-descendants.ts:106:  if (parked && requestOf(read.node.comments)?.state !== "waiting") return false;
+src/adapters/github/sibling-check.ts:165:  return claim !== undefined && !claim.parked;
+src/adapters/github/node-snapshot.ts:398:    ((ended === undefined || ended.verb === "waiting" || ended.verb === "launched") &&
+src/adapters/github/removed-comment.ts:423:  if (shaped.events[shaped.events.length - 1] !== "waiting") return undefined;
+src/adapters/github/mirror-checks.ts:87:    ...pendingMirrorOutput(mirrorCiTitle("waiting"), summary),
+src/adapters/github/request-fields.ts:57:      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+src/adapters/github/tags.ts:1014:export function parksTurn(body: string): boolean {
+src/adapters/github/tags.ts:1014:export function parksTurn(body: string): boolean {
+src/adapters/github/tags.ts-1015-  const ended = ENDED_TAG.readProse(body);
+src/adapters/github/tags.ts-1016-  if (ended === undefined) return false;
+src/adapters/github/tags.ts-1017-  if (ended.verb === "launched") return true;
+src/adapters/github/tags.ts-1018-  return (ended.verb === "done" || ended.verb === "waiting") && (ended.checksSha !== undefined || AWAITS_TAG.hasProse(body));
+src/adapters/github/tags.ts-1019-}
+src/adapters/github/tags.ts-1020-
+src/adapters/github/tags.ts-1021-/**
+src/adapters/github/tags.ts-1022- * `body` with the tag saying how the model's next context should treat it, on its own line

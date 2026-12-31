@@ -1,0 +1,127 @@
+src/entrypoints/machinery/dispatch-deploy-entry.ts:116:  if (!dispatchDeployForPush(repo, { ref: pushedRef, before, after })) {
+src/entrypoints/machinery/validate-pull-request.ts:1195:    const started = dispatchWorkflowRetrying(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, { log });
+src/entrypoints/machinery/validate-pull-request.ts:1952:  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
+src/entrypoints/machinery/close-with-remove-branch.ts:112:  if (!dispatchIssueClosed(repo, number, commenter)) {
+src/entrypoints/machinery/resume-waiting-issue.ts:120:  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
+src/entrypoints/machinery/patrol-turns.ts:292:export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
+src/entrypoints/machinery/patrol-turns.ts:794:    return dispatchMergeQueue(repo, base) ? "redispatched" : "refused";
+src/entrypoints/machinery/patrol-turns.ts:863:  const started = dispatchPrValidation(repo, number, branch, {
+src/entrypoints/machinery/patrol-turns.ts:994:  const outcome = dispatchRunner({
+src/entrypoints/machinery/patrol-turns.ts:1184:  const outcome: DispatchOutcome = dispatchRunner({
+src/entrypoints/machinery/patrol-turns.ts:1251:    body: redispatchRecordBody(agent, records.attempts + 1, refusal),
+src/entrypoints/machinery/report-config-findings.ts:212:    const outcome = dispatchConfigFindingAgent(repo, number, agent);
+src/entrypoints/machinery/dispatch-ci.ts:72:  const sent = dispatchCi(repo, prHead, branch);
+src/entrypoints/machinery/launch-gate-waiting.ts:27:export function launchIsWaiting(comments: Parameters<typeof gateEntries>[0]): boolean {
+src/entrypoints/machinery/launch-gate-waiting.ts:35:    process.exit(launchIsWaiting(listComments(values.repo ?? "", values.parent ?? "")) ? 0 : 1);
+src/entrypoints/machinery/resume-subtree.ts:243:    const outcome = dispatchRunner({
+src/entrypoints/machinery/dispatch-update.ts:49:  const sent = dispatchUpdate(repo, Number.isInteger(source) ? source : 0);
+src/entrypoints/machinery/dispatch-pr-validation.ts:104:  const dispatched = dispatchPrValidation(repo, Number(number), branch, {
+src/entrypoints/machinery/dispatch-agent.ts:360:  const outcome = dispatchRunner({
+src/entrypoints/machinery/dispatch-new-tags.ts:127:    if (!dispatchTagDeploy(repo, tag)) {
+src/entrypoints/machinery/launch-atoma.ts:84:  const exitCode = await launchAtoma({
+src/entrypoints/machinery/dispatch-if-siblings-done.ts:43:  const result = dispatchOrchestratorIfReady({
+src/entrypoints/machinery/notify-new-release.ts:760:      if (dispatchUpdate(repo, 0)) {
+src/entrypoints/machinery/launch-gate.ts:240:    parentRefusal: () => launchRefusal(repo, parent),
+src/entrypoints/machinery/launch-gate.ts:264:      if (dispatchSubAgent(task.issue, addressee, notify(), by).alreadyStarted) return "already-started";
+src/entrypoints/machinery/launch-gate.ts:271:      const outcome = dispatchRunner({
+src/entrypoints/machinery/lib/merge-queue-ports.ts:149:      if (!dispatchPrValidation(repo, number, branch)) {
+src/entrypoints/machinery/lib/merge-queue-ports.ts:157:      return dispatchReturnedPullRequest(repo, pull.number, addresseeName(agent), why);
+src/entrypoints/machinery/lib/atoma-launch.ts:122:export function launchCeilingSecs(budgetSecs: number): number {
+src/entrypoints/machinery/lib/atoma-launch.ts:182:export async function launchAtoma(opts: LaunchOpts): Promise<number> {
+src/entrypoints/machinery/lib/atoma-launch.ts:200:    ceilingSecs: launchCeilingSecs(opts.budgetSecs),
+src/entrypoints/machinery/lib/lost-wake.ts:81:  const outcome = dispatchPostMergeAgent(repo, number, addresseeName(handoff.agent), word.notify);
+src/entrypoints/machinery/lib/lost-wake.ts:91:    const { kind } = dispatchOrchestratorIfReady({ repo, parent: number, closedNum: child.number, fromPatrol: true });
+src/entrypoints/machinery/lib/handoff-validation.ts:261:  if (dispatchPrValidation(repo, Number(number), head.branch, { head: headSha })) {
+src/entrypoints/machinery/ask-again.ts:125:  const secondExit = await launchAtoma({
+src/entrypoints/machinery/update-atomaton.ts:1182:    if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha || undefined })) {
+src/entrypoints/machinery/update-atomaton.ts:1256:  const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
+src/entrypoints/machinery/dispatch-post-merge.ts:106:      const outcome = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+src/entrypoints/machinery/claim-turn.ts:496:      const notice = dispatchBusyNotice({
+src/entrypoints/machinery/aggregate-sub-issues.ts:60:  const result = dispatchOrchestratorIfReady({
+src/entrypoints/machinery/signal-validation.ts:46:  const started = dispatchPrValidation(repo, wait.pr, wait.branch, {
+src/entrypoints/machinery/auto-merge.ts:74:  if (!dispatchMergeQueue(repo, base)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
+src/entrypoints/tools/lib/conclude-issue.ts:264:  const aggregation = await dispatchOrchestratorIfSubIssueReady(repo, issue, { links: read });
+src/entrypoints/tools/lib/launch-readiness.ts:57:export function launchRefusal(repo: string, parent: number): string | undefined {
+src/entrypoints/tools/lib/dispatch-sub-agent.ts:44:export function dispatchSubAgent(
+src/entrypoints/tools/lib/dispatch-sub-agent.ts:83:  const outcome = dispatchRunner({
+src/entrypoints/tools/mcp/atomaton.ts:237:    const refusal = launchRefusal(repo, parentIssue);
+src/entrypoints/tools/mcp/atomaton.ts:315:      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify);
+src/entrypoints/tools/mcp/atomaton.ts:517:  const outcome = dispatchRunner({
+src/entrypoints/tools/mcp/lib/github/merge.ts:133:  if (!dispatchMergeQueue(REPO, base)) log(`merge_pr: the queue of ${base} could not be started`);
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:246:function dispatchValidation(
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:251:  return dispatchPrValidation(REPO, num, branch, options);
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:450:  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch, { head: headSha });
+src/entrypoints/tools/mcp/lib/github/pr-write.ts:828:    validationDispatched = dispatchValidation(number, branch, { ask });
+src/entrypoints/tools/mcp/lib/github/git.ts:241:  timed("dispatch", () => dispatchAfterPush(branch, { retried: !pushed }));
+src/entrypoints/tools/mcp/lib/github/git.ts:252:function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
+src/entrypoints/tools/mcp/lib/github/git.ts:359:        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk, ...(retried && head !== "" ? { head } : {}) })) {
+src/entrypoints/tools/mcp/lib/github/issues.ts:789:  const outcome = dispatchAgentOnFiledIssue(REPO, number, setting.agent, {
+src/domain/work/turn-standing.ts:123:function dispatchComing(turn: Standing | undefined): DispatchComing {
+src/domain/work/turn-standing.ts:199:  const dispatch = dispatchComing(word.turn);
+src/domain/work/closed-target.ts:330:export function dispatchRefusedNotice(refused: RefusedDispatch): string {
+src/domain/work/closed-target.ts:375:export function dispatchUnidentifiedNotice(unidentified: {
+src/domain/work/closed-target.ts:463:export function dispatchOutcomeUnknown(rejection: string): boolean {
+src/domain/work/closed-target.ts:512:export function dispatchFailedNotice(failed: {
+src/domain/work/closed-target.ts:546:  const unknown = dispatchOutcomeUnknown(rejection);
+src/domain/work/closed-target.ts:619:export function dispatchUnconfirmedNotice(unconfirmed: {
+src/domain/work/closed-target.ts:650:export function dispatchBusyNotice(refused: {
+src/workflows/actions/base.ts:571: *       .then((parseJob) => dispatchToAtomaRunner(parseJob, "inherit"))
+src/workflows/atomaton-entry.wac.ts:82:    .then((routeJob) => dispatchToAtomaRunner(routeJob, "inherit"))
+src/workflows/atomaton-manual-comment.wac.ts:522:      dispatchToAtomaRunner(
+src/adapters/actions/dispatch.ts:570:    const notice = dispatchRefusedNotice({
+src/adapters/actions/dispatch.ts:601:      dispatchRefusedNotice({
+src/adapters/actions/dispatch.ts:674:  const notice = dispatchBusyNotice({
+src/adapters/actions/dispatch.ts:1161:    dispatchUnconfirmedNotice({
+src/adapters/actions/dispatch.ts:1389:    dispatchUnidentifiedNotice({
+src/adapters/actions/dispatch.ts:1464:  const result = dispatchWorkflowRetrying(d.context, runnerWorkflow(), args, {
+src/adapters/actions/dispatch.ts:1467:      maybeStarted ||= dispatchOutcomeUnknown(error);
+src/adapters/actions/dispatch.ts:1535:function dispatchStandingAt(d: RunnerDispatch, log: (message: string) => void): DispatchNoticeStanding {
+src/adapters/actions/dispatch.ts:1617:  const standing = dispatchOutcomeUnknown(failed.cause) ? dispatchStandingAt(d, log) : undefined;
+src/adapters/actions/dispatch.ts:1619:  const notice = dispatchFailedNotice({
+src/adapters/actions/dispatch.ts:1694:export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:126:export function dispatchPrValidation(
+src/adapters/actions/dispatch-targets.ts:194:    dispatchWorkflowRetrying(context, PR_VALIDATION_WORKFLOW, dispatchArgs, {
+src/adapters/actions/dispatch-targets.ts:381:export function dispatchPostMergeAgent(
+src/adapters/actions/dispatch-targets.ts:401:  const outcome = dispatchDirective(repo, subIssueNum, agent, {
+src/adapters/actions/dispatch-targets.ts:581:export function dispatchCi(repo: string, prHead: string, branch: string): boolean {
+src/adapters/actions/dispatch-targets.ts:588:  return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
+src/adapters/actions/dispatch-targets.ts:592:export function dispatchMergeQueue(repo: string, base: string): boolean {
+src/adapters/actions/dispatch-targets.ts:593:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:612:export function dispatchUpdate(repo: string, source: number): boolean {
+src/adapters/actions/dispatch-targets.ts:613:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:627:export function dispatchIssueClosed(repo: string, issue: number, closer: string): boolean {
+src/adapters/actions/dispatch-targets.ts:628:  return dispatchWorkflow(
+src/adapters/actions/dispatch-targets.ts:660:export function dispatchCd(baseRef: string): boolean {
+src/adapters/actions/dispatch-targets.ts:682:  return dispatchDeploy("dispatchCd", "merge", branchRef(baseRef));
+src/adapters/actions/dispatch-targets.ts:696:export function dispatchTagDeploy(repo: string, tag: string): boolean {
+src/adapters/actions/dispatch-targets.ts:701:  return dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:723:export function dispatchDeployForPush(repo: string, push: { ref: string; before: string; after: string }): boolean {
+src/adapters/actions/dispatch-targets.ts:726:  return dispatchWorkflow(`dispatchDeployForPush: ${push.ref}`, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:753:function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, repo?: string): boolean {
+src/adapters/actions/dispatch-targets.ts:755:  return dispatchWorkflow(context, workflow, args, log);
+src/adapters/actions/dispatch-targets.ts:870:export function dispatchAgentOnFiledIssue(
+src/adapters/actions/dispatch-targets.ts:878:  return dispatchDirective(repo, issue, agent, {
+src/adapters/actions/dispatch-targets.ts:936:export function dispatchConfigFindingAgent(repo: string, issue: number, agent: string): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:937:  return dispatchDirective(repo, issue, agent, {
+src/adapters/actions/dispatch-targets.ts:953:export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: string, waitedFor: number): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:954:  return dispatchDirective(repo, issue, agent, {
+src/adapters/actions/dispatch-targets.ts:965:export function dispatchReturnedPullRequest(repo: string, number: number, agent: string, why: string): DispatchOutcome {
+src/adapters/actions/dispatch-targets.ts:966:  return dispatchDirective(repo, number, agent, {
+src/adapters/actions/dispatch-targets.ts:988:function dispatchDirective(
+src/adapters/actions/dispatch-targets.ts:1012:  return dispatchRunner({
+src/adapters/actions/dispatch-targets.ts:1036:  const started = dispatchWorkflowRetrying(`CI for ${branch}`, workflow, dispatch.args);
+src/adapters/post-merge.ts:119:      const outcome = dispatchPostMergeAgent(repo, handoff.parentIssue, agent, word.notify);
+src/adapters/post-merge.ts:286:      const aggregation = await dispatchOrchestratorIfSubIssueReady(repo, parentIssue, { continuesChain: true });
+src/adapters/aggregation.ts:297:export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): DispatchGateResult {
+src/adapters/aggregation.ts:538:  const outcome = dispatchRunner({
+src/adapters/aggregation.ts:936:        dispatchFailedNotice({
+src/adapters/aggregation.ts:983:export async function dispatchOrchestratorIfSubIssueReady(
+src/adapters/aggregation.ts:1016:  return dispatchOrchestratorIfReady({ repo, parent: found.parent, closedNum: subIssueNum, retry: true, continuesChain: options.continuesChain });
+src/adapters/github/merge-execution.ts:245:  if (token === undefined) dispatchCd(refs.baseRefName);
+src/adapters/github/gh.ts:709: * `dispatchWorkflow(ctx, "something.yml")` does not compile. That is the interface;
+src/adapters/github/gh.ts:713:export function dispatchWorkflow(
+src/adapters/github/gh.ts:719:  return dispatchWorkflowAttempt(context, workflow, args, log).ok;
+src/adapters/github/gh.ts:744: * would have made `if (!dispatchWorkflow(…))` — the shape all six of its callers write
+src/adapters/github/gh.ts:747:export function dispatchWorkflowAttempt(
+src/adapters/github/gh.ts:801:export function dispatchWorkflowRetrying(
+src/adapters/github/gh.ts:813:    const call = dispatchWorkflowAttempt(context, workflow, args, options.log);
