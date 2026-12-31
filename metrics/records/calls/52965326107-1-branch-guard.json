@@ -1,0 +1,1 @@
+{"runId":"52965326107","attempt":"1","workflow":"Atomaton Sub-Issue Closed","job":"branch-guard","at":"2026-12-31T12:33:28.157Z","counts":{"api repos/:repo/issues/:n":5,"api graphql":9,"api repos/:repo/issues/:n/comments":5,"api repos/:repo/collaborators/yuma-seno/permission":1,"api repos/:repo/git/matching-refs/heads/atomaton/issue-2517":1}}
