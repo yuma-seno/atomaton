@@ -153082,6 +153082,53 @@
       ]
     },
     {
+      "path": "sessions/issue-2514/reviewer.json",
+      "agent": "reviewer",
+      "messages": 74,
+      "calls": 34,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "get_pr_diff": 1,
+        "load_skill": 4,
+        "read": 21,
+        "grep": 6,
+        "check_merge_readiness": 1,
+        "merge_pr": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-31T09:43:44Z",
+          "ended": "2026-12-31T09:44:55Z",
+          "seconds": 71,
+          "ended_because": "completed",
+          "messages": 74,
+          "compactions": 0,
+          "iterations": 12,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 6,
+              "read": 21
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "merge_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2516/atomaton.json",
       "agent": "atomaton",
       "messages": 25,
