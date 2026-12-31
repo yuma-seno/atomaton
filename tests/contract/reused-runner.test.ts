@@ -14,6 +14,7 @@ interface Step {
   uses?: string;
   if?: string;
   run?: string;
+  "continue-on-error"?: boolean | string;
 }
 interface Job {
   uses?: string;
@@ -49,6 +50,7 @@ describe("a reused runner", () => {
       expect(steps[0]?.name, `${key}: first step`).toBe(STEP);
       expect(steps[0]?.run, `${key}: same script everywhere`).toBe(script);
       expect(steps[0]?.if, `${key}: unconditional`).toBeUndefined();
+      expect(steps[0]?.["continue-on-error"], `${key}: its failure stops the job`).toBeUndefined();
       // A second copy would stop the job on the file its own first copy wrote.
       expect(steps.filter((step) => step.name === STEP).length, `${key}: once`).toBe(1);
     }
