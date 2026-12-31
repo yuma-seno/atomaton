@@ -1,14 +1,571 @@
+diff --git a/docs/how-to/change-delegates.md b/docs/how-to/change-delegates.md
+index 9929139fcf..f31499eb0a 100644
+--- a/docs/how-to/change-delegates.md
++++ b/docs/how-to/change-delegates.md
+@@ -23,8 +23,10 @@ servers:
+     unprefixed: true
+     command: bun
+     args:
++      - --config=/dev/null
++      - --no-env-file
+       - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
++      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+       - --mode
+       - readonly
+     env: {}
+@@ -34,6 +36,7 @@ servers:
+ Rules to keep:
+ 
+ - **`--mode` is required on the `files` program.** `readwrite` offers `edit` and `write`; `readonly` does not. Without either it refuses to start. Taking writing away from a delegate changes what its description promises its caller.
++- **Keep both flags before `run`, and give the root no default.** Without them Bun reads `bunfig.toml` and `.env` from the working directory, which is the pull request's tree.
+ - **A sub-run's servers must be a subset of its caller's.** This is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating. A folder that holds a server its caller does not hold is refused when it is called.
+ - **Never add `github`, `atomaton` or `delegate`.** A delegate that can open an issue is a second agent; one that can dispatch starts work nobody asked for; one that can delegate recurses with no bound but the time limit.
+ - **Never put `GH_TOKEN` in `env`**: the sub-run has no server to use it, so it could only leak.
+diff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts
+index d37c62468c..685c96f7a1 100644
+--- a/src/adapters/github/gh.ts
++++ b/src/adapters/github/gh.ts
+@@ -15,6 +15,7 @@
+  * .../actions/workflows/<file>/dispatches` starts the same run without the words the
+  * test matches on — so the refusal is here, on the argv, where every shape arrives.
+  */
++import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+ import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
+ import {
+@@ -162,7 +163,7 @@ function ghCommand(): string[] {
+   // down: a Bun installed through npm is reached by `bun.cmd`, so spawning `bun` hits
+   // the same refusal for the same arguments. The absolute path of the runtime already
+   // running this cannot be a shim.
+-  return fake ? [process.execPath, fake] : ["gh"];
++  return fake ? [process.execPath, ...BUN_ISOLATION_FLAGS, fake] : ["gh"];
+ }
+ 
+ /** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
+diff --git a/src/content/delegates/delegate/tools.yaml b/src/content/delegates/delegate/tools.yaml
+index d67e3e888c..a2ebce71f8 100644
+--- a/src/content/delegates/delegate/tools.yaml
++++ b/src/content/delegates/delegate/tools.yaml
+@@ -48,8 +48,10 @@ servers:
+     unprefixed: true
+     command: bun
+     args:
++      - --config=/dev/null
++      - --no-env-file
+       - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
++      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+       # This sub-run may change the tree — its caller commits what it writes — so it is
+       # started in the mode that offers `edit` and `write`. The read-only folders name
+       # the same program with `readonly`.
+@@ -61,8 +63,10 @@ servers:
+     unprefixed: true
+     command: bun
+     args:
++      - --config=/dev/null
++      - --no-env-file
+       - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
++      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/shell.ts"
+     env: {}
+     # A backstop for the server itself dying, not a limit on the work: the sub-run's
+     # own ten-minute limit is what stops a long command, and it is enforced by the
+diff --git a/src/content/delegates/delegate_large/tools.yaml b/src/content/delegates/delegate_large/tools.yaml
+index d67e3e888c..a2ebce71f8 100644
+--- a/src/content/delegates/delegate_large/tools.yaml
++++ b/src/content/delegates/delegate_large/tools.yaml
+@@ -48,8 +48,10 @@ servers:
+     unprefixed: true
+     command: bun
+     args:
++      - --config=/dev/null
++      - --no-env-file
+       - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
++      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+       # This sub-run may change the tree — its caller commits what it writes — so it is
+       # started in the mode that offers `edit` and `write`. The read-only folders name
+       # the same program with `readonly`.
+@@ -61,8 +63,10 @@ servers:
+     unprefixed: true
+     command: bun
+     args:
++      - --config=/dev/null
++      - --no-env-file
+       - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
++      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/shell.ts"
+     env: {}
+     # A backstop for the server itself dying, not a limit on the work: the sub-run's
+     # own ten-minute limit is what stops a long command, and it is enforced by the
+diff --git a/src/content/delegates/delegate_readonly/tools.yaml b/src/content/delegates/delegate_readonly/tools.yaml
+index ca917bb564..1c53664407 100644
+--- a/src/content/delegates/delegate_readonly/tools.yaml
++++ b/src/content/delegates/delegate_readonly/tools.yaml
+@@ -26,8 +26,10 @@ servers:
+     unprefixed: true
+     command: bun
+     args:
++      - --config=/dev/null
++      - --no-env-file
+       - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
++      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+       - --mode
+       - readonly
+     env: {}
+diff --git a/src/content/delegates/delegate_readonly_large/tools.yaml b/src/content/delegates/delegate_readonly_large/tools.yaml
+index ca917bb564..1c53664407 100644
+--- a/src/content/delegates/delegate_readonly_large/tools.yaml
++++ b/src/content/delegates/delegate_readonly_large/tools.yaml
+@@ -26,8 +26,10 @@ servers:
+     unprefixed: true
+     command: bun
+     args:
++      - --config=/dev/null
++      - --no-env-file
+       - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
++      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+       - --mode
+       - readonly
+     env: {}
 diff --git a/src/domain/machinery/bun-isolation.ts b/src/domain/machinery/bun-isolation.ts
 new file mode 100644
-index 000000000..c956a87cd
+index 0000000000..a9ec251aac
 --- /dev/null
 +++ b/src/domain/machinery/bun-isolation.ts
-@@ -0,0 +1,2 @@
-+/** What every bun the machinery starts is given, right after the program name. */
-+export const BUN_ISOLATION_FLAGS: readonly string[] = [];
+@@ -0,0 +1,11 @@
++/**
++ * What every bun the machinery starts is given, right after the program name.
++ *
++ * Bun reads `bunfig.toml` (whose `preload` runs code) and `.env` from its working
++ * directory, which in a run is the pull request's tree. A child bun does not inherit
++ * these, so each start carries its own.
++ */
++export const BUN_ISOLATION_FLAGS: readonly string[] = ["--config=/dev/null", "--no-env-file"];
++
++/** The start of a shell command that runs bun. */
++export const ISOLATED_BUN = ["bun", ...BUN_ISOLATION_FLAGS].join(" ");
+diff --git a/src/entrypoints/defaults.yaml b/src/entrypoints/defaults.yaml
+index c4b07ddba4..ab9c451c2b 100644
+--- a/src/entrypoints/defaults.yaml
++++ b/src/entrypoints/defaults.yaml
+@@ -57,8 +57,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+         - --mode
+         - readwrite
+       env:
+@@ -75,8 +77,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+         # The mode is the whole of what makes this entry read-only: the same program,
+         # started so that `edit` and `write` are neither advertised nor performed. It
+         # used to be a `tool_allowlist` here, and that is the arrangement this replaces --
+@@ -106,8 +110,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/shell.ts"
+       env:
+         {}
+       # Above the shell's longest `timeout_seconds` plus its kill and drain graces, so the
+@@ -120,8 +126,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/github.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/github.ts"
+       env:
+         GH_TOKEN: "${GH_TOKEN}"
+       hooks:
+@@ -147,8 +155,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/github-public.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/github-public.ts"
+       env:
+         GH_TOKEN: "${GH_TOKEN}"
+       hooks:
+@@ -158,8 +168,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/web.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/web.ts"
+       env:
+         {}
+       hooks:
+@@ -169,8 +181,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/search.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/search.ts"
+       env:
+         GH_TOKEN: "${GH_TOKEN}"
+       request_timeout_secs: 300
+@@ -183,8 +197,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/atomaton.ts"
+       env:
+         GH_TOKEN: "${GH_TOKEN}"
+       # A launch of several children has outlasted the 60-second default, and a call
+@@ -221,8 +237,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/attachments.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/attachments.ts"
+       # `publish_draft` reads whether a stop or a freeze holds the run before it pushes.
+       env:
+         GH_TOKEN: "${GH_TOKEN}"
+@@ -246,8 +264,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/atomaton.ts"
+       env:
+         GH_TOKEN: "${GH_TOKEN}"
+       hooks:
+@@ -274,8 +294,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/delegate.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/delegate.ts"
+         # The roster key, which is this server's own name. `delegates.yaml` says which
+         # folders it offers, so which delegates exist and which model each runs on are
+         # one decision in one file, under `.github/atomaton/` where an upgrade does not
+@@ -326,8 +348,10 @@ tools:
+       unprefixed: true
+       command: bun
+       args:
++        - --config=/dev/null
++        - --no-env-file
+         - run
+-        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/delegate.ts"
++        - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/delegate.ts"
+         - --roster
+         - delegate_readonly
+         # Layout-relative, for the same reason as `delegate` above.
+diff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts
+index 0783e34861..40fc8cb22c 100644
+--- a/src/entrypoints/machinery/ask-again.ts
++++ b/src/entrypoints/machinery/ask-again.ts
+@@ -25,6 +25,7 @@
+  * Prints `exit_code=` and `ending_invalid=` to stdout. The caller's step writes both
+  * into its outputs, and the ending classification reads them there.
+  */
++import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+ import { spawnSync } from "node:child_process";
+ import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { join } from "node:path";
+@@ -63,7 +64,7 @@ function beside(firstFile: string, again: string): string {
+ 
+ /** Runs one of the sibling scripts the way the runner always has, inheriting output. */
+ function sibling(script: string, args: string[]): void {
+-  const run = spawnSync("bun", ["run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
++  const run = spawnSync("bun", [...BUN_ISOLATION_FLAGS, "run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+   if (run.status !== 0) {
+     throw new Error(`ask-again: ${script} exited ${run.status}`);
+   }
+diff --git a/src/entrypoints/machinery/check-live-tools.ts b/src/entrypoints/machinery/check-live-tools.ts
+index 60cd26cc0b..663841b172 100644
+--- a/src/entrypoints/machinery/check-live-tools.ts
++++ b/src/entrypoints/machinery/check-live-tools.ts
+@@ -65,6 +65,7 @@
+  * the run is over in one turn. No credential is involved in either phase, which is
+  * what lets both of them run here.
+  */
++import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+ import { mkdtempSync } from "node:fs";
+ import { tmpdir } from "node:os";
+@@ -337,7 +338,7 @@ export async function main(): Promise<void> {
+   const writer = machineryPath(`${SCRIPTS_DIR}/write-tools-file.ts`);
+   const runtimeTools = machineryPath(TOOLS_DIR);
+   const wrote = Bun.spawnSync([
+-    "bun", "run", writer,
++    "bun", ...BUN_ISOLATION_FLAGS, "run", writer,
+     "--config", machineryPath(CONFIG_FILE),
+     "--defaults", machineryPath(DEFAULTS_FILE),
+     "--out", toolsFile,
+diff --git a/src/entrypoints/machinery/decide-reask.ts b/src/entrypoints/machinery/decide-reask.ts
+index 8496582458..23e7f7ad0c 100644
+--- a/src/entrypoints/machinery/decide-reask.ts
++++ b/src/entrypoints/machinery/decide-reask.ts
+@@ -51,6 +51,7 @@
+  * stderr line beside them adds `injected`: whether the note was already in the session
+  * when the next step was entered, which is what makes a failed ask legible afterwards.
+  */
++import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+ import { spawnSync } from "node:child_process";
+ import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+ import { join } from "node:path";
+@@ -85,7 +86,7 @@ export const ref = defineScript<DecideReaskArgs>(import.meta.url);
+ 
+ /** Runs one of the sibling scripts the way the runner always has, inheriting output. */
+ function sibling(script: string, args: string[]): void {
+-  const run = spawnSync("bun", ["run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
++  const run = spawnSync("bun", [...BUN_ISOLATION_FLAGS, "run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+   if (run.status !== 0) {
+     throw new Error(`decide-reask: ${script} exited ${run.status}`);
+   }
+diff --git a/src/entrypoints/machinery/verify-followed-definitions.ts b/src/entrypoints/machinery/verify-followed-definitions.ts
+index eb318b9911..5574166a69 100644
+--- a/src/entrypoints/machinery/verify-followed-definitions.ts
++++ b/src/entrypoints/machinery/verify-followed-definitions.ts
+@@ -59,6 +59,7 @@
+  * `--report` is written on every path: empty means the definitions were judged and found
+  * consistent, and an ABSENT one means this script never ran.
+  */
++import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
+ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join, relative, resolve } from "node:path";
+@@ -184,7 +185,7 @@ function spawnFromRelease(entry: string, root: string, releaseDir: string): Entr
+     // to "which release am I" both come from the release's bytes; `--root` is the tree under
+     // judgement, which is the only thing that is not.
+     const proc = Bun.spawnSync({
+-      cmd: ["bun", "run", program, "--root", resolve(root), "--report", report, "--cannot-check", cannotCheck],
++      cmd: ["bun", ...BUN_ISOLATION_FLAGS, "run", program, "--root", resolve(root), "--report", report, "--cannot-check", cannotCheck],
+       cwd: resolve(releaseDir),
+       stdout: "pipe",
+       stderr: "pipe",
+diff --git a/src/entrypoints/tools/hooks/archive-before-compaction.ts b/src/entrypoints/tools/hooks/archive-before-compaction.ts
+index a11daf2db5..0873787236 100644
+--- a/src/entrypoints/tools/hooks/archive-before-compaction.ts
++++ b/src/entrypoints/tools/hooks/archive-before-compaction.ts
+@@ -1,4 +1,4 @@
+-#!/usr/bin/env bun
++#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+ /**
+  * archive-before-compaction.ts — the machinery's `before_compaction` hook: copy the
+  * session that is about to be replaced onto the `atomaton-data` branch, before atoma
+diff --git a/src/entrypoints/tools/hooks/delegate-shell-guard.ts b/src/entrypoints/tools/hooks/delegate-shell-guard.ts
+index 13483a9df5..5c9ddbe6a8 100755
+--- a/src/entrypoints/tools/hooks/delegate-shell-guard.ts
++++ b/src/entrypoints/tools/hooks/delegate-shell-guard.ts
+@@ -1,4 +1,4 @@
+-#!/usr/bin/env bun
++#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+ /**
+  * delegate-shell-guard.ts — the `shell` guard, for a delegated sub-run.
+  *
+diff --git a/src/entrypoints/tools/hooks/files-guard.ts b/src/entrypoints/tools/hooks/files-guard.ts
+index eeadb200ec..5baac4121b 100644
+--- a/src/entrypoints/tools/hooks/files-guard.ts
++++ b/src/entrypoints/tools/hooks/files-guard.ts
+@@ -1,4 +1,4 @@
+-#!/usr/bin/env bun
++#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+ /**
+  * files-guard.ts — counts a search made through the `files` server, and refuses one
+  * once too many have gone by with nothing opened.
+diff --git a/src/entrypoints/tools/hooks/note-file-opened.ts b/src/entrypoints/tools/hooks/note-file-opened.ts
+index f03cc3ca23..c4b6fee82d 100644
+--- a/src/entrypoints/tools/hooks/note-file-opened.ts
++++ b/src/entrypoints/tools/hooks/note-file-opened.ts
+@@ -1,4 +1,4 @@
+-#!/usr/bin/env bun
++#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+ /**
+  * note-file-opened.ts — clears the search streak when a file was read through a
+  * server other than `shell`.
+diff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts
+index d2599d538e..f975ac9154 100755
+--- a/src/entrypoints/tools/hooks/shell-guard.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.ts
+@@ -1,4 +1,4 @@
+-#!/usr/bin/env bun
++#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+ /**
+  * shell-guard.ts — Steer the agent to the MCP tool that does the job properly,
+  * and refuse the one read that leaks another tool server's credentials.
+diff --git a/src/entrypoints/tools/hooks/workspace-guard.ts b/src/entrypoints/tools/hooks/workspace-guard.ts
+index 543427ff7c..62c1e538a9 100644
+--- a/src/entrypoints/tools/hooks/workspace-guard.ts
++++ b/src/entrypoints/tools/hooks/workspace-guard.ts
+@@ -1,4 +1,4 @@
+-#!/usr/bin/env bun
++#!/usr/bin/env -S bun --config=/dev/null --no-env-file
+ /**
+  * workspace-guard.ts — tells the agent when its scratch workspace has grown past
+  * what will be carried into the next run, while it can still do something about it.
+diff --git a/src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts b/src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts
+index fa3dc5829e..7a171bfacd 100644
+--- a/src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts
++++ b/src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts
+@@ -7,6 +7,7 @@
+  * built out of objects (nothing is checked out), the guards holding it away from the
+  * default branch and the run's own work branch, and the two URL shapes it reports.
+  */
++import { BUN_ISOLATION_FLAGS } from "../../../../../domain/machinery/bun-isolation.ts";
+ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { isAbsolute, join, resolve, sep } from "node:path";
+@@ -418,7 +419,7 @@ const FFMPEG_TIMEOUT_MS = Number(process.env.ATOMATON_FFMPEG_TIMEOUT_MS) || 30_0
+  */
+ function ffmpegCommand(): string[] {
+   const fake = (process.env.ATOMATON_FAKE_FFMPEG ?? "").trim();
+-  return fake ? [process.execPath, fake] : [ffmpegBinary()];
++  return fake ? [process.execPath, ...BUN_ISOLATION_FLAGS, fake] : [ffmpegBinary()];
+ }
+ 
+ /**
+diff --git a/src/workflows/actions/script-arrival.ts b/src/workflows/actions/script-arrival.ts
+index 966b1abcf9..ccf58736cb 100644
+--- a/src/workflows/actions/script-arrival.ts
++++ b/src/workflows/actions/script-arrival.ts
+@@ -26,6 +26,7 @@
+  * keeps reading the default branch alone. See `atomaton-check.wac.ts` on why that
+  * boundary is the workflow's.
+  */
++import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+ import { basename } from "node:path";
+ import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
+ import { type MachineryTree, machineryRoot } from "./script-call.ts";
+@@ -113,7 +114,7 @@ export function scriptArrivalRun<TArgs>(
+     `  echo "::error::${missing}, and ${head} does not carry $DEPLOYED either, so ${policy.blocked}. Recover by deploying $DEPLOYED to the default branch ahead of this change."`,
+     "  exit 1",
+     "fi",
+-    `bun run "$SCRIPT"`,
++    `${ISOLATED_BUN} run "$SCRIPT"`,
+     "",
+   ].join("\n");
+ }
+diff --git a/src/workflows/actions/script-call.test.ts b/src/workflows/actions/script-call.test.ts
+index c5f69b3229..57db5955ae 100644
+--- a/src/workflows/actions/script-call.test.ts
++++ b/src/workflows/actions/script-call.test.ts
+@@ -16,6 +16,7 @@
+  * wrong on (#1328's merge: main's step, this branch's folding), and because its `Args`
+  * interface gives the values a type.
+  */
++import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+ import { describe, expect, test } from "bun:test";
+ import { ref as cloneDeclaredRepositoriesRef } from "../../entrypoints/machinery/clone-declared-repositories.ts";
+ import { EXPORTED_MACHINERY, scriptCommandWithArgs, scriptFile } from "./script-call.ts";
+@@ -49,6 +50,6 @@ describe("an invocation too long for one generated line", () => {
+   test("and un-folds to exactly that command", () => {
+     const unfolded = folded().replace(/ \\\n\s*/g, " ");
+     const script = scriptFile(EXPORTED_MACHINERY, cloneDeclaredRepositoriesRef);
+-    expect(unfolded).toBe(`bun run ${script} --defaults "${ARGS.defaults}" --dest "${ARGS.dest}"`);
++    expect(unfolded).toBe(`${ISOLATED_BUN} run ${script} --defaults "${ARGS.defaults}" --dest "${ARGS.dest}"`);
+   });
+ });
+diff --git a/src/workflows/actions/script-call.ts b/src/workflows/actions/script-call.ts
+index 63ab32f103..f1c5f7e64f 100644
+--- a/src/workflows/actions/script-call.ts
++++ b/src/workflows/actions/script-call.ts
+@@ -33,6 +33,7 @@
+  * fit: a value that resolved one way when the variable was set and another when it
+  * was not can only be added by changing every signature below.
+  */
++import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+ import { toArgv } from "../../entrypoints/machinery/lib/cli.ts";
+ import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
+ import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
+@@ -106,7 +107,7 @@ export function scriptFile(tree: MachineryTree, ref: { readonly runtimePath: str
+  * needs itself are the two shapes left.
+  */
+ export function scriptCommand(tree: MachineryTree, ref: ScriptRef<void>): string {
+-  return `bun run ${scriptFile(tree, ref)}`;
++  return `${ISOLATED_BUN} run ${scriptFile(tree, ref)}`;
+ }
+ 
+ /**
+diff --git a/src/workflows/actions/secret-slots.ts b/src/workflows/actions/secret-slots.ts
+index 62703b4653..0babc7e46f 100644
+--- a/src/workflows/actions/secret-slots.ts
++++ b/src/workflows/actions/secret-slots.ts
+@@ -21,6 +21,7 @@
+  * `matrix.secrets` instead — `matrixSecretEnv()` in `declared-job.ts`. Both end in
+  * the same `renameSecretSlots()`, which is the half that must not diverge.
+  */
++import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
+ import {
+   RUN_CREDENTIALS,
+   SECRET_NAMES_VAR,
+@@ -116,7 +117,7 @@ if [ ! -f "$SCRIPT" ]; then
+   echo "names=[]" >> "$GITHUB_OUTPUT"
+   exit 0
+ fi
+-bun run "$SCRIPT" --config "$TRUSTED_CONFIG"
++${ISOLATED_BUN} run "$SCRIPT" --config "$TRUSTED_CONFIG"
+ `,
+     },
+     ["names"] as const,
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index 0331d31707..1df5f1a485 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -1,4 +1,5 @@
+ import { runsOn } from "./actions/runs-on.ts";
++import { ISOLATED_BUN } from "../domain/machinery/bun-isolation.ts";
+ import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
+ import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
+ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
+@@ -493,7 +494,7 @@ if [ -n "$BUN_PKGS" ]; then
+   if [ ! -f "\${RUNNER_TEMP}/package.json" ]; then
+     echo '{"name":"atomaton-mcp-libraries","private":true}' > "\${RUNNER_TEMP}/package.json"
+   fi
+-  (cd "\${RUNNER_TEMP}" && bun add --no-save $BUN_PKGS)
++  (cd "\${RUNNER_TEMP}" && ${ISOLATED_BUN} add --no-save $BUN_PKGS)
+   echo "MCP libraries installed at \${RUNNER_TEMP}/node_modules, beside the machinery"
+ fi
+ 
 diff --git a/tests/contract/bun-isolation.test.ts b/tests/contract/bun-isolation.test.ts
 new file mode 100644
-index 000000000..acf981806
+index 0000000000..acf981806f
 --- /dev/null
 +++ b/tests/contract/bun-isolation.test.ts
 @@ -0,0 +1,257 @@
@@ -269,3 +826,117 @@ index 000000000..acf981806
 +    }
 +  });
 +});
+diff --git a/tests/contract/delegate-live-tools.test.ts b/tests/contract/delegate-live-tools.test.ts
+index fe00b8a577..20a622c4ab 100644
+--- a/tests/contract/delegate-live-tools.test.ts
++++ b/tests/contract/delegate-live-tools.test.ts
+@@ -37,7 +37,7 @@ import { EXACT_DELEGATE_TOOL_SETS } from "../../src/domain/machinery/delegates.t
+ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+ 
+ const DELEGATES_DIR = join(process.cwd(), "src/content/delegates");
+-const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
++const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT}/";
+ 
+ /** The source file a server entry starts, from the same resolution the static tests use. */
+ function sourceScriptOf(args: unknown): string | undefined {
+diff --git a/tests/contract/delegate-yaml.test.ts b/tests/contract/delegate-yaml.test.ts
+index a37cc57cc3..cdc71e712a 100644
+--- a/tests/contract/delegate-yaml.test.ts
++++ b/tests/contract/delegate-yaml.test.ts
+@@ -68,7 +68,7 @@ const CORE_HOOK_KEYS = new Set(["before_tool", "after_tool", "tool_allowlist", "
+ const DELEGATE_HOOK_KEYS = new Set(["before_tool", "tool_allowlist", "tool_denylist"]);
+ 
+ /** How a server entry's `args` name the deployed program, wherever the machinery is rooted. */
+-const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
++const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT}/";
+ 
+ interface DelegateServer {
+   command?: unknown;
+diff --git a/tests/contract/exact-tool-sets.test.ts b/tests/contract/exact-tool-sets.test.ts
+index b1612dd833..df73ca4e09 100644
+--- a/tests/contract/exact-tool-sets.test.ts
++++ b/tests/contract/exact-tool-sets.test.ts
+@@ -212,12 +212,13 @@ describe("the delegate entries' paths", () => {
+     });
+ 
+     test(`${name}'s script path carries the root, because nothing else resolves it`, () => {
+-      const script = (servers[name]?.args ?? [])[1] ?? "";
++      const args = servers[name]?.args ?? [];
++      const script = args[args.indexOf("run") + 1] ?? "";
+       expect(
+         script,
+         `${name}'s script path is handed to the shell, which does not read ATOMATON_MACHINERY_ROOT; ` +
+           `it must carry the root itself.`,
+-      ).toContain("${ATOMATON_MACHINERY_ROOT:-.}");
++      ).toContain("${ATOMATON_MACHINERY_ROOT}");
+     });
+   }
+ });
+diff --git a/tests/contract/hardened-servers.test.ts b/tests/contract/hardened-servers.test.ts
+index ad05040c5b..63b7e8d4fd 100644
+--- a/tests/contract/hardened-servers.test.ts
++++ b/tests/contract/hardened-servers.test.ts
+@@ -63,7 +63,7 @@ function hardensAtStartup(script: string): boolean {
+ }
+ 
+ /** What a server entry's `args` names, wherever the machinery tree is rooted. */
+-const PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
++const PREFIX = "${ATOMATON_MACHINERY_ROOT}/";
+ 
+ /**
+  * The source file a server entry starts, or `undefined` when the entry runs something
+diff --git a/tests/contract/new-release-notice.test.ts b/tests/contract/new-release-notice.test.ts
+index 49857a258e..af6f0cfb56 100644
+--- a/tests/contract/new-release-notice.test.ts
++++ b/tests/contract/new-release-notice.test.ts
+@@ -95,7 +95,7 @@ describe("the new-release notice", () => {
+   test("it writes nothing but an issue", () => {
+     const writes = steps
+       .map((step) => step.run ?? "")
+-      .flatMap((body) => [...body.matchAll(/bun run "[^"]*\/([a-z_-]+\.ts)"/g)].map((m) => m[1] ?? ""));
++      .flatMap((body) => [...body.matchAll(/--no-env-file run "[^"]*\/([a-z_-]+\.ts)"/g)].map((m) => m[1] ?? ""));
+     expect(writes, "the step that writes the notice").toContain("notify-new-release.ts");
+     // The closing `gh`-call record step is on every job and writes no issue.
+     expect(
+diff --git a/tests/contract/runner-layout.test.ts b/tests/contract/runner-layout.test.ts
+index 57e2b2bb67..957b69568d 100644
+--- a/tests/contract/runner-layout.test.ts
++++ b/tests/contract/runner-layout.test.ts
+@@ -59,7 +59,7 @@ const LAYOUT: readonly [name: string, file: string, needle: string, breaks: stri
+   [
+     "libraries_beside_the_machinery",
+     RUNNER_WAC,
+-    'RUNNER_TEMP}" && bun add',
++    'RUNNER_TEMP}" && ${ISOLATED_BUN} add',
+     "node_modules would land in the work tree, out of reach of the module-resolution walk a server starts with",
+   ],
+ ];
+diff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts
+index b02dbdc2bb..ce07bafa03 100644
+--- a/tests/contract/tools-yaml.test.ts
++++ b/tests/contract/tools-yaml.test.ts
+@@ -1,4 +1,5 @@
+ import { describe, expect, test } from "bun:test";
++import { BUN_ISOLATION_FLAGS } from "../../src/domain/machinery/bun-isolation.ts";
+ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+@@ -145,8 +146,7 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
+       const wrapper = args[0] ?? "";
+       expect(wrapper, "the wrapper that drops to the untrusted user").toContain("run_as_untrusted.sh");
+       expect(wrapper.endsWith("/run_as_untrusted.sh"), "and it is named in full").toBe(true);
+-      expect(args[1], "which then starts the server itself").toBe("bun");
+-      expect(args[2]).toBe("run");
++      expect(args.slice(1, 5), "which then starts the server itself").toEqual(["bun", ...BUN_ISOLATION_FLAGS, "run"]);
+       expect(args.at(-1)).toContain("mcp/shell.ts");
+       // Named individually rather than as "no flags": each one is a mechanism that
+       // would put the shell in another container or raise its privilege.
+@@ -372,7 +372,7 @@ function declaredToolsOf(server: string, entry: unknown): string[] {
+   // Otherwise the server is a script that defines its own tools. Read the names out
+   // of it; a server whose script cannot be found contributes nothing, and the
+   // `check-live-tools` phase is where that is caught.
+-  const script = (args[1] ?? "").split("/").pop() ?? "";
++  const script = (args[args.indexOf("run") + 1] ?? "").split("/").pop() ?? "";
+   const path = join("src/entrypoints/tools/mcp", script);
+   if (!script.endsWith(".ts") || !existsSync(path)) return [];
+   const text = readFileSync(path, "utf8");
