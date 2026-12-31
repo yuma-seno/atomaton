@@ -23178,7 +23178,10 @@
       "parentReadAt": "2026-12-31T20:57:33.580Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T20:58:07Z"
+      },
       "number": 2480,
       "title": "段 3-4: 古い判定を消す（handbackStands・ENDED_TAG の外向けの読み手・保留の畳み込み）",
       "labels": [
