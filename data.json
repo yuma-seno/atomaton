@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:08:46.108Z",
+  "generatedAt": "2026-12-31T08:10:42.095Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
   "runNumber": "506",
   "truncated": [],
@@ -787,13 +787,14 @@
         }
       ],
       "lastHumanComment": null,
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T08:08:17Z",
+      "updatedAt": "2026-12-31T08:10:13Z",
       "prs": []
     },
     {
@@ -1402,11 +1403,13 @@
           "title": "読み取り関数での書き込みと、シェルからのコメント投稿を契約テストで止める (#2217)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2497",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-31T08:06:33Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T08:10:09Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
