@@ -65,6 +65,7 @@
  * the run is over in one turn. No credential is involved in either phase, which is
  * what lets both of them run here.
  */
+import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -337,7 +338,7 @@ export async function main(): Promise<void> {
   const writer = machineryPath(`${SCRIPTS_DIR}/write-tools-file.ts`);
   const runtimeTools = machineryPath(TOOLS_DIR);
   const wrote = Bun.spawnSync([
-    "bun", "run", writer,
+    "bun", ...BUN_ISOLATION_FLAGS, "run", writer,
     "--config", machineryPath(CONFIG_FILE),
     "--defaults", machineryPath(DEFAULTS_FILE),
     "--out", toolsFile,

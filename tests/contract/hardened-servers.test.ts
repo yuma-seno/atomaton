@@ -63,7 +63,7 @@ function hardensAtStartup(script: string): boolean {
 }
 
 /** What a server entry's `args` names, wherever the machinery tree is rooted. */
-const PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
+const PREFIX = "${ATOMATON_MACHINERY_ROOT}/";
 
 /**
  * The source file a server entry starts, or `undefined` when the entry runs something

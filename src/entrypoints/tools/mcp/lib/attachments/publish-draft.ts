@@ -7,6 +7,7 @@
  * built out of objects (nothing is checked out), the guards holding it away from the
  * default branch and the run's own work branch, and the two URL shapes it reports.
  */
+import { BUN_ISOLATION_FLAGS } from "../../../../../domain/machinery/bun-isolation.ts";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
@@ -418,7 +419,7 @@ const FFMPEG_TIMEOUT_MS = Number(process.env.ATOMATON_FFMPEG_TIMEOUT_MS) || 30_0
  */
 function ffmpegCommand(): string[] {
   const fake = (process.env.ATOMATON_FAKE_FFMPEG ?? "").trim();
-  return fake ? [process.execPath, fake] : [ffmpegBinary()];
+  return fake ? [process.execPath, ...BUN_ISOLATION_FLAGS, fake] : [ffmpegBinary()];
 }
 
 /**

@@ -59,6 +59,7 @@
  * `--report` is written on every path: empty means the definitions were judged and found
  * consistent, and an ABSENT one means this script never ran.
  */
+import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -184,7 +185,7 @@ function spawnFromRelease(entry: string, root: string, releaseDir: string): Entr
     // to "which release am I" both come from the release's bytes; `--root` is the tree under
     // judgement, which is the only thing that is not.
     const proc = Bun.spawnSync({
-      cmd: ["bun", "run", program, "--root", resolve(root), "--report", report, "--cannot-check", cannotCheck],
+      cmd: ["bun", ...BUN_ISOLATION_FLAGS, "run", program, "--root", resolve(root), "--report", report, "--cannot-check", cannotCheck],
       cwd: resolve(releaseDir),
       stdout: "pipe",
       stderr: "pipe",

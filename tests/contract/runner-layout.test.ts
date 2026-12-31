@@ -59,7 +59,7 @@ const LAYOUT: readonly [name: string, file: string, needle: string, breaks: stri
   [
     "libraries_beside_the_machinery",
     RUNNER_WAC,
-    'RUNNER_TEMP}" && bun add',
+    'RUNNER_TEMP}" && ${ISOLATED_BUN} add',
     "node_modules would land in the work tree, out of reach of the module-resolution walk a server starts with",
   ],
 ];

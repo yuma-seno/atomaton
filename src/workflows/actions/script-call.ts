@@ -33,6 +33,7 @@
  * fit: a value that resolved one way when the variable was set and another when it
  * was not can only be added by changing every signature below.
  */
+import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
 import { toArgv } from "../../entrypoints/machinery/lib/cli.ts";
 import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
 import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
@@ -106,7 +107,7 @@ export function scriptFile(tree: MachineryTree, ref: { readonly runtimePath: str
  * needs itself are the two shapes left.
  */
 export function scriptCommand(tree: MachineryTree, ref: ScriptRef<void>): string {
-  return `bun run ${scriptFile(tree, ref)}`;
+  return `${ISOLATED_BUN} run ${scriptFile(tree, ref)}`;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { runsOn } from "./actions/runs-on.ts";
+import { ISOLATED_BUN } from "../domain/machinery/bun-isolation.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
@@ -495,7 +496,7 @@ if [ -n "$BUN_PKGS" ]; then
   if [ ! -f "\${RUNNER_TEMP}/package.json" ]; then
     echo '{"name":"atomaton-mcp-libraries","private":true}' > "\${RUNNER_TEMP}/package.json"
   fi
-  (cd "\${RUNNER_TEMP}" && bun add --no-save $BUN_PKGS)
+  (cd "\${RUNNER_TEMP}" && ${ISOLATED_BUN} add --no-save $BUN_PKGS)
   echo "MCP libraries installed at \${RUNNER_TEMP}/node_modules, beside the machinery"
 fi
 

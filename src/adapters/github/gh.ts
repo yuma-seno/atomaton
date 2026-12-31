@@ -15,6 +15,7 @@
  * .../actions/workflows/<file>/dispatches` starts the same run without the words the
  * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
+import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
 import {
@@ -162,7 +163,7 @@ function ghCommand(): string[] {
   // down: a Bun installed through npm is reached by `bun.cmd`, so spawning `bun` hits
   // the same refusal for the same arguments. The absolute path of the runtime already
   // running this cannot be a shim.
-  return fake ? [process.execPath, fake] : ["gh"];
+  return fake ? [process.execPath, ...BUN_ISOLATION_FLAGS, fake] : ["gh"];
 }
 
 /** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
