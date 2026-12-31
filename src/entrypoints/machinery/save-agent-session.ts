@@ -35,7 +35,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnWithId } from "../../adapters/github/ops/comment.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
-import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+import { SESSION_UNSAVED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -73,7 +73,7 @@ export function unsavedSessionNotice(summary: { target: string; why: string; run
     "The store still holds whatever an earlier save left there — nothing, if this is the node's first run — so the " +
       "next run here continues without this run's tool calls and history. This run's own report is on the thread either way.",
   );
-  return lines.join("\n");
+  return withLLMContext("include", lines.join("\n"));
 }
 
 /**

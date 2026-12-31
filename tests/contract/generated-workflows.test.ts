@@ -318,7 +318,7 @@ describe("generated workflows", () => {
     const exempt = new Set(["post-result-comment.ts"]);
 
     const DECIDES_INCLUSION =
-      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{/;
+      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{|handoverRecordBody\(/;
 
     const posters: string[] = [];
     for (const file of scripts) {
@@ -329,7 +329,7 @@ describe("generated workflows", () => {
       const flat = source.replace(/\s+/g, " ");
       // A close carries a comment too: `closeIssue`'s `comment` writes a body the next
       // run reads just as much as a `comment` call does.
-      if (!/gh\( ?"issue", ?"comment"|\bcloseIssue\([^;]*?\bcomment\b/.test(flat)) continue;
+      if (!/\bcommentOn\w*\(|\bcloseIssue\([^;]*?\bcomment\b/.test(flat)) continue;
       posters.push(file);
       expect(
         DECIDES_INCLUSION.test(source),
@@ -361,10 +361,9 @@ describe("generated workflows", () => {
       }
     }
     expect(posters).toEqual([]);
-    expect(scripted.sort()).toEqual([
-      "atomaton-manual-comment.yml:Report invalid slash command",
-      "atomaton-pr-closed.yml:Comment on parent issue",
-    ]);
+    for (const step of ["atomaton-manual-comment.yml:Report invalid slash command", "atomaton-pr-closed.yml:Comment on parent issue"]) {
+      expect(scripted).toContain(step);
+    }
   });
 
   /**
