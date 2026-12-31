@@ -23490,7 +23490,10 @@
       "parentReadAt": "2026-12-31T10:36:51.204Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T10:58:56Z"
+      },
       "number": 2516,
       "title": "delegate_large と delegate_readonly_large の models.yaml（claude-code）を sonnet に揃える",
       "labels": [
