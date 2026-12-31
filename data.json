@@ -1,16 +1,50 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T21:45:02.065Z",
+  "generatedAt": "2026-12-31T21:51:02.351Z",
   "fullReadAt": "2026-12-31T21:10:08.017Z",
+  "runNumber": "5038",
   "truncated": [],
   "issues": [
+    {
+      "number": 2526,
+      "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2526",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T15:01:34Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T15:15:11Z",
+      "prs": []
+    },
     {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
       "state": "running",
-      "subtreeState": "needs",
+      "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -36,7 +70,7 @@
           "title": "セキュリティの説明を、PR のコードを分ける守りに合わせる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2504",
           "state": "running",
-          "subtreeState": "needs",
+          "subtreeState": "running",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -62,18 +96,23 @@
               "title": "docs: セキュリティの説明を PR のコードを分ける守りに合わせる (#2504)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2540",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T21:36:36Z",
+              "updatedAt": "2026-12-31T21:50:31Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "lastHumanComment": {
                 "login": "yuma-seno",
                 "at": "2026-12-31T21:43:44Z"
@@ -334,39 +373,6 @@
         "total": 6
       },
       "updatedAt": "2026-12-31T20:11:55Z",
-      "prs": []
-    },
-    {
-      "number": 2526,
-      "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2526",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T15:01:34Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T15:15:11Z",
       "prs": []
     },
     {
