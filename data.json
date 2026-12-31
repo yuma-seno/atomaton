@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T01:43:51.157Z",
+  "generatedAt": "2026-12-31T01:45:55.581Z",
   "fullReadAt": "2026-12-31T01:12:34.522Z",
-  "runNumber": "4884",
+  "runNumber": "4887",
   "truncated": [],
   "issues": [
     {
@@ -1143,7 +1143,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-31T01:43:09Z",
               "author": {
@@ -1435,7 +1435,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-31T01:40:48Z",
+                  "updatedAt": "2026-12-31T01:45:23Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -22138,51 +22138,6 @@
           "agent": "reviewer",
           "issues": [
             1529
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1544,
-      "title": "get_job_log refuses any log containing terminal escape sequences",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1544",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T01:45:10Z",
-      "prs": [
-        {
-          "number": 1545,
-          "title": "get_job_log: read logs that contain terminal escape sequences",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1545",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T01:42:39Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1544
           ]
         }
       ]
