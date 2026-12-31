@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T05:40:13.101Z",
+  "generatedAt": "2026-12-31T06:00:09.876Z",
   "fullReadAt": "2026-12-31T05:12:52.952Z",
-  "runNumber": "4900",
+  "runNumber": "4903",
   "truncated": [],
   "issues": [
     {
@@ -1472,11 +1472,13 @@
                   "title": "起動の応答が失われたときに、claim の経路のマーカーを残す (#2478)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2490",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
-                  "checks": "NONE",
-                  "labels": [],
-                  "updatedAt": "2026-12-31T05:39:34Z",
+                  "checks": "SUCCESS",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-31T05:59:43Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -21927,59 +21929,6 @@
       ]
     },
     {
-      "number": 1551,
-      "title": "子 Issue から親への引き継ぎが「子が閉じている」で断られる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1551",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-17T05:45:02Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T05:45:21Z",
-      "prs": [
-        {
-          "number": 1557,
-          "title": "Start a sub-issue's hand-off on its parent (#1551)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1557",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T05:43:06Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1551
-          ]
-        }
-      ]
-    },
-    {
       "number": 1233,
       "title": "自動 dispatch のループ上限（5 回の受け渡しで止める）を外す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1233",
@@ -28824,12 +28773,12 @@
       "number": 2489,
       "title": "release: v0.45.54",
       "url": "https://github.com/yuma-seno/atomaton/pull/2489",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-31T05:34:52Z",
+      "updatedAt": "2026-12-31T05:52:19Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
