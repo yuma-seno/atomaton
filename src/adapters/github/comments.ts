@@ -18,11 +18,11 @@
  *
  * ## What it does not cover
  *
- * A caller that posts with no `--repo`, resolving the repository from the environment
- * instead, stays hand-written in its own file: one site in `request-stop.ts` deliberately
- * posts without naming one, and says so where it stands. An optional `repo` here would put
- * an argument every other caller must supply behind one every caller would have to check.
- * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be the other two: they
+ * A caller that may have no repository to name, leaving `gh` to resolve it from the
+ * environment, stays hand-written in its own file (`removed-comment.ts`, `dispatch.ts`). An
+ * optional `repo` here would put an argument every other caller must supply behind one every
+ * caller would have to check.
+ * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be two more: they
  * read the repository from `GITHUB_REPOSITORY` and pass it, because a writer that reads its
  * own write back needs a path to read (`machinery/lib/posted-comment.ts`).
  *

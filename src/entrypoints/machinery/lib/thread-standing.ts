@@ -111,6 +111,11 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
   return standingFrom(source, () => threadOrUnreadable(source.repo, source.number), () => nodeIsClosed(source.repo, String(source.number)));
 }
 
+/** `threadStandingOn`, as a view a write may be decided from. */
+export function restandThreadStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
+  return { repo: source.repo, number: String(source.number), standing: threadStandingOn(source), fresh: true };
+}
+
 /**
  * The same facts, with the thread and whether the node is closed both from the one query
  * `standNode`'s snapshot is read by, which is one call less. A node that could not be read
@@ -119,11 +124,6 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
  * What is judged from them is the record, not whose turn it is: a pull request in the merge
  * queue is the machinery's turn, and a run stopped on it still has its own claim to close.
  */
-/** `threadStandingOn`, as a view a write may be decided from. */
-export function restandThreadStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
-  return { repo: source.repo, number: String(source.number), standing: threadStandingOn(source), fresh: true };
-}
-
 export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
   return recordFrom(source, readNodeSnapshot(source.repo, Number(source.number)));
 }
