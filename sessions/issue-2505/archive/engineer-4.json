@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2505: 準備を 2 段に分け、PR の木の setup_commands を sudo なしで動かす\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2262\n\n## 背景\n#2262 の設計の 3 です（持ち主が了承済み: `setup_commands` から sudo をなくし、`environment.system_commands` を足す）。設計の全文は #2262 のコメント 6。#2501（git の分割、マージ済み）の上に作ります。\n\n## やること\n- agent の run: `system_commands` と extras は sudo ユーザーで既定の枝の木、`setup_commands` は `atomaton-untrusted` で PR の木。`$GITHUB_ENV` には書けない。順序は、システム準備 → ユーザー分離 → PR の木の準備 → 鍵の受け渡し。#2501 で `atomaton-untrusted` への作業ツリーの権限付与が準備ステップ側に移ったので、今の順序を読んでから組む。\n- 検査とデプロイも 2 段にする（ユーザーは今のまま。デプロイはマージ後の ref の木のまま）。\n- 更新の PR で、移すべき行を知らせる（`machinery/update-atomaton.ts` の `updateBody`）。\n- スキーマと検証（`declared-config.ts`、`environment-extras.ts`、`config.ts` など）、`src/content/config.yaml`、`docs/reference/config.md`、`install-dependencies.md`、`environment` と `pipeline-setup` のスキルを合わせる。\n- `src/workflows/atomaton-runner.wac.ts:639` 付近のコメントは、作業ツリーまでの権限を Run agent ステップが付けると書いたままなので直す。\n- `src/**` と docs を直す。`.github/workflows/` は生成物、`package.json` の version は触らない。\n\n## 受け入れ条件\n- PR の `postinstall` が `atomaton-untrusted` で動き、`sudo -n true` が失敗し、`$GITHUB_ENV` に書けない。runner 上で確かめられない部分は、何を代わりに確かめたかを PR に書く。\n- 更新の PR に、sudo を使う行の移し先が出る。\n\n## 閉じる条件\nこの Issue の PR が親のブランチ（`atomaton/issue-2262`）にマージされていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2505",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T07:54:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "3632bca340ad6d3095f66175d5450fc64e42b84572c63ae34f9fc07db1ff1b52",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
