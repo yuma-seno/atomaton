@@ -34,6 +34,9 @@ import { ref as postNoticeRef } from "../entrypoints/machinery/post-notice-comme
 // Three things happen for a merged pull request, and the order between them is the
 // point:
 //
+//   0. Delete the branch it left behind (`adapters/github/merged-branch.ts`), in the
+//      same step as 1 and ahead of it, so it is gone before anybody can try to close
+//      the issue.
 //   1. Re-invoke the agent that opened it, to JUDGE whether what merged satisfies
 //      the issue it delivers. `dispatchPostMergeAgent` posts the trigger comment and
 //      starts the run. This is the same decision `merge_pr` takes for an

@@ -7,6 +7,7 @@ import { describeGateResult, dispatchOrchestratorIfReady, needsAttention } from 
 import { dispatchMergeQueue, dispatchPrValidation } from "../../../adapters/actions/dispatch-targets.ts";
 import { listComments } from "../../../adapters/github/comment-list.ts";
 import { ghRead } from "../../../adapters/github/gh.ts";
+import { deleteBranchOfMergedPullRequest } from "../../../adapters/github/merged-branch.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { requestEntryOf } from "../../../adapters/github/request-thread.ts";
 import { readStartChain } from "../../../adapters/github/start-chain.ts";
@@ -76,8 +77,11 @@ export async function judgeAfterThaw(repo: string, root: number, nodes: readonly
         continue;
       }
       const closing = closingOf(repo, node.number);
+      if (closing === undefined || !(Date.parse(closing.at) > Date.parse(frozenAt))) continue;
+      // Ahead of the judgement, which may have nothing left to do: the branch is still there.
+      if (node.kind === "pr" && closing.merged) deleteBranchOfMergedPullRequest(repo, node.number);
       const parent = node.parent ?? readStartChain(repo, node.number)[1]?.number;
-      if (closing === undefined || !parent || !(Date.parse(closing.at) > Date.parse(frozenAt))) continue;
+      if (!parent) continue;
       await judgeClosing(repo, node, parent, closing);
     } catch (error) {
       console.error(`::warning::#${node.number}: ${(error as Error).message}`);

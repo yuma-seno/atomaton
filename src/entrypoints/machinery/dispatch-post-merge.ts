@@ -22,6 +22,12 @@
  * `dispatchPostMergeAgent` — so the two routes agree by construction rather than by
  * two readers happening to match.
  *
+ * ## The branch
+ *
+ * A person's merge deletes nothing, so the pull request's branch is deleted here, first:
+ * whatever the handoff below turns out to be, and before anybody it starts can try to
+ * close the issue.
+ *
  * ## What it writes
  *
  * `reinvoked=true` when there was an origin agent to ask, so the aggregate job stands
@@ -42,6 +48,7 @@
 
 import { dispatchPostMergeAgent } from "../../adapters/actions/dispatch-targets.ts";
 import { holdOn } from "../../adapters/github/hold-gate.ts";
+import { deleteBranchOfMergedPullRequest } from "../../adapters/github/merged-branch.ts";
 import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { mergedNodeOn } from "../../adapters/github/merged-node.ts";
@@ -59,6 +66,8 @@ function main(): void {
   const repo = `${process.env.OWNER ?? ""}/${process.env.REPO ?? ""}`;
 
   const say = (message: string): void => console.error(message);
+
+  deleteBranchOfMergedPullRequest(repo, Number(prNumber));
 
   // The node that was merged, read now: its thread, then the statement it was opened
   // with. Both tags are read out of the prose as they always were -- a body quoting one

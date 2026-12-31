@@ -1653,7 +1653,15 @@ describe("mcp/github.ts", () => {
           params: { name: "commit_and_push", arguments: { message: "fix the findings" } },
         },
         // What the runner sets on a `pr` run: the branch env is the literal HEAD.
-        { BRANCH: "HEAD", TYPE: "pr", NUMBER: "802" },
+        {
+          BRANCH: "HEAD",
+          TYPE: "pr",
+          NUMBER: "802",
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: join(root, "gh.log"),
+          // Number 802 is a pull request, so the run has no issue to cut a branch for.
+          FAKE_GH_RESPONSES: JSON.stringify([{ match: ["api", "repos/owner/repo/issues/802"], stdout: JSON.stringify({ pull_request: {} }) }]),
+        },
         work,
       );
 
