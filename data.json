@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T01:24:15.364Z",
+  "generatedAt": "2026-12-31T01:28:47.587Z",
   "fullReadAt": "2026-12-31T01:12:34.522Z",
   "runNumber": "4885",
   "truncated": [],
@@ -1415,13 +1415,14 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-31T01:23:38Z",
+                  "updatedAt": "2026-12-31T01:28:15Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
+                  "agent": "reviewer",
                   "issues": [
                     2478
                   ]
@@ -22165,34 +22166,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 1527,
-      "title": "atoma のピンを v0.11.1 に上げる（reviewer の merge_pr が auto mode に拒否される）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1527",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-17T01:27:07Z",
-      "prs": []
     },
     {
       "number": 1233,
