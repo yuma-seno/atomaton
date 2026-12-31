@@ -1,0 +1,116 @@
+ * Throws when the thread cannot be read, like every other reader here: a caller deciding
+ * whether a child is a parent's to manage must not read a failed read as "no".
+ */
+export function wasLaunchedByAgentOn(repo: string, number: string | number): boolean {
+  return readComments(repo, number).comments.some(
+    (comment) =>
+      readers.isDispatchMarker(comment.body) && DISPATCHED_BY_TAG.readProse(comment.body) !== undefined,
+  );
+}
+
+/**
+ * Whether a request for an agent is outstanding on a node, read from its comments.
+ *
+ * The node's BODY is deliberately not read, unlike `latestRequestOn`. A pull
+ * request body naming a reviewer is the request the validation dispatch exists to
+./actions/dispatch.test.ts:1666: * `atomaton:dispatch` on the node for `wasLaunchedOn`, `mostRecentAgentOn` or the
+./github/sibling-check.ts:48:  wasLaunchedOn,
+./github/sibling-check.ts:217:    if (!wasLaunchedOn(opts.repo, child.number)) held.unlaunched.push(child.number);
+./github/thread.ts:663:export function wasLaunchedOn(repo: string, number: string | number): boolean {
+./github/thread.ts:670: * The narrower half of `wasLaunchedOn`: a dispatch marker says a run was started here,
+../entrypoints/tools/mcp/lib/github/issues.ts:21:import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
+../entrypoints/tools/mcp/lib/github/issues.ts:280: * Launched is read from the thread (`wasLaunchedOn`), not from the `atomaton/launched`
+../entrypoints/tools/mcp/lib/github/issues.ts:310:    launched = wasLaunchedOn(REPO, issue);
+663:export function wasLaunchedOn(repo: string, number: string | number): boolean {
+664-  return wasLaunched(readComments(repo, number).comments, readers);
+665-}
+666-
+667-/**
+668- * Whether an AGENT started the run on a node, read from its thread (#1283).
+669- *
+670: * The narrower half of `wasLaunchedOn`: a dispatch marker says a run was started here,
+671- * and `atomaton:dispatched-by` says another agent started it. A bare marker is a person's
+672- * `/agent` command, a patrol's re-dispatch, or any other machinery route — none of which
+673- * belongs to a parent, even when the node happens to be its child.
+674- *
+675- * This is the fact that decides management: `countOpenSiblings` counts only a child a
+676- * parent started, the park waits on the same children, and the aggregation gate stands
+677- * down for a completion nothing launched. palm #142 is the case — a parent concluded, a
+678- * person then started #144 by hand, and #144's close re-invoked the finished parent.
+/**
+ * The open issue whose title is this one, `0` for none, or `null` when the search
+ * could not be read.
+ *
+ * The quoted phrase is the search engine's syntax for "these words, in this order";
+ * a quote inside the title is dropped rather than escaped, because a title carrying
+ * one is rare and a malformed query is a search that answers nothing.
+ */
+export function findOpenIssueWithTitle(repo: string, title: string): number | null {
+  const phrase = title.replace(/"/g, " ").replace(/\s+/g, " ").trim();
+  if (phrase === "") return 0;
+  // A page of candidates, not a listing: the comparison below is exact, so this bound
+  // only decides how deep into the search's ranking an exact match may sit. A title
+  // common enough to fill it is a title with company already.
+  const result = ghRead(
+    "issue", "list", "--repo", repo, "--state", "open",
+    "--search", `"${phrase}" in:title`,
+    "--json", "number,title",
+    "--limit", "50",
+  );
+  if (result.code !== 0) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout || "[]");
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+
+  const open: OpenIssueTitle[] = [];
+ * the search index may not hold the first yet. Two filings at the same instant still
+ * both file; nothing here locks.
+ *
+ * Only the first line is read, where `create_root_issue` writes the tag, so a body that
+ * quotes the wire form is not taken for a report carrying it.
+ */
+export function findOpenIssueWithDefect(repo: string, key: string): number | null {
+  const result = ghRead(
+    "issue", "list", "--repo", repo, "--state", "open",
+    "--json", "number,body",
+    "--limit", "1000",
+  );
+  if (result.code !== 0) return null;
+
+  let parsed: unknown;
+  try {
+/**
+ * The writes that stop, close or merge a node, other than comments (those are in
+ * `comments.ts`). Each takes the view it was decided from and writes to the node that was
+ * read, so a node named from an earlier read does not type-check (see `fresh.ts`).
+ */
+import type { Fresh, NodeRef } from "./fresh.ts";
+import { gh, type RunResult } from "./gh.ts";
+
+export function closeIssueFromView(view: Fresh<NodeRef>): RunResult {
+  return gh("issue", "close", view.number, "--repo", view.repo);
+}
+
+/** `gh issue close` refuses a pull request. */
+export function closePullFromView(view: Fresh<NodeRef>): RunResult {
+  return gh("pr", "close", view.number, "--repo", view.repo);
+}
+
+export function closeNotPlannedFromView(view: Fresh<NodeRef>): RunResult {
+  return gh("api", "--method", "PATCH", `repos/${view.repo}/issues/${view.number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
+}
+
+export function reopenFromView(view: Fresh<NodeRef>): RunResult {
+  return gh("api", "--method", "PATCH", `repos/${view.repo}/issues/${view.number}`, "-f", "state=open");
+}
+
+export function deleteBranchFromView(view: Fresh<NodeRef>, branch: string): RunResult {
+  return gh("api", "-X", "DELETE", `repos/${view.repo}/git/refs/heads/${branch}`);
+}
+
+export function cancelRunFromView(view: Fresh<NodeRef>, run: number): RunResult {

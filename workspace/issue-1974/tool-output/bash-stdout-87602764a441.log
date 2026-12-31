@@ -1,0 +1,132 @@
+56:export function restandThread(repo: string, number: string | number): Fresh<NodeThread> {
+57-  return { repo, number: String(number), comments: listComments(repo, number), fresh: true };
+58-}
+59-
+60-/** What a turn-label write is decided from: whether the node is open, and what it wears. */
+61-export interface NodeWear {
+62-  /** Empty for the repository of the checkout `gh` runs in. */
+63-  readonly repo: string;
+64-  readonly number: string;
+65-  readonly state: TargetState;
+66-}
+67-
+68-/**
+69- * `NodeWear`, read now. Not `restand`: a label write brings its own side of the turn, so it
+70- * needs no thread and no judgment, and this costs the one read the writer made itself.
+37:export function commentOn(repo: string, number: number | string, body: string): boolean {
+38-  return gh("issue", "comment", String(number), "--repo", repo, "--body", body).code === 0;
+39-}
+40-
+41-/**
+42- * What GitHub answered, and the one thing its exit code means at every call site.
+43- *
+44- * Both channels kept as well as the verdict: stderr is where the real CLI writes its
+45- * errors, and the fake under the tests writes its fixture text to stdout — a caller that
+--
+62:export function commentOnDetailed(repo: string, number: number | string, body: string): CommentPost {
+63-  const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
+64-  return { ...result, ok: result.code === 0 };
+65-}
+66-
+67-/**
+68- * Post one comment and return the new comment's id, or null when it did not land.
+69- *
+70- * Through `gh api --method POST /issues/{n}/comments`, and NOT `gh issue comment`,
+--
+242:export function commentFromView(view: Fresh<NodeRef>, body: string): CommentPost {
+243-  return commentOnDetailed(view.repo, view.number, body);
+244-}
+245-
+246-export function commentFromViewWithId(view: Fresh<NodeRef>, body: string): CommentPostWithId {
+247-  return commentOnWithIdDetailed(view.repo, view.number, body);
+248-}
+249-
+250-export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+87-  throw new Error(message);
+88-}
+89-
+90:function liveHoldDeps(repo: string, parent: number): HoldDeps {
+91-  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+92-  let head: { value: string | undefined } | undefined;
+93-  return {
+94-    // Read once: the refusal path and the hold must agree on the head they saw.
+95-    branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
+96-    runs: () => listCiRuns(repo, workflow),
+97-    workflow,
+98-    standing: () => {
+99-      const thread = restandThread(repo, parent);
+100-      return { ...thread, standing: gateStanding(gateEntries(thread.comments)) };
+101-    },
+102-    writeRecord: (view, record) => {
+103-      const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
+104-      if (!commentFromView(view, recordBody(record, sentence)).ok) {
+105-        throw new Error(`could not write the launch record on #${parent}`);
+106-      }
+107-    },
+108-    startCi: (sha) => startCi(repo, workflow, sha, parentBranch(parent)),
+109-    newId: newGateId,
+110-  };
+111-}
+112-
+113-/**
+114- * Holds the launch for CI when its branch needs it, ending the session; returns the tool's
+115- * result when it did, and `undefined` when the children start now as they always did.
+116- *
+117- * Refused whole, never partly, whenever the hold applies: a plan with a bad member that
+118- * dispatched its good ones would hand a possibly red head to them.
+119- */
+120-function holdOrStart(
+121-  parent: number,
+122-  repo: string,
+123-  tasks: readonly { issue: number; agent: string }[],
+124-  errors: string[],
+125-  resolveAgent: ReturnType<typeof agentResolver>,
+126-): McpToolResult | undefined {
+127:  const deps = liveHoldDeps(repo, parent);
+128-  let branchExists: boolean;
+129-  try {
+130-    branchExists = deps.branchHead() !== undefined;
+131-  } catch (e) {
+132-    // A dispatch cannot be taken back, so a branch that cannot be read is not one that is absent.
+133-    mcpFail(`nothing was dispatched: ${(e as Error).message}. Try again.`);
+134-  }
+135-  if (!branchExists) return undefined;
+136-  if (errors.length > 0) {
+137-    mcpFail(`Nothing was dispatched: this launch waits for CI, and a plan with a bad member is refused whole. ${errors.join("; ")}`);
+138-  }
+139-
+140-  const named: { issue: number; agent: string }[] = [];
+141-  for (const { issue, agent } of tasks) {
+142-    const resolution = resolveAgent(agent);
+143-    const refusal = unresolvedAddresseeRefusal(resolution);
+144-    if (refusal) mcpFail(`Nothing was dispatched: #${issue}/${agent}: ${refusal} Pass one of those as \`agent\`.`);
+145-    const addressee = acceptedAddressee(resolution);
+146-    if (addressee === undefined) mcpFail(`Nothing was dispatched: agent must be a valid lowercase agent name, got: ${agent}`);
+ 9 skip
+ 185 fail
+ 25 errors
+ 28752 expect() calls
+Ran 6349 tests across 401 files. [699.61s]
+(fail) a person's comment is written on the dashboard > after the command's work, and unable to fail or hold up the job for long [0.09ms]
+(fail) a person's comment is written on the dashboard > for a person's comment the guard kept, command or not; never a bot's [0.12ms]
+(fail) a person's comment is written on the dashboard > from the event alone, with no token [0.10ms]
+(fail) a planner older than the wave outputs is repacked by the plan step > a plan step that can repack nothing publishes empty slots and counts the degrade [0.44ms]
+(fail) a planner older than the wave outputs is repacked by the plan step > a planner that writes the wave outputs is left exactly as it answered [0.53ms]
+(fail) a planner older than the wave outputs is repacked by the plan step > an update run deploys the entries the previous release deployed, in one wave [0.68ms]
+(fail) a planner older than the wave outputs is repacked by the plan step > an update run splits the entries by whether they named a secret [0.48ms]
+(fail) a script the machinery is missing is measured against the pull request > a machinery root that has the script runs it, and measures nothing [0.15ms]
+(fail) a script the machinery is missing is measured against the pull request > a permitted degrade reaches the verdict as a number, and an ordinary run counts zero [0.17ms]
+(fail) a script the machinery is missing is measured against the pull request > a pull request that carries the script skips, and says so where the verdict can count it [0.19ms]
+(fail) a script the machinery is missing is measured against the pull request > a pull request that does not carry the script fails with what did not run [0.14ms]
+(fail) a script the machinery is missing is measured against the pull request > a run that cannot be measured fails closed [0.17ms]
+(fail) a script the machinery is missing is measured against the pull request > a wave that was planned and did not run fails the verdict, and an empty wave does not [0.11ms]
+(fail) a script the machinery is missing is measured against the pull request > the measurement is one commit's tree, read and never checked out [0.19ms]
+(fail) atomaton-check reads the machinery, never the pull request > a check without secrets gets the whole history and the default branch's name [0.08ms]
+(fail) atomaton-check reads the machinery, never the pull request > a check's credentials are the ones its own entry named [0.12ms]
+(fail) atomaton-check reads the machinery, never the pull request > a credentialed check's commands resolve against the default branch, not the pull request [0.12ms]
+(fail) atomaton-check reads the machinery, never the pull request > atomaton-tools leaves the pull request's code no token and no cache to write [0.06ms]
+(fail) atomaton-check reads the machinery, never the pull request > checks-w1 leaves the pull request's code no token and no cache to write [0.14ms]
+(fail) atomaton-check reads the machinery, never the pull request > every job that works in the pull request has the machinery beside it [0.52ms]
+  12 /tmp/atomaton-workspace/notes-2477.md
+  19 /tmp/atomaton-workspace/notes-2478.md
+  31 total

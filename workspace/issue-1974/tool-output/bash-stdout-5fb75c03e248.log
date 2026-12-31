@@ -1,0 +1,114 @@
+adapters/github/link-history.ts:336:export function startedAtOf(repo: string, number: number, read: GraphqlRead = ghGraphqlRead): string | undefined {
+adapters/github/link-history.ts-337-  const reading: Reading = { repo, read, histories: new Map(), asked: new Set() };
+adapters/github/link-history.ts-338-  readMissing(reading, [number]);
+adapters/github/link-history.ts-339-  return reading.histories.get(number)?.startedAt;
+adapters/github/link-history.ts-340-}
+adapters/github/link-history.ts-341-
+adapters/github/link-history.ts-342-/**
+adapters/github/link-history.ts-343- * Parent of each of `numbers` after the replay, for a caller that lists many issues at once
+adapters/github/link-history.ts-344- * (the dashboard): histories are read in batches, not one request chain per issue. An issue
+adapters/github/link-history.ts-345- * under nobody, or one that is not an issue, is absent from the map. Throws on a failed read.
+adapters/github/link-history.ts-346- */
+adapters/github/link-history.ts-347-export function replayedParents(
+adapters/github/link-history.ts-348-  repo: string,
+adapters/github/link-history.ts-349-  numbers: readonly number[],
+adapters/github/link-history.ts-350-  read: GraphqlRead = ghGraphqlRead,
+adapters/github/link-history.ts-351-): Map<number, number> {
+adapters/github/link-history.ts-352-  const reading: Reading = { repo, read, histories: new Map(), asked: new Set() };
+adapters/github/link-history.ts-353-  readMissing(reading, numbers);
+adapters/github/link-history.ts-354-  const { histories } = reading;
+adapters/github/link-history.ts-355-  readMissing(reading, [...histories.values()].flatMap((h) => h.events.map((e) => e.parent)));
+adapters/github/link-history.ts-356-  const startedAt = new Map<number, string>();
+adapters/github/link-history.ts-357-  for (const [n, history] of histories) if (history.startedAt) startedAt.set(n, history.startedAt);
+adapters/github/link-history.ts-358-  const parents = new Map<number, number>();
+adapters/github/link-history.ts-359-  for (const n of numbers) {
+adapters/github/link-history.ts-360-    const history = histories.get(n);
+adapters/github/link-history.ts-361-    if (!history) continue;
+adapters/github/link-history.ts-362-    const parent = effectiveParent(history.events, n, startedAt, MACHINERY_ACTOR);
+adapters/github/link-history.ts-363-    if (parent !== undefined) parents.set(n, parent);
+adapters/github/link-history.ts-364-  }
+adapters/github/link-history.ts-365-  return parents;
+adapters/github/link-history.ts-366-}
+--
+adapters/github/duplicate-issue.ts:38:export function findOpenIssueWithTitle(repo: string, title: string): number | null {
+adapters/github/duplicate-issue.ts-39-  const phrase = title.replace(/"/g, " ").replace(/\s+/g, " ").trim();
+adapters/github/duplicate-issue.ts-40-  if (phrase === "") return 0;
+adapters/github/duplicate-issue.ts-41-  // A page of candidates, not a listing: the comparison below is exact, so this bound
+adapters/github/duplicate-issue.ts-42-  // only decides how deep into the search's ranking an exact match may sit. A title
+adapters/github/duplicate-issue.ts-43-  // common enough to fill it is a title with company already.
+adapters/github/duplicate-issue.ts-44-  const result = ghRead(
+adapters/github/duplicate-issue.ts-45-    "issue", "list", "--repo", repo, "--state", "open",
+adapters/github/duplicate-issue.ts-46-    "--search", `"${phrase}" in:title`,
+adapters/github/duplicate-issue.ts-47-    "--json", "number,title",
+adapters/github/duplicate-issue.ts-48-    "--limit", "50",
+adapters/github/duplicate-issue.ts-49-  );
+adapters/github/duplicate-issue.ts-50-  if (result.code !== 0) return null;
+adapters/github/duplicate-issue.ts-51-
+adapters/github/duplicate-issue.ts-52-  let parsed: unknown;
+adapters/github/duplicate-issue.ts-53-  try {
+adapters/github/duplicate-issue.ts-54-    parsed = JSON.parse(result.stdout || "[]");
+adapters/github/duplicate-issue.ts-55-  } catch {
+adapters/github/duplicate-issue.ts-56-    return null;
+adapters/github/duplicate-issue.ts-57-  }
+adapters/github/duplicate-issue.ts-58-  if (!Array.isArray(parsed)) return null;
+adapters/github/duplicate-issue.ts-59-
+adapters/github/duplicate-issue.ts-60-  const open: OpenIssueTitle[] = [];
+adapters/github/duplicate-issue.ts-61-  for (const entry of parsed) {
+adapters/github/duplicate-issue.ts-62-    const issue = entry as { number?: unknown; title?: unknown };
+adapters/github/duplicate-issue.ts-63-    if (typeof issue.number === "number" && typeof issue.title === "string") {
+adapters/github/duplicate-issue.ts-64-      open.push({ number: issue.number, title: issue.title });
+adapters/github/duplicate-issue.ts-65-    }
+adapters/github/duplicate-issue.ts-66-  }
+adapters/github/duplicate-issue.ts-67-  return duplicateIssueOf(title, open);
+adapters/github/duplicate-issue.ts-68-}
+--
+adapters/github/duplicate-issue.ts:81:export function findOpenIssueWithDefect(repo: string, key: string): number | null {
+adapters/github/duplicate-issue.ts-82-  const result = ghRead(
+adapters/github/duplicate-issue.ts-83-    "issue", "list", "--repo", repo, "--state", "open",
+adapters/github/duplicate-issue.ts-84-    "--json", "number,body",
+adapters/github/duplicate-issue.ts-85-    "--limit", "1000",
+adapters/github/duplicate-issue.ts-86-  );
+adapters/github/duplicate-issue.ts-87-  if (result.code !== 0) return null;
+adapters/github/duplicate-issue.ts-88-
+adapters/github/duplicate-issue.ts-89-  let parsed: unknown;
+adapters/github/duplicate-issue.ts-90-  try {
+adapters/github/duplicate-issue.ts-91-    parsed = JSON.parse(result.stdout || "[]");
+adapters/github/duplicate-issue.ts-92-  } catch {
+adapters/github/duplicate-issue.ts-93-    return null;
+adapters/github/duplicate-issue.ts-94-  }
+adapters/github/duplicate-issue.ts-95-  if (!Array.isArray(parsed)) return null;
+adapters/github/duplicate-issue.ts-96-
+adapters/github/duplicate-issue.ts-97-  const matches = (parsed as { number?: unknown; body?: unknown }[]).flatMap(({ number, body }) =>
+adapters/github/duplicate-issue.ts-98-    typeof number === "number" && typeof body === "string" && DEFECT_TAG.readProse(body.split("\n")[0]!) === key
+adapters/github/duplicate-issue.ts-99-      ? [number]
+adapters/github/duplicate-issue.ts-100-      : [],
+adapters/github/duplicate-issue.ts-101-  );
+adapters/github/duplicate-issue.ts-102-  return matches.length === 0 ? 0 : Math.min(...matches);
+adapters/github/duplicate-issue.ts-103-}
+--
+adapters/github/thread.ts:663:export function wasLaunchedOn(repo: string, number: string | number): boolean {
+adapters/github/thread.ts-664-  return wasLaunched(readComments(repo, number).comments, readers);
+adapters/github/thread.ts-665-}
+adapters/github/thread.ts-666-
+adapters/github/thread.ts-667-/**
+adapters/github/thread.ts-668- * Whether an AGENT started the run on a node, read from its thread (#1283).
+adapters/github/thread.ts-669- *
+adapters/github/thread.ts-670- * The narrower half of `wasLaunchedOn`: a dispatch marker says a run was started here,
+adapters/github/thread.ts-671- * and `atomaton:dispatched-by` says another agent started it. A bare marker is a person's
+adapters/github/thread.ts-672- * `/agent` command, a patrol's re-dispatch, or any other machinery route — none of which
+adapters/github/thread.ts-673- * belongs to a parent, even when the node happens to be its child.
+adapters/github/thread.ts-674- *
+adapters/github/thread.ts-675- * This is the fact that decides management: `countOpenSiblings` counts only a child a
+adapters/github/thread.ts-676- * parent started, the park waits on the same children, and the aggregation gate stands
+adapters/github/thread.ts-677- * down for a completion nothing launched. palm #142 is the case — a parent concluded, a
+adapters/github/thread.ts-678- * person then started #144 by hand, and #144's close re-invoked the finished parent.
+adapters/github/thread.ts-679- *
+adapters/github/thread.ts-680- * Markers written before this tag existed carry none, so a child started before the
+adapters/github/thread.ts-681- * change reads as person-started: an in-flight child's close does not wake its parent,
+adapters/github/thread.ts-682- * and a person re-asking (`!resume`, or a comment) is the way back. That is the cost of
+adapters/github/thread.ts-683- * having no fallback, taken deliberately — a fallback would make every bare marker
+adapters/github/thread.ts-684- * ambiguous again, which is the defect.
+./entrypoints/local/update.ts:69:      "the gh login has no `workflow` scope, and a release ships workflows, which GitHub refuses to push without it. " +
+254:  const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
+309:        const posted = gh(
+367:          const cleared = pushAsk === undefined || pushHold === undefined || gh(

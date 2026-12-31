@@ -1,0 +1,200 @@
+  return {
+    code: 1,
+    stdout: id,
+    stderr: `the comment on #${number} did not read back as it was written`,
+    ok: false,
+    id,
+    readBack,
+    readOk,
+    readError,
+  };
+}
+
+/*
+ * The same calls for a write that is decided from a node: they take the view and write to
+ * the node that was read. The ones above stay for comments no view decides (see `fresh.ts`).
+ */
+
+export function commentFromView(view: Fresh<NodeRef>, body: string): CommentPost {
+  return commentOnDetailed(view.repo, view.number, body);
+}
+
+export function commentFromViewWithId(view: Fresh<NodeRef>, body: string): CommentPostWithId {
+  return commentOnWithIdDetailed(view.repo, view.number, body);
+}
+
+export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+  return commentOnVerified(view.repo, view.number, body);
+}
+
+export function updateCommentFromView(view: Fresh<NodeRef>, commentId: number | string, body: string): CommentPost {
+  return updateCommentDetailed(view.repo, commentId, body);
+}
+
+export function deleteCommentFromView(view: Fresh<NodeRef>, commentId: number | string): CommentPost {
+  const result = gh("api", "--method", "DELETE", `repos/${view.repo}/issues/comments/${commentId}`);
+  return { ...result, ok: result.code === 0 };
+}
+9:export function closeIssueFromView(view: Fresh<NodeRef>): RunResult {
+10-  return gh("issue", "close", view.number, "--repo", view.repo);
+11-}
+12-
+13-/** `gh issue close` refuses a pull request. */
+14:export function closePullFromView(view: Fresh<NodeRef>): RunResult {
+15-  return gh("pr", "close", view.number, "--repo", view.repo);
+16-}
+17-
+18:export function closeNotPlannedFromView(view: Fresh<NodeRef>): RunResult {
+19-  return gh("api", "--method", "PATCH", `repos/${view.repo}/issues/${view.number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
+20-}
+21-
+22:export function reopenFromView(view: Fresh<NodeRef>): RunResult {
+23-  return gh("api", "--method", "PATCH", `repos/${view.repo}/issues/${view.number}`, "-f", "state=open");
+24-}
+25-
+26:export function deleteBranchFromView(view: Fresh<NodeRef>, branch: string): RunResult {
+27-  return gh("api", "-X", "DELETE", `repos/${view.repo}/git/refs/heads/${branch}`);
+28-}
+29-
+30:export function cancelRunFromView(view: Fresh<NodeRef>, run: number): RunResult {
+31-  return gh("run", "cancel", String(run), "--repo", view.repo);
+32-}
+33-
+34-/** Merges `head` into `branch`: what the merge queue does to a queued pull request that is behind. */
+35:export function mergeIntoBranchFromView(view: Fresh<NodeRef>, branch: string, head: string): RunResult {
+36-  return gh("api", `repos/${view.repo}/merges`, "--method", "POST", "-f", `base=${branch}`, "-f", `head=${head}`);
+37-}
+  }
+
+  // Only now, with the run actually started. Create the label first, as the
+  // in-progress and sub-issue labels already do: adding a label that does not exist
+  // fails, and the failure below is only a warning.
+  const launchedLabel = getLabel("launched");
+  gh("label", "create", launchedLabel, "--force", "-c", "1f883d", "-d", "Atomaton has dispatched an agent for this sub-task");
+  const { code: labelCode } = gh("issue", "edit", String(issue), "--add-label", launchedLabel);
+  if (labelCode !== 0) {
+    console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
+  }
+
+  return { issue, agent: name, alreadyStarted: false };
+}      }),
+    )
+    .min(1, "tasks must be a non-empty list of {issue, agent} objects")
+    .describe("List of {issue, agent} pairs to dispatch."),
+});
+
+function mcpFail(message: string): never {
+  throw new Error(message);
+}
+
+function liveHoldDeps(repo: string, parent: number): HoldDeps {
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  let head: { value: string | undefined } | undefined;
+  return {
+    // Read once: the refusal path and the hold must agree on the head they saw.
+    branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
+    runs: () => listCiRuns(repo, workflow),
+    workflow,
+    standing: () => gateStanding(gateEntries(listComments(repo, parent))),
+    writeRecord: (record) => {
+      const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
+      if (!commentOn(repo, parent, recordBody(record, sentence))) {
+        throw new Error(`could not write the launch record on #${parent}`);
+      }
+    },
+    startCi: (sha) => startCi(repo, workflow, sha, parentBranch(parent)),
+    newId: newGateId,
+  };
+}
+
+/**
+ * Holds the launch for CI when its branch needs it, ending the session; returns the tool's
+ * result when it did, and `undefined` when the children start now as they always did.
+ *
+ * Refused whole, never partly, whenever the hold applies: a plan with a bad member that
+ * dispatched its good ones would hand a possibly red head to them.
+ */
+function holdOrStart(
+  parent: number,
+  repo: string,
+  tasks: readonly { issue: number; agent: string }[],
+  errors: string[],
+  resolveAgent: ReturnType<typeof agentResolver>,
+): McpToolResult | undefined {
+  const deps = liveHoldDeps(repo, parent);
+  let branchExists: boolean;
+  try {
+    branchExists = deps.branchHead() !== undefined;
+  } catch (e) {
+    // A dispatch cannot be taken back, so a branch that cannot be read is not one that is absent.
+    mcpFail(`nothing was dispatched: ${(e as Error).message}. Try again.`);
+  }
+  if (!branchExists) return undefined;
+  if (errors.length > 0) {
+    mcpFail(`Nothing was dispatched: this launch waits for CI, and a plan with a bad member is refused whole. ${errors.join("; ")}`);
+  }
+
+  const named: { issue: number; agent: string }[] = [];
+  for (const { issue, agent } of tasks) {
+    const resolution = resolveAgent(agent);
+    const refusal = unresolvedAddresseeRefusal(resolution);
+    if (refusal) mcpFail(`Nothing was dispatched: #${issue}/${agent}: ${refusal} Pass one of those as \`agent\`.`);
+    const addressee = acceptedAddressee(resolution);
+    if (addressee === undefined) mcpFail(`Nothing was dispatched: agent must be a valid lowercase agent name, got: ${agent}`);
+    named.push({ issue, agent: addresseeName(addressee) });
+  }
+
+  let result: HoldResult;
+  try {
+    result = holdLaunchForCi(named, runAgent(), deps);
+  } catch (e) {
+    mcpFail(`Nothing was dispatched: ${(e as Error).message}. Try again.`);
+  }
+  if (!result.held) return undefined;
+
+  const list = named.map((task) => `- #${task.issue}→${task.agent}`);
+  const bodyLines = [
+    ...turnHeader({ ended: "done", audience: "person", agent: runAgent(), checksSha: result.sha, ...endingIdentity() }),
+    `Atomaton: Launch held until CI is green on \`${result.sha.slice(0, 7)}\`:`,
+    ...list,
+    // The launch job does not run for a project's own CI, on a private repository where the
+    // branch-head lookup is unavailable, or when two parents share a head. Those are settled
+    // only by the patrol, so with it off the hold would stall with nothing saying so.
+    ...(getPatrolMode() === "off"
+      ? ["", "The patrol is off. If the children have not started after CI has finished, call `launch_sub_agent` again."]
+      : []),
+  ];
+  postTurnComment({ number: String(parent), body: bodyLines.join("\n"), sessionEnds: true });
+  return {
+    text: JSON.stringify({
+      held: true,
+      sha: result.sha,
+      tasks: named,
+      ...(result.ciRefusal !== undefined ? { ciRefusal: result.ciRefusal } : {}),
+      note:
+        "No child was started. CI runs on the pushed head of your branch; the children start when it is green, " +
+        "and if it is red you are started again with what failed. Work that is not pushed is not tested. " +
+        "This session ends here." +
+        (getPatrolMode() === "off"
+          ? " The patrol is off: if CI finishes and no child starts, call launch_sub_agent again."
+          : "") +
+        (result.ciRefusal !== undefined
+          ? ` CI could not be started now (${result.ciRefusal}); the patrol will start it again.`
+          : ""),
+    }),
+    meta: { session_ends: true },
+  };
+}
+
+function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): McpToolResult {
+  const validTasks = args.tasks;
+
+  log(`Dispatching ${validTasks.length} sub-issue(s): ${JSON.stringify(validTasks)}`);
+
+  // A pull request run does not decompose work. It reviews or fixes one pull
+  // request, and the node it sits on is that pull request -- so there is no parent
+  // issue for a sub-issue to hang under. Dispatching from it created sub-issues
+  // under a node that was never decomposing anything, and left the pull request's
+  // `atomaton/in-progress` guard held by a chain that had moved to a different
+  // node entirely.
+  //

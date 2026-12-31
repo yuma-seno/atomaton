@@ -1,0 +1,130 @@
+12:import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
+13:import { dispatchMergeQueue } from "../../../../../adapters/actions/dispatch-targets.ts";
+14:import { postTurnCommentFromView, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+15:import { holdForQueue, queueRecordBody } from "../../../../../adapters/github/merge-queue-thread.ts";
+16:import type { PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
+17:import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+18:import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
+19:import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
+20:import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
+21:import { handOffAfterMerge } from "../../../../../adapters/post-merge.ts";
+22:import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
+23:import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
+24:import { log, REPO, mcpFail } from "./plumbing.ts";
+25:import { stackedMergeFields } from "./pr-read.ts";
+26-
+27-export async function mergePr(args: { report?: string } = {}): Promise<string | { text: string; meta: { session_ends: true } }> {
+28-  // The pull request this run sits on, and nothing else. There is no number
+29-  // argument to name a different one: a merge is irreversible, and the node the
+30-  // run is on is the one thing this run was started for. On an issue run there is
+31-  // no pull request to name — the pull request that delivers this work is merged
+32-  // by the run sitting on it, its reviewer once the checks pass, or the engineer
+33-  // the review sends back.
+mcp/lib/github/issues.ts:6:import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
+mcp/lib/github/issues.ts:7:import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
+mcp/lib/github/issues.ts:8:import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+mcp/lib/github/issues.ts:9:import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+mcp/lib/github/issues.ts:10:import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+mcp/lib/github/issues.ts:11:import { postTurnComment, postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
+mcp/lib/github/issues.ts:12:import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+mcp/lib/github/issues.ts:13:import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
+mcp/lib/github/issues.ts:14:import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
+mcp/lib/github/issues.ts:15:import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+mcp/lib/github/issues.ts:16:import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
+mcp/lib/github/issues.ts:17:import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+mcp/lib/github/issues.ts:18:import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
+mcp/lib/github/issues.ts:19:import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
+mcp/lib/github/issues.ts:20:import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
+mcp/lib/github/issues.ts:21:import { restandLaunched } from "../../../../../adapters/github/thread.ts";
+mcp/lib/github/issues.ts:22:import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
+mcp/lib/github/issues.ts:23:import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
+mcp/lib/github/issues.ts:24:import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
+mcp/lib/github/issues.ts:25:import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+mcp/lib/github/issues.ts:26:import { restandOpenIssueWithDefect, restandOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+mcp/lib/github/issues.ts:27:import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
+mcp/lib/github/issues.ts:28:import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+mcp/lib/github/issues.ts:29:import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+mcp/lib/github/issues.ts:30:import { readFileSync } from "node:fs";
+mcp/lib/github/issues.ts:31:import { posix } from "node:path";
+mcp/lib/github/issues.ts:32:import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
+mcp/lib/github/issues.ts:33:import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
+mcp/lib/github/issues.ts:34:import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
+mcp/lib/github/issues.ts:35:import { restandWear } from "../../../../../adapters/github/node-snapshot.ts";
+mcp/lib/github/issues.ts:36:import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+mcp/lib/github/issues.ts:37:import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
+mcp/lib/github/issues.ts:38:import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
+mcp/lib/github/issues.ts:39:import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
+mcp/lib/github/issues.ts:40:import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+mcp/lib/github/issues.ts:41:import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+mcp/atomaton.ts:21:import { gh } from "../../../adapters/github/gh.ts";
+mcp/atomaton.ts:22:import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
+mcp/atomaton.ts:23:import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
+mcp/atomaton.ts:24:import { commentOn } from "../../../adapters/github/comments.ts";
+mcp/atomaton.ts:25:import { restandThread } from "../../../adapters/github/node-snapshot.ts";
+mcp/atomaton.ts:26:import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
+mcp/atomaton.ts:27:import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
+mcp/atomaton.ts:28:import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
+mcp/atomaton.ts:29:import { gateStanding } from "../../../domain/work/launch-gate.ts";
+mcp/atomaton.ts:30:import { holdLaunchForCi, type HoldDeps, type HoldResult } from "../lib/hold-launch.ts";
+mcp/atomaton.ts:31:import { getWorkflowName } from "../../../adapters/runner/config.ts";
+mcp/atomaton.ts:32:import { DEFAULT_CI_WORKFLOW } from "../../../domain/delivery/shipped-workflows.ts";
+mcp/atomaton.ts:33:import { agentResolver, unresolvedAddresseeRefusal } from "../../../adapters/runner/agent-definitions.ts";
+mcp/atomaton.ts:34:import { childCheck } from "../../../adapters/github/parent-issue.ts";
+mcp/atomaton.ts:35:import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
+mcp/atomaton.ts:36:import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comment.ts";
+mcp/atomaton.ts:37:import { endingIdentity, runAgent } from "../lib/turn-identity.ts";
+mcp/atomaton.ts:38:import { postTurnComment, recordEndingComment } from "../../../adapters/github/ending-comment.ts";
+mcp/atomaton.ts:39:import { launchRefusal } from "../lib/launch-readiness.ts";
+mcp/atomaton.ts:40:import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
+mcp/atomaton.ts:41:import { hardenCredentialHolder } from "../lib/harden.ts";
+mcp/atomaton.ts:42:import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
+mcp/atomaton.ts:43:import { getPatrolMode, getReloadLimit } from "../../../adapters/runner/config.ts";
+mcp/atomaton.ts:44:import { isPrRun, nodeNumber, nodeType, refusePrRun } from "../../../adapters/runner/run-node.ts";
+mcp/atomaton.ts:45:import {
+mcp/atomaton.ts:50:} from "../../../domain/work/environment-reload.ts";
+mcp/lib/github/pr-write.ts:8:import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
+mcp/lib/github/pr-write.ts:9:import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
+mcp/lib/github/pr-write.ts:10:import { resolveNotify } from "../../../../../adapters/github/notify.ts";
+mcp/lib/github/pr-write.ts:11:import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
+mcp/lib/github/pr-write.ts:12:import { report } from "../../../../../adapters/mcp/mcp-report.ts";
+mcp/lib/github/pr-write.ts:13:import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+mcp/lib/github/pr-write.ts:14:import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
+mcp/lib/github/pr-write.ts:15:import { partOfLine } from "../../../../../domain/work/issue-links.ts";
+mcp/lib/github/pr-write.ts:16:import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+mcp/lib/github/pr-write.ts:17:import { endingIdentity } from "../../../lib/turn-identity.ts";
+mcp/lib/github/pr-write.ts:18:import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+mcp/lib/github/pr-write.ts:19:import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+mcp/lib/github/pr-write.ts:20:import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
+mcp/lib/github/pr-write.ts:21:import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
+mcp/lib/github/pr-write.ts:22:import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
+mcp/lib/github/pr-write.ts:23:import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
+mcp/lib/github/pr-write.ts:24:import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+mcp/lib/github/pr-write.ts:25:import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+mcp/lib/github/pr-write.ts:26:import { agentResolver, unresolvedAddresseeRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
+mcp/lib/github/pr-write.ts:27:import { acceptedAddressee, writtenName } from "../../../../../domain/work/addressee.ts";
+mcp/lib/github/pr-write.ts:28:import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+mcp/lib/github/pr-write.ts:29:import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
+mcp/lib/github/pr-write.ts:30:import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
+mcp/lib/github/pr-write.ts:31:import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
+mcp/lib/github/pr-write.ts:32:import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
+mcp/lib/github/pr-write.ts:33:import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
+import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+import { resolveNotify } from "../../../adapters/github/notify.ts";
+import {
+  describeGateResult,
+  dispatchOrchestratorIfSubIssueReady,
+  type DispatchGateResult,
+} from "../../../adapters/aggregation.ts";
+import { conclusionComment, type CloseAsk } from "../../../domain/work/close-request.ts";
+import {
+  blockedCloseMessage,
+  forceCloseComment,
+  unlaunchedChildrenMessage,
+} from "../../../domain/work/close-readiness.ts";
+import { issueLinks } from "../../../adapters/github/issue-links.ts";
+import type { IssueLinks } from "../../../domain/work/issue-links.ts";
+import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
+import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
+import { actorOfIsBot } from "../../../adapters/github/actor.ts";
+import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";

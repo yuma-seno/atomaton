@@ -1,0 +1,136 @@
+entrypoints/tools/mcp/atomaton.ts:170:  postTurnComment({ number: String(parent), body: bodyLines.join("\n"), sessionEnds: true });
+entrypoints/tools/mcp/atomaton.ts:373:    postTurnComment({ number: String(parentIssue!), body: bodyLines.join("\n"), sessionEnds: complete });
+entrypoints/tools/mcp/atomaton.ts:439:  const removed = gh("api", "--method", "DELETE", `repos/{owner}/{repo}/issues/comments/${commentId}`);
+entrypoints/tools/mcp/atomaton.ts:492:  const endingCommentId = postTurnComment({
+entrypoints/tools/mcp/atomaton.ts:532:    claim: { kind: "comment", id: handOffId },
+entrypoints/tools/mcp/lib/github/issues.ts:511:  const posted = postTurnCommentDetailed({
+entrypoints/tools/mcp/lib/github/issues.ts:527:    postTurnComment({
+entrypoints/tools/mcp/lib/github/issues.ts:608:  const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
+entrypoints/tools/mcp/lib/github/pr-write.ts:423:    const posted = postTurnCommentDetailed({
+entrypoints/tools/mcp/lib/github/pr-write.ts:487:    const hold = commentOnVerified(REPO, num, holdBody);
+entrypoints/tools/mcp/lib/github/pr-write.ts:527:        gh("api", `repos/${REPO}/issues/comments/${waitingCommentId}`, "--method", "DELETE");
+entrypoints/tools/mcp/lib/github/pr-write.ts:533:      postTurnComment({
+entrypoints/tools/mcp/lib/github/pr-write.ts:569:    const notice = commentOnVerified(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
+entrypoints/tools/mcp/lib/github/pr-write.ts:819:  const ask = commentOnWithId(
+entrypoints/tools/mcp/lib/github/pr-write.ts:847:    const notice = commentOnVerified(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
+entrypoints/tools/mcp/lib/github/git.ts:310:          "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
+entrypoints/tools/mcp/lib/github/git.ts:368:            "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
+entrypoints/tools/lib/dispatch-sub-agent.ts:137:  const { code: labelCode } = gh("issue", "edit", String(issue), "--add-label", launchedLabel);
+}
+
+/**
+ * Post `child`'s report on the issue it is under.
+ *
+ * Returns whether anything was posted. A root issue has no parent and gets nothing —
+ * there is no thread to carry it — and a read that failed posts nothing either, because
+ * where the report goes is the one thing this cannot guess. Neither is an error: the
+ * close it follows has already happened, and a parent that gets no report is where the
+ * machinery was before this module existed.
+ */
+export function reportSubIssueToParent(
+  repo: string,
+  child: number,
+  report: string,
+  links: IssueLinks = issueLinks(repo, child),
+): boolean {
+  if (links.unavailable) {
+    console.error(
+      `[atomaton-report] WARN could not read #${child}'s parent, so nothing was posted there: ${links.unavailable}`,
+    );
+    return false;
+  }
+
+  const parent = links.parent?.number ?? 0;
+  if (parent === 0) return false;
+
+  const body = subIssueReportBody({ child, report, pullRequests: links.pullRequests });
+  const { code, stdout, stderr } = gh("issue", "comment", String(parent), "--repo", repo, "--body", body);
+  if (code !== 0) {
+    console.error(`[atomaton-report] WARN could not post #${child}'s report on #${parent}: ${stderr || stdout}`);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The child's words, with anything a reader would take for a command defused.
+ *
+ * The report lands on a node that is very much alive, and the gate under it is about to
+ * wake that node's agent. Two forms count, and each does its own damage: a `/name` line
+ * is somebody asking for an agent, and an ask nobody claimed is what makes the gate stand
+ * down with `parent-busy` and take its `atomaton:aggregated` marker back; a
+ * `<!-- atomaton:dispatch=name -->` line is the machinery's own marker, which
+ * `mostRecentAgentOn` reads as the agent the parent was asked for. Neither is
+ * hypothetical — a directive is the ordinary way a model's report ends.
+ *
+ * Escaped rather than removed: a backslash in front of the character the reader starts
+ * at is rendered away by CommonMark, so the page reads unchanged while the stored text
+ * no longer begins with a command.
+ *
+}
+
+/**
+ * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
+ * `waiting` ending on the thread, the in-progress label kept, and the run over.
+ */
+function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
+  const text =
+    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
+    "and handed to a person when it is closed any other way.";
+  const pr = isPrRun() ? nodeNumber() : undefined;
+  const posted = postTurnCommentDetailed({
+    number: String(waiting),
+    repo: REPO,
+    body: `${turnCommentBody({
+      ended: "done",
+      audience: "model",
+      agent: runAgent(),
+      // A pull request run holds no claim on the issue it delivers.
+      ...(pr === undefined ? endingIdentity() : {}),
+      body: text,
+    })}\n${AWAITS_TAG.write(on)}`,
+    sessionEnds: pr === undefined,
+  });
+  if (!posted.ok) return { entered: false, error: posted.error };
+  if (pr !== undefined) {
+    // Nothing will wake the pull request itself, so its own turn ends as done.
+    postTurnComment({
+      number: String(pr),
+      repo: REPO,
+      body: turnCommentBody({
+        ended: "done",
+        audience: "model",
+        agent: runAgent(),
+        ...endingIdentity(),
+        body: `Atomaton: the issue this pull request delivers (#${waiting}) is waiting for #${on}.`,
+      }),
+      sessionEnds: true,
+    });
+    applyTurnLabels("running", restandWear(REPO, waiting));
+  }
+  return { entered: true };
+}
+
+/** The result of a filing, ending the session when the run's issue now waits on it. */
+function filedResult(
+    // a dispatch could not be posted or was not visible, so the run would have been one
+    // the thread cannot account for. Retrying is the fix, so it is said rather than
+    // pointing at the log for an error that is not there.
+    throw new Error(
+      `nothing on #${issue} records a dispatch to ${name}, so ${name} was not started. ` +
+        "This is usually transient — try the launch again.",
+    );
+  }
+  if (outcome !== "dispatched") {
+    throw new Error(`could not dispatch ${name} on sub-issue #${issue}; see the workflow log for the gh error`);
+  }
+
+  // Only now, with the run actually started. Create the label first, as the
+  // in-progress and sub-issue labels already do: adding a label that does not exist
+  // fails, and the failure below is only a warning.
+  const launchedLabel = getLabel("launched");
+  gh("label", "create", launchedLabel, "--force", "-c", "1f883d", "-d", "Atomaton has dispatched an agent for this sub-task");
+  const { code: labelCode } = gh("issue", "edit", String(issue), "--add-label", launchedLabel);
+  if (labelCode !== 0) {
+    console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
+  }

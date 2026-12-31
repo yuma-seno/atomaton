@@ -1,0 +1,69 @@
+878 pr-write.ts
+merge.ts:13:import { dispatchMergeQueue } from "../../../../../adapters/actions/dispatch-targets.ts";
+merge.ts:14:import { postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+merge.ts:17:import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+merge.ts:98:    ...(execution.comments ? { read: { body: execution.refs.body, comments: execution.comments } } : {}),
+merge.ts:104: * Queue the pull request and end the session: the mark on this comment is the record that
+merge.ts:105: * `merge_pr` was called on this head, and the comment is the run's report.
+merge.ts:112:  const posted = postTurnCommentDetailed({
+merge.ts:117:      turnCommentBody({
+merge.ts:128:  recordEndingComment(posted.commentId, String(num));
+merge.ts:133:  if (!dispatchMergeQueue(REPO, base)) log(`merge_pr: the queue of ${base} could not be started`);
+git.ts:24:import { dispatchPrValidation, holdAnnouncing } from "../../../../../adapters/actions/dispatch-targets.ts";
+git.ts:213: * the validation dispatch below to be forgotten — and forgetting it is invisible: the
+git.ts:222: * `create_pr` dispatches validation itself once the pull request exists, and
+git.ts:225: * Repeated pushes within one run each dispatch, and the validation workflow's own
+git.ts:239:  // An up-to-date push still dispatches: a call that timed out may have pushed already,
+git.ts:241:  timed("dispatch", () => dispatchAfterPush(branch, { retried: !pushed }));
+git.ts:246: * Hold comment plus validation dispatch for the pull request open on `branch`, if any.
+git.ts:252:function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
+git.ts:254:  const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
+git.ts:261:      // its pull request in this list, and a push comment or a validation dispatch on that
+git.ts:265:      // No reviewer argument. This dispatch exists to refresh the required check on
+git.ts:276:      // The ask the re-validated run claims is a FRESH comment, posted here — the
+git.ts:279:      // carries THIS run's claim, older than anything the dispatch could write, so
+git.ts:281:      // nothing — green CI with no verdict, red CI with no fix. The push comment is
+git.ts:282:      // the record of what this dispatch is answering (the head moved), no earlier
+git.ts:293:        // The hold (#965): while the validation this comment dispatches is running,
+git.ts:295:        // this comment — so without this the pull request's thread reads as a person's
+git.ts:296:        // and a comment there is kept for a run that is already going. See
+git.ts:300:        // (#1318): the head is what a later dispatch for the same commit recognises the
+git.ts:302:        // own result comment down.
+git.ts:309:        const posted = gh(
+git.ts:310:          "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
+git.ts:319:        // The dispatch still goes out (below): since #1230 an ask-less validation reads
+git.ts:320:        // the request off the pull request's own thread, so a failed comment costs the
+git.ts:323:        // runs (#965) — the take-down anchor (#822) the comment would have been is gone
+git.ts:327:        // since #1402 that is not the pull request's body line once a dispatch has served
+git.ts:329:        // dispatches nobody and the pull request goes to a person. The warning says so
+git.ts:334:            `could not post the push comment (${(posted.stderr || posted.stdout || "").trim().slice(0, 300)}); ` +
+git.ts:336:              "request's thread still carries, and where that is nobody (a body line a dispatch already " +
+git.ts:337:              "served, a newest run whose closing comment named no agent) it dispatches nobody and the pull " +
+git.ts:338:              "request waits for a person (#1402). What the failed comment costs is the record and the hold, " +
+git.ts:340:              "comment a person posts on the pull request is kept rather than removed with a wait notice (#965).",
+git.ts:345:        // narrowing TS cannot see past `pr`; the ask may be undefined here — the comment
+git.ts:346:        // POST above failed — and the dispatch does not need one any more (#1230): see
+git.ts:347:        // what the failed-comment warning above says is lost without one.
+git.ts:349:        // the dispatch was sent: a false here means the push is out and nothing will
+git.ts:351:        // A validation dispatched with no ask answers whatever the pull request's own thread
+git.ts:353:        // line once a dispatch has served it: a thread whose newest run named nobody needs
+git.ts:355:        // No `head`: this dispatch is the first word about the commit it just pushed, so
+git.ts:357:        // newer than any run that exists. See `dispatchPrValidation`'s `head`.
+git.ts:359:        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk, ...(retried && head !== "" ? { head } : {}) })) {
+git.ts:360:          // The hold comes off with the dispatch that never happened (#965): the marker
+git.ts:363:          // guard would remove every comment a person writes there waiting for a run
+git.ts:364:          // nobody started. The comment itself stays, unmarked: the warning below names
+git.ts:366:          // No comment, no hold standing — the POST failed — so nothing to clear.
+git.ts:367:          const cleared = pushAsk === undefined || pushHold === undefined || gh(
+git.ts:368:            "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
+git.ts:373:            `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +
+git.ts:379:                : ` The push comment still says this pull request is held for a validation and could not be ` +
+git.ts:380:                  `edited, which cuts both ways: until a validation runs, a comment a person posts there is ` +
+git.ts:383:                  `Removing comment #${pushAsk} clears it — the read stops trusting the marker after twenty ` +
+git.ts:394:        "could not read the open pull request list, so CI validation was NOT dispatched for this push",
+git.ts:399:    // was never reached and neither the push comment nor the dispatch happened, while
+git.ts:401:    // as the refused dispatch above (#917): nothing in a run starts the validation, and a
+git.ts:406:        `so whether a pull request is open on ${branch} is unknown: the push comment was not posted and CI ` +
+git.ts:407:        `validation was NOT dispatched for this push. Retrying this call does not reach the dispatch again ` +
+git.ts:706:    // Seconds per stage (fetch, deepen, merge, push, dispatch), written even when the
+git.ts:778:    // retry lands here. The push finishes the second and, like every push, dispatches the

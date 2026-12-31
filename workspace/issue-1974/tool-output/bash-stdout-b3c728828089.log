@@ -1,0 +1,136 @@
+./entrypoints/machinery/dispatch-post-merge.test.ts:8:import { wasLaunched } from "../../domain/work/thread.ts";
+./entrypoints/machinery/dispatch-post-merge.test.ts:155:    // restart recorded -- `wasLaunched`, the fact `/resume` and the aggregation gate
+./entrypoints/machinery/dispatch-post-merge.test.ts:160:    expect(wasLaunched(entry, readers)).toBe(true);
+./entrypoints/tools/mcp/lib/github/issues.ts:21:import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
+./entrypoints/tools/mcp/lib/github/issues.ts:310:    launched = wasLaunchedOn(REPO, issue);
+./domain/work/thread.ts:1091:export function wasLaunched(comments: readonly ThreadEntry[], readers: TurnReaders): boolean {
+./adapters/github/sibling-check.ts:48:  wasLaunchedOn,
+./adapters/github/sibling-check.ts:217:    if (!wasLaunchedOn(opts.repo, child.number)) held.unlaunched.push(child.number);
+./adapters/github/thread.ts:72:  wasLaunched,
+./adapters/github/thread.ts:663:export function wasLaunchedOn(repo: string, number: string | number): boolean {
+./adapters/github/thread.ts:664:  return wasLaunched(readComments(repo, number).comments, readers);
+
+/*
+ * The three reads a dispatch writes from, as views (see `fresh.ts`).
+ */
+
+function viewOf<T extends object>(repo: string, number: string | number, read: T): Fresh<NodeRef & T> {
+  return { ...read, repo, number: String(number), fresh: true };
+}
+
+export function restandDispatchMarker(...args: Parameters<typeof checkDispatchMarker>): Fresh<NodeRef & MarkerCheck> {
+  return viewOf(args[0], args[1], checkDispatchMarker(...args));
+}
+
+export function restandAskState(...args: Parameters<typeof isAskSuperseded>): Fresh<NodeRef & ReturnType<typeof isAskSuperseded>> {
+  return viewOf(args[0], args[1], isAskSuperseded(...args));
+}
+
+export function restandThreadRequest(repo: string, number: string | number): Fresh<NodeRef & ThreadRequestRead> {
+  return viewOf(repo, number, readThreadRequest(repo, number));
+}
+26:import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+164:  // would be a tool failure wearing the duplicate's clothes.
+165:  const duplicate = findOpenIssueWithTitle(REPO, title);
+166:  if (duplicate !== null && duplicate > 0) {
+167:    refuseTakeover(duplicate, parentNum);
+168:    return linkToExisting(duplicate, title, body, { filedBy: "create_sub_issue", start: false });
+241:function refuseTakeover(existing: number, parent: number): void {
+421:  // and each filing now starts a run — so the duplicate check is what keeps that one
+425:  const sameDefect = defectKey === undefined ? 0 : findOpenIssueWithDefect(REPO, defectKey);
+426:  if (sameDefect !== null && sameDefect > 0) {
+427:    if (sameDefect === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
+429:    return linkToExisting(sameDefect, title, body, {
+437:  const duplicate = findOpenIssueWithTitle(REPO, title);
+438:  if (duplicate !== null && duplicate > 0) {
+439:    if (duplicate === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
+440:    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
+442:  const unchecked = duplicate === null || sameDefect === null;
+706:function linkToExisting(
+function linkToExisting(
+  number: number,
+  title: string,
+  body: string,
+  found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
+): McpToolResult {
+  const same = found.defectKey === undefined ? "this title" : `the defect key \`${found.defectKey}\``;
+  const waiting = found.waiting === number ? undefined : found.waiting;
+  const origin = reportedFromLine(reportingRun());
+  const comment = [
+    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting), `#${waiting} is waiting for this issue.`, ""]),
+    `Filed again by an agent, under ${found.defectKey === undefined ? "a title this issue already carries" : same}.`,
+    ...(origin === "" ? [] : [origin]),
+    "",
+    `\`${found.filedBy}\` found this open issue carrying ${same} and opened nothing new —`,
+    "a second issue would have been a second run on one report. What the second filing",
+    "would have carried is below.",
+    "",
+    "---",
+    "",
+    `**${withoutTags(title)}**`,
+    ...(body ? ["", withoutTags(body)] : []),
+  ].join("\n");
+  const posted = commentOnDetailed(REPO, number, comment);
+  if (!posted.ok) {
+    logOp(`${found.filedBy}_duplicate_link_failed`, { number, title });
+  }
+/**
+ * duplicate-issue.ts — the open issue that already reports what an agent is about to
+ * file.
+ *
+ * `create_root_issue` used to file whatever it was given. Two agents that found the
+ * same defect in the same hour opened two issues, and each of them started a run once
+ * this feature existed — two runs on one defect, and a person reading two threads to
+ * find out whether either was finished.
+ *
+ * The read is a search and then an exact comparison. The search is the index's
+ * question — `in:title`, the words the title has — and the comparison is
+ * `duplicateIssueOf`'s: normalised, whole-title equality. Neither half is enough
+ * alone: a search is fuzzy enough to return a report about something else, and an
+ * enumeration of every open issue to compare against is a request per hundred issues
+ * on every filing.
+ *
+ * ## A failed search is not "no duplicate"
+ *
+ * `findOpenNotice` answers `0` for none and `null` for a read that failed, and the
+ * same distinction is kept here for the opposite reason. An unreadable search must
+ * not turn into a refusal, because refusing loses the defect report an agent found
+ * during a run — the very case `create_root_issue` was added for. So the caller files
+ * the issue anyway and says the check did not run, and `0` is reserved for an answer
+ * GitHub actually gave.
+ */
+import { ghRead } from "./gh.ts";
+import { duplicateIssueOf, type OpenIssueTitle } from "../../domain/work/filed-issue.ts";
+import { DEFECT_TAG } from "./tags.ts";
+
+/**
+ * The open issue whose title is this one, `0` for none, or `null` when the search
+ * could not be read.
+ *
+ * The quoted phrase is the search engine's syntax for "these words, in this order";
+ * a quote inside the title is dropped rather than escaped, because a title carrying
+ * one is rare and a malformed query is a search that answers nothing.
+ */
+export function findOpenIssueWithTitle(repo: string, title: string): number | null {
+  const phrase = title.replace(/"/g, " ").replace(/\s+/g, " ").trim();
+  if (phrase === "") return 0;
+  // A page of candidates, not a listing: the comparison below is exact, so this bound
+  // only decides how deep into the search's ranking an exact match may sit. A title
+  // common enough to fill it is a title with company already.
+  const result = ghRead(
+    "issue", "list", "--repo", repo, "--state", "open",
+    "--search", `"${phrase}" in:title`,
+    "--json", "number,title",
+    "--limit", "50",
+  );
+  if (result.code !== 0) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout || "[]");
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+
+  const open: OpenIssueTitle[] = [];

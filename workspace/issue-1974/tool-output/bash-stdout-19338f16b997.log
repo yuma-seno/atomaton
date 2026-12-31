@@ -1,0 +1,235 @@
+  //
+  // Decomposition belongs to an issue run; the refusal names the routes a pull
+  // request run has.
+  if (isPrRun()) {
+    refusePrRun(
+      "launch_sub_agent",
+      "Use create_pr to hand this pull request to a reviewer, or merge_pr to merge it once its review passes.",
+    );
+  }
+
+  // The atomaton's OWN current issue (the parent, from the sub-issues'
+  // point of view). This run is an issue run — the refusal above turns a pull
+  // request run away first — so the node is the issue the sub-issues hang under.
+  const parentIssue = nodeNumber();
+  const notify = (process.env.NOTIFY ?? "").trim();
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+
+  // A parent that has finished does not start a child (#1283).
+  //
+  // The child is open and linkable, so nothing on it says the parent is done; the
+  // parent's own thread does. Palm #142 accepted its children's work and concluded,
+  // and a later run on it launched an unlaunched child (#144): the child then ran
+  // behind the acceptance, and its close ran the aggregation gate again on a parent
+  // that had nothing left to accept. See `../lib/launch-readiness.ts` for the two
+  // facts that answer it and why an aggregation marker alone is not one of them.
+  //
+  // Checked HERE, before the tasks, because the refusal is about the node this run
+  // sits on rather than about what it was handed. Every read it makes that fails is a
+  // refusal: a dispatch that should not have happened cannot be called back, while one
+  // that was refused can be made again on the next turn.
+  //
+  // Skipped when this run does not know its own number, the same way the parent-link
+  // check below is: an absent node is not a parent that has concluded.
+  if (parentIssue !== undefined) {
+    const refusal = launchRefusal(repo, parentIssue);
+    if (refusal) mcpFail(refusal);
+  }
+
+  const dispatched: string[] = [];
+  const errors: string[] = [];
+
+  // Every task must name an issue that is actually UNDER this one.
+  //
+  // `launch_sub_agent` used to dispatch whatever number it was handed, and the
+  // dispatch comment says "sub-task" whatever the truth is — so a number that was
+  // never a child of this issue was announced as one, counted as one, and waited on
+  // as one: the parent's aggregation then waited for a child GitHub does not record
+  // it as having. Every sub-issue closed and the parent still never woke (#29).
+  //
+  // Also catches the converse, which is the louder half: an issue that is a child of
+  // SOME OTHER issue would be pulled into this subtree by a dispatch it does not
+  // belong to.
+  //
+  // Checked here rather than in `dispatchSubAgent`, because it needs to know WHICH
+  // node this run is on — and that is this run's own node number (`run-node.ts`),
+  // not something `dispatchSubAgent` can see. It reads the parent rather than a
+  // label: GitHub's sub-issue link is the edge the aggregation counts, so it is
+  // the edge this has to agree with (`adapters/github/parent-issue.ts`).
+  //
+  // Skipped entirely when this run does not know its own number: an absent node is
+  // not a parent of zero, and refusing every dispatch on a run whose environment is
+  // broken would replace a wrong dispatch with no dispatch at all.
+  const parentNum = parentIssue ?? 0;
+  const unrelated: string[] = [];
+  const tasks = parentNum === 0 ? validTasks : validTasks.filter(({ issue }) => {
+    const checked = childCheck(repo, issue, parentNum);
+    if (checked.child) return true;
+    if (checked.unreadable) {
+      // A parent that could not be read is not a parent that is absent. Dispatching
+      // on a guess would be the defect this check exists for, so it is refused and
+      // the atomaton is told why — it can retry, or create the link first.
+      errors.push(`#${issue}: could not read its parent (${checked.what}), so nothing was dispatched onto it`);
+      return false;
+    }
+    unrelated.push(`#${issue} (${checked.what})`);
+    return false;
+  });
+  if (unrelated.length) {
+    // Named individually and together, because the atomaton has to act on each one
+    // and the shape of the mistake is what tells it what to do: create the link, or
+    // stop treating the number as its own.
+    errors.push(
+      `not a child of #${parentIssue ?? "(unknown)"}, so nothing was dispatched onto: ${unrelated.join(", ")}. ` +
+        "A sub-agent runs on a sub-issue, and the aggregation that wakes this issue counts GitHub's " +
+        "sub-issue links — an issue not linked under this one is never counted, so a dispatch onto " +
+        "it would leave this issue waiting forever. `create_sub_issue` links a child under the issue its " +
+        "run is on, so create it from a run on this issue.",
+    );
+  }
+
+  // One resolver for the whole call: every task's `agent` is a name the model wrote,
+  // and it becomes a destination here or not at all. A task that is refused does not
+  // stop the rest — each is dispatched on its own line, and a batch half launched is
+  // reported as what actually ran.
+  const resolveAgent = agentResolver();
+
+  // Children are cut from the head of this issue's branch, so a red head is handed to
+  // all of them. CI on that head must be green first: see `../lib/hold-launch.ts` for when
+  // the launch starts now and when it is held, and `machinery/launch-gate.ts` for what
+  // runs when CI ends. Held means NOTHING is dispatched here and the run ends.
+  if (parentIssue !== undefined) {
+    const held = holdOrStart(parentIssue, repo, tasks, errors, resolveAgent);
+    if (held) return held;
+  }
+
+  for (const { issue, agent } of tasks) {
+    try {
+      const resolution = resolveAgent(agent);
+      const refusal = unresolvedAddresseeRefusal(resolution);
+      if (refusal) throw new Error(`${refusal} Pass one of those as \`agent\`.`);
+      const addressee = acceptedAddressee(resolution);
+      if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${agent}`);
+      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify);
+      dispatched.push(alreadyStarted ? `#${issue} (already started; ${agent} was not started again)` : `#${issue}→${agent}`);
+    } catch (e) {
+      const message = (e as Error).message ?? String(e);
+      log(`dispatchSubAgent failed for #${issue}: ${message}`);
+      errors.push(`#${issue}/${agent}: ${message}`);
+    }
+  }
+
+  // One comment on the PARENT issue, and only when something was dispatched: the
+  // machine's list of what it started.
+  //
+  // It used to fold the run's own report in behind a `<details>`, which is what the
+  // `summary` argument carried. That argument is gone (#15): a report belongs in the
+  // message the run ends with, and an argument of a call that starts work is not
+  // where a reader should have to look for one. The trade-off was decided and is
+  // recorded on #15 -- a run that ends on a complete dispatch leaves this list as its
+  // footprint, and the sub-issues' titles and `tasks` say what was divided.
+  //
+  // Posted even on a partial dispatch: the session stays open there, and the agent
+  // writes its report on the next turn.
+  //
+  // NOT posted when nothing was dispatched (#231). The tool refuses below and the
+  // session stays open, so the report still reaches the thread -- as the agent's own
+  // result comment on the next turn. Posted here it landed BEFORE that comment, as a
+  // summary with no dispatch line above it, and read as a conclusion the next comment
+  // then contradicted.
+  // The session ends only when every task was dispatched -- see below. Written here
+  // because the `launched` tag means exactly that: the run is over and a child carries
+  // it. A partial dispatch keeps the session OPEN, so it must not
+  // carry the tag.
+  const complete = errors.length === 0;
+  if (parentIssue && dispatched.length) {
+    // The ending goes on through `turnHeader`, and only when the session really ends.
+    // `launch_sub_agent` ends the session on a COMPLETE dispatch and posts no result
+    // comment then, so without `launched` the node's last event reverts to the `asked`
+    // that started the run — and the aggregation gate reads that as a request nobody
+    // took up, refusing to re-invoke the parent with `parent-busy`. `launched` says the
+    // request was taken up and the next work is on a child. See `domain/work/thread.ts`.
+    //
+    // A partial dispatch keeps the session OPEN, so it must not carry
+    // the tag, which is why the header is built from `complete` and the tags are not
+    // baked into the body below.
+    //
+    // The agent goes on with the ending (#354): this comment is the only footprint a
+    // parked run leaves, and the aggregation that collects the park reads the parent's
+    // agent off this thread. Without it, a parent whose run was started by a manual
+    // `workflow_dispatch` — a route that writes no dispatch marker — had no name to
+    // re-invoke.
+    const bodyLines = complete
+      ? turnHeader({ ended: "launched", audience: "person", agent: runAgent(), ...endingIdentity() })
+      : [LLM_CONTEXT_TAG.write("exclude")];
+    if (dispatched.length) {
+      bodyLines.push("Atomaton: Launched sub-agent(s):", ...dispatched.map((d) => `- ${d}`));
+    }
+    // Posted and recorded through the one helper. `complete` is also whether the
+    // session ends here: a partial dispatch keeps it open, and a run that goes on
+    // must not leave a comment behind for the machinery to append the footer onto.
+    postTurnComment({ number: String(parentIssue!), body: bodyLines.join("\n"), sessionEnds: complete });
+  }
+
+  if (errors.length && !dispatched.length) {
+    mcpFail(`All dispatches failed: ${errors.join("; ")}`);
+  }
+
+  // The session ends only when every task was dispatched.
+  //
+  // A partial failure used to end it too, mentioning the failures in prose. By
+  // this tool's own contract the atomaton is re-invoked when ALL sub-issues
+  // are closed — and a sub-issue nobody was dispatched onto is never closed, so
+  // the parent waited forever. The atomaton is the one caller that can still
+  // fix a partial dispatch, and it was the one being told to stop.
+  //
+  // `complete` is computed above, beside the `waiting` tag it also decides.
+
+  // Structured, because the prose was wrong in both directions. "Agents will be
+  // dispatched automatically" described neither group: the successful ones were
+  // dispatched synchronously, in the loop above, and the failed ones never will
+  // be. "Dispatch comments posted for N sub-issue(s)" described the comment
+  // rather than the dispatch, which is the part the reader cares about.
+  return {
+    text: JSON.stringify({
+      dispatched,
+      failed: errors,
+      complete,
+      note: complete
+        ? "Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed."
+        : "Some sub-agents were NOT dispatched, and nothing will retry them. This session stays open: " +
+          "re-dispatch the failures with launch_sub_agent, or the parent waits forever for sub-issues " +
+          "nobody is working on.",
+    }),
+    meta: complete ? { session_ends: true } : {},
+  };
+}
+
+const RELOAD_ENVIRONMENT_SCHEMA = z.object({
+  reason: z
+    .string()
+    .min(1)
+    .describe(
+      "What you need the environment to have that it does not, in one sentence. Recorded on the issue so a " +
+        "person reading it later can see why the run restarted.",
+    ),
+});
+
+/**
+ * Take back the reload's hand-off comment when the dispatch did not happen (#1045).
+ *
+ * The comment is posted before the dispatch because it IS the ask the new run claims and
+ * the probe the answers-request check reads — a dispatch with no ask to name is refused,
+ * not sent. So a dispatch that never happened has to remove it: the comment says the
+ * environment is being rebuilt and this agent restarted, and no run is coming to make
+ * either true. The same shape `create_pr` uses for a refused validation
+ * (`pr-write.ts`'s failure path): the wait comes down, then the tool result says what
+ * happened.
+ *
+ * `{owner}/{repo}` is gh's own placeholder for the repository this process runs in — the
+ * same spelling `adapters/actions/dispatch.ts` uses for the marker it takes back. A delete
+ * that fails is logged and not raised: the tool result already tells the agent the restart
+ * is not coming, and the leftover comment costs the thread's tidiness rather than the run.
+ */
+function takeBackReloadHandOff(commentId: string | undefined, number: number | string): void {
+  // No id: the post itself failed, so there is nothing on the thread to take back.
