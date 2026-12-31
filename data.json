@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T06:33:54.647Z",
+  "generatedAt": "2026-12-31T06:37:20.808Z",
   "fullReadAt": "2026-12-31T06:17:49.138Z",
-  "runNumber": "4906",
+  "runNumber": "4907",
   "truncated": [],
   "issues": [
     {
@@ -1465,9 +1465,10 @@
                   "number": 2492,
                   "title": "段 3-3a: ラベルは書く直前に組み立て直し、古い姿は型エラーにする（reviewer の呼び直し後のラベルを含む）",
                   "url": "https://github.com/yuma-seno/atomaton/issues/2492",
-                  "state": "open",
-                  "subtreeState": "open",
+                  "state": "running",
+                  "subtreeState": "running",
                   "labels": [
+                    "atomaton/in-progress",
                     "atomaton/sub-issue",
                     "atomaton/launched"
                   ],
@@ -1483,7 +1484,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-31T06:33:20Z",
+                  "updatedAt": "2026-12-31T06:36:53Z",
                   "prs": []
                 },
                 {
