@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2478: 段 3-2: エージェントの起動の判断と依頼の記録を 1 か所にする（二重起動を含む）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2475\n\n#2475 の 4 つの子の 2 番目です。3-1（終わりの印）がマージされてから着手します。後に 3-3（書き込み直前の組み立て直し）と 3-4（古い判定の削除）が続きます。\n\n## やること\n- 起動する場所は今、run の終わりの後の起動ステップ（`atomaton-runner.wac.ts` の `dispatch-agent.ts`）と Validate PR の 2 か所にある。起動の判断と依頼の記録を 1 か所にする（#1872 からの持ち越し。#2271 の本文を参照）。\n- #2271 に書かれた二重起動の可能性を扱う。claim の印と dispatch の印が、別々の依頼に数えられる。\n\n## 調査で分かっていること（`a6683c54e`、読んだだけで再現していない）\n- claim の経路（`src/adapters/actions/dispatch.ts:1684-1689`）は印を投稿せず、置き換えられたかを 1 回読むだけ。後から来る印の経路は、それを同じ依頼の相手として見られない（`:1037-1052` は印どうしだけを比べる）。\n- 印の経路は、自分の判定の後に印を投稿する（`:1690`）。\n- run の側（`claim-turn.ts:539-546`）が引くのは、印に `took` がある場合だけ。別の claim コメント（`:642`）は印と突き合わせない。\n- Validate PR の起動は `dispatch-targets.ts:125` の `dispatchPrValidation`。重複の確認は `head` を渡したときだけ動く。\n\n## 守ること\n- #2271 で決めた起動の相手と時点は変えない（run の終わりの `/名前` は CI を待たない。自分あてだけは CI を待つ、など）。\n- run ごとの API の回数を増やさない。#2461 の本文の数え方で、着手時の base との前後を PR 本文に書く。増やさないと満たせない条件があれば、理由と回数を書いて報告する。\n\n## 受け入れ条件\n1. エージェントの run を起動する判断と依頼の記録が 1 か所にある。\n2. 同じ依頼が 2 回起動されないことを試験で示す。claim と dispatch の印が交差する順序を含める。直す前に、その試験が失敗することを確かめる（再現できなければ、そう書く）。\n3. run ごとの API の回数が増えていない。\n4. `bun run lint` と `bun run test` が通る。\n\n## 閉じる条件\nこの Issue の PR が親のブランチ（`atomaton/issue-2475`）にマージされ、その head で 1〜4 が満たされ CI が緑であること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2478",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T17:26:19Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "3-1（#2482）がマージ済みなので、この Issue は着手できます。1 本の PR に収まるため、分割せずに実装を engineer に任せます。\n\n/engineer\n#2478 を実装してください。エージェントの run を起動する判断と依頼の記録を 1 か所にまとめ、claim の印と dispatch の印が交差しても同じ依頼が 2 回起動されないようにします。PR の宛先は親のブランチ `atomaton/issue-2475` です。\n\n<details>\n<summary>範囲・受け入れ条件・制約・検証・調査の起点</summary>\n\n範囲:\n- run の終わりの後の起動ステップ（`atomaton-runner.wac.ts` の `dispatch-agent.ts`）と Validate PR の起動で、判断と記録を 1 か所にする。背景は #2271 の本文にあります。\n- #2271 に書かれた二重起動の可能性をふさぐ。\n- 書き込み直前の組み立て直し（#2479）と、古い判定の削除（#2480）は含めない。\n\n受け入れ条件:\n1. エージェントの run を起動する判断と依頼の記録が 1 か所にある。\n2. 同じ依頼が 2 回起動されないことを試験で示す。claim と dispatch の印が交差する順序を含める。直す前にその試験が失敗することを確かめ、再現できなければ PR にそう書く。\n3. run ごとの API の回数が増えていない。#2461 の本文の数え方で、着手時の base（`42aa796f5`）との前後を PR 本文に書く。\n4. `bun run lint` と `bun run test` が通る。\n\n制約:\n- #2271 で決めた起動の相手と時点は変えない。run の終わりの `/名前` は CI を待たず、自分あてだけは CI を待つ。\n- API の回数を増やさないと満たせない条件があれば、理由と回数を書いて報告する。\n\n調査の起点（行番号は Issue 本文の `a6683c54e` 時点のもので、3-1 のマージでずれている可能性があります。二重起動は誰も再現していません）:\n- `src/adapters/actions/dispatch.ts:1684-1690`: claim の経路は印を投稿せず、印の経路は判定の後に印を投稿する。\n- `src/adapters/actions/dispatch.ts:1037-1052`: 比べるのは印どうしだけ。\n- `claim-turn.ts:539-546` と `:642`: run の側が差し引くのは印に `took` がある場合だけで、別の claim コメントは印と突き合わせない。\n- `src/adapters/actions/dispatch-targets.ts` の `dispatchPrValidation`: 重複の確認は `head` を渡したときだけ動く。\n\n閉じる条件: PR が `atomaton/issue-2475` にマージされ、その head で 1〜4 が満たされて CI が緑であること。\n</details>\n\n---\n_Tokens: 209233 total (206885 prompt + 2348 completion, 195306 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/52864929793) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8238546001,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T23:52:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "40d2ad50d8c846f2692c7397563633ca6539df3b19ec62a5e21b6714712d8305",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
