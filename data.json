@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T07:58:57.494Z",
+  "generatedAt": "2026-12-31T07:59:54.257Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
-  "runNumber": "4911",
+  "runNumber": "4910",
   "truncated": [],
   "issues": [
     {
@@ -1817,6 +1817,52 @@
       ]
     },
     {
+      "number": 2498,
+      "title": "ワークフローの検査（actionlint）で、ジョブの `cache-mode` を通す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2498",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T07:59:28Z",
+      "prs": [
+        {
+          "number": 2506,
+          "title": "ワークフローの検査で、ジョブの `cache-mode` を通す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2506",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T07:59:24Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2498
+          ]
+        }
+      ]
+    },
+    {
       "number": 2496,
       "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
       "url": "https://github.com/yuma-seno/atomaton/issues/2496",
@@ -1844,30 +1890,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-31T07:57:28Z",
-      "prs": []
-    },
-    {
-      "number": 2498,
-      "title": "ワークフローの検査（actionlint）で、ジョブの `cache-mode` を通す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2498",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T07:56:39Z",
       "prs": []
     },
     {
