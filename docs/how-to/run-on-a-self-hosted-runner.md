@@ -58,11 +58,12 @@ users for tool isolation, and installs the `atoma` binary into `/usr/local/bin` 
 `sudo`. `bun`, `atoma`, the agent CLI and its adapter, and the npm tool-server packages
 are installed by the job itself. `docker` is not used.
 
-The first step of the `run` job, *Check the runner image has the tools this run needs*,
-looks each name up with `command -v` and fails the job once, listing everything missing
-("this runner image lacks: …"). A missing tool is therefore one red step at the top of
-the run, not a failure partway through. The job does not install anything for you on a
-self-hosted image: put the tools in the image.
+Before any of its work, right after the [reused-runner check](#safety), the `run` job's
+step *Check the runner image has the tools this run needs* looks each name up with
+`command -v` and fails the job once, listing everything missing ("this runner image
+lacks: …"). A missing tool is therefore one red step at the top of the run, not a failure
+partway through. The job does not install anything for you on a self-hosted image: put
+the tools in the image.
 
 An image that was tried: `myoung34/github-runner:ubuntu-noble`, as the `runner` user. It
 has `sudo` without a password, `useradd`, `visudo`, `git`, `gh`, `jq`, `curl`, `node`
@@ -124,9 +125,15 @@ two small jobs, and it is the only way the notice can arrive while the pool is e
   reachability and anything mounted into it are still within reach of the job. Jobs that
   receive secrets — the agent's `run`, checks that name `secrets`, deployments — run on
   the same host.
-- **Persistent runners are not recommended; make at least the agent job ephemeral.** On
-  a runner that survives between jobs, the users the job created with `useradd`, their
-  ACLs, `/usr/local/bin/atoma` and the workspace are all still there for the next job.
+- **A runner must be discarded after one job.** On a machine that survives between jobs,
+  what a pull request's code left there (processes, files, a changed tool) reaches the
+  next job, including one that holds secrets, and no clean-up step can undo that. So the
+  first step of every job, *Refuse a runner that has already run a job*, writes
+  `$HOME/.atomaton-runner-used` and fails if the file is already there. Give each job a
+  fresh container or VM: registering with `--ephemeral` alone, on a machine that is then
+  reused, is not enough. An image that already holds the file stops its first job, so
+  remove it from the image. The check finds a runner that was set up wrong; it does not
+  stop an attacker, who can delete the file.
 - **A private repository can still be reached from a fork.** If the organisation allows
   workflows to run for pull requests from forks, those runs arrive through
   `pull_request_target` even on a private repository. Check that the setting that
