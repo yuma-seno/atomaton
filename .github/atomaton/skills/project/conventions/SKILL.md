@@ -143,6 +143,24 @@ run rather than being replaced under it, and a path the release does not ship �
 `release.yml`, the release scripts, the customized skills — is never proposed for
 an update at all.
 
+### Differences from `src/content/` that are meant
+
+Keep these when taking a release. Any other difference in a file both trees hold is
+an update that was not taken in.
+
+| Where under `.github/atomaton/` | What differs | Why |
+| --- | --- | --- |
+| `config.yaml`, `models.yaml` | the whole file | this repository's settings |
+| `agent-definitions/atomaton.md`, `designer.md`, `engineer.md` | `extras: media` | only these runs install the fonts and edge-tts (#2322) |
+| `agent-definitions/designer.md` | the `svg` server | this repository's own renderer |
+| `skills/design/vector-design`, `visual-design` | text that names `render` without "where a renderer is declared" | the renderer is declared here |
+| `agent-definitions/engineer.md`, `reviewer.md` | "While a child is running, do not wake the parent …" | decided for this repository only, not shipped (#2073) |
+| `delegates/*/agent.md` | descriptions naming `haiku` / `sonnet` | written when this repository switched to Claude Code (453bc1b2) |
+| `records/`, `rulesets/`, `scripts/`, `skills/project/`, `skills/security/atomaton-surface` | exist only here | not shipped |
+
+To compare: `diff -r .github/atomaton src/content`, with the checkout at the release
+being taken.
+
 ## Fixing the machinery prose from inside a run
 
 You are not merely allowed to fix the prose you find wrong mid-run — you are asked

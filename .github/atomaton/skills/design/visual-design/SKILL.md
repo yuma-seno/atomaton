@@ -15,6 +15,13 @@ applies to it unchanged.
 For visual deliverables, write clean SVG with `vector-design` and inspect rendered
 PNGs inline via `render`.
 
+Where an image server is declared, its `generate` draws a **picture** from a
+prompt. It is the right tool when the deliverable needs photographic texture or a
+painterly illustration — work whose subject cannot be decomposed into paths — and
+the rest of this skill is about using it well. A project that declares no image
+server has the vector path and nothing else, which is what the caller is told when
+the brief asks for a photograph.
+
 ## The brief before the pixels
 
 A design that is decided before it is drawn is the only design that can be
@@ -38,9 +45,11 @@ them.
 
 ## Turning intent into calls
 
-`generate` (the `image` server) draws with a text prompt. The prompt is where
-the intent is spent: name the subject first, then the style, then the palette,
-then the exclusions — image models weight the sentence, not the paragraph.
+`generate` (an image server) draws with a text prompt. The prompt is where the
+intent is spent: name the subject first, then the style, then the palette, then
+the exclusions — image models weight the sentence, not the paragraph. With no
+image server declared there is nothing to prompt: the same intent goes into the
+SVG, and the palette and silhouette carry the decisions a prompt would have.
 
 Draft deliberately:
 
