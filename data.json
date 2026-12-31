@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T20:35:43.020Z",
+  "generatedAt": "2026-12-31T20:37:50.431Z",
   "fullReadAt": "2026-12-31T20:11:11.364Z",
   "runNumber": "5031",
   "truncated": [],
@@ -102,13 +102,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T20:35:13Z",
+              "updatedAt": "2026-12-31T20:37:16Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2504
               ]
@@ -759,11 +760,13 @@
                   "title": "段 3-3: 外に書く直前に組み立て直し、古い姿は型エラーにする (#2479)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2541",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
                   "checks": "PENDING",
-                  "labels": [],
-                  "updatedAt": "2026-12-31T20:31:51Z",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-31T20:36:36Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
