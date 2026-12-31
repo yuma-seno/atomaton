@@ -145,32 +145,67 @@ describe("raceOutcome", () => {
 });
 
 /**
- * A dispatch marker and the request it records dispatching are one request (#2478): a claim
- * on either holds it against the other.
+ * A dispatch marker and the request it records dispatching are one request (#2478): of the
+ * claims on either, the one written first holds it and the others back off.
+ *
+ * A claim on a marker is an edit of it, so comment ids do not say who claimed first:
+ * `updatedAt`, the time the comment carrying the claim was last written, does.
  */
 describe("raceOutcome across a request and the marker that dispatched it", () => {
-  const marker = (id: number, dispatched: number) => ({
-    id,
-    body: `${DISPATCH_TAG.write("reviewer")}\n<!-- atomaton:dispatches=${dispatched} -->`,
+  const REQUEST = 55;
+  const at = (second: number) => `2026-12-31T00:00:0${second}Z`;
+  /** A run's claim on the request itself, as a separate comment. */
+  const onRequest = (id: number) => (run: number, second: number) => ({
+    comment: { ...body(id, REQUEST, run), updatedAt: at(second) },
+    mine: { id, ask: REQUEST },
   });
-  const claimedMarker = (id: number, dispatched: number, run: number) => ({
-    id,
-    body: claimOnMarkerBody(marker(id, dispatched).body, { ask: id, run }),
+  /** A run's claim on a marker that dispatched the request, edited into it. */
+  const onMarker = (id: number) => (run: number, second: number) => ({
+    comment: {
+      id,
+      body: claimOnMarkerBody(`${DISPATCH_TAG.write("reviewer")}\n<!-- atomaton:dispatches=${REQUEST} -->`, { ask: id, run }),
+      updatedAt: at(second),
+    },
+    mine: { id, ask: id },
+  });
+  const inIdOrder = <T extends { id: number }>(...comments: T[]) => comments.sort((a, b) => a.id - b.id);
+  const ended = (ask: number, run: number) => ({ id: 90, body: ENDED_TAG.write({ verb: "done", answers: ask, run }) });
+
+  describe.each([
+    ["the request, then a marker", onRequest(60), onMarker(70)],
+    ["a marker, then the request", onMarker(60), onRequest(70)],
+    ["the older marker, then the newer", onMarker(60), onMarker(70)],
+    ["the newer marker, then the older", onMarker(70), onMarker(60)],
+  ])("claimed: %s", (_, first, second) => {
+    test.each([
+      [7, 8],
+      [8, 7],
+    ])("run %i first holds it, run %i second backs off", (firstRun, secondRun) => {
+      const a = first(firstRun, 1);
+      const b = second(secondRun, 2);
+      const comments = inIdOrder(a.comment, b.comment);
+      expect(raceOutcome(comments, a.mine)).toBe("held");
+      expect(raceOutcome(comments, b.mine)).toBe("backed-off");
+    });
   });
 
-  test("a run claiming the marker backs off where another run claimed the request", () => {
-    const comments = [body(60, 55, 7), claimedMarker(70, 55, 8)];
-    expect(raceOutcome(comments, { id: 70, ask: 70 })).toBe("backed-off");
+  test.each([
+    ["the request after a marker", onMarker(60), onRequest(70)],
+    ["a marker after the request", onRequest(60), onMarker(70)],
+    ["a second marker", onMarker(60), onMarker(70)],
+  ])("a first run that finished without answering does not back off %s", (_, first, second) => {
+    const b = second(8, 2);
+    const comments = inIdOrder(first(7, 1).comment, b.comment);
+    expect(raceOutcome(comments, b.mine, (run) => run === 7)).toBe("held");
   });
 
-  test("a run claiming the request backs off where another run claimed its marker", () => {
-    const comments = [claimedMarker(60, 55, 7), body(70, 55, 8)];
-    expect(raceOutcome(comments, { id: 70, ask: 55 })).toBe("backed-off");
-  });
-
-  test("two markers for one request: the run claiming second backs off, whichever marker is older", () => {
-    const comments = [claimedMarker(60, 55, 8), claimedMarker(70, 55, 7)];
-    expect(raceOutcome(comments, { id: 60, ask: 60 })).toBe("backed-off");
+  test.each([
+    ["the request", onRequest(70)],
+    ["another marker", onMarker(70)],
+  ])("a first run that answered its marker backs off %s", (_, second) => {
+    const b = second(8, 2);
+    const comments = inIdOrder(onMarker(60)(7, 1).comment, b.comment, ended(60, 7));
+    expect(raceOutcome(comments, b.mine, (run) => run === 7)).toBe("backed-off");
   });
 });
 
@@ -598,7 +633,6 @@ describe("claim-turn.ts on a dispatch marker", () => {
       { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, stdout: "", ...restore },
       {
         match: ["api", "issues/5/comments", "--paginate"],
-        attempt: 2,
         stdout: JSON.stringify([
           { id: 50, body: claimCommentBody({ ask: 55, run: 9 }), user: { type: "Bot" } },
           { id: 55, body: claimed, user: { type: "Bot" } },
