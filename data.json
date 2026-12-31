@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T12:49:27.820Z",
+  "generatedAt": "2026-12-31T12:50:45.340Z",
   "fullReadAt": "2026-12-31T12:18:10.493Z",
-  "runNumber": "4974",
+  "runNumber": "4965",
   "truncated": [],
   "issues": [
     {
@@ -162,57 +162,11 @@
       ]
     },
     {
-      "number": 2523,
-      "title": "マージ後の run で merge_base_into_branch を呼ぶと削除済みのサブ Issue のブランチが作り直され、request_close_issue が拒否する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2523",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T12:44:49Z",
-      "prs": [
-        {
-          "number": 2524,
-          "title": "コミットのないサブ Issue のブランチを道具の呼び出しで作らない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2524",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-31T12:44:46Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            2523
-          ]
-        }
-      ]
-    },
-    {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
       "state": "running",
-      "subtreeState": "running",
+      "subtreeState": "needs",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -238,7 +192,7 @@
           "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない",
           "url": "https://github.com/yuma-seno/atomaton/issues/2501",
           "state": "running",
-          "subtreeState": "running",
+          "subtreeState": "needs",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -264,20 +218,20 @@
               "title": "git を作業ツリー用と通信用に分け、checkout にトークンを残さない（テスト先行）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2522",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "FAILURE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-31T12:11:01Z",
+              "updatedAt": "2026-12-31T12:50:42Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2501
               ]
@@ -459,6 +413,52 @@
       },
       "updatedAt": "2026-12-31T10:45:08Z",
       "prs": []
+    },
+    {
+      "number": 2523,
+      "title": "マージ後の run で merge_base_into_branch を呼ぶと削除済みのサブ Issue のブランチが作り直され、request_close_issue が拒否する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2523",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T12:44:49Z",
+      "prs": [
+        {
+          "number": 2524,
+          "title": "コミットのないサブ Issue のブランチを道具の呼び出しで作らない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2524",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2026-12-31T12:44:46Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2523
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
