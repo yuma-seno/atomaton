@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T07:11:39.810Z",
+  "generatedAt": "2026-12-31T07:23:50.200Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
+  "runNumber": "4908",
   "truncated": [],
   "issues": [
     {
@@ -1477,15 +1478,36 @@
                   },
                   "commenters": [],
                   "lastHumanComment": null,
-                  "agent": "atomaton",
+                  "agent": "engineer",
                   "parent": 2479,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-31T06:43:24Z",
-                  "prs": []
+                  "updatedAt": "2026-12-31T07:23:22Z",
+                  "prs": [
+                    {
+                      "number": 2495,
+                      "title": "ラベル書き込みは書く直前の読み取りから決め、reviewer の呼び直し中は機械の番にする (#2492)",
+                      "url": "https://github.com/yuma-seno/atomaton/pull/2495",
+                      "state": "OPEN",
+                      "turnState": "open",
+                      "draft": false,
+                      "checks": "NONE",
+                      "labels": [],
+                      "updatedAt": "2026-12-31T07:23:19Z",
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": null,
+                      "issues": [
+                        2492
+                      ]
+                    }
+                  ]
                 },
                 {
                   "number": 2494,
