@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addressed } from "../../domain/work/testing/addressee.ts";
@@ -23,7 +23,7 @@ import {
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
-import { type FailureCause, failureCause, failureLines, logExcerpt } from "./lib/failure-notice.ts";
+import { logExcerpt } from "./lib/failure-notice.ts";
 import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
@@ -1711,15 +1711,16 @@ describe("a failed run that said nothing", () => {
   });
 
   /** No log, no excerpt: the notice is what has to go out. */
-  test("a temporary provider fault writes no ending tag and no mention, and says patrol resumes", () => {
-    const body = buildCommentBody({ ...base, cause: "transient" });
+  test("a temporary provider fault writes the left-for-patrol record, no ending tag and no mention", () => {
+    const body = buildCommentBody({ ...base, failureKind: "transient" });
+    expect(body).toContain("<!-- atomaton:left-for-patrol answers=11 run=22 -->");
     expect(body).not.toContain("atomaton:ended=");
     expect(body).not.toContain("@octocat");
     expect(body).toContain("the patrol will resume this run");
   });
 
   test("any other failure keeps the tag and the mention", () => {
-    const body = buildCommentBody({ ...base, cause: "provider" });
+    const body = buildCommentBody({ ...base, failureKind: "provider" });
     expect(body).toContain("<!-- atomaton:ended=done answers=11 run=22 -->");
     expect(body).toContain("@octocat");
     expect(body).not.toContain("patrol will resume");
@@ -2306,39 +2307,6 @@ describe("the log excerpt a failure notice carries", () => {
     expect(logExcerpt(log)).toBe("ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key");
   });
 
-  describe("a temporary provider fault, from the last recorded error only", () => {
-    const line = (detail: string) => `ATOMA_LLM_ERROR: label=x ${detail} upstream`;
-    for (const detail of ["code=429", "code=502", "code=503", "code=504", "code=529", "type=overloaded_error", "type=rate_limit_error"]) {
-      test(`${detail} is transient`, () => expect(failureCause(line(detail))).toBe("transient"));
-    }
-    for (const detail of ["code=500 type=api_error", "code=401", "code=403", "code=400", "code=404", "connection reset"]) {
-      test(`${detail} is not transient`, () => expect(failureCause(line(detail))).not.toBe("transient"));
-    }
-    test("only the last error line decides", () => {
-      expect(failureCause([line("code=503"), line("code=500 type=api_error")].join("\n"))).toBe("provider");
-      expect(failureCause([line("code=500 type=api_error"), line("code=503")].join("\n"))).toBe("transient");
-    });
-  });
-
-  describe("the kind of failure, from the record", () => {
-    const cases: [string, string, FailureCause][] = [
-      ["auth", "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error invalid x-api-key", "auth"],
-      ["provider", "ATOMA_LLM_ERROR: label=x code=500 type=api_error upstream down", "provider"],
-      // The agent quoting the words in its output is not the context window filling (#1888).
-      ["a quoted error", "I check whether an ATOMA_LLM_ERROR line says prompt is too long.", "provider"],
-      ["tool", "ERROR: MCP server closed connection", "tool"],
-      ["cancelled", "received SIGTERM", "cancelled"],
-      ["unknown", "WARN: something odd", "unknown"],
-    ];
-    for (const [name, log, cause] of cases) {
-      test(`${name}: the opening sentence names it`, () => {
-        expect(failureCause(log)).toBe(cause);
-        const lines = failureLines({ agent: "engineer", excerpt: "", cause: failureCause(log) });
-        expect(lines[0]).toContain("did not finish:");
-      });
-    }
-  });
-
   /**
    * `unauthorized` is one of the words this greps for, and is exactly the line a
    * provider emits with the credential in it. Actions masks secrets in the workflow log
@@ -2461,6 +2429,60 @@ describe("post-result-comment.ts on a hard crash", () => {
   /** The same crash, told as the machinery's: the flag "Run agent" writes for atoma's own exit is simply not there. */
   function machineryFailureArgs(dir: string): string[] {
     return crashArgs(dir).filter((arg, index, all) => arg !== "--atoma-failed" && all[index - 1] !== "--atoma-failed");
+  }
+
+  /** The notice a crashed run posts, given the kind `read-run-ending.ts` published for it. */
+  const noticeFor = (kind: string, { mode = "on", log }: { mode?: "on" | "off"; log?: string } = {}) => {
+    const dir = crashDir(log);
+    mkdirSync(join(dir, ".github/atomaton"), { recursive: true });
+    writeFileSync(join(dir, ".github/atomaton/config.yaml"), `patrol:\n  mode: "${mode}"\n`);
+    try {
+      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--failure-kind", kind]), {
+        cwd: dir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: crashRules(),
+      });
+      expect(r.status, r.stderr).toBe(0);
+      return r.ghCalls.find((call) => call.includes("POST"))?.join("\n") ?? "";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  test("a temporary fault is left to the patrol, and goes to a person when `patrol.mode` is off", () => {
+    const off = noticeFor("transient", { mode: "off" });
+    expect(off).toContain("atomaton:ended=done answers=11 run=22");
+    expect(off).toContain("@octocat");
+    expect(off).not.toContain("atomaton:left-for-patrol");
+    expect(off).not.toContain("patrol will resume");
+
+    const on = noticeFor("transient");
+    expect(on).toContain("atomaton:left-for-patrol answers=11 run=22");
+    expect(on).not.toContain("atomaton:ended=");
+    expect(on).not.toContain("@octocat");
+  });
+
+  /** The log carries the agent's own words, so it decides nothing (#1888). */
+  test("a temporary error in the log alone hands the run to a person", () => {
+    const notice = noticeFor("", { log: "ATOMA_LLM_ERROR: label=x code=529 type=overloaded_error Overloaded\n" });
+
+    expect(notice).toContain("the cause is not recorded");
+    expect(notice).toContain("atomaton:ended=done answers=11 run=22");
+    expect(notice).toContain("@octocat");
+    expect(notice).not.toContain("atomaton:left-for-patrol");
+  });
+
+  const SENTENCES: [string, string][] = [
+    ["transient", "the provider had a temporary outage"],
+    ["quota", "the provider's usage limit is used up"],
+    ["auth", "the provider rejected the credentials (authentication)"],
+    ["request", "the provider rejected the request"],
+    ["provider", "the provider answered with an error"],
+  ];
+  for (const [kind, sentence] of SENTENCES) {
+    test(`the notice of a "${kind}" failure names it`, () => {
+      expect(noticeFor(kind)).toContain(`did not finish: ${sentence}.`);
+    });
   }
 
   /**

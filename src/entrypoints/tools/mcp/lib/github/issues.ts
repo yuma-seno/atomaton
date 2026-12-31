@@ -3,13 +3,13 @@
  * on (or as a root), reading an issue, its children and its comments, and closing one.
  */
 
-import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
+import { addSubIssue } from "../../../../../adapters/github/ops/sub-issue.ts";
 import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { postTurnComment, postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
-import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, UNFINISHED_LIFTED_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
 import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
 import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
@@ -19,10 +19,12 @@ import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
 import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
 import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
+import { unfinishedNeeds } from "../../../../../adapters/github/unfinished.ts";
+import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
-import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
@@ -37,6 +39,8 @@ import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
 import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { closeIssue, createIssue, editIssue } from "../../../../../adapters/github/ops/issue.ts";
+import { ensureLabel } from "../../../../../adapters/github/ops/label.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -168,20 +172,11 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   }
 
   const subIssueLabel = getLabel("sub_issue");
-  const ensured = gh(
-    "label", "create", subIssueLabel,
-    "--repo", REPO,
-    "--force",
-    "--color", "8250df",
-    "--description", "Child delivery task managed by Atomaton",
-  );
+  const ensured = ensureLabel(REPO, subIssueLabel, "8250df", "Child delivery task managed by Atomaton");
   if (ensured.code) mcpFail(`Failed to ensure sub-issue label '${subIssueLabel}': ${ensured.stderr || ensured.stdout}`);
   if (!labels.includes(subIssueLabel)) labels = [...labels, subIssueLabel];
 
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", body];
-  for (const l of labels) cmd.push("--label", l);
-
-  const { code, stdout, stderr } = gh(...cmd);
+  const { code, stdout, stderr } = createIssue(REPO, { title, body, labels });
   if (code) mcpFail(stderr || stdout);
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
@@ -204,10 +199,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   try {
     const pid = await resolveIssueId(parentNum);
     const sid = await resolveIssueId(num);
-    ghGraphql(
-      "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:false}){issue{number}}}",
-      { parent: pid, sub: sid },
-    );
+    addSubIssue(pid, sid, { replaceParent: false });
     log(`Linked sub-issue #${num} to parent #${parentNum} via official sub-issues API`);
   } catch (e) {
     mcpFail(
@@ -285,7 +277,7 @@ export const SUB_ISSUE_CLOSE_SCHEMA = z.object({
  * Nothing is checked-then-changed atomically: a person can launch the child between this
  * read and the `gh` call that follows, and the window is one `gh` call wide.
  */
-function guardUnlaunchedChild(issue: number, doing: string): void {
+function guardOwnChild(issue: number, doing: string): void {
   const parentNum = nodeNumber();
   if (isPrRun() || parentNum === undefined) {
     mcpFail(
@@ -301,6 +293,10 @@ function guardUnlaunchedChild(issue: number, doing: string): void {
         : `#${issue} is not a child of #${parentNum} (it is ${checked.what}), so ${doing} did nothing to it.`,
     );
   }
+}
+
+function guardUnlaunchedChild(issue: number, doing: string): void {
+  guardOwnChild(issue, doing);
   const state = readTargetState(issue, REPO);
   if (!state.known) mcpFail(`Could not read the state of #${issue} (${state.why}), so ${doing} did nothing. Try again.`);
   if (state.state !== "open") mcpFail(`#${issue} is already closed, so ${doing} did nothing to it.`);
@@ -335,24 +331,52 @@ export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>)
     "Use `launch_sub_agent` to start an agent on a sub-issue.",
     "A sub-issue's body is the work order the agent started on it is given.",
   );
-  const { code, stdout, stderr } = gh("issue", "edit", String(a.issue), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editIssue(REPO, a.issue, { body });
   if (code) mcpFail(stderr || stdout);
   logOp("edit_sub_issue_body", { number: a.issue });
   return JSON.stringify({ number: a.issue, edited: true });
 }
 
-/** Close a sub-issue no agent has been started on, as not planned, with the reason as its last comment. */
-export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
-  guardUnlaunchedChild(a.issue, "close_sub_issue");
-  if (a.reason.trim() === "") {
-    mcpFail(`#${a.issue} was not closed: \`reason\` is empty, and the comment it becomes is the only record of why.`);
+/** The reason is the only record of why, so it must be there and ask nobody for anything. */
+function checkCloseReason(issue: number, reason: string): void {
+  if (reason.trim() === "") {
+    mcpFail(`#${issue} was not closed: \`reason\` is empty, and the comment it becomes is the only record of why.`);
   }
-  refuseCommandLines(a.reason, "close reason", "Say why in plain prose.");
-  const { code, stdout, stderr } = gh(
-    "issue", "close", String(a.issue), "--repo", REPO, "--reason", "not planned", "--comment", withCheckedMentions(a.reason),
-  );
+  refuseCommandLines(reason, "close reason", "Say why in plain prose.");
+}
+
+/** Stop counting an unfinished child against its parent. It is already closed; only the record changes. */
+function withdrawUnfinished(issue: number, reason: string): string {
+  checkCloseReason(issue, reason);
+  const body = `${UNFINISHED_LIFTED_TAG.write("withdrawn")}\n\n${withoutTags(withCheckedMentions(reason))}`;
+  const { code, stdout, stderr } = commentOnDetailed(REPO, issue, body);
+  if (code) mcpFail(stderr || stdout);
+  logOp("close_sub_issue", { number: issue, withdrawn: true });
+  // No longer unfinished, so whoever waited for it waits no more. No event says so.
+  resumeWaiters(REPO, issue);
+  return JSON.stringify({ number: issue, closed: true, withdrawn: true });
+}
+
+/**
+ * Close a sub-issue no agent has been started on, as not planned, with the reason as its
+ * last comment; or withdraw an unfinished one.
+ */
+export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
+  guardOwnChild(a.issue, "close_sub_issue");
+  let unfinished: number | undefined;
+  try {
+    unfinished = unfinishedNeeds(REPO, a.issue);
+  } catch (e) {
+    mcpFail(`close_sub_issue did nothing: ${(e as Error).message}. Try again.`);
+  }
+  if (unfinished !== undefined) return withdrawUnfinished(a.issue, a.reason);
+  guardUnlaunchedChild(a.issue, "close_sub_issue");
+  checkCloseReason(a.issue, a.reason);
+  const { code, stdout, stderr } = closeIssue(REPO, a.issue, { reason: "not planned", comment: withCheckedMentions(a.reason) });
   if (code) mcpFail(stderr || stdout);
   logOp("close_sub_issue", { number: a.issue });
+  // This token's close raises no event.
+  resumeWaiters(REPO, a.issue);
   return JSON.stringify({ number: a.issue, closed: true, reason: "not planned" });
 }
 
@@ -442,13 +466,14 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 
   // The tag is how the close of this issue finds the one waiting for it
   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
-  // argument files a body byte-identical to before.
-  const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
-  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
-  for (const l of labels) cmd.push("--label", l);
-
-  const { code, stdout, stderr } = gh(...cmd);
+  // argument files a body byte-identical to before. Both tags go ahead of the body, which
+  // may leave a code block open.
+  const filedBody = [
+    ...(defectKey === undefined ? [] : [DEFECT_TAG.write(defectKey)]),
+    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting)]),
+    body,
+  ].join("\n");
+  const { code, stdout, stderr } = createIssue(REPO, { title, body: filedBody, labels });
   if (code) mcpFail(stderr || stdout);
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
@@ -479,7 +504,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 }
 
 /** The issue this run works on: a pull request run's is the one its pull request delivers. */
-function runIssue(node: number): number | undefined {
+export function runIssue(node: number): number | undefined {
   if (!isPrRun()) return node;
   const read = readPullRequest<{ body?: string }>(REPO, node, "body");
   return read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
@@ -501,22 +526,24 @@ function refuseForeignWaiter(waiting: number): void {
  * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
  * `waiting` ending on the thread, the in-progress label kept, and the run over.
  */
-function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
+export function enterWait(waiting: number, on: number, report?: string): { entered: boolean; error?: string } {
   const text =
-    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
-    "and handed to a person when it is closed any other way.";
+    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed; ` +
+    "the resume says when it was not completed." +
+    (report === undefined ? "" : `\n\n${report}`);
   const pr = isPrRun() ? nodeNumber() : undefined;
   const posted = postTurnCommentDetailed({
     number: String(waiting),
     repo: REPO,
-    body: `${turnCommentBody({
+    body: turnCommentBody({
       ended: "waiting",
       audience: "model",
       agent: runAgent(),
       // A pull request run holds no claim on the issue it delivers.
       ...(pr === undefined ? endingIdentity() : {}),
+      mark: AWAITS_TAG.write(on),
       body: text,
-    })}\n${AWAITS_TAG.write(on)}`,
+    }),
     sessionEnds: pr === undefined,
   });
   if (!posted.ok) return { entered: false, error: posted.error };

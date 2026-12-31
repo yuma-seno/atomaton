@@ -34,7 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { requestFieldsOf } from "./request-fields.ts";
-import { gh, ghRead, mustSucceed } from "./gh.ts";
+import { ghRead, mustSucceed } from "./gh.ts";
 import { listComments, type Comment } from "./comment-list.ts";
 import {
   AGENT_TAG,
@@ -49,6 +49,7 @@ import {
   proseOnly,
   STOP_TAG,
   SUPERSEDE_TAG,
+  LEFT_FOR_PATROL_TAG,
   TOOK_TAG,
   withoutTags,
 } from "./tags.ts";
@@ -105,6 +106,20 @@ export { listComments, type Comment };
 function claimOf(body: string): { ask: number; run: number } | undefined {
   if (ENDED_TAG.readProse(body) !== undefined) return undefined;
   return TOOK_TAG.readProse(body);
+}
+
+/** Whether run `runId` left its ask for the patrol to resume (`atomaton:left-for-patrol`). */
+export function leftForPatrolBy(comments: readonly { readonly body: string }[], runId: number): boolean {
+  return comments.some((comment) => !isQuotation(comment.body) && LEFT_FOR_PATROL_TAG.readProse(comment.body)?.run === runId);
+}
+
+/** The same record, asked by ask: left by the run that holds the ask's newest claim. */
+export function askLeftForPatrol(comments: readonly { readonly body: string }[], ask: number): boolean {
+  const claim = comments
+    .filter((comment) => !isQuotation(comment.body))
+    .map((comment) => claimOf(comment.body))
+    .findLast((found) => found?.ask === ask);
+  return claim !== undefined && leftForPatrolBy(comments, claim.run);
 }
 
 /**
@@ -188,7 +203,7 @@ export const readers: TurnReaders = {
  * comment carries that comment's text verbatim, so an `atomaton:ended` tag inside
  * it is the DELETED author's words, and a walk that read it would take the
  * quotation for the thread's own ending. It is `tags.ts`'s `isQuotation` — the same
- * definition `shapeComment` decides `quoted` by and `lastEnding` (work-tree.ts)
+ * definition `shapeComment` decides `quoted` by and the ending read (work-tree.ts)
  * skips on — so a walk written tomorrow reaches for one definition rather than a
  * fourth copy. See `run-report.ts`, which folds on exactly these two readers.
  */
@@ -229,7 +244,7 @@ function isHumanComment(comment: Comment): boolean {
  * are dropped here and nowhere else, and the author a command's permission is asked about is carried here
  * from the same comment -- so a reader that asks "what does this body say" starts from
  * this rather than re-deriving the answer from a raw body. The readers that walk bodies
- * without an author (`lastEnding`, `mostRecentAgent`, the aggregation marker) read the
+ * without an author (the ending read, `mostRecentAgent`, the aggregation marker) read the
  * shaped list for exactly that reason: a raw body cannot answer any of the three.
  *
  * A quotation is the machinery's notice that preserves a removed person's comment

@@ -462,15 +462,16 @@ function stoodDown(blocker: Blocker): MergeReadiness {
 }
 
 /**
- * The one refusal for a branch that does not hold its base's head. Merging the base in
- * starts CI again, and the merge waits for that run to be green.
+ * The one refusal for a branch that does not hold its base's head. It sends the caller to
+ * `merge_pr`, whose queue merges the base in: a run that brings the base in itself goes on,
+ * and hands off, while CI is still running.
  */
 function behindBlocker(lead: string): Blocker {
   return {
     kind: "behind",
     detail:
-      `${lead}; call merge_base_into_branch to bring it in, wait for CI on the result, then merge ` +
-      "(sync_branch only fast-forwards this branch from its own remote branch)",
+      `${lead}; do not bring the base in yourself. When nothing else blocks, call merge_pr: it queues ` +
+      "the pull request, and the queue merges the base in, waits for CI and merges",
   };
 }
 

@@ -22,6 +22,7 @@ import { join } from "node:path";
 import {
   DEFINITION_PATHS,
   MACHINERY_OVERWRITE_EXCEPTIONS,
+  isAgentInstructionPath,
   isDefinitionPath,
   isMachineryCodePath,
   isOverwrittenByUpdate,
@@ -119,5 +120,22 @@ describe("what an update merges", () => {
   test("the class is the layout's own paths, not a second list of literals", () => {
     expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/config.yaml`);
     expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/rulesets`);
+  });
+});
+
+describe("which changes an agent has to take in", () => {
+  test("definitions, delegates, skills and the prompt template, and nothing else a project tunes", () => {
+    const paths = [
+      "agent-definitions/engineer.md",
+      "delegates/delegate/agent.md",
+      "skills/testing/SKILL.md",
+      "prompt-template.md",
+      "config.yaml",
+      "models.yaml",
+      "rulesets/main.json",
+      "README.md",
+      "skills-old/testing/SKILL.md",
+    ].map((path) => `${USER_ROOT}/${path}`);
+    expect(paths.filter(isAgentInstructionPath)).toEqual(paths.slice(0, 4));
   });
 });

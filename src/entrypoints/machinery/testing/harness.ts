@@ -53,6 +53,12 @@ export interface FakeGhRule {
    */
   attempt?: number;
   /**
+   * Match only once an earlier call has matched these substrings — how a read answers
+   * differently after a write. Needs `FAKE_GH_LOG`, as `attempt` does.
+   * With `attempt`, only the calls after that first match are counted.
+   */
+  after?: string[];
+  /**
    * Answer with the body of the most recent write that carried one.
    *
    * For a script that reads its own write back: `commentOnVerified` posts a comment and
@@ -61,6 +67,12 @@ export interface FakeGhRule {
    * log. See `testing/bin/gh`.
    */
   echoLastBody?: boolean;
+
+  /**
+   * `stdout` is the comment listing of this issue: what the run has posted on it is
+   * answered after it, for a script that reads its own write back.
+   */
+  appendPosted?: number;
 
   /**
    * Files this rule puts on disk, for a subcommand that downloads rather than answers.
@@ -537,4 +549,27 @@ export function unlinkedIssue(number: number): FakeGhRule[] {
     },
     linkHistoryRule(number, null),
   ];
+}
+
+/**
+ * The calls among `ghCalls` that write to GitHub: a REST write (any `-X`/`--method` of
+ * POST, PATCH, PUT or DELETE), a GraphQL mutation, or one of the porcelain writes
+ * `adapters/github/ops/` makes. A test that says "writes nothing" asserts this is empty.
+ */
+export function githubWrites(ghCalls: readonly (readonly string[])[]): string[][] {
+  const verb = /^(POST|PATCH|PUT|DELETE)$/;
+  const porcelain = new Set([
+    "issue close", "issue comment", "issue create", "issue edit", "issue reopen",
+    "label create",
+    "pr close", "pr create", "pr edit", "pr merge",
+    "run cancel",
+    "workflow run",
+  ]);
+  return ghCalls
+    .filter(
+      (call) =>
+        porcelain.has(`${call[0]} ${call[1]}`) ||
+        call.some((arg) => verb.test(arg) || arg.startsWith("query=mutation")),
+    )
+    .map((call) => [...call]);
 }

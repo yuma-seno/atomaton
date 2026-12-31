@@ -123,6 +123,12 @@ describe("parseCommentCommand", () => {
   });
 });
 
+describe("the freeze commands", () => {
+  test("!freeze and !unfreeze are control commands", () => {
+    expect([parseCommentCommand("!freeze").control, parseCommentCommand("!unfreeze").control] as string[]).toEqual(["freeze", "unfreeze"]);
+  });
+});
+
 /**
  * The spellings a model's markdown gives a bare command. The reader of an agent's
  * output tolerates them, so the refusal has to see the same lines.

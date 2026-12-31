@@ -81,8 +81,7 @@ const CLOSE_WITH_REMOVE_BRANCH =
  *
  * Written for the person, not the agent: the close it undoes may have been theirs, so it
  * says why it was undone and the two ways out — merge the branch (and have it deleted),
- * or `!close_with_remove_branch`. The automatic-deletion pointer is there because a branch
- * a person merged by hand and left behind reads exactly like an unmerged one.
+ * or `!close_with_remove_branch`.
  */
 export function reopenedNotice(
   login: string,
@@ -93,8 +92,7 @@ export function reopenedNotice(
   return [
     `${login ? `@${login} ` : ""}Issue #${issue} was closed and has been reopened: ${heldClause(branches, unreadable)}.`,
     "",
-    "If the branch was merged, delete it and close this issue again. Turning on \"Automatically delete head branches\" " +
-      "in the repository settings does that after every merge.",
+    "If the branch was merged, delete it and close this issue again.",
     CLOSE_WITH_REMOVE_BRANCH,
   ].join("\n");
 }
@@ -166,7 +164,7 @@ export function branchesRemovedNotice(issue: number, branches: readonly string[]
   const named =
     branches.length === 0
       ? `Neither #${issue} nor anything under it had a branch left on the remote, so none was deleted.`
-      : `Deleted ${branches.length === 1 ? "this branch" : "these branches"}, whose work was not merged: ` +
+      : `Deleted ${branches.length === 1 ? "this branch" : "these branches"}: ` +
         `${branches.map((name) => `\`${name}\``).join(", ")}.`;
   return `${named}\n\nClosing #${issue} as not planned.`;
 }
@@ -180,6 +178,7 @@ export function closeWithRemoveBranchRefusal(
   why:
     | { readonly kind: "pull-request" }
     | { readonly kind: "running"; readonly nodes: readonly number[] }
+    | { readonly kind: "frozen"; readonly nodes: readonly number[] }
     | { readonly kind: "unreadable"; readonly detail: string }
     | { readonly kind: "not-deleted"; readonly branches: readonly string[]; readonly deleted: readonly string[] },
 ): string {
@@ -191,6 +190,11 @@ export function closeWithRemoveBranchRefusal(
       return (
         `${head}: a run is working on ${why.nodes.map((n) => `#${n}`).join(", ")}, and a branch deleted under a running ` +
         "agent is created again by its next push. Comment `!stop` on the issue first, then `!close_with_remove_branch` again."
+      );
+    case "frozen":
+      return (
+        `${head}: ${why.nodes.map((n) => `#${n}`).join(", ")} is under a freeze, and nothing in a frozen tree is changed. ` +
+        "Comment it again once the freeze is lifted."
       );
     case "unreadable":
       return `${head}: ${why.detail}. Nothing was deleted and #${issue} is still open. Comment it again to retry.`;

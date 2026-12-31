@@ -29,6 +29,12 @@ export const DASHBOARD_BRANCH = "atomaton-dashboard";
 /** The data file at the root of that branch. */
 export const DASHBOARD_DATA_PATH = "data.json";
 
+/**
+ * How long an untouched, closed item stays in the data. Without a limit `data.json` only grows,
+ * and atomaton-hub stops ingesting it past a size.
+ */
+const KEPT_UNTOUCHED_MS = 14 * 24 * 60 * 60 * 1000;
+
 /** An issue before its pull requests are attached. */
 export type IssueRecord = Omit<IssueData, "prs">;
 
@@ -176,6 +182,12 @@ export function renderDashboardData(
   fullReadAt?: string,
 ): DashboardData {
   const { issues, unlinked } = assembleSnapshot(snapshot);
+  const since = Date.parse(generatedAt) - KEPT_UNTOUCHED_MS;
+  const isCurrent = (item: { state: string; updatedAt: string }): boolean =>
+    item.state === "OPEN" || Date.parse(item.updatedAt) >= since;
+  // Whole trees, never single issues: dropping a closed child would change its parent's `progress`.
+  const holdsCurrent = ({ issue, children }: TreeNode): boolean =>
+    isCurrent(issue) || (issue.prs as readonly LinkedPr[]).some(isCurrent) || children.some(holdsCurrent);
   return {
     schemaVersion: DASHBOARD_DATA_SCHEMA_VERSION,
     repo: meta.repo,
@@ -183,7 +195,7 @@ export function renderDashboardData(
     ...(fullReadAt === undefined ? {} : { fullReadAt }),
     ...(meta.runNumber === undefined ? {} : { runNumber: meta.runNumber }),
     truncated: snapshot.truncated,
-    issues: buildForest(issues).map((node) => issueOf(node, meta.repo)),
-    unlinkedPrs: unlinked.map((pr) => prOf(pr, meta.repo)),
+    issues: buildForest(issues).filter(holdsCurrent).map((node) => issueOf(node, meta.repo)),
+    unlinkedPrs: unlinked.filter(isCurrent).map((pr) => prOf(pr, meta.repo)),
   };
 }

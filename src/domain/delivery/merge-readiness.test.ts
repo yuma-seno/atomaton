@@ -282,10 +282,12 @@ describe("decideMergeReadiness", () => {
   // Where no ruleset says `behind` — no rulesets at all, or a stacked pull request's work
   // branch — the commits themselves do. Both bases are asked, and a ruleset's own verdict
   // is not reported a second time.
-  test("a branch behind its base blocks whatever the base is, once, and says how to recover", () => {
+  test("a branch behind its base blocks whatever the base is, once, and sends the caller to merge_pr", () => {
     const result = decide(signals({ behindBy: 2 }));
     expect(result.blockers.map((b) => b.kind)).toEqual(["behind"]);
-    expect(result.blockers[0]?.detail).toContain("merge_base_into_branch");
+    expect(result.blockers[0]?.detail).toContain("merge_pr");
+    // Bringing the base in by hand starts CI while the run that did it goes on (#2410).
+    expect(result.blockers[0]?.detail).not.toContain("merge_base_into_branch");
     expect(kinds(signals({ behindBy: 2, verdict: "behind" }))).toEqual(["behind"]);
     const stackedIntoParent = { deliveryIssue: 301, baseBranchOwner: 300, baseRefName: "atomaton/issue-300" };
     expect(kinds(signals({ behindBy: 1, stackedMerge: stackedIntoParent }))).toEqual(["behind"]);

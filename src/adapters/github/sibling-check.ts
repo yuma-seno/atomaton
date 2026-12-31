@@ -85,6 +85,8 @@ export interface OpenSiblings {
   open: number[];
   /** Tasks of a launch still held for CI. */
   held: number;
+  /** The children closed without being completed: the only ones that can be unfinished. */
+  abandoned: number[];
 }
 
 export function openSiblings(opts: CountOpenSiblingsOptions): OpenSiblings {
@@ -98,7 +100,8 @@ export function openSiblings(opts: CountOpenSiblingsOptions): OpenSiblings {
   // parent into concluding over work it has not handed out. Its tasks count as working.
   const held = heldLaunchTasks(opts.repo, opts.parent).length;
   const open = startedOpenChildren(opts.repo, links.children);
-  return { remaining: held + open.length, open, held };
+  const abandoned = links.children.filter((child) => child.state === "abandoned").map((child) => child.number);
+  return { remaining: held + open.length, open, held, abandoned };
 }
 
 /**

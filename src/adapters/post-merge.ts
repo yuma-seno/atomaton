@@ -2,9 +2,10 @@
  * post-merge.ts — what follows a merge for the tree: the issue the merged pull request
  * delivers is judged by the agent that started it, or closed.
  *
- * The other two things that follow a merge — deleting the branch and starting the
- * deploy — belong to the merge itself (`github/merge-execution.ts`). Call this only
- * after `executeMerge` answered `merged`.
+ * Deleting the branch and starting the deploy are not done here. For an agent's merge
+ * both belong to the merge itself (`github/merge-execution.ts`); for a person's, the
+ * caller deletes the branch (`github/merged-branch.ts`) before it gets here. Call this
+ * only for a pull request that has merged.
  *
  * At the layer's root beside `aggregation.ts` because it reaches across `github/`,
  * `actions/` and `runner/`, and outside the MCP server so that a workflow step can do
@@ -14,8 +15,8 @@
 import { dispatchPostMergeAgent } from "./actions/dispatch-targets.ts";
 import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention } from "./aggregation.ts";
 import { actorOfIsBot } from "./github/actor.ts";
-import { commentOnDetailed } from "./github/comments.ts";
-import { gh } from "./github/gh.ts";
+import { commentOnDetailed } from "./github/ops/comment.ts";
+import { closeIssue as closeOnGitHub, readIssueAuthorOnce } from "./github/ops/issue.ts";
 import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";
 import type { Comment } from "./github/comment-list.ts";
 import { resolveNotify } from "./github/notify.ts";
@@ -197,7 +198,7 @@ function closeIssue(request: PostMergeRequest, num: number): CloseOutcome {
   // there is NO `.type` field (that only exists on the REST
   // `gh api repos/OWNER/REPO/issues/N` endpoint, as `.user.type`). Use the
   // reliable `.author.is_bot` boolean instead.
-  const view = gh("issue", "view", String(num), "--repo", repo, "--json", "author");
+  const view = readIssueAuthorOnce(repo, num);
   if (view.code) throw new Error(view.stderr || view.stdout);
   const author = view.stdout ? (JSON.parse(view.stdout) as GhIssueAuthor) : undefined;
   const isBot = actorOfIsBot(author?.author?.is_bot) === "machinery";
@@ -233,7 +234,7 @@ function closeIssue(request: PostMergeRequest, num: number): CloseOutcome {
     logOp("close_issue", { number: num, closed: false, close_request: ask });
     return ask;
   }
-  const { code, stdout, stderr } = gh("issue", "close", String(num), "--repo", repo);
+  const { code, stdout, stderr } = closeOnGitHub(repo, num);
   if (code) throw new Error(stderr || stdout);
   logOp("close_issue", { number: num, closed: true });
   request.onClosed(num);

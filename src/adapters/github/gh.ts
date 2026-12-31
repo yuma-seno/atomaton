@@ -166,6 +166,87 @@ function ghCommand(): string[] {
   return fake ? [process.execPath, fake] : ["gh"];
 }
 
+const METHOD_FLAGS = ["-X", "--method"];
+const BODY_FLAGS = ["-f", "--raw-field", "-F", "--field", "--input", "--field-file"];
+
+/** The `gh api` flags that can turn a read into a write. */
+export const API_WRITE_FLAGS: readonly string[] = [...METHOD_FLAGS, ...BODY_FLAGS];
+
+/**
+ * The subcommands besides `api` that only read. A list of reads rather than of writes, so
+ * that a command nobody has classified is refused instead of let through.
+ */
+const READ_COMMANDS = new Set([
+  "auth token",
+  "issue list", "issue view",
+  "label list",
+  "pr checks", "pr diff", "pr list", "pr view",
+  "release download", "release list", "release view",
+  "repo view",
+  "run download", "run list", "run view",
+  "workflow list", "workflow view",
+]);
+
+/** Why `args` would write to GitHub, or null when it is a read. */
+export function writeRefusal(args: readonly string[]): string | null {
+  const [command, subcommand] = args;
+  if (command === "api") return apiWriteRefusal(args);
+  if (command === "search" || READ_COMMANDS.has(`${command} ${subcommand}`)) return null;
+  return `\`gh ${command} ${subcommand}\` is not one of the subcommands known to read`;
+}
+
+function apiWriteRefusal(args: readonly string[]): string | null {
+  let method: string | undefined;
+  let body: string | undefined;
+  for (const [index, arg] of args.entries()) {
+    // `-i` takes no value, so another short flag may be written onto it: `-iXPOST`.
+    const short = /^-i*X=?(.*)$/.exec(arg);
+    if (arg === "--method" || short?.[1] === "") method = args[index + 1];
+    else if (short) method = short[1];
+    else if (arg.startsWith("--method=")) method = arg.slice("--method=".length);
+    else if (BODY_FLAGS.includes(arg.split("=", 1)[0]!) || /^-i*[fF]/.test(arg)) body = arg;
+  }
+  // A GraphQL request is a POST with fields either way: only its document says which it is.
+  if (endpointKey(args) === "api graphql") {
+    const unreadable = args.some((arg) => arg.startsWith("--input") || /(^|=)query=@/.test(arg));
+    if (unreadable) return "its GraphQL document is in a file, where it cannot be checked";
+    return args.some(isMutation) ? "its GraphQL document is a mutation" : null;
+  }
+  if (method !== undefined) return /^(GET|HEAD)$/i.test(method) ? null : `its method is ${method}`;
+  return body === undefined ? null : `${body} makes \`gh api\` send a POST`;
+}
+
+/** Whether `arg` is a `query=` field holding an operation other than a query. */
+function isMutation(arg: string): boolean {
+  const document = /^(?:-i*[fF]=?|--(?:raw-)?field=)?query=([\s\S]*)$/.exec(arg)?.[1];
+  if (document === undefined) return false;
+  const code = document.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|#[^\n]*/g, " ");
+  let depth = 0;
+  // Only the word that opens a definition names an operation; `mutation` may be a field's name.
+  let opening = true;
+  for (const [token] of code.matchAll(/[{}()]|\w+/g)) {
+    if (token === "{" || token === "(") depth++;
+    else if (token === "}" || token === ")") {
+      depth--;
+      opening = token === "}" && depth === 0;
+    } else if (depth === 0) {
+      if (opening && (token === "mutation" || token === "subscription")) return true;
+      opening = false;
+    }
+  }
+  return false;
+}
+
+/** Throw when a reading call is handed a write: anyone may import one, unlike `gh`. */
+function refuseWriteInRead(args: readonly string[]): void {
+  const why = writeRefusal(args);
+  if (why === null) return;
+  throw new Error(
+    `Refusing \`gh ${args.join(" ")}\` in a reading call: ${why}. ` +
+      "Writes go through a component in adapters/github/ops/.",
+  );
+}
+
 /** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
 export function gh(...args: string[]): RunResult {
   return runGh(args);
@@ -356,6 +437,7 @@ let updateQuotaHooked = false;
  * its call changes nothing.
  */
 export function ghRead(...args: string[]): RunResult {
+  refuseWriteInRead(args);
   return retryRead(args, () => gh(...args));
 }
 
@@ -401,6 +483,7 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
  * identity when it has no token.
  */
 export function ghReadAs(token: UpdateToken, ...args: string[]): RunResult {
+  refuseWriteInRead(args);
   return retryRead(args, () => ghAs(token, ...args));
 }
 
@@ -427,6 +510,7 @@ export function looksTransient(result: RunResult): boolean {
  * downloaded asset — has to come through here instead.
  */
 export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } {
+  refuseWriteInRead(args);
   refuseDispatch(args);
   countCall(args);
   const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
@@ -444,6 +528,7 @@ export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } 
  * would have had no reason to.
  */
 export function ghJson<T = unknown>(...args: string[]): T | null {
+  refuseWriteInRead(args);
   const { code, stdout, stderr } = gh(...args);
   if (code !== 0) {
     throw new Error(`gh ${args.join(" ")}: ${stderr || stdout}`);
@@ -668,6 +753,7 @@ export function splitConcatenatedJson(text: string): unknown[] {
  * non-zero exit.
  */
 export function ghPaginated<T = unknown>(...args: string[]): T[] {
+  refuseWriteInRead(args);
   const { code, stdout, stderr } = gh(...args, "--paginate");
   if (code !== 0) {
     throw new Error(`gh ${args.join(" ")} --paginate: ${stderr || stdout}`);

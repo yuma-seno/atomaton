@@ -40,6 +40,8 @@ export function buildAgentEnv(
     // The uid `run_as_untrusted.sh` drops each untrusted server to. The sudo rule
     // and both users are created in the step that prepares the tool servers.
     ["ATOMATON_UNTRUSTED_USER", source.ATOMATON_UNTRUSTED_USER ?? ""],
+    // What the wrapper gives that user in place of `BUN_INSTALL_CACHE_DIR` below.
+    ["ATOMATON_UNTRUSTED_BUN_CACHE", source.ATOMATON_UNTRUSTED_BUN_CACHE ?? ""],
     ["GITHUB_REPOSITORY", source.GITHUB_REPOSITORY ?? ""],
     ["BRANCH", source.BRANCH ?? ""],
     ["NUMBER", source.NUMBER ?? ""],

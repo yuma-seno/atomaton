@@ -38,7 +38,10 @@
  * and it is about the tree rather than about the merge.
  */
 
-import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
+import { ghRead, splitConcatenatedJson } from "./gh.ts";
+import { deleteBranch } from "./ops/branch.ts";
+import { createCommitStatus } from "./ops/commit-status.ts";
+import { mergeAtHead } from "./ops/pull-request.ts";
 import { AUTO_MERGE_TAG } from "./tags.ts";
 import type { UpdateToken } from "./update-token.ts";
 import type { PullRequestRefs } from "./merge-signals.ts";
@@ -60,6 +63,7 @@ import {
   type MergeReadiness,
 } from "../../domain/delivery/merge-readiness.ts";
 import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
+import { freezeOn } from "./freeze-gate.ts";
 
 function log(message: string): void {
   console.error(`[atomaton-merge] ${message}`);
@@ -121,7 +125,8 @@ export interface MergeExecution {
   readiness: MergeReadiness;
   /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
   queueBlockers?: readonly Blocker[];
-  stage: "not-ready" | "refused" | "merged" | "held";
+  /** `frozen`: a freeze holds it. Nothing was written, and the caller writes nothing either. */
+  stage: "not-ready" | "refused" | "merged" | "held" | "frozen";
   /** Set on a refusal because the head is not `expectedHead`. */
   headMoved?: true;
   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
@@ -163,6 +168,13 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   const { standing, declared, refs, comments } = mergeInputOn(repo, number, request.throwOnFailure);
   const verdict = verdictOn(standing);
   const readiness = decideMergeReadiness(standing, declared, actor);
+  // Ahead of every other answer: the callers write on each of them.
+  const freeze = freezeOn(repo, number);
+  if (freeze.kind === "frozen") {
+    const detail = `#${freeze.node} is frozen, so #${number} is not merged`;
+    log(`refusing #${number} (as ${actor}): ${detail}`);
+    return { standing, declared, refs, readiness, stage: "frozen", detail };
+  }
   // Ahead of the verdict, which would be about a commit the caller did not ask for.
   if (request.expectedHead !== undefined && refs.headRefOid !== request.expectedHead) {
     const detail = `#${number} is at ${refs.headRefOid}, not ${request.expectedHead}`;
@@ -201,6 +213,14 @@ export function executeMerge(request: MergeRequest): MergeExecution {
     return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
   }
 
+  // Here and not beside the freeze check: a pull request that is not ready is refused for
+  // its own reasons, and only a merge must wait for a chain that can be read.
+  if (freeze.kind === "unknown") {
+    const detail = `whether a freeze holds #${number} could not be read, so it is not merged: ${freeze.why}`;
+    log(`refusing #${number} (as ${actor}): ${detail}`);
+    return { standing, declared, refs, readiness, stage: "refused", detail };
+  }
+
   // A merge commit, so the commit that is released is the commit that was reviewed.
   // Squashing and rebasing both write a NEW commit, and a tag on one of them would not
   // deploy (docs/concepts/pipeline.md). The ruleset pins the method as well
@@ -210,8 +230,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // `--match-head-commit` is what ties the verdict to the merge: every signal above was
   // read for `refs.headRefOid`, and a commit pushed since is one nothing judged, so
   // GitHub is told to refuse rather than take it in.
-  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge", "--match-head-commit", refs.headRefOid];
-  const result = token === undefined ? gh(...argv) : ghAs(token, ...argv);
+  const result = mergeAtHead(repo, number, refs.headRefOid, token);
   log(`merge #${number}: rc=${result.code}, out=${JSON.stringify(result.stdout)}, err=${JSON.stringify(result.stderr)}`);
   if (result.code) {
     return {
@@ -334,11 +353,11 @@ export function readProvenance(repo: string, sha: string): AutoMergeFacts["statu
 
 /** Writes the provenance status on `sha`; false when it was not written. Needs `statuses: write`. */
 export function writeProvenance(repo: string, sha: string, description: string): boolean {
-  const { code, stderr, stdout } = gh(
-    "api", "-X", "POST", `repos/${repo}/statuses/${sha}`,
-    "-f", "state=success", "-f", `context=${PROVENANCE_CONTEXT}`,
-    "-f", `description=${description}`,
-  );
+  const { code, stderr, stdout } = createCommitStatus(repo, sha, {
+    state: "success",
+    context: PROVENANCE_CONTEXT,
+    description,
+  });
   if (code) log(`WARN could not write the ${PROVENANCE_CONTEXT} status on ${sha}: ${stderr || stdout}`);
   return code === 0;
 }
@@ -363,7 +382,7 @@ export function writeProvenance(repo: string, sha: string, description: string):
  */
 function deleteMergedBranch(repo: string, branch: string): boolean {
   if (!branch) return true;
-  const { code, stderr, stdout } = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
+  const { code, stderr, stdout } = deleteBranch(repo, branch);
   if (code) {
     // The merge is done and this does not undo it, but a token that cannot delete
     // a ref is an environment fault -- and this repository accumulated 72 stray

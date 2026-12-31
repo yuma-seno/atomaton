@@ -113,6 +113,20 @@ describe("rescue-work-tree.ts", () => {
     expect(hasRescue(bare)).toBe(false);
   });
 
+  // A run `!stop` or `!freeze` ended is started again by `!resume` or `!unfreeze`.
+  test("a stopped run's changes are restored by the run started after it", () => {
+    const bare = remote();
+    const stopped = job(bare);
+    stopped.restore();
+    write(stopped.work, "new.txt", "x\n");
+    stopped.finish("stopped");
+
+    const restarted = job(bare);
+    restarted.restore();
+
+    expect(readFileSync(join(restarted.work, "new.txt"), "utf8")).toBe("x\n");
+  });
+
   // No word at all is what a cancelled or failed agent step publishes.
   test.each(["", "failed", "runtime", "iterations", "loop", "stopped"])("an ending of %p keeps the work", (ended) => {
     const bare = remote();

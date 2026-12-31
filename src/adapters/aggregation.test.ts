@@ -1,3 +1,4 @@
+import { subIssueReportBody } from "./github/sub-issue-report.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -313,6 +314,17 @@ describe("aggregation.ts dispatch gate", () => {
     expect(dispatched(ghCalls)).toBe(true);
   });
 
+  test("a frozen parent gets no marker and no run", () => {
+    const frozen: FakeGhRule = {
+      match: ["api", "issues/5/comments"],
+      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]),
+    };
+    const { kind, ghCalls } = runGate([frozen, linkHistoryRule(5, null), ...NO_SIBLINGS, PARENT_AGENT, AGGREGATION_MARKER_POST, DISPATCH_WORKS, PARENT_IS_OPEN]);
+    expect(kind).toBe("frozen");
+    expect(wroteMarker(ghCalls)).toBe(false);
+    expect(dispatched(ghCalls)).toBe(false);
+  });
+
   /**
    * One completion, one comment.
    *
@@ -415,19 +427,35 @@ describe("aggregation.ts dispatch gate", () => {
     expect(ghCalls.some((c) => c.includes("comment") && c.some((a) => a.includes("was not started")))).toBe(false);
   });
 
-  for (const [held, tags] of [
-    ["waiting for an open environment issue", "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->"],
-    ["held after one closed unfixed", "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=40 -->"],
-  ] as const) {
-    test(`a parent ${held} is not woken, and nothing is claimed`, () => {
-      const thread: FakeGhRule = {
-        match: ["api", "issues/5/comments", "--paginate"],
-        stdout: JSON.stringify([{ id: 3, body: tags, user: { type: "Bot" } }]),
-      };
-      const { kind, ghCalls } = runGate([...NO_SIBLINGS, thread, DISPATCH_WORKS, PARENT_IS_OPEN]);
-      expect(kind).toBe("parent-held");
-      expect(wroteMarker(ghCalls)).toBe(false);
-      expect(dispatched(ghCalls)).toBe(false);
+  test("a parent waiting for an open environment issue is not woken, and nothing is claimed", () => {
+    const thread: FakeGhRule = {
+      match: ["api", "issues/5/comments", "--paginate"],
+      stdout: JSON.stringify([{ id: 3, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } }]),
+    };
+    const { kind, ghCalls } = runGate([...NO_SIBLINGS, thread, DISPATCH_WORKS, PARENT_IS_OPEN]);
+    expect(kind).toBe("parent-held");
+    expect(wroteMarker(ghCalls)).toBe(false);
+    expect(dispatched(ghCalls)).toBe(false);
+  });
+
+  const closedChild = (stateReason: string): FakeGhRule[] => [
+    linkHistoryRule(5, null),
+    linkHistoryRule(11, 5, { state: "CLOSED", stateReason, labels: ["atomaton/sub-issue"] }),
+    {
+      match: ["graphql"],
+      notMatch: ["REOPENED_EVENT"],
+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", subIssues: { nodes: [{ number: 11 }] } } } } }),
+    },
+    { match: ["api", "issues/11/comments"], stdout: "[]" },
+  ];
+
+  for (const stateReason of ["NOT_PLANNED", "DUPLICATE", "COMPLETED"]) {
+    test(`the wake-up names a sub-issue closed as ${stateReason} only when it was not completed`, () => {
+      const { kind, ghCalls } = runGate([...closedChild(stateReason), PARENT_AGENT, AGGREGATION_MARKER_POST, DISPATCH_WORKS, PARENT_IS_OPEN]);
+      expect(kind).toBe("dispatched");
+      const marker = ghCalls.find((c) => c.includes("POST") && c.some((a) => a.includes("atomaton:aggregated")))!.join(" ");
+      expect(marker.includes("not completed: #11.")).toBe(stateReason !== "COMPLETED");
+      expect(marker.includes("All sub-tasks completed")).toBe(stateReason === "COMPLETED");
     });
   }
 
@@ -955,6 +983,8 @@ describe("the aggregation scenes of #1196", () => {
         "<!-- atomaton:dispatch=atomaton -->",
         PARKED,
         "<!-- atomaton:stop=requested -->\nAtomaton: this run stops at its next turn.",
+        // #2133: the stopped run ending does not lift the stop.
+        "<!-- atomaton:ended=stopped answers=1 run=9 -->",
       ]),
       AGGREGATION_MARKER_POST,
       DISPATCH_WORKS,
@@ -974,6 +1004,17 @@ describe("the aggregation scenes of #1196", () => {
     expect(text, "the way back is the command that takes the turn back").toContain("!resume");
     expect(text, "and it is not a turn: a reader must not take it for a request").toContain("llm-context=exclude");
   });
+
+  test("a reopened child that is running again keeps its parent asleep, despite its old unfinished report", () => {
+    const report = subIssueReportBody({ child: 11, report: "Half done.", needs: 20, pullRequests: [] });
+    const { kind, ghCalls } = runGate([
+      thread(["<!-- atomaton:dispatch=atomaton -->", PARKED, report]),
+      ...subIssues(11),
+      PARENT_IS_OPEN,
+    ]);
+    expect(kind).toBe("waiting");
+    expect(dispatched(ghCalls)).toBe(false);
+  }, 15_000);
 
   test("a child reopened after it was aggregated is aggregated again", () => {
     const { kind, ghCalls } = runGate([

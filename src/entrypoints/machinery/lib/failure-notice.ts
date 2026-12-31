@@ -22,6 +22,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { recoveryLines } from "../../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../../domain/work/mention.ts";
+import type { FailureKind } from "../../../domain/work/run-record.ts";
 import { redact } from "../../../shared/redaction.ts";
 
 /**
@@ -90,56 +91,13 @@ export function logExcerpt(text: string): string {
     .trim();
 }
 
-/** What kind of failure a run ended in. */
-export type FailureCause = "auth" | "provider" | "transient" | "tool" | "cancelled" | "unknown";
-
-const CAUSE_SENTENCE: Record<FailureCause, string> = {
-  auth: "the provider rejected the credentials (authentication)",
-  provider: "the provider answered with an error",
+const CAUSE_SENTENCE: Record<FailureKind, string> = {
   transient: "the provider had a temporary outage",
-  tool: "a tool or MCP server failed",
-  cancelled: "the run was cancelled",
-  unknown: "the cause is not recorded",
+  quota: "the provider's usage limit is used up",
+  auth: "the provider rejected the credentials (authentication)",
+  request: "the provider rejected the request",
+  provider: "the provider answered with an error",
 };
-
-const AUTH = /\b(?:401|403)\b|unauthori[sz]ed|authentication|invalid[_ ]api[_ ]key|permission_denied|forbidden/i;
-// atoma records no cancellation of its own; the runner's signal is what the log shows.
-const CANCELLED = /\bSIGTERM\b|\bSIGINT\b|cancell?ed/i;
-// Only codes and types that mean "try again later". 500 (api_error), other 4xx and a
-// connection drop with no code are left out: when unsure, the failure is not transient,
-// because a transient run writes no ending and waits for the patrol to resume it.
-const TRANSIENT = /\bcode=(?:429|502|503|504|529)\b|\btype=(?:overloaded_error|rate_limit_error)\b/;
-const TOOL = /\bMCP\b|tool (?:call )?(?:failed|error)/i;
-
-/**
- * The kind of failure, from the run's record rather than from a guess at the whole log:
- * an `ATOMA_LLM_ERROR` line (its `code=`, `type=` and prose) decides provider failures;
- * without one, a cancellation signal or a tool/MCP failure line does; otherwise unknown.
- * A full context window is not among them: atoma records that ending itself, and a
- * phrase in the log may be the agent's own words (#1888).
- */
-export function failureCause(text: string): FailureCause {
-  const lines = text.split("\n");
-  const recorded = lines.filter((line) => LLM_ERROR_LINE.test(line)).at(-1);
-  if (recorded !== undefined) {
-    if (AUTH.test(recorded)) return "auth";
-    if (TRANSIENT.test(recorded)) return "transient";
-    return "provider";
-  }
-  if (lines.some((line) => CANCELLED.test(line))) return "cancelled";
-  if (lines.some((line) => TOOL.test(line) && /error|fail|closed/i.test(line))) return "tool";
-  return "unknown";
-}
-
-/** The cause from a run's log file; "unknown" when it cannot be read. */
-export function failureCauseFrom(path: string | undefined): FailureCause {
-  if (!path || !existsSync(path)) return "unknown";
-  try {
-    return failureCause(readFileSync(path, "utf8"));
-  } catch {
-    return "unknown";
-  }
-}
 
 /** The excerpt from a run's log file, or "". Missing, unreadable and unsupplied are one answer. */
 export function logExcerptFrom(path: string | undefined): string {
@@ -173,7 +131,10 @@ export function logExcerptFrom(path: string | undefined): string {
 export function failureLines(args: {
   agent: string;
   excerpt: string;
-  cause?: FailureCause;
+  /** Why, as atoma recorded it. Absent when it recorded nothing. */
+  kind?: FailureKind;
+  /** The run is left for the patrol, which the notice then says. */
+  patrolResumes?: boolean;
   notify?: string;
   runUrl?: string;
 }): string[] {
@@ -181,7 +142,7 @@ export function failureLines(args: {
     // No "the run failed": a run's colour is decided by whether the notice posted, and
     // a notice that landed leaves the run green — the same words would contradict the
     // run the reader can see.
-    `${mentionPrefix(args.notify)}Atomaton: \`${args.agent}\` did not finish: ${CAUSE_SENTENCE[args.cause ?? "unknown"]}.`,
+    `${mentionPrefix(args.notify)}Atomaton: \`${args.agent}\` did not finish: ${args.kind === undefined ? "the cause is not recorded" : CAUSE_SENTENCE[args.kind]}.`,
     "",
     // The fact somebody who has used Atomaton before will assume the opposite of.
     "**The session was saved.** What this run worked out is still there.",
@@ -191,7 +152,7 @@ export function failureLines(args: {
     // got far enough to report anything at all.
     ...recoveryLines(args.agent),
   ];
-  if (args.cause === "transient") {
+  if (args.patrolResumes === true) {
     lines.push("", "Because the failure is temporary, the patrol will resume this run.");
   }
   if (args.runUrl) lines.push("", `Workflow logs: ${args.runUrl}`);

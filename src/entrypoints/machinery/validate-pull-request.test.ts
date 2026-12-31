@@ -6,11 +6,11 @@ import { askStanding, latestRequest } from "../../domain/work/thread.ts";
 import { requestEntryOfBody } from "../../adapters/github/request-thread.ts";
 import { requestOf } from "../../domain/work/request.ts";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
 import {
   hermeticEnv,
   makeConfigDir,
@@ -24,9 +24,10 @@ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts"
 import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+import type { RunJob } from "../../domain/delivery/unfetched.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
 import { ASSET_NAME } from "./lib/release-files.ts";
-import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
+import { BASE, TARGET, TARGET_PATHS, overwriteHistory } from "./testing/overwrite-history.ts";
 import { zipOf } from "./testing/update-fixture.ts";
 import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
 
@@ -322,6 +323,22 @@ describe("findReusableCiRun", () => {
  */
 describe("notifyCiWaiting, through the whole script", () => {
   const RUN_ID = 4242;
+  const OWN_RUN_ID = 999;
+
+  /** The answer to the read of a run's jobs with their steps, one job per line. */
+  const jobRules = (run: number, jobs: RunJob[] | undefined): FakeGhRule[] =>
+    jobs === undefined
+      ? []
+      : [{ match: [`actions/runs/${run}/jobs`, "steps"], stdout: jobs.map((job) => JSON.stringify(job)).join("\n") }];
+
+  const stoppedAt = (name: string, step: string, conclusion = "cancelled"): RunJob => ({
+    name,
+    conclusion,
+    steps: [
+      { name: "Set up job", conclusion: "success" },
+      { name: step, conclusion },
+    ],
+  });
   const HEAD = "abc123def4567890abcdef1234567890abcdef12";
 
   /** One run as the Actions API lists it. */
@@ -440,6 +457,12 @@ describe("notifyCiWaiting, through the whole script", () => {
      * request, so on every other tree its report is a file that is there and empty.
      */
     definitionsProblems?: string;
+    /** What the two jobs ahead of the validation came to, as `needs.<job>.result`. */
+    results?: { machinery?: string; definitions?: string };
+    /** The jobs of the validation's own run, with their steps. */
+    ownJobs?: RunJob[];
+    /** The jobs of the CI run the validation reads, with their steps. */
+    ciJobs?: RunJob[];
     /**
      * What `verify-update-overwrite.ts` wrote, in place of the ordinary pull request's two
      * empty files: a refusal naming the paths that differ, or an exemption saying why the
@@ -449,7 +472,7 @@ describe("notifyCiWaiting, through the whole script", () => {
      * or not `produced` is set — which is the state the script has to read as a decision
      * rather than as a step that died.
      */
-    update?: { report?: string; exempt?: string };
+    update?: { report?: string; exempt?: string; unfetched?: string };
     /**
      * The CI wait's own ceiling, in seconds. The default is 1 — "there is no wait" — so
      * every test here reaches the read past the wait; a test about the wait's loop itself
@@ -474,6 +497,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     ownWorkflow?: boolean;
     /** A wait recorded on the head long enough ago to have used up its time. */
     overdue?: boolean;
+    /** Files an exempted update's new release ships on top of the fixture's. */
+    releaseAdds?: Record<string, string>;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -504,6 +529,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     const rules = [
       // A test's own answers come first: first-match-wins, so an override of one of the
       // fixtures below has to be in front of it.
+      ...jobRules(OWN_RUN_ID, options.ownJobs),
+      ...jobRules(RUN_ID, options.ciJobs),
       ...(resumed
         ? [
             {
@@ -576,7 +603,9 @@ describe("notifyCiWaiting, through the whole script", () => {
         ? []
         : [
             { match: ["v0.1.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("base.zip", "v0.1.0", BASE) }] },
-            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("target.zip", "v0.2.0", TARGET) }] },
+            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: options.releaseAdds === undefined
+              ? zipOf("target.zip", "v0.2.0", TARGET)
+              : zipOf("target-adds.zip", "v0.2.0", { ...TARGET_PATHS, ...options.releaseAdds }) }] },
             { match: ["issue", "list"], stdout: "[]" },
             { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/1502\n" },
           ]),
@@ -601,6 +630,8 @@ describe("notifyCiWaiting, through the whole script", () => {
       // ordinary pull request whose deliverable check has not been skipped.
       writeFileSync(updateReport, options.update?.report ?? "");
       writeFileSync(updateExempt, options.update?.exempt ?? "");
+      const updateUnfetched = join(dir, "update-unfetched");
+      writeFileSync(updateUnfetched, options.update?.unfetched ?? "");
       if (options.produced === undefined && options.update === undefined) {
         writeFileSync(report, "");
         // The other answer the same check gives: empty is "it ran", and a sentence is why it
@@ -650,8 +681,11 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--cannot-check", cannotCheck,
           "--head-tree", history ?? headTreeDir,
           "--definitions-report", definitionsReport,
+          ...(options.results?.machinery === undefined ? [] : ["--machinery-result", options.results.machinery]),
+          ...(options.results?.definitions === undefined ? [] : ["--definitions-result", options.results.definitions]),
           "--update-report", updateReport,
           "--update-exempt", updateExempt,
+          "--update-unfetched", updateUnfetched,
           "--asked-by-person", asked ? "true" : "false",
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", options.timeoutSeconds ?? "1",
@@ -660,7 +694,7 @@ describe("notifyCiWaiting, through the whole script", () => {
         {
           rules,
           // Three retries of a failed check write, none of them waited for.
-          env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0", ATOMATON_CI_POLL_SECONDS: "1" },
+          env: { GITHUB_RUN_ID: String(OWN_RUN_ID), GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0", ATOMATON_CI_POLL_SECONDS: "1" },
         },
       );
       if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
@@ -839,6 +873,34 @@ describe("notifyCiWaiting, through the whole script", () => {
     30_000,
   );
 
+  // The queue sends a head with failing checks back to its author, so a head whose CI only
+  // stopped at a fetch is taken out of it before the queue reads it (#2377).
+  test("a queued head whose CI stopped at a fetch leaves the queue for a person", () => {
+    const v = runValidation({
+      ...redVerdict,
+      asked: false,
+      thread: queuedThread,
+      extraRules: [...approvedRules, { match: ["issue", "comment", "--body"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" }],
+      ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun")],
+    });
+    expect(startedQueue(v.ghCalls)).toBe(false);
+    const posted = v.ghCalls.map((call) => call.join(" "));
+    expect(posted.some((call) => call.includes("atomaton:queue=left"))).toBe(true);
+    expect(v.out.next_agent).toBe("");
+  }, 30_000);
+
+  test("a queued head that nothing judged, for a fetch, leaves the queue for a person", () => {
+    const v = runValidation({
+      asked: false,
+      thread: queuedThread,
+      extraRules: [...approvedRules, { match: ["issue", "comment", "--body"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" }],
+      update: { unfetched: "fetch the pull request's history: timed out" },
+    });
+    expect(startedQueue(v.ghCalls)).toBe(false);
+    expect(v.ghCalls.some((call) => call.join(" ").includes("atomaton:queue=left"))).toBe(true);
+    expect(v.out.next_agent).toBe("");
+  }, 30_000);
+
   // The validation hold is given back with a record that calls the turn a person's, which a
   // queued head's is not.
   test("a queued head's validation hold is not given back to a person", () => {
@@ -893,14 +955,13 @@ describe("notifyCiWaiting, through the whole script", () => {
           { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
           ...approvedRules,
           { match: ["issue", "comment"], notMatch: ["--paginate"], stdout: "" },
-          // The label move's state read, and after it the read-back that judges the move. The
-          // first still wears the run's label, or there would be no move to make.
-          ...["atomaton/in-progress", "atomaton/waiting-for-person"].map((name, index) => ({
+          // The node, as the freeze check and the label move read it. The fake applies the
+          // label writes to it, so the move reads back as made.
+          {
             match: ["repos/o/r/issues/7"],
             notMatch: ["--jq", "labels", "comments"],
-            ...(index === 0 ? { attempt: 1 } : {}),
-            stdout: JSON.stringify({ state: "open", labels: [{ name }] }),
-          })),
+            stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
+          },
         ],
       });
       const handedOver = v.comments.filter((body) => body.includes("merge queue could not be started. It is yours"));
@@ -1342,6 +1403,188 @@ jobs:
     expect(v.out.summary).toContain(`The deliverable check did not run: ${exempt}.`);
   }, WAIT);
 
+  /**
+   * A job ahead of the validation that did not finish has judged nothing (#2377): it is
+   * neither a defect of the definitions nor anything an agent is asked to fix.
+   */
+  describe("a job that stopped before the definitions were judged", () => {
+    const update = { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))" };
+    const stopped = [
+      {
+        what: "Setup Bun was cancelled",
+        results: { machinery: "cancelled", definitions: "skipped" },
+        job: stoppedAt("machinery", "Setup Bun"),
+      },
+      {
+        what: "the Atoma CLI fetch was cancelled",
+        results: { machinery: "success", definitions: "cancelled" },
+        job: stoppedAt("definitions", "Install Atoma CLI"),
+      },
+    ];
+
+    for (const { what, results, job } of stopped) {
+      test(`${what}: the fetch is reported, not the definitions`, () => {
+        const v = runValidation({ asked: false, existing: ciActionRun("completed", "success"), update, results, ownJobs: [job] });
+        expect(v.comments.join("\n")).toContain("CI did not run. The fetch did not finish");
+        expect(v.comments.join("\n")).toContain("Re-run");
+        expect(v.comments.join("\n")).not.toContain("not internally consistent");
+        expect(v.comments.join("\n")).not.toContain("/engineer");
+        expect(v.out.next_agent).toBe("");
+        expect(v.out.cannot_check).toBe("true");
+        expect(dispatchedCi(v.ghCalls)).toBe(false);
+        expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+      }, WAIT);
+    }
+
+    test("a stop that was not a fetch is only reported as unfinished", () => {
+      const v = runValidation({
+        asked: false,
+        update,
+        results: { machinery: "success", definitions: "failure" },
+        ownJobs: [stoppedAt("definitions", "Judge this tree's definitions with the release's own verifier", "failure")],
+      });
+      expect(v.comments.join("\n")).toContain("the `definitions` job did not finish (failure)");
+      expect(v.comments.join("\n")).not.toContain("fetch");
+      expect(v.comments.join("\n")).not.toContain("not internally consistent");
+      expect(v.out.cannot_check).toBe("true");
+    }, WAIT);
+
+    test("problems the release's verifier did report are still reported as an inconsistency", () => {
+      const v = runValidation({
+        asked: false,
+        update,
+        results: { machinery: "success", definitions: "failure" },
+        definitionsProblems: "agent-definitions/engineer.md names a tool that does not exist",
+      });
+      expect(v.comments.join("\n")).toContain("not internally consistent");
+    }, WAIT);
+    test("an ordinary pull request's skipped `definitions` job is not an unfinished one", () => {
+      const v = runValidation({
+        asked: false,
+        existing: ciActionRun("completed", "success"),
+        results: { machinery: "success", definitions: "skipped" },
+      });
+      expect(v.out.summary).toContain("CI concluded success");
+      expect(v.out.cannot_check).not.toBe("true");
+      expect(mirrored(v.ghCalls)).toContain("conclusion=success");
+    }, WAIT);
+
+  });
+
+  /**
+   * The update check's own fetches, from the failed fetch through to what the pull request is
+   * told: the machinery was never compared, so nothing may say that it differs.
+   */
+  describe("an update check whose fetch did not finish", () => {
+    const manifestAt = ".github/atomaton-release.json";
+
+    /** A one-commit-deep clone, naming another release than the base's, whose origin is gone. */
+    function unreachableShallowClone(): { root: string; remove: () => void } {
+      const origin = mkdtempSync(join(tmpdir(), "atomaton-unfetched-origin-"));
+      const root = mkdtempSync(join(tmpdir(), "atomaton-unfetched-"));
+      const git = (cwd: string, ...args: string[]) =>
+        expect(spawnSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.test", ...args], { cwd, env: hermeticEnv() }).status).toBe(0);
+      git(origin, "init", "-q", "-b", "main");
+      mkdirSync(join(origin, ".github"));
+      writeFileSync(join(origin, manifestAt), JSON.stringify({ version: "v2.0.0", files: [] }));
+      git(origin, "add", "-A");
+      git(origin, "commit", "-q", "-m", "one");
+      git(origin, "commit", "-q", "--allow-empty", "-m", "two");
+      git(root, "clone", "-q", "--depth=1", `file://${origin}`, ".");
+      git(root, "remote", "set-url", "origin", `file://${join(origin, "gone")}`);
+      return {
+        root,
+        remove: () => {
+          for (const dir of [origin, root]) rmSync(dir, { recursive: true, force: true });
+        },
+      };
+    }
+
+    const cases = [
+      {
+        what: "the history",
+        verdict: () => {
+          const clone = unreachableShallowClone();
+          try {
+            return verifyOverwrite({ root: clone.root, baseRoot: clone.root, baseVersion: "v1.0.0" });
+          } finally {
+            clone.remove();
+          }
+        },
+        said: "fetch the pull request's history",
+      },
+      {
+        what: "the release asset",
+        verdict: () => {
+          const clone = unreachableShallowClone();
+          try {
+            // A complete clone needs no history, so the asset is the first fetch.
+            rmSync(join(clone.root, ".git", "shallow"));
+            return verifyOverwrite({
+              root: clone.root,
+              baseRoot: clone.root,
+              baseVersion: "v1.0.0",
+              release: () => ({ why: "could not download v2.0.0's asset: i/o timeout", unfetched: true }),
+            });
+          } finally {
+            clone.remove();
+          }
+        },
+        said: "i/o timeout",
+      },
+    ];
+
+    for (const { what, verdict, said } of cases) {
+      test(`${what}: reported as a fetch, with nobody started and the check failing`, () => {
+        const reports = reportsFor(verdict());
+        const v = runValidation({
+          asked: false,
+          agents: ["reviewer", "engineer"],
+          thread: requestWaiting(),
+          existing: ciActionRun("completed", "success"),
+          update: {
+            report: reports.problems.join("\n"),
+            exempt: reports.exempt.join("\n"),
+            unfetched: reports.unfetched.join("\n"),
+          },
+        });
+        const said_ = v.comments.join("\n");
+        expect(said_).toContain("CI did not run. The fetch did not finish");
+        expect(said_).toContain(said);
+        expect(said_).toContain("Re-running this validation");
+        expect(said_).not.toContain("is not the release");
+        expect(said_).not.toContain("/engineer");
+        expect(v.out.next_agent).toBe("");
+        expect(v.out.cannot_check).toBe("true");
+        expect(dispatchedCi(v.ghCalls)).toBe(false);
+        expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+      }, WAIT);
+    }
+  });
+
+  describe("a CI run that stopped while fetching", () => {
+    test("is reported as a fetch that did not finish, and starts nobody", () => {
+      const v = runValidation({
+        ...redVerdict,
+        agents: ["reviewer", "engineer"],
+        thread: requestWaiting(),
+        ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun"), stoppedAt(CHECK_JOB_NAME, "Judge the checks", "failure")],
+      });
+      expect(v.comments.join("\n")).toContain("CI did not run. The fetch did not finish");
+      expect(v.out.next_agent).toBe("");
+      expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+    }, WAIT);
+    test("stays a red verdict when a check failed beside it", () => {
+      const v = runValidation({
+        ...redVerdict,
+        ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun"), stoppedAt("checks-w1 (lint)", "Run this check's commands", "failure")],
+      });
+      expect(v.comments.join("\n")).toContain("CI concluded failure");
+      expect(v.comments.join("\n")).not.toContain("fetch");
+    }, WAIT);
+
+  });
+
   test("a machinery that is not the release's is a red verdict naming the paths", () => {
     const v = runValidation({
       asked: false,
@@ -1393,6 +1636,105 @@ jobs:
     expect(repair([])).toBe("engineer");
     expect(repair(claimed)).toBe("");
   }, WAIT);
+
+  describe("a release that changes the agent instructions", () => {
+    const SKILL = { ".github/atomaton/skills/testing/SKILL.md": "new upstream\n" };
+    const greenVerdict = { existing: ciActionRun("completed", "success"), poll: ciActionRun("completed", "success") };
+    const judged = (options: Parameters<typeof runValidation>[0] = {}) =>
+      runValidation({
+        ...greenVerdict,
+        asked: false,
+        agents: ["engineer"],
+        update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+        releaseAdds: SKILL,
+        // The request is posted for its id, which the thread's read rule would swallow.
+        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" }],
+        ...options,
+      });
+    const requests = (v: Validation) =>
+      v.ghCalls.filter((call) => call.includes("POST")).flat().filter((arg) => arg.includes("atomaton:update-adopt"));
+    /** What was posted through the API, where a comment whose id is needed goes. */
+    const posted = (v: Validation) => v.ghCalls.filter((call) => call.includes("POST")).flat().join("\n");
+
+    test("a green update starts the engineer with the brief", () => {
+      const v = judged();
+      expect(v.out.next_agent).toBe("engineer");
+      expect(requests(v)).toHaveLength(1);
+      expect(requests(v)[0]).toContain("/engineer");
+      expect(requests(v)[0]).toContain("## 定義の差分");
+      expect(requests(v)[0]).not.toContain("atomaton:update-repair");
+    }, WAIT);
+
+    test("a red one is asked for both in one comment", () => {
+      const v = judged(redVerdict);
+      expect(v.out.next_agent).toBe("engineer");
+      expect(requests(v)).toHaveLength(1);
+      expect(requests(v)[0]).toContain("atomaton:update-repair");
+    }, WAIT);
+
+    test("only config.yaml changing starts nobody", () => {
+      expect(judged().out.next_agent).toBe("engineer");
+      expect(judged({ releaseAdds: { ".github/atomaton/config.yaml": "checks: []\n" } }).out.next_agent).toBe("");
+    }, WAIT);
+
+    test("it is asked once", () => {
+      expect(judged().out.next_agent).toBe("engineer");
+      const earlier = { id: 5, body: "<!-- atomaton:update-adopt=requested -->\nAtomaton: asked.", user: { type: "Bot" } };
+      expect(judged({ thread: [earlier] }).out.next_agent).toBe("");
+    }, WAIT);
+
+    test("with no engineer a person is told, on the thread", () => {
+      const v = judged({ agents: [] });
+      expect(v.out.next_agent).toBe("");
+      expect(posted(v)).toContain("there is no `engineer` definition");
+    }, WAIT);
+
+    test("a release that cannot be read leaves the pull request unchecked, not unchanged", () => {
+      const v = judged({
+        extraRules: [{ match: ["v0.2.0", "release", "download"], code: 1, stdout: "HTTP 502" }],
+      });
+      expect(v.out.cannot_check).toBe("true");
+      expect(v.out.next_agent).toBe("");
+      expect(requests(v)).toHaveLength(0);
+    }, WAIT);
+
+    test("a request that cannot be posted is told to a person", () => {
+      const v = judged({
+        extraRules: [
+          { match: ["--method", "POST", "atomaton:update-adopt"], code: 1, stdout: "HTTP 502" },
+        ],
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(posted(v)).toContain("the request could not be posted");
+    }, WAIT);
+
+    /** The pull request's body says the definitions' diff is not all there, or cannot be read. */
+    const unreadable: FakeGhRule = { match: ["pr", "view", "7", "body"], code: 1, stdout: "HTTP 502" };
+    const incomplete: FakeGhRule = {
+      match: ["pr", "view", "7", "body"],
+      stdout: JSON.stringify({ body: DEFINITION_DIFF_TAG.write("incomplete") }),
+    };
+    const post: FakeGhRule = { match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" };
+
+    test.each([
+      ["whose diff is not all there, green", incomplete, {}],
+      ["whose diff is not all there, red", incomplete, redVerdict],
+      ["whose body cannot be read", unreadable, {}],
+    ] as const)("on a pull request %s, nobody is started and a person is told", (_what, body, verdict) => {
+      const v = judged({ ...verdict, asked: false, extraRules: [body, post] });
+      expect(v.out.next_agent).toBe("");
+      expect(requests(v)).toHaveLength(0);
+      expect(posted(v)).toContain("not all on the pull request");
+    }, WAIT);
+
+    test("a thread that cannot be read counts as already asked", () => {
+      const v = judged({
+        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--paginate"], code: 1, stdout: "HTTP 404: Not Found" }],
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(requests(v)).toHaveLength(0);
+    }, WAIT);
+  });
 
   test("a run already going for this commit is announced, with its run URL", () => {
     const v = runValidation({ existing: ciActionRun("in_progress", null) });

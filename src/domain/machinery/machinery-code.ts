@@ -144,3 +144,14 @@ export const DEFINITION_PATHS = [
 export function isDefinitionPath(path: string): boolean {
   return DEFINITION_PATHS.some((entry) => path === entry || path.startsWith(`${entry}/`));
 }
+
+/**
+ * Whether `path` is text an agent is instructed by: a release that changes one leaves the
+ * tree's own copy calling what the new machinery may no longer have. Narrower than
+ * `isDefinitionPath`, whose settings and rules say nothing to an agent.
+ */
+export function isAgentInstructionPath(path: string): boolean {
+  return [AGENT_DEFINITIONS_DIR, DELEGATES_DIR, SKILLS_DIR, PROMPT_TEMPLATE].some(
+    (entry) => path === entry || path.startsWith(`${entry}/`),
+  );
+}

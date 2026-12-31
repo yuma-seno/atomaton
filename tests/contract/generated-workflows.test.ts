@@ -318,7 +318,7 @@ describe("generated workflows", () => {
     const exempt = new Set(["post-result-comment.ts"]);
 
     const DECIDES_INCLUSION =
-      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{/;
+      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{|handoverRecordBody\(/;
 
     const posters: string[] = [];
     for (const file of scripts) {
@@ -327,9 +327,9 @@ describe("generated workflows", () => {
       // Whitespace-normalised, because these calls are written both on one line and
       // across five.
       const flat = source.replace(/\s+/g, " ");
-      // A close carries a comment too: `issue close --comment` writes a body the next
+      // A close carries a comment too: `closeIssue`'s `comment` writes a body the next
       // run reads just as much as a `comment` call does.
-      if (!/gh\( ?"issue", ?"(comment|close)"/.test(flat)) continue;
+      if (!/\bcommentOn\w*\(|\bcloseIssue\([^;]*?\bcomment\b/.test(flat)) continue;
       posters.push(file);
       expect(
         DECIDES_INCLUSION.test(source),
@@ -345,38 +345,25 @@ describe("generated workflows", () => {
   });
 
   /**
-   * The same rule for a notice posted from a step's own command rather than from a
-   * script: it states whether the next run should read it.
-   *
-   * Both halves matter, because notices keep moving between the two. A step that
-   * posts with no tag leaves the choice to the default, and the default is that the
-   * next run carries the notice — the failure warning, the loop-limit notice and the
-   * limit-reached notice all did, and a run that keeps appending notices to its own
-   * context is a run that fails faster each time.
-   *
-   * The tag is a value here, not a shell shape: the assertion is that the step names
-   * one, not how the `gh` call around it is written.
+   * A step's own shell cannot import `ops/comment.ts`, so a step that has a notice to post
+   * runs a script that does.
    */
-  test("every step that posts a comment inline tags it for the next run", () => {
-    const POSTS = /gh issue comment|issue close --comment/;
+  test("no step posts a comment from its own shell", () => {
     const posters: string[] = [];
+    const scripted: string[] = [];
     for (const file of files()) {
       for (const [job, definition] of Object.entries(load(file).jobs ?? {})) {
         for (const candidate of definition.steps ?? []) {
           const run = executed(candidate);
-          if (!POSTS.test(run)) continue;
-          posters.push(`${file}:${job}: ${candidate.name ?? "?"}`);
-          expect(
-            run,
-            `${file}:${job}: "${candidate.name}" posts a comment with no llm-context tag, so it joins the ` +
-              "next run's context because nobody said otherwise. Write llm-context=exclude for a notice " +
-              "addressed to a person, or llm-context=include for something the agent has to read",
-          ).toContain("llm-context=");
+          if (/gh (issue|pr) comment|issue close --comment/.test(run)) posters.push(`${file}:${job}: ${candidate.name ?? "?"}`);
+          if (run.includes("post-notice-comment.ts")) scripted.push(`${file}:${candidate.name ?? "?"}`);
         }
       }
     }
-    // A floor, not a census: zero would mean the filter stopped matching anything.
-    expect(posters.length, "steps that post a comment inline").toBeGreaterThan(0);
+    expect(posters).toEqual([]);
+    for (const step of ["atomaton-manual-comment.yml:Report invalid slash command", "atomaton-pr-closed.yml:Comment on parent issue"]) {
+      expect(scripted).toContain(step);
+    }
   });
 
   /**
@@ -671,9 +658,7 @@ describe("generated workflows", () => {
    * check it replaces (#1373).
    *
    * The three properties each are a way for the exemption to be given to the wrong
-   * pull request. The comparison reads the merge base the branch was cut at out of the
-   * pull request's HISTORY, so that checkout is a full clone while every other data
-   * checkout stays shallow. It is a step of its own, before the deliverable check,
+   * pull request. It is a step of its own, before the deliverable check,
    * because a refusal has to reach the verdict script as a red verdict rather than as a
    * dead job. And the two files it writes are the ones the verdict reads: the exemption
    * is then a decision the script is told about, not an absence it has to guess at.
@@ -689,10 +674,6 @@ describe("generated workflows", () => {
     expect(argument(check, "--root"), "the comparison is of the pull request's own tree").toBe(
       String(head?.with?.path),
     );
-    expect(
-      head?.with?.["fetch-depth"],
-      "the merge base is read from the history, so this checkout is not shallow",
-    ).toBe(0);
     expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
     // The release the branch was cut from is a fact about the pull request, so the step is
     // told which one to ask about rather than which branch to believe (#1426).
@@ -709,6 +690,9 @@ describe("generated workflows", () => {
     const validate = steps.find((candidate) => scriptsOf(candidate).includes("validate-pull-request.ts"));
     expect(argument(validate, "--update-report"), "the verdict reads the refusal").toBe(report);
     expect(argument(validate, "--update-exempt"), "and the exemption").toBe(exempt);
+    expect(argument(validate, "--update-unfetched"), "and a fetch that did not finish").toBe(
+      argument(check, "--unfetched"),
+    );
 
     // A refusal exits 1 and must not kill the job: the check run and the comment are
     // written by the next step, and a job that dies leaves the context pending forever.
@@ -718,6 +702,20 @@ describe("generated workflows", () => {
     expect(at(steps, check?.name ?? ""), "the judgement comes before what it replaces").toBeLessThan(
       at(steps, "Validate the deliverable this pull request would merge"),
     );
+  });
+
+  /**
+   * A comparison that could not fetch publishes no exemption, which alone reads as an
+   * ordinary pull request: `definitions` is skipped, and a verdict job whose own fetch
+   * answers would exempt a tree nobody judged.
+   */
+  test("the machinery job fails where its update check did not finish fetching", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "machinery");
+    const stop = steps.findIndex((step) => step.if === "steps.overwrite.outputs.unfetched == 'true'");
+    expect(stop, "no step stops the job").toBeGreaterThan(-1);
+    expect(executed(steps[stop])).toContain("exit 1");
+    expect(stop).toBeLessThan(steps.findIndex((step) => step.id === "entry"));
+    expect(executed(steps.find((step) => step.id === "overwrite"))).toContain('echo "unfetched=true" >> "$GITHUB_OUTPUT"');
   });
 
   /**
@@ -2325,6 +2323,15 @@ describe("run_as_untrusted.sh names the user it drops to", () => {
     expect(lines.filter((line) => line.startsWith("USER="))).toHaveLength(1);
   });
 
+  test("the untrusted user's own bun cache replaces the tool user's", () => {
+    const lines = run({
+      ATOMATON_UNTRUSTED_USER: "atomaton-untrusted",
+      BUN_INSTALL_CACHE_DIR: "/tool-cache/bun",
+      ATOMATON_UNTRUSTED_BUN_CACHE: "/shell-cache/bun",
+    });
+    expect(lines).toContain("BUN_INSTALL_CACHE_DIR=/shell-cache/bun");
+  });
+
   test("without a second user the caller's values pass through unchanged", () => {
     const lines = run({});
     expect(lines).toContain("USER=atomaton-tools");
@@ -2408,7 +2415,9 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     // The environment setup is where the pull request's code first runs. From there on no
     // step saves: `actions/cache` saves when the job ends, and `cache/save` where it stands.
     expect(
-      steps.slice(at(steps, "Run configured environment setup")).filter((candidate) => candidate.uses?.startsWith("actions/cache")),
+      steps
+        .slice(at(steps, "Run configured environment setup"))
+        .filter((candidate) => candidate.uses?.startsWith("actions/cache") && !candidate.uses.startsWith("actions/cache/restore@")),
     ).toEqual([]);
     expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
     for (const candidate of steps) {
@@ -3164,5 +3173,49 @@ describe("a person's comment is written on the dashboard", () => {
     const written = step(all, NAME) as Step & { "continue-on-error"?: unknown; "timeout-minutes"?: unknown };
     expect(written["continue-on-error"]).toBe(true);
     expect(written["timeout-minutes"]).toBe(2);
+  });
+});
+
+describe("the agent run's fonts", () => {
+  const RESTORE = "Restore fonts";
+  const FETCH = "Fetch fonts";
+  const SAVE = "Save fonts";
+  const INSTALL = "Install fonts";
+  type FontStep = Step & { "timeout-minutes"?: number; "continue-on-error"?: boolean };
+  const steps = (): FontStep[] => stepsIn("atomaton-runner.yml", "run") as FontStep[];
+  const named = (name: string): FontStep => step(steps(), name) as FontStep;
+
+  test("are restored, fetched, saved and installed, in that order, before the agent starts", () => {
+    const order = [RESTORE, FETCH, SAVE, INSTALL, "Run agent"].map((name) => at(steps(), name));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  test("a slow or failing restore or download does not end the run", () => {
+    for (const name of [RESTORE, FETCH, SAVE]) {
+      expect(named(name)["continue-on-error"], name).toBe(true);
+      expect(named(name)["timeout-minutes"], name).toBeGreaterThan(0);
+    }
+    // The install and its notice run whatever became of the steps before it.
+    expect(named(INSTALL).if).toBeUndefined();
+  });
+
+  test("are saved by an explicit save step, never at the end of the job", () => {
+    expect((named(RESTORE) as { uses?: string }).uses).toBe("actions/cache/restore@v4");
+    expect((named(SAVE) as { uses?: string }).uses).toBe("actions/cache/save@v4");
+  });
+
+  test("are saved only when every file was verified", () => {
+    const fetch = named(FETCH) as FontStep & { id?: string };
+    expect(fetch.id).toBeDefined();
+    expect(named(SAVE).if).toContain(`steps.${fetch.id}.outputs.complete == 'true'`);
+  });
+
+  test("a failing install does not end the run", () => {
+    expect(named(INSTALL)["continue-on-error"]).toBe(true);
+  });
+
+  test("are installed by the runner workflow and no other", () => {
+    const holders = files().filter((file) => readFileSync(`${WORKFLOWS}/${file}`, "utf8").includes("atomaton-fonts"));
+    expect(holders).toEqual(["atomaton-runner.yml"]);
   });
 });

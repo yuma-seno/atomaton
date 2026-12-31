@@ -52,7 +52,7 @@ describe("endingFromSession", () => {
 // its tests went with it. The script's own output is asserted below.
 
 describe("read-run-ending.ts", () => {
-  function run(files: { session?: string; stopFile?: boolean }, exitCode: string) {
+  function run(files: { session?: string; stopFile?: boolean; runsBefore?: string }, exitCode: string) {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-run-ending-"));
     const outputFile = join(dir, "out");
     const sessionPath = join(dir, "session.json");
@@ -63,7 +63,10 @@ describe("read-run-ending.ts", () => {
     try {
       const r = spawnSync(
         "bun",
-        ["run", scriptPath("read-run-ending.ts"), "--session", sessionPath, "--exit-code", exitCode, "--stop-file", stopFile],
+        [
+          "run", scriptPath("read-run-ending.ts"), "--session", sessionPath, "--exit-code", exitCode, "--stop-file", stopFile,
+          ...(files.runsBefore === undefined ? [] : ["--runs-before", files.runsBefore]),
+        ],
         { encoding: "utf8", env: { ...hermeticEnv(), GITHUB_OUTPUT: outputFile } },
       );
       return { status: r.status, out: parseGithubOutput(readFileSync(outputFile, "utf8")) };
@@ -154,6 +157,39 @@ describe("read-run-ending.ts", () => {
     expect(run({ session: quoted("completed") }, "0").out.ended_because).toBe("completed");
     expect(run({ session: quoted("runtime") }, "2").out.ended_because).toBe("runtime");
     expect(run({ session: quoted("failed") }, "1").out).toEqual({});
+  });
+
+  describe("the kind of a failed run", () => {
+    /** A session as atoma leaves it after an earlier run, plus the record given. */
+    const after = (last: Record<string, unknown>) =>
+      JSON.stringify({ messages: [], atoma_runs: [{ ended_because: "completed" }, last] });
+    const failedWith = (kind: string) => after({ ended_because: "failed", inference_failure: { kind, code: 529 } });
+
+    for (const kind of ["transient", "quota", "auth", "request", "provider"]) {
+      test(`publishes "${kind}" from the record this run added`, () => {
+        const { status, out } = run({ session: failedWith(kind), runsBefore: "1" }, "1");
+        expect(status).toBe(0);
+        expect(out).toEqual({ failure_kind: kind });
+      });
+    }
+
+    test("takes only a known kind, from a failed record that this run added", () => {
+      const kindOf = (session: string | undefined, runsBefore?: string) =>
+        run({ session, runsBefore }, "1").out.failure_kind;
+
+      // The control: the same session is read when the record is this run's.
+      expect(kindOf(failedWith("transient"), "1")).toBe("transient");
+      // The last record is an earlier run's: this run saved nothing.
+      expect(kindOf(failedWith("transient"), "2")).toBeUndefined();
+      // Where this run began is not known.
+      expect(kindOf(failedWith("transient"))).toBeUndefined();
+      expect(kindOf(failedWith("transient"), "")).toBeUndefined();
+      expect(kindOf(after({ ended_because: "completed", inference_failure: { kind: "transient" } }), "1")).toBeUndefined();
+      expect(kindOf(after({ ended_because: "failed" }), "1")).toBeUndefined();
+      expect(kindOf(failedWith("something-new"), "1")).toBeUndefined();
+      expect(kindOf("not json", "0")).toBeUndefined();
+      expect(kindOf(undefined, "0")).toBeUndefined();
+    });
   });
 
   describe("when the run wrote no session", () => {

@@ -160,12 +160,12 @@
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
-import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
+import { endingWalkReaders, leftForPatrolBy, readers } from "../../adapters/github/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
@@ -190,6 +190,7 @@ import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { runUrlOf } from "./lib/run-url.ts";
 import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface ReconcileRunEndingArgs {
   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
@@ -282,6 +283,11 @@ export function missingEndingNotice(
   ];
   return lines.join("\n");
 }
+
+let freezeAnswer: boolean | undefined;
+/** Asked once, ahead of the first notice: the script watches one node and exits. */
+const frozen = (repo: string, number: number): boolean =>
+  (freezeAnswer ??= leftFrozen(repo, number, "posting a run-watch notice on"));
 
 /**
  * The settlement of a handover nobody took, written from OUTSIDE the run (#848).
@@ -461,6 +467,7 @@ function settleHandoverNeverTaken(args: {
       ask.id > 0,
     ).join("\n"),
   );
+  if (frozen(repo, number)) return false;
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(
@@ -537,14 +544,15 @@ function watchEnding(args: {
     return false;
   }
 
-  // A run that ended `failure` after it claimed is what the patrol restarts (the dispatch
-  // hold reads its ask as stale), so while that is what the patrol would do nothing is written
-  // here: no notice, no mention, and the labels follow the projection. Anything else — the
-  // budget spent, a person's decision, a run that did not end `failure` — is told as before.
-  if ((values.conclusion ?? "").trim() === "failure") {
+  // A run that claimed and then either left its ask to the patrol or ended `failure` is what
+  // the patrol restarts (the dispatch hold reads its ask as stale), so while that is what the
+  // patrol would do nothing is written here: no notice, no mention, and the labels follow the
+  // projection. Anything else — the budget spent, a person's decision, any other run — is
+  // told as before.
+  if (leftForPatrolBy(standing.comments, watchRunId) || (values.conclusion ?? "").trim() === "failure") {
     const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, runs);
     if (facts !== undefined && restartDecision(facts).action === "restart") {
-      console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
+      console.error(`reconcile-run-ending: run ${watchRunId} left #${number} unanswered after claiming it; the patrol restarts it, so no notice`);
       return false;
     }
   }
@@ -593,6 +601,7 @@ function watchEnding(args: {
     notifyOn(repo, number),
     parkedParentOf(repo, number),
   );
+  if (frozen(repo, number)) return false;
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
@@ -665,11 +674,12 @@ function main(): void {
   if (posted) {
     // A hand-back is the one move the children can change (#1850), so they are read here.
     const handedBack = standingBeside(standing, { repo, number, siblings: true });
+    // No freeze question: the notice above was posted, so it has been answered.
     applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, repo, String(number));
     return;
   }
   const move = reconciledMove(repo, number, standing, runs);
-  if (move.write) applyTurnLabels(move.phase, repo, String(number));
+  if (move.write) applyTurnLabels(move.phase, repo, String(number), { unlessFrozen: true });
   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 }
 

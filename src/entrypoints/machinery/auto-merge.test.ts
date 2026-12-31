@@ -38,20 +38,12 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
           ...reads(files),
           { match: ["api", "issues/7/comments"], stdout: "[]" },
           { match: ["pr", "merge"], stdout: "" },
-          // The turn-label move reads the node before it writes and again to confirm: the
-          // label is not worn at first, and is once the write has been made. The first rule
-          // leaves the thread read (`issues/7/comments`) out: that read comes first, and
-          // counting it as attempt 1 would answer the node's own first read with the label
-          // already worn — a move that looks done and writes nothing.
+          // The node, as the freeze check and the label move read it. The fake applies the
+          // label writes to it, so the move reads back as made.
           {
             match: ["api", "repos/o/r/issues/7"],
             notMatch: ["/comments"],
-            attempt: 1,
             stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
-          },
-          {
-            match: ["api", "repos/o/r/issues/7"],
-            stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [{ name: "atomaton/waiting-for-person" }] }),
           },
           // The label and the comment: whatever else the script writes is answered too.
           { match: ["POST"], stdout: "{}" },
@@ -95,6 +87,17 @@ describe("auto-merge", () => {
     const calls = runScript(view, [".github/workflows/x.yml", "src/a.ts"], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(merged(calls)).toBe(true);
     expect(labelled(calls)).toBe(false);
+  });
+
+  test("a frozen pull request is not handed to a person, even when the job cannot merge it", () => {
+    const view = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
+    const freeze = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
+    const calls = runScript(view, ["src/a.ts"], { ATOMATON_UPDATE_TOKEN: "" }, [
+      { match: ["api", "issues/7/comments"], stdout: JSON.stringify([freeze]) },
+      { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "PullRequest", parent: null } } } }) },
+    ]);
+    expect(labelled(calls)).toBe(false);
+    expect(commented(calls)).toBeUndefined();
   });
 
   // The queue (#2320): what only has to wait, or be brought up to date, is not a person's.

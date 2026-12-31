@@ -172,6 +172,45 @@ function makeCompoundTag<T>(
 export const STOP_TAG = stringTag("stop", "requested");
 
 /**
+ * On a comment the machinery writes when it accepts a person's request: when that person
+ * made it, in epoch milliseconds. It is what lifts a `!stop` (`domain/work/tree-hold.ts`).
+ */
+export const PERSON_ASKED_TAG = numericTag("person-asked");
+
+/** Beside `STOP_TAG` on a descendant: the node the stop was typed on. */
+export const STOP_FROM_TAG = numericTag("stop-from");
+
+/** Beside `STOP_TAG` when a merge asked the run to stop: it ends the run and holds nothing. */
+export const STOP_BY_MERGE_TAG = stringTag("stop-by", "merged");
+
+/** A freeze, and its lifting, accepted on this node. */
+export const FREEZE_TAG = stringTag("freeze", "requested");
+export const UNFREEZE_TAG = stringTag("unfreeze", "requested");
+
+/**
+ * A run on this node was stopped, or had its start taken back, by the freeze whose comment
+ * id this carries; `agent` is who `!unfreeze` starts again. Not a `STOP_TAG`: a stop would
+ * end the freeze and outlive it.
+ */
+export const FREEZE_STOP_TAG = makeCompoundTag<{ freeze: number; agent: string }>(
+  "freeze-stop",
+  String.raw`(\d+) agent=([A-Za-z0-9_-]+)`,
+  (match) => {
+    const freeze = match[1];
+    const agent = match[2];
+    return freeze === undefined || agent === undefined ? undefined : { freeze: Number(freeze), agent };
+  },
+  ({ freeze, agent }) => `${freeze} agent=${agent}`,
+  () => "atomaton:freeze-stop",
+);
+
+/**
+ * The `/<agent>` comment with this id was typed during a freeze, so it is no request: the
+ * one the thread held before it still stands (`requestOf`).
+ */
+export const FROZEN_COMMAND_TAG = numericTag("frozen-command");
+
+/**
  * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
  * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
  * outside fences like every other, and a release script quoted in a body is not a marker.
@@ -294,6 +333,19 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: strin
   },
   ({ ask, run, head }) => `${ask} run=${run}${head === undefined ? "" : ` head=${head}`}`,
   ({ ask }) => `atomaton:took=${ask}`,
+);
+
+/**
+ * The result comment of a run that leaves its unanswered ask for the patrol to resume: which
+ * ask, and which run claimed it. Deliberately not an `ENDED_TAG` verb: an ending answers
+ * the ask, and an answered ask is never restarted.
+ */
+export const LEFT_FOR_PATROL_TAG = makeCompoundTag<{ answers: number; run: number }>(
+  "left-for-patrol answers",
+  String.raw`(\d+) run=(\d+)`,
+  (match) => ({ answers: Number(match[1]), run: Number(match[2]) }),
+  ({ answers, run }) => `${answers} run=${run}`,
+  () => "atomaton:left-for-patrol",
 );
 
 /**
@@ -449,6 +501,10 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
 /** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
 export const AWAITS_TAG = numericTag("awaits");
+/** On a sub-issue's thread: it was returned to its parent unfinished, needing that issue (`unfinished.ts`). */
+export const UNFINISHED_TAG = numericTag("unfinished");
+/** After `UNFINISHED_TAG` on the same thread: that return no longer stands. */
+export const UNFINISHED_LIFTED_TAG = stringTag("unfinished-lifted", "reopened|withdrawn");
 /**
  * On the first line of a defect report's body: its key, `<source>/<kind>`
  * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
@@ -460,11 +516,6 @@ export const DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
  * resuming the waiter twice.
  */
 export const RESUMED_BY_TAG = numericTag("resumed-by");
-/**
- * On the handover written when an awaited environment issue closed unfixed. Until a run
- * claims the node after it, the machinery starts nothing on the node by itself.
- */
-export const UNFIXED_TAG = numericTag("unfixed");
 /** Who to `@mention` on completion/escalation. */
 export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 /** Which agent originally created a PR (for post-merge/rejection re-invocation). */
@@ -474,6 +525,12 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
  * what keeps the automatic repair to one per pull request.
  */
 export const UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
+/**
+ * On the comment that starts the engineer to take a release's changes to the agent
+ * instructions in. Apart from the repair's mark, so that asking for this leaves a later
+ * red its one repair.
+ */
+export const UPDATE_ADOPT_TAG = stringTag("update-adopt", "requested");
 /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 
@@ -725,18 +782,25 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
  */
 export const LAUNCH_GATE_TAG = makeCompoundTag<LaunchGateRecordFields>(
   "launch-gate",
-  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?:,\d+:[a-z0-9_-]+)*)`,
+  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?(?:,\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?)*)`,
   (m) => ({
     id: m[1]!,
     sha: m[2]!,
     by: m[3]!,
     reds: Number(m[4]),
     tasks: m[5]!.split(",").map((pair) => {
-      const [issue, agent] = pair.split(":");
-      return { issue: Number(issue), agent: agent! };
+      const [issue, agent, note] = pair.split(":");
+      return {
+        issue: Number(issue),
+        agent: agent!,
+        ...(note !== undefined ? { reopenNote: Buffer.from(note, "base64url").toString("utf8") } : {}),
+      };
     }),
   }),
-  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks.map((t) => `${t.issue}:${t.agent}`).join(",")}`,
+  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks
+    // The note is free text, so it is encoded to stay inside the tag.
+    .map((t) => `${t.issue}:${t.agent}${t.reopenNote === undefined ? "" : `:${Buffer.from(t.reopenNote, "utf8").toString("base64url")}`}`)
+    .join(",")}`,
   () => "atomaton:launch-gate=",
 );
 
@@ -802,6 +866,19 @@ export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{
  * `llm-context=exclude`.
  */
 export const DECLINED_UPDATE_TAG = stringTag("update-declined", "[A-Za-z0-9][A-Za-z0-9._+-]*");
+
+/**
+ * A pull request comment that carries one continuation of the definitions' diff; the value
+ * is its place among them, from 1. The update reads it back so a second run posts no part
+ * twice, and the context rebuild never drops a comment that has it.
+ */
+export const DEFINITION_DIFF_PART_TAG = numericTag("definition-diff-part");
+
+/**
+ * On an update pull request's BODY: the definitions' diff is not all on the pull request,
+ * or nothing has confirmed that it is. A reader hands such a pull request to a person.
+ */
+export const DEFINITION_DIFF_TAG = stringTag("definition-diff", "incomplete");
 
 /**
  * The notice saying a run's session could not be saved — so the store still holds
@@ -1015,8 +1092,9 @@ export const STOP_REQUEST_NOTICE = "Atomaton: stop requested.";
  * notification happens either way, and this line says only what the tag already says,
  * so it adds no news. `domain/work/stop-receipt.ts` decides when that happens.
  */
-export function stopRequestTagsOnly(): string {
-  return withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_REQUEST_NOTICE].join("\n"));
+export function stopRequestTagsOnly(from?: number): string {
+  const copied = from === undefined ? [] : [STOP_FROM_TAG.write(from)];
+  return withLLMContext("exclude", [STOP_TAG.write("requested"), ...copied, STOP_REQUEST_NOTICE].join("\n"));
 }
 
 // `readAnyParentTag` was here: `PARENT_TAG.read(text) ?? PARENT_ISSUE_TAG.read(text)`,

@@ -21,10 +21,13 @@
  * The failure POLICY is not unified and must not be (a merge refuses, a checkout gets a
  * refusal it can post, a workspace falls back to private, a tool errors). This test is
  * about the I/O: one endpoint, one retry, one place.
+ *
+ * Opening a pull request, and looking for one by a condition, are not reads by number:
+ * `pr-find-create-sites.test.ts` holds those to `ops/pull-request.ts`.
  */
 import { describe, expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { productionSources } from "./source-files.ts";
 
 /**
  * The one module allowed to read a pull request by number — every caller now goes
@@ -43,6 +46,8 @@ const THE_READER = "src/adapters/github/pull-request.ts";
  * things.
  */
 const NOT_A_READ: Record<string, string> = {
+  "src/entrypoints/machinery/lib/superseded-updates.ts":
+    "reads the commit list (`pulls/<n>/commits`) — a paginated list of commit objects with their emails, not the pull request",
   "src/adapters/github/merge-signals.ts":
     "reads the changed-FILES list (`pulls/<n>/files`) — a paginated list, and it fails closed, neither of which a field of the pull request does",
   "src/adapters/actions/workflow-change-notice.ts":
@@ -54,14 +59,6 @@ const NOT_A_READ: Record<string, string> = {
   "src/entrypoints/tools/mcp/lib/github-public/read-thread.ts":
     "reads the reviews (`pulls/<n>/reviews`) of somebody else's pull request — a list of review objects, the same sub-resource `fetch-events.ts` reads, and not the pull request",
 };
-
-/** Every `.ts` under `src/`, excluding tests and the fakes (`testing/`) they share. */
-function sourceFiles(): string[] {
-  return readdirSync("src", { recursive: true })
-    .map(String)
-    .map((name) => join("src", name).replaceAll("\\", "/"))
-    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.includes("/testing/"));
-}
 
 /**
  * The pull request's own endpoint, in any of the spellings the thirteen used: the CLI view
@@ -75,7 +72,7 @@ const ENDPOINT = /"pr",\s*"view"|pulls\/\$\{[^}]+\}/;
 
 describe("the places that read a pull request by number", () => {
   test("only pull-request.ts reads one", () => {
-    const offenders = sourceFiles()
+    const offenders = productionSources()
       .filter((path) => path !== THE_READER && !(path in NOT_A_READ))
       .filter((path) => ENDPOINT.test(readFileSync(path, "utf8")));
 

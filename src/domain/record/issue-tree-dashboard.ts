@@ -15,6 +15,7 @@
  * The markup is not here: `issue-tree-dashboard-view.ts` draws the rows and
  * `issue-tree-dashboard-page.ts` is the page that holds them.
  */
+import { DEFAULT_LABELS } from "../work/label-names.ts";
 
 
 /** The four states a row can carry, strongest last for sorting. */
@@ -30,8 +31,8 @@ export type MachineState = "OPEN" | "CLOSED";
  * other says the turn is a person's. Neither names an agent — that is the thread's,
  * from the `_run by [name](url)_` footer every run leaves behind.
  */
-export const IN_PROGRESS_LABEL = "atomaton/in-progress";
-export const WAITING_LABEL = "atomaton/waiting-for-person";
+export const IN_PROGRESS_LABEL = DEFAULT_LABELS.in_progress;
+export const WAITING_LABEL = DEFAULT_LABELS.waiting_for_person;
 
 /** Somebody who opened or joined a thread. */
 export interface Person {

@@ -31,6 +31,7 @@
  * in-process; always `console.error()` (`log()` in `lib/github/plumbing.ts`) for logging.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
+import { refuseWhileHeld } from "../lib/held-writes.ts";
 import { getIssueFamily } from "./lib/github/family.ts";
 import {
   COMMIT_AND_PUSH_SCHEMA,
@@ -73,6 +74,8 @@ import {
   searchCode,
 } from "./lib/github/pr-read.ts";
 import { mergePr } from "./lib/github/merge.ts";
+import { RETURN_TO_PARENT_SCHEMA, returnToParentTool } from "./lib/github/return.ts";
+import { WAIT_FOR_ISSUE_SCHEMA, waitForIssueTool } from "./lib/github/wait.ts";
 
 const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
@@ -89,7 +92,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   }),
   defineMcpTool({
     name: "close_sub_issue",
-    description: "Close a sub-issue of the issue THIS RUN is working on as not planned, before any agent has been started on it, with `reason` posted as a comment on it. A closed child is not launched and no longer holds this issue open. Refused, and nothing changed, in the same cases as `edit_sub_issue_body`: not a child of this run's issue (or a pull request run), already closed, already launched, or a thread that cannot be read. The check and the close are two calls: a person who launches the child between them has it closed under a running agent. This mutates GitHub and records the operation in Atomaton's audit log.",
+    description: "Close a sub-issue of the issue THIS RUN is working on as not planned, before any agent has been started on it, with `reason` posted as a comment on it. A closed child is not launched and no longer holds this issue open. It also withdraws a sub-issue that was returned unfinished (`return_to_parent`): `reason` is posted on it and it no longer holds this issue from being concluded. Otherwise refused, and nothing changed, in the same cases as `edit_sub_issue_body`: not a child of this run's issue (or a pull request run), already closed, already launched, or a thread that cannot be read. The check and the close are two calls: a person who launches the child between them has it closed under a running agent. This mutates GitHub and records the operation in Atomaton's audit log.",
     schema: SUB_ISSUE_CLOSE_SCHEMA,
     handler: closeSubIssue,
   }),
@@ -126,8 +129,40 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
         : undefined,
   }),
   defineMcpTool({
+    name: "return_to_parent",
+    description:
+      "Give YOUR CURRENT sub-issue back to its parent unfinished, because another issue (`needs`, a " +
+      "root issue of this repository) has to be completed first, and end your session. Use it, " +
+      "rather than waiting, for a fix that has to land on this repository's default branch. The sub-issue " +
+      "is closed as not planned with its branch kept, its open pull request is closed, and the " +
+      "parent is told what it needs; the parent cannot be concluded while an unfinished sub-issue " +
+      "stands. Push your work with commit_and_push first. Refused, with nothing written: on a root " +
+      "issue; on a sub-issue no agent launched; with uncommitted or unpushed changes; while a " +
+      "launched sub-issue of yours is open; and when `needs` is a pull request, is itself a " +
+      "sub-issue, is the root of this tree, or was closed without being completed. Works from a " +
+      "pull request run too, on the issue the pull request delivers.",
+    schema: RETURN_TO_PARENT_SCHEMA,
+    handler: returnToParentTool,
+  }),
+  defineMcpTool({
+    name: "wait_for_issue",
+    description:
+      "Park YOUR CURRENT issue until another issue that already exists (`issue`) is closed, and end " +
+      "your session. Once that one is closed, an agent is started on your issue again and told " +
+      "whether it was completed. Use it instead of create_root_issue when the issue to wait for " +
+      "is already filed. Push anything worth keeping with commit_and_push first. Refused, with " +
+      "nothing written: when `issue` is your own, is a pull request, or is already closed -- if it " +
+      "was completed, take the change in with merge_base_into_branch and carry on. Works from a pull " +
+      "request run too, on the issue the pull request delivers. " +
+      "A sub-issue does not wait here for a fix that has to land on this repository's default " +
+      "branch: it uses return_to_parent. Never wait for an ancestor of your issue, or for an issue " +
+      "that is waiting for yours: neither resolves by itself.",
+    schema: WAIT_FOR_ISSUE_SCHEMA,
+    handler: waitForIssueTool,
+  }),
+  defineMcpTool({
     name: "create_root_issue",
-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number; no other is accepted). THAT CALL ENDS THE SESSION: the issue starts waiting as it would for a child, so `commit_and_push` anything worth keeping first and do not plan further work after it. Closed as completed, the machinery comments on the waiting issue and starts an agent on it again; closed any other way, it is handed to a person. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
+    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number; no other is accepted). THAT CALL ENDS THE SESSION: the issue starts waiting as it would for a child, so `commit_and_push` anything worth keeping first and do not plan further work after it. Once the new one is closed, the machinery comments on the waiting issue, saying whether it was completed, and starts an agent on it again. The one exception is a sub-issue that needs a fix that has to land on this repository's default branch, which waiting never brings into its branch: it omits `waiting_issue` and calls `return_to_parent` with the new issue as `needs`. For anything else, such as a person's decision or a fix in another repository, a sub-issue waits like any other issue. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
     schema: ROOT_ISSUE_ARGS_SCHEMA,
     handler: createRootIssue,
     // Zod's `defect: Required` does not say that `null` is an answer.
@@ -192,14 +227,14 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({ name: "get_branch", description: "Retrieve GitHub's branch metadata for an exact branch name, or report that no such branch exists. Use this to inspect remote branch identity and protection information, not local worktree state. A branch that is not there is an answer, not an error: it returns `{branch, exists: false}`, so this is the tool for checking before you create one. When the branch does exist it returns `branch`, `exists`, `sha` and `protected` -- the head commit's SHA, not the commit itself; use get_pr_diff or bash git log for commit content. Does not mutate GitHub.", schema: GET_BRANCH_SCHEMA, handler: getBranch }),
   defineMcpTool({
     name: "sync_branch",
-    description: "Synchronize the checked-out branch with its remote counterpart and report ahead/behind status. Use this after a non-fast-forward push failure or before retrying branch publication; it fast-forwards only when safe. It never rebases or force-pushes, and reports diverged branches for explicit resolution. A branch that is not on the remote reports `remote_missing` with `ahead` and `behind` null: neither was measured, so neither reads as an up-to-date branch. It does NOT bring the base branch in — a branch behind its base is merge_base_into_branch's job.",
+    description: "Synchronize the checked-out branch with its remote counterpart and report ahead/behind status. Use this after a non-fast-forward push failure or before retrying branch publication; it fast-forwards only when safe. It never rebases or force-pushes, and reports diverged branches for explicit resolution. A branch that is not on the remote reports `remote_missing` with `ahead` and `behind` null: neither was measured, so neither reads as an up-to-date branch. It does NOT bring the base branch in — a conflict with the base, or a change you need from it, is merge_base_into_branch's job.",
     schema: SYNC_BRANCH_SCHEMA,
     handler: syncBranch,
   }),
   defineMcpTool({
     name: "merge_base_into_branch",
     description:
-      "Bring this run's base branch into the checked-out branch, as a merge commit, and push it. The base is resolved the way create_pr resolves it: a sub-issue's is its parent's branch, anything else the configured base branch, and a pull request run's is the base the pull request aims at. A sub-issue's run with no branch of its own yet is first given one, cut from the parent's branch as it stands now, so it answers 'up_to_date' with the parent's work already in the worktree. It takes no arguments and touches no branch but this one: no cascade, no writes to a child's or sibling's branch, no rebase, no force-push. Returns {status: 'up_to_date'} when the base is already an ancestor, {status: 'merged', base, base_sha, commit} after a clean merge, or {status: 'conflicts', base, base_sha, files} — in which case nothing is committed and the conflicts are left in the worktree: a text file holds git's markers, and both sides of every path stay in the index (`git show :2:<path>` this branch, `git show :3:<path>` the base), so a binary conflicted path is decided the same way. Resolve each one and call commit_and_push with resolved_paths naming it to close the merge. A push GitHub refuses permanently — a path this credential may not write, a protected branch — takes the merge commit back off the branch and leaves the worktree clean at the commit before it, rather than leaving a commit every later push carries into the same refusal. Every outcome is recorded in the ops log.",
+      "Bring this run's base branch into the checked-out branch, as a merge commit, and push it. Use it for a conflict with the base, or for a change your work needs from it; a pull request that is only behind its base does not need it, because merge_pr queues it and the queue brings the base in. The base is resolved the way create_pr resolves it: a sub-issue's is its parent's branch, anything else the configured base branch, and a pull request run's is the base the pull request aims at. A sub-issue's run with no branch of its own yet is first given one, cut from the parent's branch as it stands now, so it answers 'up_to_date' with the parent's work already in the worktree. It takes no arguments and touches no branch but this one: no cascade, no writes to a child's or sibling's branch, no rebase, no force-push. Returns {status: 'up_to_date'} when the base is already an ancestor, {status: 'merged', base, base_sha, commit} after a clean merge, or {status: 'conflicts', base, base_sha, files} — in which case nothing is committed and the conflicts are left in the worktree: a text file holds git's markers, and both sides of every path stay in the index (`git show :2:<path>` this branch, `git show :3:<path>` the base), so a binary conflicted path is decided the same way. Resolve each one and call commit_and_push with resolved_paths naming it to close the merge. A push GitHub refuses permanently — a path this credential may not write, a protected branch — takes the merge commit back off the branch and leaves the worktree clean at the commit before it, rather than leaving a commit every later push carries into the same refusal. Every outcome is recorded in the ops log.",
     schema: z.object({}),
     handler: mergeBaseIntoBranch,
   }),
@@ -289,7 +324,28 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
 // edit and putting it on the list would gain nothing.
 //
 // `list_issues` and `list_prs` are absent because they return no body at all.
-const dispatch = withoutBookkeeping(rawDispatch, [
+/** The tools that write nothing to GitHub. Every other one is refused under a stop or a freeze. */
+const READ_ONLY = [
+  "get_issue",
+  "list_issues",
+  "get_issue_comments",
+  "get_issue_family",
+  "get_pr",
+  "get_pr_diff",
+  "list_prs",
+  "search_remote_code",
+  "get_branch",
+  "sync_branch",
+  "get_check_runs",
+  "list_workflow_runs",
+  "get_workflow_run",
+  "get_job_log",
+  "check_merge_readiness",
+  "get_pr_reviews",
+  "list_pr_review_comments",
+];
+
+const dispatch = withoutBookkeeping(refuseWhileHeld(rawDispatch, READ_ONLY), [
   "get_issue",
   "get_issue_comments",
   "get_pr",

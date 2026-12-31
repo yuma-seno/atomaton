@@ -1,12 +1,36 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { boxFont } from "./box-font.ts";
 
 const DESIGN = join(process.cwd(), "src/content/skills/design");
 const RENDER = join(DESIGN, "diagram/scripts/render.mjs");
+const DEPS = join(process.cwd(), "src/content/skills/docs/customer-doc/scripts/deps.mjs");
+
+const ASCII = String.fromCharCode(...Array.from({ length: 95 }, (_, i) => 32 + i));
+
+/** Screenshot a page on a machine whose only font covers ASCII and `covered`. */
+function shoot(body: string, covered: string): { status: number | null; stderr: string } {
+  const dir = mkdtempSync(join(tmpdir(), "shot-"));
+  try {
+    mkdirSync(join(dir, "fonts"));
+    writeFileSync(join(dir, "fonts/box.ttf"), boxFont(ASCII + covered));
+    const conf = join(dir, "fonts.conf");
+    writeFileSync(conf, `<fontconfig><dir>${join(dir, "fonts")}</dir><cachedir>${join(dir, "cache")}</cachedir></fontconfig>`);
+    const page = join(dir, "page.html");
+    writeFileSync(page, `<!doctype html><meta charset="utf-8"><body>${body}</body>`);
+    const run = spawnSync(process.execPath, [join(DESIGN, "screenshot/scripts/shot.mjs"), page, join(dir, "page.png")], {
+      encoding: "utf8",
+      env: { ...process.env, FONTCONFIG_FILE: conf },
+    });
+    return { status: run.status, stderr: run.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 function render(spec: unknown): { status: number | null; stderr: string; svg: string } {
   const dir = mkdtempSync(join(tmpdir(), "render-"));
@@ -96,4 +120,89 @@ describe("screenshot shot.mjs", () => {
     expect(run.status).toBe(0);
     expect(run.stdout).toContain("usage:");
   });
+
+  test.each([
+    ["Hangul", "한글"],
+    ["Arabic", "العربية"],
+    ["Hebrew", "עברית"],
+    ["Thai", "ภาษาไทย"],
+    ["Devanagari", "हिन्दी"],
+  ])(
+    "%s exits 1 and is named when no font draws it, and exits 0 when one does",
+    (script, text) => {
+      const without = shoot(`<p>${text}</p>`, "");
+      expect(without.status).toBe(1);
+      expect(without.stderr).toContain(script);
+      expect(shoot(`<p>${text}</p>`, text).status).toBe(0);
+    },
+    60_000,
+  );
+
+  test(
+    "Arabic at the end of a long page with more than 64 distinct Japanese characters is still found",
+    () => {
+      const japanese = String.fromCodePoint(...Array.from({ length: 100 }, (_, i) => 0x4e00 + i));
+      const result = shoot(`<p>${japanese.repeat(50)}</p><p>العربية</p>`, japanese);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Arabic");
+    },
+    60_000,
+  );
+});
+
+describe("customer-doc deps.mjs cjkFonts", () => {
+  /** Run `cjkFonts` where `fc-list` lists `listed` and `apt-get` cannot download. */
+  function fontsStep(listed: string): string {
+    const dir = mkdtempSync(join(tmpdir(), "cjk-"));
+    try {
+      for (const [name, body] of [
+        ["fc-list", `[ "$1" = ":lang=ja" ] && printf '%s' '${listed}'\nexit 0`],
+        ["apt-get", "exit 1"],
+      ] as const) {
+        writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
+        chmodSync(join(dir, name), 0o755);
+      }
+      const run = spawnSync(
+        process.execPath,
+        ["-e", `const m = await import(${JSON.stringify(DEPS)}); m.cjkFonts(); console.log(JSON.stringify(m.deps));`],
+        { encoding: "utf8", env: { ...process.env, XDG_CACHE_HOME: dir, PATH: `${dir}${delimiter}${process.env.PATH}` } },
+      );
+      return run.stdout;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("whether to fetch fonts follows what fontconfig lists for Japanese, wherever the files are", () => {
+    expect(fontsStep("")).toContain("failed");
+    expect(fontsStep("/usr/local/share/fonts/atomaton/a.otf: A\n")).toContain("system");
+  });
+});
+
+describe("an adopter's run can start the screenshot script", () => {
+  test("the shipped package list installs playwright-core with no tools.packages", () => {
+    const shipped = JSON.parse(readFileSync(join(process.cwd(), "src/entrypoints/tools/packages.json"), "utf8"));
+    expect(shipped.bun).toContain("playwright-core");
+  });
+
+  test("a missing package is reported by the script, even where bun cannot write its cache", () => {
+    const dir = mkdtempSync(join(tmpdir(), "shot-nopkg-"));
+    const cache = join(dir, "cache");
+    try {
+      // Copied out of the repository, so that no `node_modules` above the scripts has the package.
+      for (const skill of ["screenshot", "explainer-video"]) cpSync(join(DESIGN, skill), join(dir, skill), { recursive: true });
+      writeFileSync(join(dir, "page.html"), "<p>a</p>");
+      mkdirSync(cache, { mode: 0o500 });
+      const run = spawnSync(process.execPath, [join(dir, "screenshot/scripts/shot.mjs"), "page.html", "page.png"], {
+        encoding: "utf8",
+        cwd: dir,
+        env: { PATH: process.env.PATH, HOME: dir, BUN_INSTALL_CACHE_DIR: cache },
+      });
+      expect(run.stderr).toContain("playwright-core is not installed");
+      expect(run.status).toBe(1);
+    } finally {
+      chmodSync(cache, 0o700);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

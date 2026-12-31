@@ -10,7 +10,9 @@
  * when a release asset is renamed.
  */
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { TypedOutputsStep } from "./base.ts";
+import type { Step } from "@github-actions-workflow-ts/lib";
+import { Condition, TypedOutputsStep } from "./base.ts";
+import { BOUNDED_CACHE_STEP, CACHE_LAYOUT_SCRIPT, CacheRestoreAction, CacheSaveAction } from "./cache.ts";
 
 export { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 
@@ -30,6 +32,12 @@ export const checkoutAtomaSourceStep = new ActionsCheckoutV4({
   with: { repository: "yuma-seno/atoma", path: "atoma-src" },
 });
 
+const KEY_STEP_ID = "atoma-cache-key";
+const RESTORE_STEP_ID = "atoma-cache-restore";
+
+/** Where the restore puts a pinned release, and where a download leaves it for the save. */
+const CACHED_PATH = "~/.atomaton/atoma-cli/atoma";
+
 /**
  * Install the CLI at `version`, which is shell text: an input expression for a
  * workflow that takes one, or a literal tag for a workflow that pins it.
@@ -37,6 +45,18 @@ export const checkoutAtomaSourceStep = new ActionsCheckoutV4({
  * The `source` branch is generated into both workflows even though only the runner
  * can select it. A literal version simply never matches it, and one script that
  * both workflows share cannot drift; two scripts differing by one branch can.
+ *
+ * ## A pinned release is downloaded once
+ *
+ * A runner on a slow link can fail to finish the download inside its limit, so a tag
+ * is cached by `actions/cache`, the way `setup-bun.ts` caches Bun: bounded, a partly
+ * restored file removed, saved straight after the install. `latest` and `source` get
+ * an empty key and no cache, because what they name moves.
+ *
+ * `restoreOnly` is for a job that runs a pull request's code, whose files must not
+ * reach a later run.
+ *
+ * Fresh instances per call, and the step ids are fixed, so a job includes these once.
  *
  * ## The download is asked for again, and `curl --retry` is not what does it
  *
@@ -66,14 +86,56 @@ export const checkoutAtomaSourceStep = new ActionsCheckoutV4({
  * `atomaton-tools` at thirty minutes (`atomaton-check.wac.ts`), so exhausting the
  * retries still ends the step with its own message rather than a timed-out job.
  */
-export function installAtomaCliStep(version: string): TypedOutputsStep {
-  return new TypedOutputsStep({
+export function installAtomaCliSteps(
+  version: string,
+  { restoreOnly = false }: { readonly restoreOnly?: boolean } = {},
+): Step[] {
+  const key = new TypedOutputsStep<"key">(
+    {
+      name: "Key the Atoma CLI cache",
+      id: KEY_STEP_ID,
+      shell: "bash",
+      run: [
+        `VERSION="${version}"`,
+        `key=""`,
+        `if [ "$VERSION" != "latest" ] && [ "$VERSION" != "source" ]; then`,
+        ...CACHE_LAYOUT_SCRIPT.map((line) => `  ${line}`),
+        `  key="atoma-cli-$VERSION-$RUNNER_OS-$RUNNER_ARCH-$layout"`,
+        `fi`,
+        `echo "key=$key" >> "$GITHUB_OUTPUT"`,
+        "",
+      ].join("\n"),
+    },
+    ["key"],
+  );
+  const cached = { path: CACHED_PATH, key: key.outputs.key };
+  const restore = new CacheRestoreAction({
+    name: "Restore Atoma CLI",
+    id: RESTORE_STEP_ID,
+    if: `${key.rawOutputs.key} != ''`,
+    ...BOUNDED_CACHE_STEP,
+    with: cached,
+  });
+  const discard = new TypedOutputsStep({
+    name: "Discard a partly restored Atoma CLI",
+    if: Condition.isNot(restore.rawOutcome, "success"),
+    shell: "bash",
+    run: `rm -f ${CACHED_PATH}\n`,
+  });
+  // The file at the path is used only when the restore answered for it: a self-hosted
+  // runner, or a pull request's code, may have left one there.
+  const install = new TypedOutputsStep({
     name: "Install Atoma CLI",
     shell: "bash",
+    env: { ATOMA_CACHE_HIT: restore.outputs["cache-hit"] },
     run: `VERSION="${version}"
+CACHED=${CACHED_PATH}
 if [ "$VERSION" = "source" ]; then
   echo "Building Atoma from source (atoma-src/) ..."
   cargo install --path atoma-src --force --locked
+elif [ "$ATOMA_CACHE_HIT" = "true" ] && [ -s "$CACHED" ]; then
+  echo "Installing Atoma \${VERSION} from the cache ..."
+  sudo install -m 0755 "$CACHED" /usr/local/bin/atoma
 else
   if [ "$VERSION" = "latest" ]; then
     URL="https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64"
@@ -116,9 +178,23 @@ else
   # install with mode 0755 rather than mv: mv keeps this user as owner and the 0600 mktemp
   # mode, and the tool servers run as other users that must be able to execute it.
   sudo install -m 0755 "$TMP_ATOMA" /usr/local/bin/atoma
-  rm -f "$TMP_ATOMA"
+  if [ "$VERSION" = "latest" ]; then
+    rm -f "$TMP_ATOMA"
+  else
+    mkdir -p "$(dirname "$CACHED")"
+    mv -f "$TMP_ATOMA" "$CACHED"
+  fi
 fi
 atoma --version
 `,
   });
+  if (restoreOnly) return [key, restore, discard, install];
+  // After `atoma --version` has passed, so a binary that does not run is never kept.
+  const save = new CacheSaveAction({
+    name: "Save Atoma CLI",
+    if: Condition.is(restore.rawOutcome, "success").and(Condition.isNot(restore.rawOutputs["cache-hit"], "true")),
+    ...BOUNDED_CACHE_STEP,
+    with: cached,
+  });
+  return [key, restore, discard, install, save];
 }

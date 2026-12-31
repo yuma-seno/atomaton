@@ -53,7 +53,7 @@
  */
 import type { Step } from "@github-actions-workflow-ts/lib";
 import { Condition, CustomAction, TypedOutputsStep } from "./base.ts";
-import { CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+import { BOUNDED_CACHE_STEP, CACHE_LAYOUT_SCRIPT, CacheRestoreAction, CacheSaveAction } from "./cache.ts";
 
 export const BUN_VERSION = "1.4.2";
 
@@ -67,8 +67,7 @@ export const BUN_PATH = "~/.bun/bin/bun";
  * on x64 Linux; elsewhere it is constant, which is right, because so is the build.
  */
 export const BUN_CACHE_KEY_SCRIPT = [
-  `if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi`,
-  `layout=$(printf '%s\\n%s\\n' "$HOME" "$GITHUB_WORKSPACE" | $sum | cut -c1-16)`,
+  ...CACHE_LAYOUT_SCRIPT,
   `if grep -qsw avx2 /proc/cpuinfo; then cpu=avx2; else cpu=baseline; fi`,
   `echo "key=bun-${BUN_VERSION}-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"`,
   "",
@@ -88,9 +87,6 @@ class SetupBunAction extends CustomAction<SetupBunInputs> {
   }
 }
 
-/** A step that hits this is a failed step, and the job goes on. */
-const BOUNDED = { "timeout-minutes": 1, "continue-on-error": true };
-
 /**
  * Key, restore, install, save on a miss. Fresh instances per call: a step belongs to
  * the job it is added to, and the step ids are fixed, so a job includes these once.
@@ -101,7 +97,7 @@ export function setupBunSteps(): Step[] {
     ["key"],
   );
   const cached = { path: BUN_PATH, key: key.outputs.key };
-  const restore = new CacheRestoreAction({ name: "Restore Bun", id: RESTORE_STEP_ID, ...BOUNDED, with: cached });
+  const restore = new CacheRestoreAction({ name: "Restore Bun", id: RESTORE_STEP_ID, ...BOUNDED_CACHE_STEP, with: cached });
   const discard = new TypedOutputsStep({
     name: "Discard a partly restored Bun",
     if: Condition.isNot(restore.rawOutcome, "success"),
@@ -111,7 +107,7 @@ export function setupBunSteps(): Step[] {
   const save = new CacheSaveAction({
     name: "Save Bun",
     if: Condition.is(restore.rawOutcome, "success").and(Condition.isNot(restore.rawOutputs["cache-hit"], "true")),
-    ...BOUNDED,
+    ...BOUNDED_CACHE_STEP,
     with: cached,
   });
   return [key, restore, discard, new SetupBunAction(), save];

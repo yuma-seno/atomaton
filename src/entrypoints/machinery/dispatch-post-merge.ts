@@ -22,6 +22,12 @@
  * `dispatchPostMergeAgent` — so the two routes agree by construction rather than by
  * two readers happening to match.
  *
+ * ## The branch
+ *
+ * A person's merge deletes nothing, so the pull request's branch is deleted here, first:
+ * whatever the handoff below turns out to be, and before anybody it starts can try to
+ * close the issue.
+ *
  * ## What it writes
  *
  * `reinvoked=true` when there was an origin agent to ask, so the aggregate job stands
@@ -41,6 +47,10 @@
  */
 
 import { dispatchPostMergeAgent } from "../../adapters/actions/dispatch-targets.ts";
+import { holdOn } from "../../adapters/github/hold-gate.ts";
+import { deleteBranchOfMergedPullRequest } from "../../adapters/github/merged-branch.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
+import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { mergedNodeOn } from "../../adapters/github/merged-node.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { decidePostMergeHandoff } from "../../domain/work/handoff.ts";
@@ -57,6 +67,8 @@ function main(): void {
 
   const say = (message: string): void => console.error(message);
 
+  deleteBranchOfMergedPullRequest(repo, Number(prNumber));
+
   // The node that was merged, read now: its thread, then the statement it was opened
   // with. Both tags are read out of the prose as they always were -- a body quoting one
   // in a fenced sample is not carrying it (#304) -- so what changed is the source, not
@@ -67,6 +79,16 @@ function main(): void {
     process.exit(1);
   });
   const parentIssue = word.parentIssue;
+
+  // A person reopened and merged a pull request a `!stop` had closed: the merge stands,
+  // and nothing is started on it. Said here, and the aggregate job stands down.
+  const held = holdOn(repo, Number(prNumber));
+  if (held !== undefined) {
+    const text = `${LLM_CONTEXT_TAG.write("exclude")}\nAtomaton: the work is stopped (${held}), so nothing was started on this merge.`;
+    if (!commentOn(repo, Number(prNumber), text)) process.exitCode = 1;
+    writeStepOutput({ reinvoked: true });
+    return;
+  }
   // The tag is a NAME; the destination is what the roster answers for it. Resolved
   // here, where the tag is read, so the decision below can only ever re-invoke an
   // agent a run could actually start -- and a tag naming a deleted agent falls through

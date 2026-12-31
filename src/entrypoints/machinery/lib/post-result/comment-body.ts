@@ -6,7 +6,7 @@
  * which lives in `footer.ts` because the comment a session-ending tool posted carries
  * the same one.
  */
-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, NEXT_TAG, withoutTags } from "../../../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LEFT_FOR_PATROL_TAG, NEXT_TAG, withoutTags } from "../../../../adapters/github/tags.ts";
 import { addresseeName, type Addressee } from "../../../../domain/work/addressee.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
@@ -16,9 +16,10 @@ import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
 import type { ThreadStanding } from "../../../../domain/work/thread-standing.ts";
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
+import type { FailureKind } from "../../../../domain/work/run-record.ts";
 import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
-import { failureLines, type FailureCause } from "../failure-notice.ts";
+import { failureLines } from "../failure-notice.ts";
 import { isTrue } from "../flags.ts";
 import { cutShort, endedTag, howItWasCutShort, requestTags } from "./ending.ts";
 import { buildFooter } from "./footer.ts";
@@ -259,10 +260,15 @@ export function makesCompletionMention(
 /**
  * A run that failed on a temporary provider fault writes neither its ending tag nor the
  * mention: the unanswered ask is what the patrol picks up and resumes (#1820), and an
- * ending would close that path.
+ * ending would close that path. It records that with `atomaton:left-for-patrol`. With
+ * the patrol off nothing would resume it, so it ends like any other failure.
  */
-export function leavesForPatrol(endedBecause: string | undefined, cause: FailureCause | undefined): boolean {
-  return endedBecause === "failed" && cause === "transient";
+export function leavesForPatrol(
+  endedBecause: string | undefined,
+  kind: FailureKind | undefined,
+  patrolOff: boolean | undefined,
+): boolean {
+  return endedBecause === "failed" && kind === "transient" && patrolOff !== true;
 }
 
 export function buildCommentBody(args: {
@@ -407,8 +413,10 @@ export function buildCommentBody(args: {
    * withhold the notice.
    */
   excerpt?: string;
-  /** The kind of failure, from the run's log (`failureCause`). */
-  cause?: FailureCause;
+  /** Why a failed run failed, from its session (`read-run-ending.ts`). */
+  failureKind?: FailureKind;
+  /** `patrol.mode` is `off`, so nothing would resume a run left for the patrol. */
+  patrolOff?: boolean;
   /**
    * What the loop guard recorded when it stopped this run.
    *
@@ -432,6 +440,8 @@ export function buildCommentBody(args: {
   // closing judgement to publish. #441 is the case — the step succeeded, so the
   // workflow's own failure notice never ran, and the thread got nothing at all.
   const failed = args.endedBecause === "failed";
+  const forPatrol = leavesForPatrol(args.endedBecause, args.failureKind, args.patrolOff);
+  const identity = { answers: Number(args.ask ?? 0) || 0, run: Number(args["run-id"] ?? 0) || 0 };
 
   // This comment is the agent's own report, not a turn comment of the kind
   // `turn-comment.ts` wraps: it carries `AGENT_TAG` and `CHANGED_TAG` as bookkeeping
@@ -458,16 +468,9 @@ export function buildCommentBody(args: {
     // `answers` and `run` are the turn's identity closing (#285): what this comment
     // answers, and which run answered it. The runner passes the ask it claimed and its
     // own run id; `0` on either is "claimed nothing", which matches no real id.
-    ...(leavesForPatrol(args.endedBecause, args.cause)
-      ? []
-      : [
-          ENDED_TAG.write({
-            verb: endedTag(ending),
-            answers: Number(args.ask ?? 0) || 0,
-            run: Number(args["run-id"] ?? 0) || 0,
-            ...requestTags(ending, headShaOf(args.standing)),
-          }),
-        ]),
+    forPatrol
+      ? LEFT_FOR_PATROL_TAG.write(identity)
+      : ENDED_TAG.write({ verb: endedTag(ending), ...identity, ...requestTags(ending, headShaOf(args.standing)) }),
     // Who this ending handed the node to (#1122). Written only where the ending named
     // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
     // dispatch then come from the word the thread carries rather than from a step output
@@ -476,7 +479,7 @@ export function buildCommentBody(args: {
     ...(ending.next === undefined ? [] : [NEXT_TAG.write(addresseeName(ending.next.agent))]),
   ];
   if (failed) {
-    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", cause: args.cause }), "");
+    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", kind: args.failureKind, patrolResumes: forPatrol }), "");
   }
   // Above the agent's text, where the other warnings are: a run the loop guard
   // stopped did not write this comment's body as a conclusion, and the reader needs
@@ -529,7 +532,7 @@ export function buildCommentBody(args: {
   const escapedNotice = escapedMentionNotice(args.escapedMentions ?? [], args.escapedMentionsReason ?? "unknown");
   if (escapedNotice !== undefined) lines.push("", escapedNotice, "");
 
-  if (!leavesForPatrol(args.endedBecause, args.cause) && makesCompletionMention(args.standing, args)) {
+  if (!forPatrol && makesCompletionMention(args.standing, args)) {
     lines.push(mentionLine(ending, args), "");
   }
 

@@ -51,7 +51,7 @@ describe("report-cancelled-run.ts", () => {
   };
   const outputOf = (file: string) => readFileSync(file, { encoding: "utf8", flag: "a+" });
   const bodyOf = (r: { ghCalls: string[][] }) => {
-    const call = r.ghCalls.find((c) => c.includes("-f")) ?? [];
+    const call = r.ghCalls.find((c) => c.includes("--method")) ?? [];
     return (call[call.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
   };
 
@@ -89,6 +89,31 @@ describe("report-cancelled-run.ts", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("writes nothing for a run that left its ask to the patrol, unless it was cancelled or the record is another run's", () => {
+    const claimed = [
+      ...(JSON.parse(standingThread.stdout) as unknown[]),
+      { id: 56, body: "<!-- atomaton:took=55 run=4359 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
+    ];
+    const leftBy = (runId: number) => ({
+      id: 57,
+      body: `<!-- atomaton:left-for-patrol answers=55 run=${runId} -->\n\nAtomaton: a temporary failure.`,
+      created_at: "2024-01-01T00:01:00Z",
+      user: { type: "Bot" },
+    });
+    const posts = (argv: string[], comments: unknown[]) => {
+      const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), argv, {
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [{ ...standingThread, stdout: JSON.stringify(comments) }, endingPost(), openNode],
+      });
+      return r.ghCalls.find((call) => call.includes("POST"))?.find((arg) => arg.startsWith("body="))?.slice("body=".length);
+    };
+
+    expect(posts(notCancelled, [...claimed, leftBy(4359)])).toBeUndefined();
+    expect(ENDED_TAG.readProse(posts(notCancelled, claimed) ?? "")).toMatchObject({ verb: "done", answers: 55, run: 4359 });
+    expect(ENDED_TAG.readProse(posts(notCancelled, [...claimed, leftBy(99)]) ?? "")).toMatchObject({ verb: "done" });
+    expect(ENDED_TAG.readProse(posts(args, [...claimed, leftBy(4359)]) ?? "")).toMatchObject({ verb: "stopped" });
   });
 
   test("closes the claim on a thread holding a `!stop` receipt and the patrol's notice of its cancel", () => {

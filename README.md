@@ -119,7 +119,7 @@ Six agents ship. Start with `atomaton`; it decides whether your request is a que
 
 Models, tools and definitions: [Shipped agents](docs/reference/agents.md).
 
-Work is a tree of issues. Each sub-issue has its own branch and merges back into its parent, and the dashboard page shows where every issue stands:
+Work is a tree of issues. Each sub-issue has its own branch and merges back into its parent, and the dashboard page shows where each open or recently closed issue stands:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/docs/issue-tree-dark.svg">
