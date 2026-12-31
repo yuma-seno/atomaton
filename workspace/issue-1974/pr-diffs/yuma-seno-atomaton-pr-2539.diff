@@ -1,0 +1,563 @@
+diff --git a/src/adapters/github/duplicate-issue.ts b/src/adapters/github/duplicate-issue.ts
+index deef79889b..c8e9e0a16f 100644
+--- a/src/adapters/github/duplicate-issue.ts
++++ b/src/adapters/github/duplicate-issue.ts
+@@ -26,6 +26,7 @@
+ import { ghRead } from "./gh.ts";
+ import { duplicateIssueOf, type OpenIssueTitle } from "../../domain/work/filed-issue.ts";
+ import { DEFECT_TAG } from "./tags.ts";
++import type { Fresh, NodeRef } from "./fresh.ts";
+ 
+ /**
+  * The open issue whose title is this one, `0` for none, or `null` when the search
+@@ -101,3 +102,16 @@ export function findOpenIssueWithDefect(repo: string, key: string): number | nul
+   );
+   return matches.length === 0 ? 0 : Math.min(...matches);
+ }
++
++/** What a search above answered, with an issue it found as a view the report onto it is written from. */
++function viewOfFound(repo: string, found: number | null): Fresh<NodeRef> | 0 | null {
++  return found === null || found === 0 ? found : { repo, number: String(found), fresh: true };
++}
++
++export function restandOpenIssueWithTitle(repo: string, title: string): Fresh<NodeRef> | 0 | null {
++  return viewOfFound(repo, findOpenIssueWithTitle(repo, title));
++}
++
++export function restandOpenIssueWithDefect(repo: string, key: string): Fresh<NodeRef> | 0 | null {
++  return viewOfFound(repo, findOpenIssueWithDefect(repo, key));
++}
+diff --git a/src/adapters/github/node-writes.ts b/src/adapters/github/node-writes.ts
+index c4b0ff1849..c763919fdb 100644
+--- a/src/adapters/github/node-writes.ts
++++ b/src/adapters/github/node-writes.ts
+@@ -1,5 +1,5 @@
+ /**
+- * The writes that stop, close or merge a node, other than comments (those are in
++ * The writes that edit, stop, close or merge a node, other than comments (those are in
+  * `comments.ts`). Each takes the view it was decided from and writes to the node that was
+  * read, so a node named from an earlier read does not type-check (see `fresh.ts`).
+  */
+@@ -15,6 +15,18 @@ export function closePullFromView(view: Fresh<NodeRef>): RunResult {
+   return gh("pr", "close", view.number, "--repo", view.repo);
+ }
+ 
++export function closeNotPlannedWithCommentFromView(view: Fresh<NodeRef>, comment: string): RunResult {
++  return gh("issue", "close", view.number, "--repo", view.repo, "--reason", "not planned", "--comment", comment);
++}
++
++export function editIssueBodyFromView(view: Fresh<NodeRef>, body: string): RunResult {
++  return gh("issue", "edit", view.number, "--repo", view.repo, "--body", body);
++}
++
++export function editPullBodyFromView(view: Fresh<NodeRef>, body: string): RunResult {
++  return gh("pr", "edit", view.number, "--repo", view.repo, "--body", body);
++}
++
+ export function closeNotPlannedFromView(view: Fresh<NodeRef>): RunResult {
+   return gh("api", "--method", "PATCH", `repos/${view.repo}/issues/${view.number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
+ }
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 08e0aa7d2a..8895aa7a62 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -1139,7 +1139,7 @@ function holdHealed(
+ }
+ 
+ /*
+- * The three reads a dispatch writes from, as views (see `fresh.ts`).
++ * Reads a write is decided from, as views (see `fresh.ts`).
+  */
+ 
+ function viewOf<T extends object>(repo: string, number: string | number, read: T): Fresh<NodeRef & T> {
+@@ -1154,6 +1154,10 @@ export function restandAskState(...args: Parameters<typeof isAskSuperseded>): Fr
+   return viewOf(args[0], args[1], isAskSuperseded(...args));
+ }
+ 
++export function restandLaunched(repo: string, number: string | number): Fresh<NodeRef & { readonly launched: boolean }> {
++  return viewOf(repo, number, { launched: wasLaunchedOn(repo, number) });
++}
++
+ export function restandThreadRequest(repo: string, number: string | number): Fresh<NodeRef & ThreadRequestRead> {
+   return viewOf(repo, number, readThreadRequest(repo, number));
+ }
+diff --git a/src/entrypoints/tools/lib/conclude-issue.ts b/src/entrypoints/tools/lib/conclude-issue.ts
+index 6b51eb0186..c561c6a28c 100644
+--- a/src/entrypoints/tools/lib/conclude-issue.ts
++++ b/src/entrypoints/tools/lib/conclude-issue.ts
+@@ -1,5 +1,7 @@
+-import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
+-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { mustSucceed } from "../../../adapters/github/gh.ts";
++import { restandAuthor, restandWear } from "../../../adapters/github/node-snapshot.ts";
++import { closeIssueFromView } from "../../../adapters/github/node-writes.ts";
++import { commentFromView } from "../../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../../adapters/github/notify.ts";
+ import {
+   describeGateResult,
+@@ -16,14 +18,11 @@ import { issueLinks } from "../../../adapters/github/issue-links.ts";
+ import type { IssueLinks } from "../../../domain/work/issue-links.ts";
+ import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
+ import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
+-import { actorOfIsBot } from "../../../adapters/github/actor.ts";
+ import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
+ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+-import { readTargetState } from "../../../adapters/github/target-state.ts";
+ import { reportSubIssueToParent } from "../../../adapters/github/sub-issue-report.ts";
+ import { endingIdentity } from "./turn-identity.ts";
+ import { resumeWaiters } from "../../machinery/resume-waiting-issue.ts";
+-import type { GhIssueAuthor } from "../../../adapters/github/wire-types.ts";
+ 
+ export interface ConcludeIssueResult {
+   /**
+@@ -99,22 +98,21 @@ export async function concludeIssue(
+   force = false,
+ ): Promise<ConcludeIssueResult> {
+   const repo = process.env.GITHUB_REPOSITORY ?? "";
+-  // The exit code decides, not just the presence of output. An unread author is
+-  // not a human author: closing the issue outright and telling a person "this was
+-  // opened directly by a human" are different acts, and picking either one on a
+-  // failed lookup asserts something this did not determine. The same question is
+-  // asked fail-loud in `mcp/github.ts` via `ghJsonOrThrow`.
+-  const { code, stdout } = gh("issue", "view", String(issue), "--repo", repo, "--json", "author");
+-  if (code !== 0) {
++  // An unread author is not a human author: closing the issue outright and telling a
++  // person "this was opened directly by a human" are different acts, and picking either
++  // one on a failed lookup asserts something this did not determine.
++  let opened: ReturnType<typeof restandAuthor>;
++  try {
++    opened = restandAuthor(repo, issue);
++  } catch {
+     throw new Error(
+       `Could not read the author of issue #${issue}, so this cannot tell whether closing it is yours to do.`,
+     );
+   }
+-  const authorInfo = stdout ? (JSON.parse(stdout) as GhIssueAuthor) : {};
+   // Absent field still means "treat as a person", which is the cautious half of
+   // the pair: it hands the decision to someone rather than taking it. The rule is
+   // `domain/work/actor.ts`'s, shared with every other reader of the same fact.
+-  const isBot = actorOfIsBot(authorInfo.author?.is_bot) === "machinery";
++  const isBot = opened.actor === "machinery";
+ 
+   // The conclusion is the comment. It carried a one-line `reason` above the `summary`
+   // until #15: the two said the same thing, and a reader had to decide which of them
+@@ -143,7 +141,7 @@ export async function concludeIssue(
+         unreadable: left.unreadable,
+         body,
+       });
+-      const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
++      const posted = commentFromView(opened, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
+       mustSucceed(posted, `comment on issue #${issue}`);
+       console.error(`close held for a person: issue=#${issue} (branch remains, force asked)`);
+       return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
+@@ -169,11 +167,13 @@ export async function concludeIssue(
+     // comment is written. Reading it is the point of #1054: the request used to be
+     // written over an issue that might have been closed by hand an hour earlier, and
+     // the reader was asked to close something already closed.
++    const notify = resolveNotify(repo, issue, links.unavailable === undefined ? (links.parent?.number ?? 0) : undefined);
++    // Read now, not taken from `links`: it is what decides whether there is anyone to ask.
++    const wear = restandWear(repo, issue);
+     const { comment, ask } = conclusionComment({
+-      notify: resolveNotify(repo, issue, links.unavailable === undefined ? (links.parent?.number ?? 0) : undefined),
++      notify,
+       body,
+-      // Read now, not taken from `links`: it is what decides whether there is anyone to ask.
+-      state: readTargetState(issue, repo),
++      state: wear.state,
+       madeNothing: madeNothing(links),
+     });
+     // The request goes above the conclusion, not after it. It is the
+@@ -186,7 +186,7 @@ export async function concludeIssue(
+     // the person's next comment — which, on this path, is their agreement to close the
+     // issue. The failure notice's half is #90's; this is the same defect here, in code
+     // written to fix #90. See `turn-comment.ts`.
+-    const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: comment, ...endingIdentity() }));
++    const posted = commentFromView(wear, turnCommentBody({ ended: "done", audience: "person", body: comment, ...endingIdentity() }));
+     mustSucceed(posted, `comment on issue #${issue}`);
+     commentId = commentIdFromUrl(posted.stdout);
+     // stderr, where the tool's own decisions belong. Putting it in the result is
+@@ -245,9 +245,9 @@ export async function concludeIssue(
+     // session ends on this call. It closes the issue just below, so the thread has an
+     // answer either way — but a close is not an event to `domain/work/thread.ts`, and the
+     // turn's ending has to be written down rather than inferred from one.
+-    const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
++    const posted = commentFromView(opened, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
+     mustSucceed(posted, `comment on issue #${issue}`);
+-    mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
++    mustSucceed(closeIssueFromView(opened), `close issue #${issue}`);
+     resumeWaiters(repo, issue);
+     commentId = commentIdFromUrl(posted.stdout);
+     console.error(`closed: issue=#${issue} (bot-authored)`);
+diff --git a/src/entrypoints/tools/lib/fresh-writes.test.ts b/src/entrypoints/tools/lib/fresh-writes.test.ts
+new file mode 100644
+index 0000000000..0bcd47a0e0
+--- /dev/null
++++ b/src/entrypoints/tools/lib/fresh-writes.test.ts
+@@ -0,0 +1,27 @@
++import { expect, test } from "bun:test";
++import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
++import { closeNotPlannedWithCommentFromView, editIssueBodyFromView, editPullBodyFromView } from "../../../adapters/github/node-writes.ts";
++import type { LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
++import type { HoldDeps } from "./hold-launch.ts";
++
++// Checked by `bun run typecheck`, never run: each directive fails the typecheck if the line
++// under it starts to compile. The writers the tools share with the machinery are pinned in
++// `machinery/lib/fresh-writes.test.ts`.
++function onlyAFreshViewIsWritten(node: NodeRef, seen: Fresh<NodeRef>, hold: HoldDeps, record: LaunchGateRecordFields): void {
++  closeNotPlannedWithCommentFromView(seen, "why");
++  editIssueBodyFromView(seen, "body");
++  editPullBodyFromView(seen, "body");
++  hold.writeRecord(seen, record);
++  // @ts-expect-error a node named from an earlier read
++  closeNotPlannedWithCommentFromView(node, "why");
++  // @ts-expect-error
++  editIssueBodyFromView(node, "body");
++  // @ts-expect-error
++  editPullBodyFromView(node, "body");
++  // @ts-expect-error
++  hold.writeRecord(node, record);
++}
++
++test("a tool's write decided from a node takes only a freshly read view", () => {
++  expect(onlyAFreshViewIsWritten).toBeInstanceOf(Function);
++});
+diff --git a/src/entrypoints/tools/lib/hold-launch.test.ts b/src/entrypoints/tools/lib/hold-launch.test.ts
+index 7125167a94..2863c18c90 100644
+--- a/src/entrypoints/tools/lib/hold-launch.test.ts
++++ b/src/entrypoints/tools/lib/hold-launch.test.ts
+@@ -1,4 +1,6 @@
+ import { describe, expect, test } from "bun:test";
++import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
++import type { GateStanding } from "../../../domain/work/launch-gate.ts";
+ import type { CiRun } from "../../../adapters/actions/ci-run.ts";
+ import type { LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
+ import { holdLaunchForCi, type HoldDeps } from "./hold-launch.ts";
+@@ -7,6 +9,9 @@ const SHA = "abc1234";
+ const WORKFLOW = "atomaton-check.yml";
+ const TASKS = [{ issue: 11, agent: "engineer" }];
+ 
++const parentWith = (standing: GateStanding | undefined): Fresh<NodeRef & { standing: GateStanding | undefined }> =>
++  ({ repo: "o/r", number: "1", standing, fresh: true });
++
+ const ciRun = (overrides: Partial<CiRun> = {}): CiRun => ({
+   id: 1,
+   status: "completed",
+@@ -30,8 +35,8 @@ function deps(overrides: Partial<HoldDeps> & { runsAfterRecord?: CiRun[]; runs0?
+       return listings++ === 0 ? (overrides.runs0 ?? []) : (overrides.runsAfterRecord ?? []);
+     },
+     workflow: WORKFLOW,
+-    standing: () => undefined,
+-    writeRecord: (record) => {
++    standing: () => parentWith(undefined),
++    writeRecord: (_view, record) => {
+       calls.push("record");
+       records.push(record);
+     },
+@@ -86,7 +91,7 @@ describe("holdLaunchForCi", () => {
+ 
+   test("the same plan after a red carries its count", () => {
+     const d = deps({
+-      standing: () => ({
++      standing: () => parentWith({
+         record: { id: "old", sha: "9999999", by: "atomaton", reds: 1, tasks: TASKS },
+         recordedAt: undefined,
+         done: { id: "old", outcome: "red", reds: 2 },
+diff --git a/src/entrypoints/tools/lib/hold-launch.ts b/src/entrypoints/tools/lib/hold-launch.ts
+index ac180cc193..4d317f75ed 100644
+--- a/src/entrypoints/tools/lib/hold-launch.ts
++++ b/src/entrypoints/tools/lib/hold-launch.ts
+@@ -15,6 +15,7 @@
+  *
+  * Every read and write is a dependency, so each branch is testable without GitHub.
+  */
++import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
+ import { findReusableCiRun, type CiRun } from "../../../adapters/actions/ci-run.ts";
+ import type { CiStart } from "../../../adapters/actions/dispatch-targets.ts";
+ import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
+@@ -26,9 +27,9 @@ export interface HoldDeps {
+   readonly runs: () => CiRun[];
+   readonly workflow: string;
+   /** The newest record on the parent's thread, for the reds a repeated request carries. */
+-  readonly standing: () => GateStanding | undefined;
++  readonly standing: () => Fresh<NodeRef & { readonly standing: GateStanding | undefined }>;
+   /** Writes the record on the parent. Throws when it did not land. */
+-  readonly writeRecord: (record: LaunchGateRecordFields) => void;
++  readonly writeRecord: (view: Fresh<NodeRef>, record: LaunchGateRecordFields) => void;
+   readonly startCi: (sha: string) => CiStart;
+   readonly newId: () => string;
+ }
+@@ -47,17 +48,18 @@ export function holdLaunchForCi(
+   if (sha === undefined) return { held: false };
+   if (findReusableCiRun(deps.runs(), deps.workflow, sha)?.status === "completed") return { held: false };
+ 
++  const parent = deps.standing();
+   const record: LaunchGateRecordFields = {
+     id: deps.newId(),
+     sha,
+     by,
+-    reds: redsCarriedInto(deps.standing(), tasks),
++    reds: redsCarriedInto(parent.standing, tasks),
+     tasks,
+   };
+   // The record goes down BEFORE the run list is read again. Written after, a run that
+   // finished in between would have ended with no record to find, and nothing would ever
+   // settle the launch.
+-  deps.writeRecord(record);
++  deps.writeRecord(parent, record);
+ 
+   // A run still going will find the record. One that finished in the gap may not have, so
+   // it is not relied on and CI is asked again.
+diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
+index 4a88a7ef08..20290ef178 100644
+--- a/src/entrypoints/tools/mcp/atomaton.ts
++++ b/src/entrypoints/tools/mcp/atomaton.ts
+@@ -21,8 +21,8 @@
+ import { gh } from "../../../adapters/github/gh.ts";
+ import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
+ import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
+-import { commentOn } from "../../../adapters/github/comments.ts";
+-import { listComments } from "../../../adapters/github/thread.ts";
++import { commentFromView } from "../../../adapters/github/comments.ts";
++import { restandThread } from "../../../adapters/github/node-snapshot.ts";
+ import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
+ import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
+ import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
+@@ -95,10 +95,13 @@ function liveHoldDeps(repo: string, parent: number): HoldDeps {
+     branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
+     runs: () => listCiRuns(repo, workflow),
+     workflow,
+-    standing: () => gateStanding(gateEntries(listComments(repo, parent))),
+-    writeRecord: (record) => {
++    standing: () => {
++      const thread = restandThread(repo, parent);
++      return { ...thread, standing: gateStanding(gateEntries(thread.comments)) };
++    },
++    writeRecord: (view, record) => {
+       const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
+-      if (!commentOn(repo, parent, recordBody(record, sentence))) {
++      if (!commentFromView(view, recordBody(record, sentence)).ok) {
+         throw new Error(`could not write the launch record on #${parent}`);
+       }
+     },
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index ee2efafdaf..06c7590baf 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -18,12 +18,14 @@ import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner
+ import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
+ import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
+ import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
+-import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
++import { restandLaunched } from "../../../../../adapters/github/thread.ts";
+ import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
+ import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
+ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
+-import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+-import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
++import { commentFromView, commentOnDetailed } from "../../../../../adapters/github/comments.ts";
++import type { Fresh, NodeRef } from "../../../../../adapters/github/fresh.ts";
++import { closeNotPlannedWithCommentFromView, editIssueBodyFromView } from "../../../../../adapters/github/node-writes.ts";
++import { restandOpenIssueWithDefect, restandOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
+ import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+ import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+@@ -162,9 +164,9 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
+   // `null` is a search that could not be read, and the issue is filed anyway: losing the
+   // child an agent was decomposing is worse than filing it twice, and a refusal here
+   // would be a tool failure wearing the duplicate's clothes.
+-  const duplicate = findOpenIssueWithTitle(REPO, title);
+-  if (duplicate !== null && duplicate > 0) {
+-    refuseTakeover(duplicate, parentNum);
++  const duplicate = restandOpenIssueWithTitle(REPO, title);
++  if (duplicate) {
++    refuseTakeover(Number(duplicate.number), parentNum);
+     return linkToExisting(duplicate, title, body, { filedBy: "create_sub_issue", start: false });
+   }
+ 
+@@ -286,7 +288,7 @@ export const SUB_ISSUE_CLOSE_SCHEMA = z.object({
+  * Nothing is checked-then-changed atomically: a person can launch the child between this
+  * read and the `gh` call that follows, and the window is one `gh` call wide.
+  */
+-function guardUnlaunchedChild(issue: number, doing: string): void {
++function guardUnlaunchedChild(issue: number, doing: string): Fresh<NodeRef> {
+   const parentNum = nodeNumber();
+   if (isPrRun() || parentNum === undefined) {
+     mcpFail(
+@@ -305,21 +307,22 @@ function guardUnlaunchedChild(issue: number, doing: string): void {
+   const state = readTargetState(issue, REPO);
+   if (!state.known) mcpFail(`Could not read the state of #${issue} (${state.why}), so ${doing} did nothing. Try again.`);
+   if (state.state !== "open") mcpFail(`#${issue} is already closed, so ${doing} did nothing to it.`);
+-  let launched: boolean;
++  let thread: ReturnType<typeof restandLaunched>;
+   try {
+-    launched = wasLaunchedOn(REPO, issue);
++    thread = restandLaunched(REPO, issue);
+   } catch (e) {
+     mcpFail(
+       `Could not read the thread of #${issue} (${e}), so it is not known whether an agent was started on it, ` +
+         `and ${doing} did nothing. Try again.`,
+     );
+   }
+-  if (launched) {
++  if (thread.launched) {
+     mcpFail(
+       `#${issue} is already launched (its thread holds a dispatch record), so ${doing} did nothing to it. ` +
+         `If the plan changed, write it on #${issue}'s thread.`,
+     );
+   }
++  return thread;
+ }
+ 
+ /**
+@@ -330,13 +333,13 @@ function guardUnlaunchedChild(issue: number, doing: string): void {
+  * No comment records the edit; GitHub keeps the body's edit history.
+  */
+ export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>): Promise<string> {
+-  guardUnlaunchedChild(a.issue, "edit_sub_issue_body");
++  const child = guardUnlaunchedChild(a.issue, "edit_sub_issue_body");
+   const body = checkedIssueBody(
+     a.body,
+     "Use `launch_sub_agent` to start an agent on a sub-issue.",
+     "A sub-issue's body is the work order the agent started on it is given.",
+   );
+-  const { code, stdout, stderr } = gh("issue", "edit", String(a.issue), "--repo", REPO, "--body", body);
++  const { code, stdout, stderr } = editIssueBodyFromView(child, body);
+   if (code) mcpFail(stderr || stdout);
+   logOp("edit_sub_issue_body", { number: a.issue });
+   return JSON.stringify({ number: a.issue, edited: true });
+@@ -344,14 +347,12 @@ export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>)
+ 
+ /** Close a sub-issue no agent has been started on, as not planned, with the reason as its last comment. */
+ export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
+-  guardUnlaunchedChild(a.issue, "close_sub_issue");
++  const child = guardUnlaunchedChild(a.issue, "close_sub_issue");
+   if (a.reason.trim() === "") {
+     mcpFail(`#${a.issue} was not closed: \`reason\` is empty, and the comment it becomes is the only record of why.`);
+   }
+   refuseCommandLines(a.reason, "close reason", "Say why in plain prose.");
+-  const { code, stdout, stderr } = gh(
+-    "issue", "close", String(a.issue), "--repo", REPO, "--reason", "not planned", "--comment", withCheckedMentions(a.reason),
+-  );
++  const { code, stdout, stderr } = closeNotPlannedWithCommentFromView(child, withCheckedMentions(a.reason));
+   if (code) mcpFail(stderr || stdout);
+   logOp("close_sub_issue", { number: a.issue });
+   return JSON.stringify({ number: a.issue, closed: true, reason: "not planned" });
+@@ -422,9 +423,9 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+   // defect and one run. `null` is a search that could not be read, and the report is
+   // filed anyway: losing a defect an agent found is worse than filing it twice, and a
+   // refusal here would be a tool failure wearing the second one's clothes.
+-  const sameDefect = defectKey === undefined ? 0 : findOpenIssueWithDefect(REPO, defectKey);
+-  if (sameDefect !== null && sameDefect > 0) {
+-    if (sameDefect === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
++  const sameDefect = defectKey === undefined ? 0 : restandOpenIssueWithDefect(REPO, defectKey);
++  if (sameDefect) {
++    if (Number(sameDefect.number) === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
+     // No run: the issue that carries this key has had its own.
+     return linkToExisting(sameDefect, title, body, {
+       filedBy: "create_root_issue",
+@@ -434,9 +435,9 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+     });
+   }
+ 
+-  const duplicate = findOpenIssueWithTitle(REPO, title);
+-  if (duplicate !== null && duplicate > 0) {
+-    if (duplicate === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
++  const duplicate = restandOpenIssueWithTitle(REPO, title);
++  if (duplicate) {
++    if (Number(duplicate.number) === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
+     return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
+   }
+   const unchecked = duplicate === null || sameDefect === null;
+@@ -704,11 +705,12 @@ function reportingRun(): ReportingRun {
+  * had no reason to try again, and the report reached nobody.
+  */
+ function linkToExisting(
+-  number: number,
++  existing: Fresh<NodeRef>,
+   title: string,
+   body: string,
+   found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
+ ): McpToolResult {
++  const number = Number(existing.number);
+   const same = found.defectKey === undefined ? "this title" : `the defect key \`${found.defectKey}\``;
+   const waiting = found.waiting === number ? undefined : found.waiting;
+   const origin = reportedFromLine(reportingRun());
+@@ -726,7 +728,7 @@ function linkToExisting(
+     `**${withoutTags(title)}**`,
+     ...(body ? ["", withoutTags(body)] : []),
+   ].join("\n");
+-  const posted = commentOnDetailed(REPO, number, comment);
++  const posted = commentFromView(existing, comment);
+   if (!posted.ok) {
+     logOp(`${found.filedBy}_duplicate_link_failed`, { number, title });
+   }
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index 3b7fe05008..25d0d8012d 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -11,7 +11,8 @@
+ 
+ import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { dispatchMergeQueue } from "../../../../../adapters/actions/dispatch-targets.ts";
+-import { postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
++import { postTurnCommentFromView, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
++import type { Fresh, NodeRef } from "../../../../../adapters/github/fresh.ts";
+ import { holdForQueue, queueRecordBody } from "../../../../../adapters/github/merge-queue-thread.ts";
+ import type { PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
+ import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+@@ -71,7 +72,7 @@ export async function mergePr(args: { report?: string } = {}): Promise<string |
+         }
+       : {}),
+   };
+-  if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
++  if (execution.stage === "held") return enqueue(execution.view, execution.refs, args.report ?? "");
+   if (execution.stage === "not-ready") {
+     // Not the verdict's own list: `behind` hides a red check, and the caller has to hear
+     // of it to return the pull request rather than call again.
+@@ -104,14 +105,13 @@ export async function mergePr(args: { report?: string } = {}): Promise<string |
+  * Queue the pull request and end the session: the mark on this comment is the record that
+  * `merge_pr` was called on this head, and the comment is the run's report.
+  */
+-function enqueue(num: number, refs: PullRequestRefs, report: string): { text: string; meta: { session_ends: true } } {
++function enqueue(view: Fresh<NodeRef>, refs: PullRequestRefs, report: string): { text: string; meta: { session_ends: true } } {
++  const num = Number(view.number);
+   const base = refs.baseRefName;
+   const note =
+     `Atomaton: PR #${num} is queued to merge into \`${base}\`. The queue merges the base in and waits for CI ` +
+     "as needed, then merges; a conflict or a failing check brings it back.";
+-  const posted = postTurnCommentDetailed({
+-    number: String(num),
+-    repo: REPO,
++  const posted = postTurnCommentFromView(view, {
+     body: queueRecordBody(
+       { kind: "entered", head: refs.headRefOid, base, approvedAt: Math.floor(Date.now() / 1000) },
+       turnCommentBody({
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 9468bedaf9..ed517e05fa 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -21,7 +21,8 @@ import { isAttended, unattendedNotice } from "../../../../../domain/work/unatten
+ import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
+ import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
+ import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
+-import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
++import { restandPullRequest } from "../../../../../adapters/github/pull-request.ts";
++import { editPullBodyFromView } from "../../../../../adapters/github/node-writes.ts";
+ import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+ import { agentResolver, unresolvedAddresseeRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
+ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addressee.ts";
+@@ -679,10 +680,12 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
+       "kept from the body being replaced.",
+   );
+   refuseFurniture(text);
+-  const current = readPullRequestOrThrow<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
++  const view = restandPullRequest<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
++  if (!view.read.known) mcpFail(view.read.why);
++  const current = view.read.value;
+   const furniture = prBodyFurniture(typeof current.body === "string" ? current.body : "");
+   const body = composePrBody(withCheckedMentions(text), furniture);
+-  const { code, stdout, stderr } = gh("pr", "edit", String(number), "--repo", REPO, "--body", body);
++  const { code, stdout, stderr } = editPullBodyFromView(view, body);
+   log(`updatePr: gh pr edit rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
+   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
+   logOp("update_pr", { number });
