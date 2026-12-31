@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T18:15:46.743Z",
+  "generatedAt": "2026-12-31T18:22:42.512Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
-  "runNumber": "5010",
+  "runNumber": "5011",
   "truncated": [],
   "issues": [
     {
@@ -299,11 +299,13 @@
               "title": "PR の木の setup_commands を、sudo のないユーザーで動かす",
               "url": "https://github.com/yuma-seno/atomaton/pull/2534",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-31T18:10:49Z",
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-31T18:22:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -772,7 +774,7 @@
                       "state": "OPEN",
                       "turnState": "open",
                       "draft": false,
-                      "checks": "NONE",
+                      "checks": "PENDING",
                       "labels": [],
                       "updatedAt": "2026-12-31T18:15:11Z",
                       "author": {
