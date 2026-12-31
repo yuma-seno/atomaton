@@ -23619,7 +23619,10 @@
       "parentReadAt": "2026-12-31T13:12:30.302Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T14:08:10Z"
+      },
       "number": 2526,
       "title": "【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案",
       "labels": [],
