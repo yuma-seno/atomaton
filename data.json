@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T14:50:55.478Z",
+  "generatedAt": "2026-12-31T14:56:51.930Z",
   "fullReadAt": "2026-12-31T14:13:51.926Z",
-  "runNumber": "4984",
+  "runNumber": "4986",
   "truncated": [],
   "issues": [
     {
@@ -204,7 +204,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T14:50:23Z",
+          "updatedAt": "2026-12-31T14:51:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -641,20 +641,20 @@
                         "done": 0,
                         "total": 0
                       },
-                      "updatedAt": "2026-12-31T14:01:34Z",
+                      "updatedAt": "2026-12-31T14:56:14Z",
                       "prs": [
                         {
                           "number": 2527,
                           "title": "段 3-3b-2: 停止・クローズ・マージの書き込みを、直前に読んだビューから決める (#2518)",
                           "url": "https://github.com/yuma-seno/atomaton/pull/2527",
-                          "state": "OPEN",
-                          "turnState": "running",
+                          "state": "MERGED",
+                          "turnState": "done",
                           "draft": false,
-                          "checks": "PENDING",
+                          "checks": "SUCCESS",
                           "labels": [
                             "atomaton/in-progress"
                           ],
-                          "updatedAt": "2026-12-31T14:50:17Z",
+                          "updatedAt": "2026-12-31T14:52:12Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
