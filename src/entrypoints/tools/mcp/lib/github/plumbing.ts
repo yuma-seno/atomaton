@@ -330,8 +330,8 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
     .describe(
       "This run's own issue (on a pull request run, the issue it delivers), when it cannot go on until the " +
         "new one is fixed. It starts waiting as it would for a child and THIS SESSION ENDS, so " +
-        "commit_and_push anything worth keeping first. Closed as completed, an agent is started on it " +
-        "again; closed any other way, it is handed to a person. Omit it when nothing waits, and on a " +
+        "commit_and_push anything worth keeping first. Once the new one is closed, an agent is " +
+        "started on it again and told whether it was completed. Omit it when nothing waits, and on a " +
         "sub-issue that needs a fix that has to land on this repository's default branch: call " +
         "return_to_parent instead.",
     ),

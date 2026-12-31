@@ -212,9 +212,8 @@ export type DispatchGateResult =
    */
   | { kind: "parent-stopped" }
   /**
-   * The parent waits for an environment issue, or one closed unfixed and a person holds
-   * it, so no atomaton was started and no marker written. Whatever ends the wait has its
-   * own route: the close resumes the parent, or a person was already told.
+   * The parent waits for an environment issue, so no atomaton was started and no marker
+   * written. The close of that issue resumes the parent.
    */
   | { kind: "parent-held" };
 
@@ -293,8 +292,7 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
       );
     case "parent-held":
       return (
-        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, or one it ` +
-        `waited for closed unfixed, so no agent was started.`
+        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, so no agent was started.`
       );
   }
 }
@@ -526,12 +524,21 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
     console.error(why);
     return withNotice(opts, { kind: "undetermined", why });
   }
+  // Closed for good without being completed: the parent decides whether its plan still holds.
+  const dropped = abandoned.filter((child) => !unfinished.some((u) => u.child === child));
+  const allCompleted = unfinished.length === 0 && dropped.length === 0;
+  const droppedNote =
+    dropped.length === 0
+      ? ""
+      : ` Closed as \`not planned\` or \`duplicate\`, not completed: ${dropped.map((n) => `#${n}`).join(", ")}. ` +
+        "Check whether the plan still holds without them.";
   const markerLines = [
     AGGREGATED_TAG.write(opts.closedNum),
-    unfinished.length === 0
+    allCompleted
       ? `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`
-      : `Atomaton: All sub-tasks have ended (last: #${opts.closedNum}), and these are unfinished: ` +
-        `${describeUnfinished(unfinished)}. Re-invoking the parent's agent.`,
+      : `Atomaton: All sub-tasks have ended (last: #${opts.closedNum})` +
+        (unfinished.length === 0 ? "." : `, and these are unfinished: ${describeUnfinished(unfinished)}.`) +
+        `${droppedNote} Re-invoking the parent's agent.`,
   ];
   // The dispatch tag and the request it serves (#1299). `self`, because this comment is
   // both: the aggregation is not made for an older request on the parent — the child's
@@ -555,7 +562,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // What that buys is one comment per completion instead of two, and a dispatch whose
   // refusal removes the very comment the run would have claimed — so a refused
   // aggregation leaves nothing claiming it was aggregated.
-  const ended = unfinished.length === 0 ? "are complete" : "have ended";
+  const ended = allCompleted ? "are complete" : "have ended";
   const context = `all sub-issues of #${opts.parent} ${ended}, so the agent that was on it was to be re-invoked`;
   const notify = resolveNotify(opts.repo, opts.parent);
   // GitHub's side of a failure, handed over rather than returned because `dispatchRunner`
