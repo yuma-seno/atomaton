@@ -1026,6 +1026,60 @@ index 1c4af16ed..69272c0be 100644
      body,
      what: `the result comment on #${values.number}`,
    }).catch((e: unknown) => {
+diff --git a/src/entrypoints/machinery/prune-rescue-branches.test.ts b/src/entrypoints/machinery/prune-rescue-branches.test.ts
+index c0db8d33e..4eb0b6909 100644
+--- a/src/entrypoints/machinery/prune-rescue-branches.test.ts
++++ b/src/entrypoints/machinery/prune-rescue-branches.test.ts
+@@ -13,8 +13,8 @@ describe("prune-rescue-branches.ts", () => {
+         rules: [
+           { match: ["matching-refs"], stdout: refs.join("\n") },
+           { match: ["DELETE"] },
+-          { match: ["repos/owner/repo/issues/3"], stdout: "closed" },
+-          { match: ["repos/owner/repo/issues/4"], stdout: "open" },
++          { match: ["repos/owner/repo/issues/3"], stdout: JSON.stringify({ state: "closed" }) },
++          { match: ["repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open" }) },
+           // Unreadable: the branch stays.
+           { match: ["repos/owner/repo/issues/5"], code: 1 },
+         ],
+diff --git a/src/entrypoints/machinery/prune-rescue-branches.ts b/src/entrypoints/machinery/prune-rescue-branches.ts
+index ef6894be8..8979ef8cb 100644
+--- a/src/entrypoints/machinery/prune-rescue-branches.ts
++++ b/src/entrypoints/machinery/prune-rescue-branches.ts
+@@ -12,7 +12,10 @@
+  *
+  * Env: GH_TOKEN, GITHUB_REPOSITORY
+  */
+-import { gh, ghRead } from "../../adapters/github/gh.ts";
++import { ghRead } from "../../adapters/github/gh.ts";
++import { restandWear, type NodeWear } from "../../adapters/github/node-snapshot.ts";
++import type { Fresh } from "../../adapters/github/fresh.ts";
++import { deleteBranchFromView } from "../../adapters/github/node-writes.ts";
+ import { RESCUE_PREFIX, rescueNodeOf } from "../../domain/work/rescue.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -25,17 +28,15 @@ function main(): void {
+     console.log(`::warning::could not list the rescue branches: ${(listed.stderr || listed.stdout).trim()}`);
+     return;
+   }
+-  const states = new Map<number, string>();
++  const nodes = new Map<number, Fresh<NodeWear>>();
+   for (const line of listed.stdout.split("\n")) {
+     const branch = line.trim().replace(/^refs\/heads\//, "");
+     const number = rescueNodeOf(branch);
+     if (number === undefined) continue;
+-    if (!states.has(number)) {
+-      const read = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".state");
+-      states.set(number, read.code === 0 ? read.stdout.trim() : "");
+-    }
+-    if (states.get(number) !== "closed") continue;
+-    const deleted = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
++    const node = nodes.get(number) ?? restandWear(repo, number);
++    nodes.set(number, node);
++    if (!node.state.known || node.state.state === "open") continue;
++    const deleted = deleteBranchFromView(node, branch);
+     if (deleted.code !== 0) console.log(`::warning::could not delete ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
+     else console.error(`prune-rescue-branches: deleted ${branch} (#${number} is closed)`);
+   }
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
 index 80135e6c2..f4ca0056a 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.ts
@@ -1357,7 +1411,7 @@ index d669f5db4..bd2332e7c 100644
      console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
      return "handed-over";
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index c5dda343c..045467e87 100644
+index c5dda343c..090efbd7c 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -103,6 +103,8 @@
@@ -1379,6 +1433,15 @@ index c5dda343c..045467e87 100644
  import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
  import { machineryPath } from "../../adapters/runner/machinery.ts";
  import { readConfigText } from "../../adapters/runner/config.ts";
+@@ -540,7 +541,7 @@ export function branchDisagreementComment(target: string, branch: string, openPr
+  * The comment is posted once per (target, branch), not once per run (#1223): the notice
+  * re-dispatches this update hourly for as long as the branch stands, and the identical
+  * report on top of the first one is noise a person reads every hour until they delete
+- * the branch. `alreadyReported` below reads the thread before the write.
++ * the branch. `unsaidOn` below reads the thread before the write.
+  *
+  * Neither is an Actions button or a scheduled run, which has no thread at all. Then the
+  * WARN the caller has already logged is the whole of what this run can say, and nothing
 @@ -556,27 +557,29 @@ function reportBranchDisagreement(
    const said = branchDisagreementComment(target, branch, openPr);
    const thread = source > 0 ? source : findOpenNotice(repo);
@@ -1433,7 +1496,7 @@ index c5dda343c..045467e87 100644
  }
  
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index ec78060d0..2ba6aadcb 100644
+index ec78060d0..81fd5ed2d 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -140,7 +140,7 @@
@@ -1514,4 +1577,23 @@ index ec78060d0..2ba6aadcb 100644
 +  // No view where the thread could not be read: the verdict is reported all the same.
 +  const posted = view ? commentFromView(view, last) : commentOnDetailed(repo, number, last);
    if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);
+ }
+ 
+@@ -549,13 +555,16 @@ function reportAdoptUnstarted(repo: string, number: string, why: string): void {
+     "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
+     `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
+   let mention = "";
++  let view: Fresh<NodeThread> | undefined;
+   try {
+-    if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
++    view = restandThread(repo, Number(number));
++    if (view.comments.some((comment) => (comment.body ?? "").includes(said))) return;
+     mention = mentionPrefix(resolveNotify(repo, Number(number)));
+   } catch (error) {
+     log(`WARN posting without a mention or a duplicate check: ${(error as Error).message}`);
+   }
+-  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
++  const body = withLLMContext("include", `${mention}${said}`);
++  const posted = view ? commentFromViewWithId(view, body) : commentOnWithIdDetailed(repo, number, body);
+   if (!posted.ok) log(`WARN could not tell anyone on #${number}: ${posted.stderr}`);
  }
