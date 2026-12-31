@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T20:00:48.505Z",
+  "generatedAt": "2026-12-31T20:03:05.715Z",
   "fullReadAt": "2026-12-31T19:09:44.123Z",
-  "runNumber": "5026",
+  "runNumber": "5027",
   "truncated": [],
   "issues": [
     {
@@ -430,26 +430,25 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-31T19:48:58Z",
+                  "updatedAt": "2026-12-31T20:02:15Z",
                   "prs": [
                     {
                       "number": 2539,
                       "title": "段 3-3c: agent の道具の書き込みを、直前に読んだビューから行う (#2494)",
                       "url": "https://github.com/yuma-seno/atomaton/pull/2539",
-                      "state": "OPEN",
-                      "turnState": "running",
+                      "state": "MERGED",
+                      "turnState": "done",
                       "draft": false,
                       "checks": "SUCCESS",
-                      "labels": [
-                        "atomaton/in-progress"
-                      ],
-                      "updatedAt": "2026-12-31T20:00:07Z",
+                      "labels": [],
+                      "updatedAt": "2026-12-31T20:03:02Z",
                       "author": {
                         "login": "github-actions",
                         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                       },
                       "commenters": [],
                       "lastHumanComment": null,
+                      "agent": "reviewer",
                       "issues": [
                         2494
                       ]
