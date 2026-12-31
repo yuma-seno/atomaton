@@ -1,0 +1,149 @@
+diff --git a/src/entrypoints/machinery/close-with-remove-branch.test.ts b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+index fad004075..e64cf73ce 100644
+--- a/src/entrypoints/machinery/close-with-remove-branch.test.ts
++++ b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+@@ -99,6 +99,8 @@ describe("close-with-remove-branch.ts", () => {
+       `atomaton/issue-${CHILD}-2`,
+     ]);
+     for (const branch of [`atomaton/issue-${ROOT}`, `atomaton/issue-${CHILD}`, `atomaton/issue-${CHILD}-2`]) expect(r.said).toContain(branch);
++    // Whether a branch had merged is not read, so the receipt says nothing about it.
++    expect(r.said).toContain(`Deleted these branches: \`atomaton/issue-${ROOT}\``);
+     expect(r.closes).toHaveLength(1);
+     expect(r.closes[0]).toContain("state_reason=not_planned");
+     expect(r.dispatches).toHaveLength(1);
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+index f7d48c1ab..3ae521edf 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+@@ -384,3 +384,81 @@ describe("dispatch-post-merge.ts", () => {
+     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+   });
+ });
++
++// A person's merge runs none of `merge_pr`'s cleanup, and a branch left on the remote holds
++// the issue open as unmerged work.
++describe("dispatch-post-merge.ts: the merged pull request's branch", () => {
++  const BRANCH = "atomaton/issue-17";
++
++  const pull = (head: { ref?: string; repo?: string } = {}) => ({
++    match: ["api", "repos/owner/repo/pulls/20"],
++    stdout: JSON.stringify({
++      merged_at: "2026-01-01T00:00:00Z",
++      head: { ref: head.ref ?? BRANCH, sha: "merged-sha", repo: { full_name: head.repo ?? "owner/repo" } },
++    }),
++  });
++  const refs = (tip: string | undefined, name = BRANCH) => ({
++    match: ["matching-refs"],
++    stdout: JSON.stringify(tip === undefined ? [] : [{ ref: `refs/heads/${name}`, object: { sha: tip } }]),
++  });
++  const into = (numbers: number[]) => ({ match: ["pulls?state=open&base="], stdout: JSON.stringify(numbers.map((number) => ({ number }))) });
++  const remove = { match: ["DELETE"] };
++  const cleanup = [pull(), refs("merged-sha"), into([]), remove];
++
++  const reinvoke = [
++    linkHistoryRule(17, null),
++    { match: ["graphql", "number=17"], stdout: subIssuesOf([]) },
++    { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
++    { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]) },
++    { match: ["issue", "comment"] },
++    { match: ["workflow", "run"] },
++    open,
++  ];
++
++  const deletes = (calls: string[][]) => calls.filter((call) => call.includes("DELETE")).map((call) => call.join(" "));
++
++  test("is deleted before the agent that judges the merge is started", () => {
++    const r = run(BODY, [...cleanup, ...reinvoke]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(deletes(r.ghCalls)).toEqual([expect.stringContaining(`repos/owner/repo/git/refs/heads/${BRANCH}`)]);
++    const started = r.ghCalls.findIndex((call) => call[0] === "workflow" && call[1] === "run");
++    expect(started).toBeGreaterThan(r.ghCalls.findIndex((call) => call.includes("DELETE")));
++  });
++
++  test.each<[string, string, string[], Parameters<typeof run>[1]]>([
++    ["no parent issue", "", [], [open]],
++    ["no origin agent", PARENT, [], [open]],
++    ["a parent already closed", BODY, [], [closed]],
++    ["a `!stop` on the pull request", BODY, [STOP_TAG.write("requested")], [{ match: ["issue", "comment"] }, open]],
++  ])("is deleted with %s", (_name, body, thread, rules) => {
++    const r = run(body, [...cleanup, ...rules], { thread });
++    expect(deletes(r.ghCalls)).toHaveLength(1);
++  });
++
++  test("of a second round is deleted", () => {
++    const r = run("", [pull({ ref: `${BRANCH}-2` }), refs("merged-sha", `${BRANCH}-2`), into([]), remove]);
++    expect(deletes(r.ghCalls)).toEqual([expect.stringContaining(`git/refs/heads/${BRANCH}-2`)]);
++  });
++
++  test.each([
++    ["the head is in a fork", [pull({ repo: "someone/repo" }), refs("merged-sha"), into([])], "not a branch of this repository"],
++    ["the head is not an issue branch", [pull({ ref: "release/next" }), into([])], "not an issue branch"],
++    ["commits were added after the merge", [pull(), refs("later-sha"), into([])], "moved since the merge"],
++    ["an open pull request is based on it", [pull(), refs("merged-sha"), into([31])], "#31"],
++    ["the pull requests based on it cannot be read", [pull(), refs("merged-sha"), { match: ["pulls?state=open&base="], code: 1 }], "could not be listed"],
++    ["it is already gone", [pull(), refs(undefined), into([])], "already gone"],
++  ])("is not deleted when %s", (_name, rules, why) => {
++    const r = run("", [...rules, remove]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(deletes(r.ghCalls)).toEqual([]);
++    expect(r.stderr).toContain(why);
++  });
++
++  test("that GitHub refuses to delete is warned about, and the merge is still judged", () => {
++    const r = run(BODY, [pull(), refs("merged-sha"), into([]), { match: ["DELETE"], code: 1 }, ...reinvoke]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.stderr).toContain(`could not delete the branch ${BRANCH}`);
++    expect(r.output).toContain("reinvoked=true");
++    expect(r.ghCalls.some((call) => call[0] === "workflow" && call[1] === "run")).toBe(true);
++  });
++});
+diff --git a/src/entrypoints/machinery/reopen-if-branch-remains.test.ts b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
+index 2d2dabfd6..7d7b42bbb 100644
+--- a/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
++++ b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
+@@ -54,7 +54,8 @@ describe("reopen-if-branch-remains.ts", () => {
+     expect(body).toContain("@alice");
+     expect(body).toContain(`atomaton/issue-${ISSUE}`);
+     expect(body).toContain("!close_with_remove_branch");
+-    expect(body).toContain("Automatically delete head branches");
++    // Atomaton deletes a merged branch itself, so no repository setting is asked for.
++    expect(body).not.toContain("Automatically delete head branches");
+   });
+ 
+   test("a branch list that cannot be read reopens rather than letting the close stand", () => {
+diff --git a/src/entrypoints/machinery/unfreeze-tree.test.ts b/src/entrypoints/machinery/unfreeze-tree.test.ts
+index 6a920d749..861d552c9 100644
+--- a/src/entrypoints/machinery/unfreeze-tree.test.ts
++++ b/src/entrypoints/machinery/unfreeze-tree.test.ts
+@@ -109,6 +109,31 @@ describe("unfreeze-tree.ts", () => {
+     expect(r.dispatched).toEqual([900]);
+   });
+ 
++  // The pr-closed jobs did not run under the freeze, so the branch is still there.
++  test.each([
++    ["before the merge is judged", []],
++    ["even when the parent has been started since", [{ ...bot(559, "<!-- atomaton:dispatch=engineer -->"), created_at: "2026-01-03T00:00:00Z" }]],
++  ])("the branch of a pull request a person merged during the freeze is deleted %s", (_name, since) => {
++    const body = "<!-- atomaton:parent-issue=900 -->\n<!-- atomaton:origin-agent=engineer -->";
++    const merged = { state: "closed", closed_at: "2026-01-02T01:00:00Z", body, labels: [], pull_request: { merged_at: "2026-01-02T01:00:00Z" } };
++    const head = { ref: "atomaton/issue-900", sha: "merged-sha", repo: { full_name: "o/r" } };
++    const r = unfreeze({ threads: { 900: [...waiting, freezeMark, ...since] }, children: {} }, [
++      { match: ["pr", "view", "905"], stdout: JSON.stringify({ body }) },
++      { match: ["pr", "list"], stdout: JSON.stringify([{ number: 905, body, state: "MERGED", title: "#905" }]) },
++      { match: ["api", "repos/o/r/issues/905/comments"], stdout: "[]" },
++      { match: ["api", "repos/o/r/issues/905"], stdout: JSON.stringify(merged) },
++      { match: ["api", "repos/o/r/pulls/905"], stdout: JSON.stringify({ merged_at: merged.closed_at, head }) },
++      { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-900", object: { sha: "merged-sha" } }]) },
++      { match: ["pulls?state=open&base="], stdout: "[]" },
++      { match: ["DELETE", "git/refs/heads/atomaton/issue-900"] },
++    ]);
++
++    const deleted = r.ghCalls.findIndex((call) => call.includes("DELETE") && call.join(" ").includes("git/refs/heads/atomaton/issue-900"));
++    expect(deleted).toBeGreaterThanOrEqual(0);
++    const started = r.ghCalls.findIndex((call) => call[0] === "workflow" && call[1] === "run");
++    if (since.length === 0) expect(started).toBeGreaterThan(deleted);
++  });
++
+   test("a command typed during the freeze on a pull request waiting for CI does not hide the wait", () => {
+     const body = "<!-- atomaton:parent-issue=900 -->";
+     const held = bot(558, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=555 run=1 to=agent when=checks@abc1234 -->\n<!-- atomaton:next=reviewer -->");
