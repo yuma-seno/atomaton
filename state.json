@@ -23671,7 +23671,10 @@
       "parentReadAt": "2026-12-31T19:09:44.123Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T19:35:01Z"
+      },
       "number": 2536,
       "title": "PR 上の run が detached HEAD のまま始まり、最後の commit_and_push で失敗する",
       "labels": [
