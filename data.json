@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T19:00:51.491Z",
+  "generatedAt": "2026-12-31T19:04:28.729Z",
   "fullReadAt": "2026-12-31T18:12:58.505Z",
   "runNumber": "2346",
   "truncated": [],
@@ -299,11 +299,13 @@
               "title": "PR のコードからキャッシュを書き換えられないようにする（cache-mode: read）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2538",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "FAILURE",
-              "labels": [],
-              "updatedAt": "2026-12-31T19:00:25Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-31T19:04:16Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -583,7 +585,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T18:54:41Z",
+          "updatedAt": "2026-12-31T19:01:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -686,13 +688,14 @@
                     "login": "yuma-seno",
                     "at": "2026-12-31T18:55:27Z"
                   },
+                  "agent": "atomaton",
                   "parent": 2479,
                   "children": [],
                   "progress": {
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-31T19:00:30Z",
+                  "updatedAt": "2026-12-31T19:03:59Z",
                   "prs": []
                 },
                 {
