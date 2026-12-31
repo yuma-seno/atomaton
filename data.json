@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T02:55:13.121Z",
+  "generatedAt": "2026-12-31T03:02:18.601Z",
   "fullReadAt": "2026-12-31T02:15:43.247Z",
   "runNumber": "4893",
   "truncated": [],
@@ -2269,26 +2269,25 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-31T02:31:05Z",
+      "updatedAt": "2026-12-31T03:01:10Z",
       "prs": [
         {
           "number": 2487,
           "title": "木の止め方を 2 つにする：!stop は配下を閉じ、!freeze / !unfreeze は配下を止めたまま戻す (#2148)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2487",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T02:54:39Z",
+          "labels": [],
+          "updatedAt": "2026-12-31T03:02:14Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2148
           ]
