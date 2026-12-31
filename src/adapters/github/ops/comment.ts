@@ -16,6 +16,7 @@
  * which a caller has to mean.
  */
 import { gh, ghRead, type RunResult } from "../gh.ts";
+import { pause } from "../../runner/pause.ts";
 
 /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
 export function commentOn(repo: string | undefined, number: number | string, body: string): boolean {
@@ -213,7 +214,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
     }
     const delay = READ_BACK_DELAYS_MS[attempt];
     if (delay === undefined) break;
-    Bun.sleepSync(delay);
+    pause(delay);
   }
   return {
     code: 1,

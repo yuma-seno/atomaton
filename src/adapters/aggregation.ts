@@ -55,6 +55,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
 import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
+import { pause } from "./runner/pause.ts";
 import { leftFrozen } from "./github/freeze-gate.ts";
 
 /**
@@ -343,7 +344,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
     remaining = counted.remaining;
     if (opts.retry) {
       for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
-        Bun.sleepSync(2000 * attempt);
+        pause(2000 * attempt);
         // The wait is for a close GitHub has not shown yet. While every counted child
         // still reads open there is none, and a full count would read all of it again.
         if (counted.held === 0 && allStillOpen(opts.repo, counted.open)) continue;
