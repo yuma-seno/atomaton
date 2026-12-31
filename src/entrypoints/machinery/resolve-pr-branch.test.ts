@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { makeOriginFlaky } from "./testing/flaky-remote.ts";
 import { parseGithubOutput, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
@@ -16,9 +17,10 @@ import { parseGithubOutput, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhR
  * #803).
  *
  * What this script must never do is hand back `HEAD`, an empty string, or a
- * branch of this repository that the pull request is not from -- and what it must
- * never do either is fail the run, because a run that stops before the agent has
- * said anything is worse than one that reports it could not publish.
+ * branch of this repository that the pull request is not from. Without a branch the
+ * run fails here, before the agent works on a tree it can never push -- except where
+ * there is no branch to have: a fork's pull request, or a closed one whose branch
+ * is gone.
  */
 describe("resolve-pr-branch.ts", () => {
   function git(cwd: string, ...args: string[]): string {
@@ -54,10 +56,10 @@ describe("resolve-pr-branch.ts", () => {
   }
 
   /** What `gh pr view --json headRefName,isCrossRepository` prints for a head branch. */
-  function headRule(headRefName: string, isCrossRepository = false): FakeGhRule {
+  function headRule(headRefName: string, isCrossRepository = false, state = "OPEN"): FakeGhRule {
     return {
       match: ["pr", "view"],
-      stdout: JSON.stringify({ headRefName, isCrossRepository }),
+      stdout: JSON.stringify({ headRefName, isCrossRepository, state }),
     };
   }
 
@@ -66,17 +68,23 @@ describe("resolve-pr-branch.ts", () => {
     rules: FakeGhRule[],
     args = ["--repo", "owner/repo", "--number", "9"],
     cwd = process.cwd(),
-  ): { status: number | null; stdout: string; stderr: string; branch: string } {
+  ): { status: number | null; stdout: string; stderr: string; branch: string; failure: string } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-branch-out-"));
     const output = join(dir, "out");
     writeFileSync(output, "");
+    const githubEnv = join(dir, "env");
+    writeFileSync(githubEnv, "");
     try {
       const r = runWithFakeGh(scriptPath("resolve-pr-branch.ts"), args, {
         rules,
-        env: { GITHUB_OUTPUT: output },
+        env: { GITHUB_OUTPUT: output, GITHUB_ENV: githubEnv, ATOMATON_PAUSE_CAP_MS: "0" },
         cwd,
       });
-      return { ...r, branch: parseGithubOutput(readFileSync(output, "utf8")).branch ?? "" };
+      return {
+        ...r,
+        branch: parseGithubOutput(readFileSync(output, "utf8")).branch ?? "",
+        failure: parseGithubOutput(readFileSync(githubEnv, "utf8")).ATOMATON_SETUP_FAILURE ?? "",
+      };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -104,12 +112,18 @@ describe("resolve-pr-branch.ts", () => {
     const { root, work } = makeRemote(["main"]);
     try {
       const r = run([headRule("HEAD")], undefined, work);
-      expect(r.status).toBe(0);
+      expect(r.status).toBe(1);
       expect(r.branch).toBe("");
       expect(r.stderr).toContain("which is not a branch name");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("an answer that names no head branch fails the run", () => {
+    const r = run([headRule("")]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("names no head branch");
   });
 
   /**
@@ -134,9 +148,10 @@ describe("resolve-pr-branch.ts", () => {
     const { root, work } = makeRemote(["atomaton/issue-9"]);
     try {
       const r = run([headRule("atomaton/issue-404")], undefined, work);
-      expect(r.status).toBe(0);
+      expect(r.status).toBe(1);
       expect(r.branch).toBe("");
       expect(r.stderr).toContain("is not a branch of this repository");
+      expect(r.failure).toContain("is not a branch of this repository");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -155,7 +170,7 @@ describe("resolve-pr-branch.ts", () => {
     git(repo, "remote", "add", "origin", join(root, "there-is-no-remote-here.git"));
     try {
       const r = run([headRule("atomaton/issue-9")], undefined, repo);
-      expect(r.status).toBe(0);
+      expect(r.status).toBe(1);
       expect(r.branch).toBe("");
       expect(r.stderr).toContain("could not be checked against this repository");
       expect(r.stderr).toContain("could not read 'atomaton/issue-9' from origin");
@@ -165,9 +180,9 @@ describe("resolve-pr-branch.ts", () => {
     }
   });
 
-  test("a failed read is no branch, not a failed run", () => {
+  test("a failed read fails the run", () => {
     const r = run([{ match: ["pr", "view"], code: 1, stdout: "gh: not found" }]);
-    expect(r.status).toBe(0);
+    expect(r.status).toBe(1);
     expect(r.branch).toBe("");
     expect(r.stderr).toContain("pull request #9 could not be read");
   });
@@ -175,20 +190,44 @@ describe("resolve-pr-branch.ts", () => {
   // An answer that cannot be parsed is a pull request that could not be READ, not one
   // that "names no head branch": before `pull-request.ts` owned the parse, this arrived
   // as a successful read of `{}` and sent the person to the wrong sentence. The outcome
-  // is the same -- no branch, exit 0 -- and that is what this pins.
+  // is the same -- no branch, exit 1 -- and that is what this pins.
   test("output that is not the JSON asked for is no branch either", () => {
     const r = run([{ match: ["pr", "view"], stdout: "not json" }]);
-    expect(r.status).toBe(0);
+    expect(r.status).toBe(1);
     expect(r.branch).toBe("");
     expect(r.stderr).toContain("pull request #9 could not be read");
     expect(r.stderr).toContain("the answer was not JSON");
   });
 
   /** Without the number there is no pull request to ask about, and no branch to name. */
-  test("missing arguments resolve to no branch and still exit 0", () => {
+  test("missing arguments fail the run", () => {
     const r = run([], ["--repo", "owner/repo"]);
-    expect(r.status).toBe(0);
+    expect(r.status).toBe(1);
     expect(r.branch).toBe("");
     expect(r.stderr).toContain("missing --repo or --number");
+  });
+
+  /** A run that started just before the merge: there is nothing left to push to. */
+  test("a merged pull request whose branch is gone goes on detached, and says why", () => {
+    const { root, work } = makeRemote(["main"]);
+    try {
+      const r = run([headRule("atomaton/issue-9", false, "MERGED")], undefined, work);
+      expect(r.status).toBe(0);
+      expect(r.branch).toBe("");
+      expect(r.stderr).toContain("the pull request is closed");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("an origin read that fails transiently twice is retried", () => {
+    const { root, work } = makeRemote(["atomaton/issue-9"]);
+    try {
+      makeOriginFlaky(root, work, join(root, "remote.git"), 2);
+      const r = run([headRule("atomaton/issue-9")], undefined, work);
+      expect(r.branch).toBe("atomaton/issue-9");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

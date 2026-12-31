@@ -438,7 +438,7 @@ let updateQuotaHooked = false;
  */
 export function ghRead(...args: string[]): RunResult {
   refuseWriteInRead(args);
-  return retryRead(args, () => gh(...args));
+  return retryRead(`gh ${args.slice(0, 2).join(" ")}`, () => gh(...args), looksTransient);
 }
 
 /**
@@ -455,17 +455,14 @@ const READ_RETRY_DELAY_MS: readonly number[] = [2_000, 6_000];
  * line are the same statement about the same failure, and a copy would let the
  * token-bearing read drift into being a slightly different read.
  *
- * `argv` is passed rather than the built result so the warning names what was asked
- * even on the first attempt, and `attempt` is a thunk so a retry re-runs exactly the
- * call that failed.
+ * `what` names the call in the warning, and `attempt` is a thunk so a retry re-runs
+ * exactly the call that failed. `git`'s remote reads share it, with their own `transient`.
  */
-function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult {
+function retryRead(what: string, attempt: () => RunResult, transient: (result: RunResult) => boolean): RunResult {
   let result = attempt();
   for (const delay of READ_RETRY_DELAY_MS) {
-    if (result.code === 0 || !looksTransient(result)) return result;
-    console.error(
-      `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
-    );
+    if (result.code === 0 || !transient(result)) return result;
+    console.error(`::warning::${what} failed transiently, retrying: ${result.stderr || result.stdout}`);
     pause(delay);
     result = attempt();
   }
@@ -484,7 +481,7 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
  */
 export function ghReadAs(token: UpdateToken, ...args: string[]): RunResult {
   refuseWriteInRead(args);
-  return retryRead(args, () => ghAs(token, ...args));
+  return retryRead(`gh ${args.slice(0, 2).join(" ")}`, () => ghAs(token, ...args), looksTransient);
 }
 
 /**
@@ -638,6 +635,24 @@ export function nothingToCommit(result: RunResult): boolean {
 /** Run a `git` command. */
 export function gitRun(...args: string[]): RunResult {
   return run(["git", ...args]);
+}
+
+/**
+ * Run a `git` command that only reads from the remote, retrying the way `ghRead` does.
+ *
+ * `git` words a dropped connection differently from `gh`, hence the second pattern. A
+ * branch or a remote that is not there matches neither, and is answered at once.
+ */
+export function gitRemoteRead(command: "ls-remote" | "fetch", ...args: string[]): RunResult {
+  return retryRead(
+    `git ${command}`,
+    () => gitRun(command, ...args),
+    (result) =>
+      looksTransient(result) ||
+      /(could not resolve host|failed to connect|couldn't connect|connection (refused|timed out)|returned error: (429|5[0-9][0-9])|early EOF|RPC failed|hung up unexpectedly|GnuTLS|SSL_ERROR|HTTP\/2 stream)/i.test(
+        result.stderr,
+      ),
+  );
 }
 
 /** What a caller of `gitRunWith` may add to one invocation. */

@@ -27,6 +27,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { makeOriginFlaky } from "./testing/flaky-remote.ts";
 import { hermeticEnv, parseGithubOutput, scriptPath } from "./testing/harness.ts";
 
 function git(cwd: string, ...args: string[]): string {
@@ -104,7 +105,7 @@ function run(script: string, fixture: Fixture, env: Record<string, string>): Run
       cwd: fixture.work,
       // Empty for the variables a caller does not set, so a value left in this run's own
       // environment cannot answer for the script.
-      env: { ...hermeticEnv(), BRANCH_NAME: "", STACK_BRANCH: "", BASE_BRANCH: "", GITHUB_ENV: githubEnv, ...env },
+      env: { ...hermeticEnv(), ATOMATON_PAUSE_CAP_MS: "0", BRANCH_NAME: "", STACK_BRANCH: "", BASE_BRANCH: "", GITHUB_ENV: githubEnv, ...env },
     });
     return {
       status: result.status,
@@ -155,15 +156,42 @@ describe("the branch a `pr` run pushes to", () => {
     }
   });
 
-  test("a branch this repository does not have leaves the run detached rather than dead", () => {
+  /** Detached, the agent would work to the end and only then find `commit_and_push` refused. */
+  test("a branch that cannot be fetched fails the step and records why", () => {
     const fixture = makeFixture(["main"]);
     try {
       const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "atomaton/issue-9" });
 
-      expect(result.status, "the agent still has to be able to speak").toBe(0);
-      expect(result.stdout).toContain("::warning::could not fetch atomaton/issue-9");
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("::error::could not fetch atomaton/issue-9");
+      expect(result.env.ATOMATON_SETUP_FAILURE).toContain("could not fetch atomaton/issue-9");
       expect(result.env.BRANCH).toBeUndefined();
-      expect(head(fixture).commit).toBe(fixture.stale);
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a branch that cannot be checked out fails the step", () => {
+    const fixture = makeFixture(["main"]);
+    try {
+      writeFileSync(join(fixture.work, "value.txt"), "a local change the checkout would overwrite\n");
+      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "main" });
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("::error::could not check out main");
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a fetch that fails transiently twice is retried", () => {
+    const fixture = makeFixture(["main"]);
+    try {
+      makeOriginFlaky(fixture.root, fixture.work, join(fixture.root, "remote.git"), 2);
+      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "main" });
+
+      expect(result.env.BRANCH).toBe("main");
+      expect(head(fixture).commit).toBe(fixture.tip);
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }
@@ -283,6 +311,19 @@ describe("the branch an `issue` run starts from", () => {
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("::error::could not fetch atomaton/issue-9");
       expect(result.env.BRANCH, "published before the fetch, as the step always did").toBe("atomaton/issue-9");
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a fetch that fails transiently is retried", () => {
+    const fixture = makeFixture(["atomaton/issue-9"]);
+    try {
+      makeOriginFlaky(fixture.root, fixture.work, join(fixture.root, "remote.git"), 1);
+      const result = run("checkout-issue-branch.ts", fixture, { BRANCH_NAME: "atomaton/issue-9" });
+
+      expect(result.status).toBe(0);
+      expect(head(fixture).branch).toBe("atomaton/issue-9");
     } finally {
       rmSync(fixture.root, { recursive: true, force: true });
     }

@@ -19,7 +19,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-type Step = { name?: string; run?: string; env?: Record<string, string> };
+type Step = { name?: string; run?: string; if?: string; "continue-on-error"?: unknown; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
 describe("the pull-request checkout is the script its behaviour is tested in (#301)", () => {
@@ -43,5 +43,15 @@ describe("the pull-request checkout is the script its behaviour is tested in (#3
 
   test("the branch it is given is the one the resolution step read", () => {
     expect(checkout?.env?.BRANCH_NAME ?? "", "fed by resolve-pr-branch.ts").toContain("steps.pr-branch.outputs.branch");
+  });
+
+  test("a branch step that fails keeps the agent from starting (#2536)", () => {
+    const guarded = steps.filter((s) => /pull request's head branch/.test(s.name ?? ""));
+    expect(guarded).toHaveLength(2);
+    for (const step of guarded) expect(step["continue-on-error"]).toBeUndefined();
+    const agent = steps.find((s) => s.name === "Run agent");
+    expect(agent, "the agent step must exist").toBeDefined();
+    // A status function in `if:` would run the step after an earlier one failed.
+    expect(agent?.if ?? "").not.toMatch(/(always|failure|cancelled)\(\)/);
   });
 });
