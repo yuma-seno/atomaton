@@ -23596,7 +23596,10 @@
       "parentReadAt": "2026-12-31T13:12:30.302Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T14:15:06Z"
+      },
       "number": 2525,
       "title": "大きな bash・ログ出力はファイルに書き、会話には抜粋とパスだけ返す",
       "labels": [
