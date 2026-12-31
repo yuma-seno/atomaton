@@ -1133,7 +1133,9 @@ describe("generated workflows", () => {
           index !== closer &&
           ((candidate.uses ?? "").includes("setup-") ||
             writesOntoPath.test(executed(candidate)) ||
-            scriptsOf(candidate).includes("run-environment-setup.ts")),
+            // The system stage only: the project stage runs without sudo, so it
+            // cannot write a closed directory and belongs after the closing.
+            executed(candidate).includes("--stage system")),
       );
     expect(installers.length, "at least one installer should be recognised").toBeGreaterThan(1);
     for (const { candidate, index } of installers) {

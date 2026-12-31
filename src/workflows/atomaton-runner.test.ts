@@ -330,12 +330,35 @@ describe("the repositories a run clones before the agent starts", () => {
     const at = names.indexOf(STEP);
     expect(at, `no step named "${STEP}"`).toBeGreaterThan(-1);
     expect(at, "the project's environment is set up first").toBeGreaterThan(
-      names.indexOf("Run configured environment setup"),
+      names.indexOf("Run configured system setup"),
     );
     expect(at, "the clone completes before the git identity the turn uses").toBeLessThan(
       names.indexOf("Configure git identity"),
     );
     expect(at, "and before the agent starts").toBeLessThan(names.indexOf("Run agent"));
+  });
+});
+
+/** The project's setup runs the pull request's tree, so where it sits is the boundary. */
+describe("the two stages of environment setup", () => {
+  type Step = { name?: string; run?: string; env?: Record<string, string> };
+  const steps = runnerSteps() as Step[];
+  const index = (matches: (step: Step) => boolean): number => steps.findIndex(matches);
+  const system = index((s) => s.name === "Run configured system setup");
+  const separation = index((s) => (s.run ?? "").includes("chmod go-w"));
+  const project = index((s) => s.name === "Run configured environment setup");
+  const credentials = index((s) => (s.run ?? "").includes("write-credentials"));
+
+  test("system setup, then the user separation, then the tree's setup, then the keys", () => {
+    expect(system).toBeGreaterThan(-1);
+    expect(separation).toBeGreaterThan(system);
+    expect(project).toBeGreaterThan(separation);
+    expect(credentials).toBeGreaterThan(project);
+  });
+
+  test("the tree's setup names the user to drop to, and is given no secret", () => {
+    expect(steps[project]!.env?.ATOMATON_UNTRUSTED_USER).toBe("atomaton-untrusted");
+    expect(JSON.stringify(steps[project]!.env)).not.toMatch(/secrets\.|github\.token/);
   });
 });
 

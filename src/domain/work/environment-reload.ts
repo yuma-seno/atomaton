@@ -4,8 +4,8 @@
  *
  * ## What reloading is for
  *
- * `environment.setup_commands` runs as a workflow step, as `runner`, which has
- * passwordless sudo. The agent runs as `atomaton-tools`, which does not. So there is a
+ * `environment.system_commands` runs as a workflow step, as `runner`, which has
+ * passwordless sudo. The agent runs as a user which does not. So there is a
  * set of things an agent cannot do to its own environment at all:
  *
  *   - install a system package (`apt-get`)
@@ -17,15 +17,14 @@
  * Reloading re-runs the setup as a workflow step and dispatches the agent again.
  * The property that makes it safe is the split: **the commands come from the
  * default branch, the data from the work tree.** An agent can add a dependency to
- * `package.json` and get a trusted install command run against it, without being
- * able to edit the install command. Editing `setup.sh` would be arbitrary code
- * execution as a user with sudo; this is not that.
+ * `package.json` and get a trusted `setup_commands` line run against it, without being
+ * able to edit the line. What the work tree makes that line run has no sudo.
  *
  * ## What it does NOT do, and why the message has to say so
  *
  * It cannot install a system package the default branch does not already ask for.
  * The commands come from there, so a package the agent decided it needs is not in
- * them yet -- that change goes through `environment.setup_commands`, which is a governed path
+ * them yet -- that change goes through `environment.system_commands`, which is a governed path
  * and needs a person. An agent that reloads hoping to get `libfoo-dev` gets the
  * same environment back and has spent a run finding out.
  *
@@ -86,7 +85,7 @@ export function reloadRefusal(soFar: number, limit: number): string | undefined 
     `unbounded chain of them is an unbounded chain of runs. ` +
     `Report what you found instead -- say which dependency or tool is missing and what you were trying to do -- ` +
     `and a person can decide. If the answer is a system package, it belongs in ` +
-    `\`environment.setup_commands\` in .github/atomaton/config.yaml, which needs a human merge either way.`
+    `\`environment.system_commands\` in .github/atomaton/config.yaml, which needs a human merge either way.`
   );
 }
 
@@ -102,6 +101,6 @@ export function reloadAccepted(next: number, limit: number): string {
     `Rebuilding the environment and starting a new run (${next} of ${limit}). ` +
     `The setup commands come from the default branch and run against the current work tree, so a dependency ` +
     `you added to a manifest will be installed. A system package the default branch does not already install ` +
-    `will NOT appear -- that needs \`environment.setup_commands\` and a person. This session ends now.`
+    `will NOT appear -- that needs \`environment.system_commands\` and a person. This session ends now.`
   );
 }

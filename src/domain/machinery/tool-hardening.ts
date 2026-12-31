@@ -28,7 +28,7 @@
  * ## Dropping rather than replacing
  *
  * The obvious version of this is `PATH=/usr/bin:/bin`. It is also the version
- * that breaks a project whose `environment.setup_commands` put a tool somewhere
+ * that breaks a project whose `environment.system_commands` put a tool somewhere
  * else: the entry disappears and the failure is "command not found" in a server,
  * far from the cause. Removing only the entries that are writable keeps
  * everything that works, working.

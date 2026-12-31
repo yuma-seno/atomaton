@@ -24,6 +24,26 @@
 import { readFileSync } from "node:fs";
 import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
 import { GH_CALLS_FILE_ENV } from "../../../domain/record/gh-calls.ts";
+/**
+ * Where a user that cannot write $HOME keeps its caches, shared with the setup of the
+ * pull request's tree so that what it downloads there is what the agent's shell finds.
+ *
+ * CARGO_HOME is not a cache directory — redirecting it also hides ~/.cargo/config.toml —
+ * but cargo has no separate cache variable, and a project needing that config can commit
+ * .cargo/config.toml, which cargo reads from the work tree.
+ */
+export function cacheEnvEntries(toolCache: string): [string, string][] {
+  return [
+    ["XDG_CACHE_HOME", toolCache],
+    ["XDG_CONFIG_HOME", `${toolCache}/config`],
+    ["XDG_DATA_HOME", `${toolCache}/data`],
+    ["BUN_INSTALL_CACHE_DIR", `${toolCache}/bun`],
+    ["npm_config_cache", `${toolCache}/npm`],
+    ["PIP_CACHE_DIR", `${toolCache}/pip`],
+    ["CARGO_HOME", `${toolCache}/cargo`],
+  ];
+}
+
 /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
 export function buildAgentEnv(
   source: Record<string, string | undefined>,
@@ -78,17 +98,7 @@ export function buildAgentEnv(
     ["MCP_TOOL_TIMEOUT", "3720000"],
     // 0 turns the silence limit off: atoma's bridge sends nothing until the tool ends.
     ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
-    // Caches, because $HOME is read-only to this user. CARGO_HOME is not a cache
-    // directory — redirecting it also hides ~/.cargo/config.toml — but cargo has no
-    // separate cache variable, and a project needing that config can commit
-    // .cargo/config.toml, which cargo reads from the work tree.
-    ["XDG_CACHE_HOME", paths.toolCache],
-    ["XDG_CONFIG_HOME", `${paths.toolCache}/config`],
-    ["XDG_DATA_HOME", `${paths.toolCache}/data`],
-    ["BUN_INSTALL_CACHE_DIR", `${paths.toolCache}/bun`],
-    ["npm_config_cache", `${paths.toolCache}/npm`],
-    ["PIP_CACHE_DIR", `${paths.toolCache}/pip`],
-    ["CARGO_HOME", `${paths.toolCache}/cargo`],
+    ...cacheEnvEntries(paths.toolCache),
   ];
 
   // Repository VARIABLES, not credentials: which host to reach, and where a

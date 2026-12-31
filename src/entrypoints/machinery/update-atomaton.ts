@@ -116,7 +116,7 @@ import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
 import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
-import { readConfigText } from "../../adapters/runner/config.ts";
+import { loadConfig, readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
 import { REFUSED_TRAILER, commitId, committedPaths, treeContents } from "./lib/git-read.ts";
 import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
@@ -130,6 +130,7 @@ import {
 } from "../../domain/machinery/final-verdict.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { setupLinesToMove, type SetupLineToMove } from "../../domain/delivery/setup-lines.ts";
 import { agentNamesIn } from "../../adapters/runner/deliverable-facts.ts";
 import { declarationFromRelease } from "./validate-deliverable.ts";
 import { isOverwrittenByUpdate } from "../../domain/machinery/machinery-code.ts";
@@ -209,6 +210,8 @@ export interface UpdateReport {
   readonly instructionsChanged: boolean;
   /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
   readonly configProblems: readonly string[];
+  /** This repository's `environment.setup_commands` lines that need `system_commands`. */
+  readonly setupLinesToMove: readonly SetupLineToMove[];
 }
 
 /** How many of a list a report renders before it counts the rest. */
@@ -295,6 +298,7 @@ export function updateBody(report: UpdateReport, diffComments: DiffComments = "u
   const definitions = definitionsSection(plan, report.definitionsDiff, diffComments);
   lines.push(...definitions);
   lines.push(...configProblemsSection(plan, report.configProblems));
+  lines.push(...setupLinesSection(report.setupLinesToMove));
 
   // While the body carries the diff's missing mark, neither a merge nor `engineer` follows.
   const diffMissing = definitions.includes(DEFINITION_DIFF_TAG.write("incomplete"));
@@ -393,6 +397,39 @@ function configProblemsSection(plan: UpdatePlan, problems: readonly string[]): s
   ];
 }
 
+export const SETUP_LINES_HEADING = "## `setup_commands` から移す行";
+
+/**
+ * Lines of this repository's `setup_commands` that the split of the setup breaks, and where
+ * each goes. Empty once they have moved.
+ */
+function setupLinesSection(lines: readonly SetupLineToMove[]): string[] {
+  if (lines.length === 0) return [];
+  return [
+    SETUP_LINES_HEADING,
+    "",
+    "`environment.setup_commands` は、エージェントの実行では sudo のないユーザーで動き、`$GITHUB_ENV`・`$GITHUB_PATH`・`$HOME` に書けません。" +
+      "次の行はそのままでは失敗する可能性があります。`.github/atomaton/config.yaml` で、書いた移し先に移してください。" +
+      "`system_commands` は既定ブランチの木で sudo 付きで動き、変更はマージ後に効きます。" +
+      "`system_commands` と `extras` は `setup_commands` より先に動くので、`setup_commands` の結果を使う行は移せません。",
+    "",
+    ...lines.map(({ command, reason }) => `- \`\` ${command.replace(/\s*\n\s*/g, " ⏎ ")} \`\` → \`environment.system_commands\`（${reason}）`),
+    "",
+  ];
+}
+
+/** This repository's own `config.yaml`, or `undefined` where there is none to read. */
+function treeConfig(): ReturnType<typeof loadConfig> | undefined {
+  const onDisk = machineryPath(CONFIG_FILE);
+  if (!existsSync(onDisk)) return undefined;
+  const read = readConfigText(readFileSync(onDisk, "utf8"), CONFIG_FILE);
+  if (read.status !== "read" || read.config === undefined) {
+    log("WARN config.yaml not checked: it could not be read as YAML");
+    return undefined;
+  }
+  return read.config as ReturnType<typeof loadConfig>;
+}
+
 /**
  * Judge the tree's `config.yaml` by the target release's own declaration.
  *
@@ -407,16 +444,10 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
     log(`WARN config.yaml not checked against ${targetTag}: ${judged.why}`);
     return [];
   }
-  const onDisk = machineryPath(CONFIG_FILE);
-  if (!existsSync(onDisk)) return [];
-  const text = readFileSync(onDisk, "utf8");
-  const read = readConfigText(text, CONFIG_FILE);
-  if (read.status !== "read" || read.config === undefined) {
-    log(`WARN config.yaml not checked against ${targetTag}: it could not be read as YAML`);
-    return [];
-  }
+  const config = treeConfig();
+  if (config === undefined) return [];
   return configProblems({
-    config: read.config,
+    config,
     agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
     workflowFiles: [],
     declaration: judged.declaration,
@@ -1040,6 +1071,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     definitionsDiff,
     instructionsChanged: changesAgentInstructions(baseRelease.files.files, targetRelease.files.files),
     configProblems: configProblemList,
+    setupLinesToMove: setupLinesToMove([treeConfig()?.environment?.setup_commands ?? []].flat()),
   };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's

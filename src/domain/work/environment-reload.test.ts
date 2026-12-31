@@ -71,7 +71,7 @@ describe("whether this reload may go ahead", () => {
     expect(message).toContain("3 times");
     expect(message).toContain("(3)");
     expect(message, "tells it to report").toMatch(/Report what you found/);
-    expect(message, "and where a system package actually goes").toContain("environment.setup_commands");
+    expect(message, "and where a system package actually goes").toContain("environment.system_commands");
   });
 
   test("the count reads as English at one", () => {
@@ -97,7 +97,7 @@ describe("what the agent is told when it is accepted", () => {
   test("says a new system package will not appear", () => {
     const message = reloadAccepted(1, 3);
     expect(message).toContain("system package");
-    expect(message).toContain("environment.setup_commands");
+    expect(message).toContain("environment.system_commands");
     expect(message, "and that the session is over").toMatch(/session ends/);
   });
 });
