@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T07:47:17.559Z",
+  "generatedAt": "2026-12-31T07:48:00.221Z",
   "fullReadAt": "2026-12-31T07:11:39.810Z",
+  "runNumber": "505",
   "truncated": [],
   "issues": [
     {
@@ -35,7 +36,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T07:41:17Z",
+      "updatedAt": "2026-12-31T07:46:41Z",
       "prs": []
     },
     {
@@ -452,7 +453,7 @@
                       "labels": [
                         "atomaton/waiting-for-person"
                       ],
-                      "updatedAt": "2026-12-31T07:42:48Z",
+                      "updatedAt": "2026-12-31T07:45:25Z",
                       "author": {
                         "login": "github-actions",
                         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2167,8 +2168,28 @@
         "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-31T07:43:04Z",
+      "updatedAt": "2026-12-31T07:47:44Z",
       "prs": [
+        {
+          "number": 2497,
+          "title": "読み取り関数での書き込みと、シェルからのコメント投稿を契約テストで止める (#2217)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2497",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T07:47:41Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2217
+          ]
+        },
         {
           "number": 2481,
           "title": "GitHub の書き込みを概念ごとの部品にまとめ、部品の外からの書き込みを契約テストで止める (#2217)",
@@ -2196,14 +2217,21 @@
       "number": 2496,
       "title": "atomaton 自身の .github/atomaton/ の写しが、正本より古いまま残っている",
       "url": "https://github.com/yuma-seno/atomaton/issues/2496",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
       "lastHumanComment": null,
       "parent": null,
       "children": [],
@@ -2211,7 +2239,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-31T07:43:19Z",
+      "updatedAt": "2026-12-31T07:47:38Z",
       "prs": []
     },
     {
