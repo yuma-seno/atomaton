@@ -1,19 +1,19 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T12:48:51.977Z",
+  "generatedAt": "2026-12-31T12:49:27.820Z",
   "fullReadAt": "2026-12-31T12:18:10.493Z",
-  "runNumber": "4973",
+  "runNumber": "4974",
   "truncated": [],
   "issues": [
     {
       "number": 2380,
       "title": "PR の CI（Atomaton Check）を 1 回 2〜3 分に縮めるため、時間のかかっている所を調べて案を出す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2380",
-      "state": "running",
-      "subtreeState": "running",
+      "state": "needs",
+      "subtreeState": "needs",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
       "author": {
         "login": "yuma-seno",
@@ -133,7 +133,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-31T12:47:36Z",
+      "updatedAt": "2026-12-31T12:49:26Z",
       "prs": [
         {
           "number": 2408,
