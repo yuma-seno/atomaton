@@ -1,5 +1,164 @@
+diff --git a/docs/setup/github-settings.md b/docs/setup/github-settings.md
+index c56babf3d6..dd610d8dc1 100644
+--- a/docs/setup/github-settings.md
++++ b/docs/setup/github-settings.md
+@@ -92,11 +92,14 @@ that writes a new commit instead of the reviewed one.
+ 
+ ## 6. Delete head branches automatically
+ 
+-Same page: enable **Automatically delete head branches**. After a merge Atomaton also
+-tries to delete the branch itself, but only warns when it cannot; this setting is the
+-backstop. It also covers a pull request a person merges by hand: Atomaton reads a branch
+-that is still on origin as unmerged, and closing the issue then reopens it. With this
+-setting on, the branch goes with the merge and the issue can close.
++Same page: enable **Automatically delete head branches**. Atomaton reads an issue branch
++that is still on origin as unmerged, and an issue closed over one is reopened. It deletes
++the branch itself after a merge, its own or one a person made, and this setting is the
++backstop for when that fails.
++
++For a person's merge it keeps the branch, and says why in the log of the
++`Atomaton PR Closed` run, when the branch has moved since the merge or an open pull request
++is based on it (deleting it would close that pull request).
+ 
+ ## 7. GitHub Pages for the issue-tree page (optional)
+ 
+diff --git a/src/adapters/github/merged-branch.ts b/src/adapters/github/merged-branch.ts
+new file mode 100644
+index 0000000000..ced57707b1
+--- /dev/null
++++ b/src/adapters/github/merged-branch.ts
+@@ -0,0 +1,78 @@
++/**
++ * merged-branch.ts — deletes the issue branch behind a merge a person made.
++ *
++ * `merge_pr` deletes the branch it merged (`merge-execution.ts`); a person's merge does
++ * not, and a branch left on the remote holds its issue from closing as unmerged work.
++ */
++import { BRANCH_PREFIX, ordinalOfBranch } from "./branch-names.ts";
++import { splitConcatenatedJson } from "./gh.ts";
++import { listedIssueBranches } from "./issue-branches.ts";
++import { deleteBranch } from "./ops/branch.ts";
++import { listOpenPullRequestsIntoBase } from "./ops/pull-request.ts";
++import { readPullRequestObject } from "./pull-request.ts";
++
++interface MergedPull {
++  merged_at?: string | null;
++  head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null };
++}
++
++function log(message: string): void {
++  console.error(`[atomaton-merged-branch] ${message}`);
++}
++
++/** The open pull requests aimed at `branch`, or undefined when they cannot be listed. */
++function openInto(repo: string, branch: string): number[] | undefined {
++  const read = listOpenPullRequestsIntoBase(repo, branch);
++  if (read.code) return undefined;
++  const pages = splitConcatenatedJson(read.stdout);
++  if (!pages.every(Array.isArray)) return undefined;
++  return (pages.flat() as { number: number }[]).map((pull) => pull.number);
++}
++
++function deleteIfSafe(repo: string, number: number): void {
++  const read = readPullRequestObject<MergedPull>(repo, number);
++  if (!read.known) {
++    log(`WARN kept the branch of #${number}: ${read.why}`);
++    return;
++  }
++  const { merged_at, head } = read.value;
++  const branch = head?.ref ?? "";
++  const keep = (why: string): void => log(`kept the branch ${branch} of #${number}: ${why}`);
++
++  if (!merged_at) return keep("the pull request is not merged");
++  if (head?.repo?.full_name !== repo) return keep("it is not a branch of this repository");
++  const issue = branch.startsWith(BRANCH_PREFIX) ? Number.parseInt(branch.slice(BRANCH_PREFIX.length), 10) : 0;
++  if (!(issue > 0) || ordinalOfBranch(branch, issue) === 0) return keep("it is not an issue branch");
++
++  const listed = listedIssueBranches(repo, issue);
++  if (!listed.known) return keep(listed.why);
++  const tip = listed.branches.find((each) => each.name === branch)?.tip;
++  if (tip === undefined) return keep("it is already gone");
++  if (tip !== head.sha) return keep("it has moved since the merge");
++
++  // Deleting a ref through the API closes the pull requests aimed at it.
++  const into = openInto(repo, branch);
++  if (into === undefined) return keep("the pull requests based on it could not be listed");
++  if (into.length > 0) return keep(`open pull requests are based on it: ${into.map((n) => `#${n}`).join(", ")}`);
++
++  const deleted = deleteBranch(repo, branch);
++  if (deleted.code) {
++    log(`WARN could not delete the branch ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
++    return;
++  }
++  log(`deleted merged branch ${branch}`);
++}
++
++/**
++ * Delete the head branch of merged pull request #number when nothing would be lost by it.
++ *
++ * Never throws: the handoff after the merge goes on either way, and a branch left behind
++ * keeps its issue open until somebody looks.
++ */
++export function deleteBranchOfMergedPullRequest(repo: string, number: number): void {
++  try {
++    deleteIfSafe(repo, number);
++  } catch (error) {
++    log(`WARN kept the branch of #${number}: ${(error as Error).message}`);
++  }
++}
+diff --git a/src/adapters/post-merge.ts b/src/adapters/post-merge.ts
+index be7cacc401..0f334783ab 100644
+--- a/src/adapters/post-merge.ts
++++ b/src/adapters/post-merge.ts
+@@ -2,9 +2,10 @@
+  * post-merge.ts — what follows a merge for the tree: the issue the merged pull request
+  * delivers is judged by the agent that started it, or closed.
+  *
+- * The other two things that follow a merge — deleting the branch and starting the
+- * deploy — belong to the merge itself (`github/merge-execution.ts`). Call this only
+- * after `executeMerge` answered `merged`.
++ * Deleting the branch and starting the deploy are not done here. For an agent's merge
++ * both belong to the merge itself (`github/merge-execution.ts`); for a person's, the
++ * caller deletes the branch (`github/merged-branch.ts`) before it gets here. Call this
++ * only for a pull request that has merged.
+  *
+  * At the layer's root beside `aggregation.ts` because it reaches across `github/`,
+  * `actions/` and `runner/`, and outside the MCP server so that a workflow step can do
+diff --git a/src/domain/work/close-readiness.ts b/src/domain/work/close-readiness.ts
+index 9fa309e84f..bd7cedc272 100644
+--- a/src/domain/work/close-readiness.ts
++++ b/src/domain/work/close-readiness.ts
+@@ -81,8 +81,7 @@ const CLOSE_WITH_REMOVE_BRANCH =
+  *
+  * Written for the person, not the agent: the close it undoes may have been theirs, so it
+  * says why it was undone and the two ways out — merge the branch (and have it deleted),
+- * or `!close_with_remove_branch`. The automatic-deletion pointer is there because a branch
+- * a person merged by hand and left behind reads exactly like an unmerged one.
++ * or `!close_with_remove_branch`.
+  */
+ export function reopenedNotice(
+   login: string,
+@@ -93,8 +92,7 @@ export function reopenedNotice(
+   return [
+     `${login ? `@${login} ` : ""}Issue #${issue} was closed and has been reopened: ${heldClause(branches, unreadable)}.`,
+     "",
+-    "If the branch was merged, delete it and close this issue again. Turning on \"Automatically delete head branches\" " +
+-      "in the repository settings does that after every merge.",
++    "If the branch was merged, delete it and close this issue again.",
+     CLOSE_WITH_REMOVE_BRANCH,
+   ].join("\n");
+ }
+@@ -166,7 +164,7 @@ export function branchesRemovedNotice(issue: number, branches: readonly string[]
+   const named =
+     branches.length === 0
+       ? `Neither #${issue} nor anything under it had a branch left on the remote, so none was deleted.`
+-      : `Deleted ${branches.length === 1 ? "this branch" : "these branches"}, whose work was not merged: ` +
++      : `Deleted ${branches.length === 1 ? "this branch" : "these branches"}: ` +
+         `${branches.map((name) => `\`${name}\``).join(", ")}.`;
+   return `${named}\n\nClosing #${issue} as not planned.`;
+ }
 diff --git a/src/entrypoints/machinery/close-with-remove-branch.test.ts b/src/entrypoints/machinery/close-with-remove-branch.test.ts
-index fad004075..e64cf73ce 100644
+index fad0040751..e64cf73cef 100644
 --- a/src/entrypoints/machinery/close-with-remove-branch.test.ts
 +++ b/src/entrypoints/machinery/close-with-remove-branch.test.ts
 @@ -99,6 +99,8 @@ describe("close-with-remove-branch.ts", () => {
@@ -12,7 +171,7 @@ index fad004075..e64cf73ce 100644
      expect(r.closes[0]).toContain("state_reason=not_planned");
      expect(r.dispatches).toHaveLength(1);
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
-index f7d48c1ab..3ae521edf 100644
+index f7d48c1ab2..3ae521edfe 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
 @@ -384,3 +384,81 @@ describe("dispatch-post-merge.ts", () => {
@@ -97,8 +256,67 @@ index f7d48c1ab..3ae521edf 100644
 +    expect(r.ghCalls.some((call) => call[0] === "workflow" && call[1] === "run")).toBe(true);
 +  });
 +});
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
+index 4675dadd50..baabd1c87a 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.ts
+@@ -22,6 +22,12 @@
+  * `dispatchPostMergeAgent` — so the two routes agree by construction rather than by
+  * two readers happening to match.
+  *
++ * ## The branch
++ *
++ * A person's merge deletes nothing, so the pull request's branch is deleted here, first:
++ * whatever the handoff below turns out to be, and before anybody it starts can try to
++ * close the issue.
++ *
+  * ## What it writes
+  *
+  * `reinvoked=true` when there was an origin agent to ask, so the aggregate job stands
+@@ -42,6 +48,7 @@
+ 
+ import { dispatchPostMergeAgent } from "../../adapters/actions/dispatch-targets.ts";
+ import { holdOn } from "../../adapters/github/hold-gate.ts";
++import { deleteBranchOfMergedPullRequest } from "../../adapters/github/merged-branch.ts";
+ import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+ import { mergedNodeOn } from "../../adapters/github/merged-node.ts";
+@@ -60,6 +67,8 @@ function main(): void {
+ 
+   const say = (message: string): void => console.error(message);
+ 
++  deleteBranchOfMergedPullRequest(repo, Number(prNumber));
++
+   // The node that was merged, read now: its thread, then the statement it was opened
+   // with. Both tags are read out of the prose as they always were -- a body quoting one
+   // in a fenced sample is not carrying it (#304) -- so what changed is the source, not
+diff --git a/src/entrypoints/machinery/lib/thaw-events.ts b/src/entrypoints/machinery/lib/thaw-events.ts
+index a4cbbb3443..ca16c53077 100644
+--- a/src/entrypoints/machinery/lib/thaw-events.ts
++++ b/src/entrypoints/machinery/lib/thaw-events.ts
+@@ -7,6 +7,7 @@ import { describeGateResult, dispatchOrchestratorIfReady, needsAttention } from
+ import { dispatchMergeQueue, dispatchPrValidation } from "../../../adapters/actions/dispatch-targets.ts";
+ import { listComments } from "../../../adapters/github/comment-list.ts";
+ import { ghRead } from "../../../adapters/github/gh.ts";
++import { deleteBranchOfMergedPullRequest } from "../../../adapters/github/merged-branch.ts";
+ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+ import { requestEntryOf } from "../../../adapters/github/request-thread.ts";
+ import { readStartChain } from "../../../adapters/github/start-chain.ts";
+@@ -76,8 +77,11 @@ export async function judgeAfterThaw(repo: string, root: number, nodes: readonly
+         continue;
+       }
+       const closing = closingOf(repo, node.number);
++      if (closing === undefined || !(Date.parse(closing.at) > Date.parse(frozenAt))) continue;
++      // Ahead of the judgement, which may have nothing left to do: the branch is still there.
++      if (node.kind === "pr" && closing.merged) deleteBranchOfMergedPullRequest(repo, node.number);
+       const parent = node.parent ?? readStartChain(repo, node.number)[1]?.number;
+-      if (closing === undefined || !parent || !(Date.parse(closing.at) > Date.parse(frozenAt))) continue;
++      if (!parent) continue;
+       await judgeClosing(repo, node, parent, closing);
+     } catch (error) {
+       console.error(`::warning::#${node.number}: ${(error as Error).message}`);
 diff --git a/src/entrypoints/machinery/reopen-if-branch-remains.test.ts b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
-index 2d2dabfd6..7d7b42bbb 100644
+index 2d2dabfd62..7d7b42bbb3 100644
 --- a/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
 +++ b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
 @@ -54,7 +54,8 @@ describe("reopen-if-branch-remains.ts", () => {
@@ -112,7 +330,7 @@ index 2d2dabfd6..7d7b42bbb 100644
  
    test("a branch list that cannot be read reopens rather than letting the close stand", () => {
 diff --git a/src/entrypoints/machinery/unfreeze-tree.test.ts b/src/entrypoints/machinery/unfreeze-tree.test.ts
-index 6a920d749..861d552c9 100644
+index 6a920d7499..861d552c9c 100644
 --- a/src/entrypoints/machinery/unfreeze-tree.test.ts
 +++ b/src/entrypoints/machinery/unfreeze-tree.test.ts
 @@ -109,6 +109,31 @@ describe("unfreeze-tree.ts", () => {
@@ -147,3 +365,17 @@ index 6a920d749..861d552c9 100644
    test("a command typed during the freeze on a pull request waiting for CI does not hide the wait", () => {
      const body = "<!-- atomaton:parent-issue=900 -->";
      const held = bot(558, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=555 run=1 to=agent when=checks@abc1234 -->\n<!-- atomaton:next=reviewer -->");
+diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
+index 47c2f93fb1..33231f3d0a 100644
+--- a/src/workflows/atomaton-pr-closed.wac.ts
++++ b/src/workflows/atomaton-pr-closed.wac.ts
+@@ -34,6 +34,9 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+ // Three things happen for a merged pull request, and the order between them is the
+ // point:
+ //
++//   0. Delete the branch it left behind (`adapters/github/merged-branch.ts`), in the
++//      same step as 1 and ahead of it, so it is gone before anybody can try to close
++//      the issue.
+ //   1. Re-invoke the agent that opened it, to JUDGE whether what merged satisfies
+ //      the issue it delivers. `dispatchPostMergeAgent` posts the trigger comment and
+ //      starts the run. This is the same decision `merge_pr` takes for an
