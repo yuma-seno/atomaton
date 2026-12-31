@@ -199,6 +199,13 @@ describe("close-with-remove-branch.ts", () => {
     expect(r.closes).toEqual([]);
   });
 
+  test("marks a sub-issue a stop closed as withdrawn: it no longer reads as unfinished", () => {
+    const stopped = thread(CHILD, JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=0 -->", user: { type: "Bot" } }]));
+    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT), refs(CHILD)], "issue", [stopped]);
+    const written = commentWrites(r.ghCalls).filter((write) => write.body.includes("atomaton:unfinished-lifted"));
+    expect(written.map((write) => write.number)).toContain(String(CHILD));
+  });
+
   test("an issue with no branch left is just closed", () => {
     const r = run([open(ROOT), tree(), refs(ROOT)]);
     expect(r.status).toBe(0);

@@ -1,3 +1,4 @@
+import { startBlocker } from "./start-blocker.ts";
 import { describe, expect, test } from "bun:test";
 import {
   canBeReopened,
@@ -239,6 +240,21 @@ describe("commandOnClosedNotice", () => {
 });
 
 describe("dispatchRefusedNotice", () => {
+  test("lists every closed ancestor to open, the top one first", () => {
+    const node = (number: number, state: "open" | "closed") => ({ number, read: true, kind: "issue", state }) as const;
+    const verdict = startBlocker([node(30, "closed"), node(20, "closed"), node(10, "closed"), node(1, "open")], 0);
+    if (verdict.kind !== "blocked") throw new Error("expected a block");
+    const notice = dispatchRefusedNotice({
+      agent: "engineer",
+      number: 30,
+      context: "a run",
+      state: { known: true, kind: "issue", state: "abandoned" },
+      blocker: verdict,
+      notify: "",
+    });
+    expect(notice).toContain("Reopen #10, then #20, then #30 and comment");
+  });
+
   const notice = dispatchRefusedNotice({
     agent: "atomaton",
     number: 803,

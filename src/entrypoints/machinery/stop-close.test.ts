@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import type { FakeGhRule } from "./testing/harness.ts";
 import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { STOP_TAG } from "../../adapters/github/tags.ts";
 
@@ -31,7 +32,7 @@ describe("request-stop.ts closes the subtree it was typed on", () => {
     }),
   });
 
-  function stop(overrides: { match: string[]; notMatch?: string[]; code?: number; stdout?: string }[] = []) {
+  function stop(overrides: FakeGhRule[] = []) {
     const configDir = makeConfigDir({});
     try {
       return runWithFakeGh(scriptPath("request-stop.ts"), ["--number", String(ROOT), "--commenter", "octocat"], {
@@ -96,5 +97,32 @@ describe("request-stop.ts closes the subtree it was typed on", () => {
     expect(r.status).not.toBe(0);
     const receipt = commentWrites(r.ghCalls).map((write) => write.body).find((b) => b.includes("Could not close"));
     expect(receipt).toContain(`#${CHILD}`);
+  }, 60_000);
+
+  test("a sub-issue filed while the tree was being closed is closed too", () => {
+    const LATE = 902;
+    const r = stop([
+      { ...subIssuesOf(ROOT, [CHILD, LATE]), after: ["not planned"] },
+      subIssuesOf(LATE, []),
+      linkHistoryRule(LATE, ROOT),
+      { match: ["api", `issues/${LATE}/comments`], stdout: IDLE },
+      { match: ["api", `issues/${LATE}`], notMatch: ["labels", "comments"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+    ]);
+    const closed = r.ghCalls.filter((c) => c[0] === "issue" && c[1] === "close").map((c) => c.join(" "));
+    expect(closed.some((c) => c.includes(String(LATE)))).toBe(true);
+  }, 60_000);
+
+  test("a frozen sub-tree under the typed issue is closed: the stop ends the freeze", () => {
+    const comment = (id: number, body: string, created_at: string) => ({ id, body, created_at, user: { type: "Bot" } });
+    const freeze = comment(1, "<!-- atomaton:freeze=requested -->", "2026-01-01T00:00:00Z");
+    const mark = comment(2, STOP_TAG.write("requested"), new Date(Date.now() + 60_000).toISOString());
+    const r = stop([
+      // Once the mark is written, the thread holds it beside the freeze.
+      { match: ["api", `issues/${CHILD}/comments`], stdout: JSON.stringify([freeze, mark]), after: [STOP_TAG.write("requested"), String(CHILD)] },
+      { match: ["api", `issues/${CHILD}/comments`], stdout: JSON.stringify([freeze]) },
+    ]);
+    const calls = r.ghCalls.map((c) => c.join(" "));
+    expect(calls.some((c) => c.startsWith("pr close") && c.includes(String(PR)))).toBe(true);
+    expect(calls.some((c) => c.startsWith("issue close") && c.includes(String(CHILD)))).toBe(true);
   }, 60_000);
 });

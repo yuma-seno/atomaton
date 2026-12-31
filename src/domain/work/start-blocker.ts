@@ -35,7 +35,13 @@ export type ChainNode =
 
 export type StartBlock =
   | { readonly kind: "clear" }
-  | { readonly kind: "blocked"; readonly node: number; readonly reason: "closed" | "merged" | "stopped" | "frozen" }
+  | {
+      readonly kind: "blocked";
+      readonly node: number;
+      readonly reason: "closed" | "merged" | "stopped" | "frozen";
+      /** With `closed`: every closed node in the chain, the one nearest the root first. */
+      readonly toOpen?: readonly number[];
+    }
   /** No node blocks, but one could not be read — the caller decides what not knowing means. */
   | { readonly kind: "unreadable"; readonly node: number; readonly of: "state" | "thread" | "parent"; readonly why: string };
 
@@ -56,12 +62,14 @@ export function startBlocker(chain: readonly ChainNode[], since: number): StartB
   if (hold.kind === "frozen") return { kind: "blocked", node: hold.node, reason: "frozen" };
   let unreadable: StartBlock | undefined;
   for (const node of chain) {
-    if (hold.kind !== "none" && hold.node === node.number) return { kind: "blocked", node: node.number, reason: hold.kind };
-    if (!node.read) {
-      unreadable ??= { kind: "unreadable", node: node.number, of: node.of, why: node.why };
-      continue;
+    // Closed or merged is said ahead of a stop on the same node: it has to be opened first.
+    if (node.read && node.state === "closed") {
+      const toOpen = chain.flatMap((other) => (other.read && other.state === "closed" ? [other.number] : [])).reverse();
+      return { kind: "blocked", node: node.number, reason: "closed", toOpen };
     }
-    if (node.state !== "open") return { kind: "blocked", node: node.number, reason: node.state };
+    if (node.read && node.state === "merged") return { kind: "blocked", node: node.number, reason: "merged" };
+    if (hold.kind !== "none" && hold.node === node.number) return { kind: "blocked", node: node.number, reason: hold.kind };
+    if (!node.read) unreadable ??= { kind: "unreadable", node: node.number, of: node.of, why: node.why };
   }
   return unreadable ?? { kind: "clear" };
 }

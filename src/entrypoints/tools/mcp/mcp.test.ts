@@ -8039,6 +8039,8 @@ describe("mcp/atomaton.ts", () => {
 
     async function launch(opts: {
       note?: string;
+      /** A `!stop` closed the child: it needs no other issue. */
+      stopped?: boolean;
       /** The child is open, its earlier run ended: not an unfinished one. */
       open?: boolean;
       /** How the needed issue reads; completed by default. */
@@ -8083,7 +8085,7 @@ describe("mcp/atomaton.ts", () => {
         { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
         { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
           bot(900, "<!-- atomaton:dispatch=engineer -->"),
-          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
+          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : opts.stopped ? [launched, bot(2, "<!-- atomaton:unfinished=0 -->")] : unfinished),
         ]) },
         { match: ["label", "create"] },
         { match: ["issue", "reopen"] },
@@ -8173,6 +8175,15 @@ describe("mcp/atomaton.ts", () => {
       expect(r.writes).toContain("go on from the parser");
       expect(r.closed).toBeUndefined();
       // The child's run resumes the branch it finds; nothing here makes or removes one.
+      expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
+    }, 30_000);
+
+    test("one a stop closed is opened and started on the same branch, with no other issue to look for", async () => {
+      const r = await launch({ stopped: true, note: "go on from the parser", needs: { state: "open" } });
+      expect(r.failed).toBe(false);
+      expect(r.reopened).toBeGreaterThanOrEqual(0);
+      expect(r.started).toBeGreaterThan(r.reopened);
+      expect(r.writes).toContain("atomaton:unfinished-lifted=reopened");
       expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
     }, 30_000);
 

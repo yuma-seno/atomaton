@@ -33,12 +33,11 @@ export function readStartChain(repo: string, number: number): ChainNode[] {
     }
     const parent = state.kind === "pr" ? tagParentOf(repo, current) : parentIssueOf(repo, current);
     const nodeState = state.state === "open" ? "open" : isMerged(state) ? "merged" : "closed";
-    let marks = holdMarksOn(repo, current);
-    // A node that is not open blocks whatever its thread says, but a freeze on it still
-    // says that nothing is to be written.
-    if (nodeState !== "open") {
-      if (marks === "unreadable") return { data: { number: current, read: true, kind: state.kind, state: nodeState, threadUnread: true }, parent };
-      marks = marks.frozenAt === undefined ? {} : marks;
+    const marks = holdMarksOn(repo, current);
+    // A node that is not open blocks whatever its thread says; its marks still say that a
+    // run left on it is to write nothing.
+    if (marks === "unreadable" && nodeState !== "open") {
+      return { data: { number: current, read: true, kind: state.kind, state: nodeState, threadUnread: true }, parent };
     }
     if (marks === "unreadable") {
       return { data: { number: current, read: false, of: "thread", why: `could not read the thread on #${current}` }, parent };

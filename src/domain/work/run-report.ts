@@ -56,8 +56,8 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
    * Whether a body QUOTES another comment — the guard's notice preserving a removed
    * one, which carries the removed text verbatim. An `atomaton:ended` tag inside a
    * quotation is the deleted author's words, not the thread's own ending, and the
-   * walk steps over the whole body. Same rule as `adapters/github/work-tree.ts`'s
-   * `lastEnding`.
+   * walk steps over the whole body. Same rule as the ending read in
+   * `adapters/github/work-tree.ts`.
    */
   quoted: (body: string) => boolean;
   /**

@@ -603,7 +603,7 @@ function refuseClosedTarget(
         number: Number(d.number),
         context: d.context,
         state,
-        ...(blocker === undefined ? {} : { blocker: { node: blocker.node, reason: blocker.reason } }),
+        ...(blocker === undefined ? {} : { blocker }),
         notify: d.notify ?? "",
       }),
     ].join("\n");
