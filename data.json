@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:29:49.183Z",
+  "generatedAt": "2026-12-31T08:30:45.999Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
-  "runNumber": "4918",
+  "runNumber": "4920",
   "truncated": [],
   "issues": [
     {
@@ -798,53 +798,6 @@
       "prs": []
     },
     {
-      "number": 2498,
-      "title": "ワークフローの検査（actionlint）で、ジョブの `cache-mode` を通す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2498",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T08:27:43Z",
-      "prs": [
-        {
-          "number": 2506,
-          "title": "ワークフローの検査で、ジョブの `cache-mode` を通す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2506",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-31T08:25:15Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2498
-          ]
-        }
-      ]
-    },
-    {
       "number": 2508,
       "title": "checks の複数行のコマンドが、行ごとに別のシェルで実行される",
       "url": "https://github.com/yuma-seno/atomaton/issues/2508",
@@ -1485,7 +1438,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T08:19:08Z",
+          "updatedAt": "2026-12-31T08:30:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2608,6 +2561,51 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2498,
+      "title": "ワークフローの検査（actionlint）で、ジョブの `cache-mode` を通す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2498",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T08:30:44Z",
+      "prs": [
+        {
+          "number": 2506,
+          "title": "ワークフローの検査で、ジョブの `cache-mode` を通す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2506",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-31T08:25:15Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2498
+          ]
+        }
+      ]
     },
     {
       "number": 2286,
