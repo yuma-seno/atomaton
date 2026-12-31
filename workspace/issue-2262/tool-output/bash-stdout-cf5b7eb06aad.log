@@ -1,0 +1,128 @@
+<<<<<<< HEAD
+import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+import { archiveSession, compactionArchiveDir, saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+=======
+import { SESSION_UNSAVED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+>>>>>>> refs/remotes/origin/main
+<<<<<<< HEAD
+    description: "Execute one foreground bash command and return its exit code, the directory it ran in, stdout, stderr, and a coarse duration bucket 
+=======
+    description: "Execute one foreground bash command and return its exit code, the directory it ran in, stdout, stderr, and a coarse duration bucket 
+>>>>>>> refs/remotes/origin/main
+---
+<<<<<<< HEAD
+ * Send one JSON-RPC request to a server and resolve its first response line.
+ *
+ * `timeoutMs` is a parameter rather than a fixed five seconds because how long a
+ * server takes to answer `initialize` is a property of that server, not of this
+ * harness. Every server answers well inside the default now, including `search.ts`,
+ * which used to answer in minutes and had no test for that reason.
+ */
+function sendRequest(
+  script: string,
+  request: Record<string, unknown>,
+  env: Record<string, string> = {},
+  cwd = process.cwd(),
+  extraArgs: string[] = [],
+  timeoutMs = 5000,
+): Promise<any> {
+  return new Promise((resolve, reject) => {
+    // An absolute path is a script the test wrote rather than one under `src/` —
+    // the entry that deliberately does NOT harden itself, which no shipped program is.
+    const path = isAbsolute(script) ? script : `${SCRIPTS_DIR}/${script}`;
+    const child = spawn("bun", ["run", path, ...extraArgs], {
+      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ...env },
+      cwd,
+    });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d.toString()));
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`timed out waiting for response from ${script}`));
+    }, timeoutMs);
+    child.stdout.on("data", () => {
+      const line = out.split("\n").find((l) => l.trim());
+      if (line) {
+        clearTimeout(timer);
+        child.kill();
+        try {
+          resolve(JSON.parse(line));
+        } catch (e) {
+          reject(e);
+        }
+      }
+    });
+    child.stdin.write(JSON.stringify(request) + "\n");
+  });
+}
+
+const INIT_PARAMS = {
+  protocolVersion: "2024-11-05",
+  capabilities: {},
+  clientInfo: { name: "test-client", version: "1.0.0" },
+};
+
+const INIT_REQUEST = {
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: INIT_PARAMS,
+};
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+}
+
+/**
+=======
+>>>>>>> refs/remotes/origin/main
+ * Git's answer as the bytes git wrote.
+ *
+ * `git()` decodes as UTF-8 and trims, which is exactly what must not happen to a binary
+ * file: a round trip through a string is how a test ends up asserting the mangled bytes
+ * it caused rather than the ones git held.
+ */
+function gitBytes(cwd: string, ...args: string[]): Buffer {
+  return execFileSync("git", args, { cwd });
+}
+
+<<<<<<< HEAD
+function makeRemoteBranchFixture(): { root: string; seed: string; work: string } {
+  const root = mkdtempSync(join(tmpdir(), "atomaton-sync-branch-"));
+  const remote = join(root, "remote.git");
+  const seed = join(root, "seed");
+  const work = join(root, "work");
+  git(root, "init", "--bare", "--initial-branch=atomaton/issue-1", remote);
+  serveAsRepository(root, remote);
+  git(root, "init", "--initial-branch=atomaton/issue-1", seed);
+  git(seed, "config", "user.name", "Atomaton Test");
+  git(seed, "config", "user.email", "atomaton@example.com");
+  writeFileSync(join(seed, "value.txt"), "one\n");
+  git(seed, "add", "value.txt");
+  git(seed, "commit", "-m", "initial");
+  git(seed, "remote", "add", "origin", remote);
+  git(seed, "push", "-u", "origin", "atomaton/issue-1");
+  git(root, "clone", "--branch", "atomaton/issue-1", remote, work);
+  return { root, seed, work };
+}
+
+=======
+>>>>>>> refs/remotes/origin/main
+--- big
+9512: <<<<<<< HEAD
+9529: describe("mcp/delegate.ts", () => {
+10103: describe("mcp/web.ts", () => {
+10458: describe("mcp/files.ts", () => {
+11383: describe("mcp/search.ts", () => {
+11858: describe("mcp/attachments.ts", () => {
+11957: describe("mcp/github-public.ts", () => {
+12232:   describe("the boundary that makes it read-only", () => {
+12273: =======
+12274: >>>>>>> refs/remotes/origin/main
+stage2
+12804
+stage3
+9838
+base
+12798
