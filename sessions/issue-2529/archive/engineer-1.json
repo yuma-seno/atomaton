@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2529: check ジョブの checkout を既定で浅くし、履歴が要る処理は必要な分だけ取る\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2380\n\n## 目的\n親 #2380 は、PR の CI（Atomaton Check）を 1 回 2〜3 分にすることを目指しています。今は check ジョブの checkout が全履歴・全ブランチを取っていて、各ジョブで 44〜97 秒（平均 61 秒、8 ジョブ構成の 4 本の実測）かかっています。\n\n## 持ち主が決めた方針（#2380、m3329）\n- `src/workflows/atomaton-check.wac.ts` の check ジョブは、既定で `fetch-depth: 1` で取る。\n- 履歴を読む処理（秘密の検査、テストなど）は、その処理の側で必要な分だけ深く取る。\n\n## 受け入れ条件\n- PR の木の checkout が、既定で `fetch-depth: 1` になる（生成される workflow を試験で固定する）。\n- 秘密の検査が、浅い checkout からでも今と同じコミット範囲を調べる（試験あり）。範囲を作れないときは、今と同じく失敗する。通ったことにしてはいけない。\n- 非公開リポジトリでも秘密の検査が動く。\n- PR のコードが読める場所に、トークンを残さない（`persist-credentials: false` のままにする）。\n- 深さ 1 の clone で全テストを走らせて、失敗がない。履歴が要るテストがあれば、そのテストの側で対処する。テストは消さず、飛ばさない。\n- ほかに check ジョブの中で履歴・merge-base・タグを読む処理がないかを調べ、結果を PR に書く。\n- 導入先の独自の check コマンドが履歴を読む場合にどうなるかを、既定の設定（`src/content/config.yaml`）や文書に書く。\n\n## 分かっていること\n- `scan-secrets.ts` の `branchRange` は、すでに `git fetch --unshallow origin` を呼びます。ただし `atomaton-check.wac.ts:345` のコメントのとおり、非公開リポジトリでは checkout の後に fetch できません。ここが方針と衝突する点です。\n- 候補は、PR のコードが何も走る前の step で、その step だけにトークンを渡して必要な範囲を取る形です。別の形を選んでもかまいません。選んだ理由と、導入先が払う代償を PR に書いてください。上の条件を両立できない場合は、作らずに報告してください。\n- `src/entrypoints/tools/mcp/lib/github/git.ts` の `deepenToMergeBase` は、必要な 2 本の ref だけを深くする例です。\n- 対象は check ジョブだけです。`atomaton-validate-pr.wac.ts` の `fetch-depth: 0` は対象にしません。\n- 深さ 1 の全テストは、まだ一度も走らせて確かめていません。全体を 1 回の shell 呼び出しで走らせると固まった例があるので（#2125）、分けて走らせてください。\n\n## 効果が出る時期\nこのリポジトリの `.github/workflows/` は、最後のリリースの生成物です。この変更が main に入っても、リリースして更新 PR を取り込むまで CI は変わりません。PR の CI では効果を測れないので、計測は親 #2380 が行います。\n\n## 閉じる条件\n`atomaton/issue-2380` 向けの PR がレビューと CI を通ってマージされ、上の受け入れ条件がその head で確かめられたら閉じます。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2529",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T15:34:01Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "8ad9294332a3bbb8a2e64d231e0a18046c2fb0f02e595b9ffd543511736a38d9",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
