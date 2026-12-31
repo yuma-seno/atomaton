@@ -1,67 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T12:11:21.363Z",
+  "generatedAt": "2026-12-31T12:11:30.977Z",
   "fullReadAt": "2026-12-31T11:11:23.323Z",
   "truncated": [],
   "issues": [
-    {
-      "number": 2511,
-      "title": "人が手でマージした PR のブランチが残り、終わった Issue を完了で閉じられない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2511",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-31T12:10:33Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T11:59:08Z",
-      "prs": [
-        {
-          "number": 2513,
-          "title": "fix: 人が手でマージした PR のブランチを後始末で削除し、削除の報告から「未マージ」の断定を外す (#2511)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2513",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-31T11:53:36Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2511
-          ]
-        }
-      ]
-    },
     {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
@@ -121,11 +64,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "FAILURE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T12:04:03Z",
+              "updatedAt": "2026-12-31T12:11:01Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -440,7 +383,7 @@
                           "state": "OPEN",
                           "turnState": "running",
                           "draft": false,
-                          "checks": "PENDING",
+                          "checks": "SUCCESS",
                           "labels": [
                             "atomaton/in-progress"
                           ],
@@ -1673,6 +1616,60 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2511,
+      "title": "人が手でマージした PR のブランチが残り、終わった Issue を完了で閉じられない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2511",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-31T12:10:33Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T12:11:11Z",
+      "prs": [
+        {
+          "number": 2513,
+          "title": "fix: 人が手でマージした PR のブランチを後始末で削除し、削除の報告から「未マージ」の断定を外す (#2511)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2513",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T12:11:17Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2511
+          ]
+        }
+      ]
     },
     {
       "number": 2516,
