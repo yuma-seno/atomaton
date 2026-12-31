@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T08:47:29.787Z",
+  "generatedAt": "2026-12-31T08:48:34.167Z",
   "fullReadAt": "2026-12-31T08:17:05.541Z",
-  "runNumber": "4928",
+  "runNumber": "4926",
   "truncated": [],
   "issues": [
     {
@@ -830,11 +830,13 @@
           "title": "fix: 人が手でマージした PR のブランチを後始末で削除し、削除の報告から「未マージ」の断定を外す (#2511)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2513",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-31T08:44:01Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-31T08:48:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1068,14 +1070,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-31T08:44:50Z",
+              "updatedAt": "2026-12-31T08:47:58Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "engineer",
+              "agent": "reviewer",
               "issues": [
                 2499
               ]
