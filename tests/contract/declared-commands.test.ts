@@ -18,8 +18,8 @@ describe.each(carriers)("the commands step of $file", (carrier) => {
     const workflow = Bun.YAML.parse(readFileSync(`dist/.github/workflows/${carrier.file}`, "utf8")) as Workflow;
     const body = workflow.jobs[carrier.job]?.steps.find((step) => step.name === carrier.step)?.run;
     if (!body) throw new Error(`no step named "${carrier.step}"`);
-    // `bash -e` is the shell GitHub gives a `run:` that names none.
-    return spawnSync("bash", ["-e", "-c", body.replaceAll("${{ matrix.name }}", "probe")], {
+    // How GitHub starts a step that names `shell: bash`, as both of these do.
+    return spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", body.replaceAll("${{ matrix.name }}", "probe")], {
       encoding: "utf8",
       env: { PATH: process.env.PATH, ATOMATON_COMMANDS: JSON.stringify(commands) },
     });
