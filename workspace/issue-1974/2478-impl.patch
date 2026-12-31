@@ -1,0 +1,274 @@
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 8bdc60dcb..a88d820c6 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -54,7 +54,7 @@ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT
+ import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+-import type { RequestClaim } from "../../domain/work/thread.ts";
++import type { DispatchedRequest, RequestClaim } from "../../domain/work/thread.ts";
+ import { handoverRecordBody } from "../github/handover-record.ts";
+ import { closeAsk, type Closing } from "../github/removed-comment.ts";
+ 
+@@ -775,6 +775,12 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
+   });
+ }
+ 
++/** The request a dispatch serves, for its marker to record; undefined when the caller named none. */
++function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
++  if (d.claim !== undefined) return d.claim.kind === "comment" ? { kind: "comment", id: d.claim.id } : { kind: "body" };
++  return d.fulfils === undefined ? undefined : { kind: "comment", id: d.fulfils };
++}
++
+ /**
+  * Post the marker that says this node has been handed to an agent, and return its id.
+  *
+@@ -797,6 +803,7 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
+  */
+ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+   const log = d.log ?? ((message: string) => console.error(message));
++  const served = servedBy(d);
+   const startedBy = (d.dispatchedBy ?? "").trim();
+   const body = withLLMContext(
+     "exclude",
+@@ -809,7 +816,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
+       // The request this dispatch went out for (#1299), so the thread can say it was
+       // served. Absent when the caller named none, which spends nothing.
+-      ...(d.fulfils === undefined ? [] : [DISPATCHES_TAG.write({ kind: "comment", id: d.fulfils })]),
++      ...(served === undefined ? [] : [DISPATCHES_TAG.write(served)]),
+       d.restart === undefined
+         ? `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`
+         : `Atomaton: nothing was going to start \`${d.agent}\` from [the request above](#issuecomment-${d.restart.ask}), ` +
+@@ -1036,6 +1043,15 @@ function refuseOutstandingRequest(
+   // thread is the only fact they share; see `checkDispatchMarker` for why age is the
+   // discriminator and how the ids carry it. The callers that pass no `peerMark` never
+   // reach this: nothing on their threads is a peer.
++  if (check.carried !== undefined) {
++    removeMarker();
++    log(
++      `${d.context}: the marker #${check.carried} already dispatched ${d.agent} for this request, ` +
++        "so it was not started again and this dispatch's marker was removed",
++    );
++    return "refused-peer";
++  }
++
+   if (check.peer !== undefined) {
+     if (check.peer.senior) {
+       log(
+@@ -1529,13 +1545,15 @@ function refuseRejectedDispatch(
+   // than an accident: a hand-off's settlement can come back `taken`/`answered`, meaning a
+   // run may be working after all, where "failed" would be false (see that check below). No
+   // caller passes both today; this is where the two must not meet.
++  // A claim's marker stands for a request recorded elsewhere, so left behind it would hold
++  // that request as taken for a run that is not coming.
++  if (markerId !== undefined && (ending !== undefined || d.claim !== undefined)) {
++    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
++  }
+   if (ending === undefined) {
+     d.onRejected?.(failed);
+     return "failed";
+   }
+-  if (markerId !== undefined) {
+-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+-  }
+ 
+   const settlement = settleHandover(d, ending);
+   if (settlement !== undefined && !settlement.write && (settlement.why === "taken" || settlement.why === "answered")) {
+@@ -1669,22 +1687,24 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
+   }
+ 
+-  // The marker goes out before the check, so the check has something to be ordered
+-  // against. A dispatch that answers a request posts no marker — the request it would
+-  // find is its own — so instead of the ordering check its claim is verified the
+-  // other way: the request it names must still be waiting (#285, #1230). A dispatch
+-  // whose caller already wrote the directive comment (`markerCommentId`) uses that
+-  // comment as the marker rather than posting a second one. Either way the run starts
+-  // with the MARKER as its `ask`: one comment carries the dispatch, the claim and the
+-  // ending that answers it, and the caller's own comment stays a request rather than
+-  // becoming a second, half-recorded one (#1299). A request the node's body carries
+-  // starts with nothing — that run mints its marker at claim time (#636).
++  // Every dispatch records itself in one shape, a marker the run takes as its `ask`: one
++  // comment carries the dispatch, the claim and the ending that answers it (#1299), and
++  // every other dispatcher can see it. They differ in the order of marker and check.
++  //
++  // Without a claim the marker goes out first, so the ordering check has something to be
++  // ordered against. A dispatch that answers a request verifies first that the request is
++  // still waiting (#285, #1230) — its own marker would read as the request having been
++  // served — and then records which request it served. A dispatch whose caller already
++  // wrote the directive comment (`markerCommentId`) uses that comment as the marker.
+   let ask: number | string | undefined;
+   let markerId: string | undefined;
+   if (d.claim !== undefined) {
+     const refusal = verifyClaim(d, d.claim);
+     if (refusal !== undefined) return refusal;
+-    ask = d.claim.kind === "comment" ? d.claim.id : undefined;
++    markerId = postDispatchMarker(d);
++    // A marker that could not be posted still starts the run: the request it claims is on
++    // record, and refusing would leave it with nobody coming.
++    ask = markerId ?? (d.claim.kind === "comment" ? d.claim.id : undefined);
+   } else {
+     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
+     markerId = provided === "" ? postDispatchMarker(d) : provided;
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index fd2545709..1af5e5212 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -77,6 +77,7 @@ import {
+   type ThreadHold,
+   type TurnEvent,
+   type TurnReaders,
++  dispatchedFor,
+ } from "../../domain/work/thread.ts";
+ import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
+ import type { ClaimLock } from "../../domain/work/stale-lock.ts";
+@@ -744,6 +745,8 @@ export interface MarkerCheck {
+     /** The other peer marker's id, which is the one that wins when this one is not senior. */
+     readonly other: number;
+   };
++  /** An older marker that already dispatched this agent for the served request (#2478). */
++  carried?: number;
+ }
+ 
+ /**
+@@ -807,6 +810,17 @@ export function checkDispatchMarker(
+     .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...shapeComment(comment) }));
+ 
+   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
++  // An older marker that already dispatched this agent for the same request.
++  const own = comments.find((comment) => String(comment.id) === marker);
++  const agent = own === undefined ? "" : readers.requestedAgent(own.body ?? "");
++  const carried = entries.find(
++    (entry) =>
++      entry.id < Number(marker) &&
++      !entry.quoted &&
++      dispatchedFor(entry, readers) === servedAsk &&
++      servedAsk !== undefined &&
++      readers.requestedAgent(entry.body) === agent,
++  );
+   const shaped = shapedThread(entries, readers);
+   const waiting = entries.find((entry) => entry.id === shaped.waitingAsk && entry.id !== servedAsk);
+   const newestEvent = newestEventEntry(shaped.comments, readers);
+@@ -817,6 +831,7 @@ export function checkDispatchMarker(
+       : { outstanding: { ask: waiting.id, agent: readers.requestedAgent(waiting.body), human: waiting.isHuman } }),
+     held: newestEvent !== undefined && readers.isMachineryHold(newestEvent.body),
+     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
++    ...(carried === undefined ? {} : { carried: carried.id }),
+   };
+ }
+ 
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index eaac69ad8..fa6f23d73 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -433,6 +433,13 @@ export function isRequest(
+   return readers.requestedAgent(body) !== "" || readers.isDispatchMarker(body);
+ }
+ 
++/** The comment a dispatch marker records dispatching for, or undefined when this is no such marker. */
++export function dispatchedFor(entry: ThreadEntry, readers: Pick<TurnReaders, "isDispatchMarker" | "dispatches">): number | undefined {
++  if (entry.isHuman || !readers.isDispatchMarker(entry.body)) return undefined;
++  const link = readers.dispatches(entry.body);
++  return link?.kind === "comment" ? link.id : undefined;
++}
++
+ /**
+  * One comment as the ask check reads it: a body, whose it is, and its GitHub id.
+  *
+@@ -556,8 +563,12 @@ export function askSuperseded(
+   const answeredAsks = new Set<number>();
+   const claimedAsks = new Set<number>();
+   const asks: { id: number; marker: boolean }[] = [];
++  // The markers that dispatched this agent for the quoted ask. The run claims and answers
++  // the marker, so what answers one of them has answered the ask (#2478).
++  const carriers = new Set<number>();
+   for (const entry of comments) {
+     if (entry.quoted) continue;
++    if (dispatchedFor(entry, readers) === askId && readers.requestedAgent(entry.body) === agent) carriers.add(entry.id);
+     if (isRequest(entry.body, readers)) {
+       asks.push({ id: entry.id, marker: readers.isDispatchMarker(entry.body) });
+     }
+@@ -566,7 +577,7 @@ export function askSuperseded(
+     const answer = readers.answeredAsk(entry.body);
+     if (answer !== undefined && answer > 0) {
+       answeredAsks.add(answer);
+-      if (answer === askId) {
++      if (answer === askId || carriers.has(answer)) {
+         answeredHere = readers.ending(entry.body) || undefined;
+         answeredBy = readers.endingAgent(entry.body);
+       }
+@@ -580,6 +591,7 @@ export function askSuperseded(
+   // keeps the fix cycle (the engineer's claimed-and-answered marker) going.
+   const quoted = asks.find((ask) => ask.id === askId);
+   if (quoted?.marker === true && !claimedAsks.has(askId)) return "run-coming";
++  if ([...carriers].some((id) => !claimedAsks.has(id) && !answeredAsks.has(id))) return "run-coming";
+ 
+   if (answeredHere === "handed-off") return "handed-off";
+   if (answeredHere === "waiting") return "waiting";
+@@ -671,6 +683,8 @@ export function askStanding(
+     const superseded = readers.supersededAsk(entry.body);
+     if (superseded !== undefined) supersededAsks.add(superseded);
+     if (entry.quoted) continue;
++    // A dispatched request was taken up: its run claims the marker, not the request.
++    if (dispatchedFor(entry, readers) === askId) claimedAsks.add(askId);
+     const claim = readers.claim(entry.body);
+     if (claim !== undefined) claimedAsks.add(claim.ask);
+     const answer = readers.answeredAsk(entry.body);
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index ea5259306..5648db03d 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -385,16 +385,27 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
+  * names no run, or a run that could not be read, stays the conservative answer: it blocks.
+  */
+ export function raceOutcome(
+-  comments: readonly { id: number; body: string }[],
++  comments: readonly { id: number; body: string; human?: boolean }[],
+   mine: { id: number; ask: number },
+   runFinished?: (run: number) => boolean,
+ ): "held" | "backed-off" {
++  // A marker stands for the request it records dispatching, so a claim on either takes both
++  // (#2478). A marker dispatched for the body is left alone: an ask-less run mints the same
++  // record when a person starts it by hand, and that run must not back off.
++  const requestOfAsk = (ask: number): number => {
++    const marker = comments.find((comment) => comment.id === ask);
++    if (marker === undefined || marker.human === true || !DISPATCH_TAG.hasProse(marker.body)) return ask;
++    const link = DISPATCHES_TAG.readProse(marker.body);
++    return link?.kind === "comment" ? link.id : ask;
++  };
+   for (const comment of comments) {
+-    if (comment.id >= mine.id) break; // oldest first; nothing newer can have claimed first
+     // Prose only: a comment quoting a took tag in a fenced sample has not claimed
+     // anything (#304).
+     const claim = TOOK_TAG.readProse(comment.body);
+-    if (claim === undefined || claim.ask !== mine.ask) continue;
++    if (claim === undefined || comment.id === mine.id) continue;
++    // Two claims on one ask are ordered by comment id. A claim on another comment of the
++    // same request has no such order; runs on one node are serialized, so it was first.
++    if (claim.ask === mine.ask ? comment.id > mine.id : requestOfAsk(claim.ask) !== requestOfAsk(mine.ask)) continue;
+     if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {
+       // Dead only when the run wrote no ending: an ending answering this ask under that
+       // run is the work already done, and taking the claim over would do it again
+@@ -598,8 +609,11 @@ async function main(): Promise<void> {
+     // it. A claim that never appeared is the same untrustworthy read the posted
+     // claim refuses to judge a race on.
+     let held: boolean | undefined;
++    // The listing that shows the claim is also the one the race is judged on.
++    let thread: ReturnType<typeof readComments> = [];
+     for (let attempt = 0; attempt <= READ_DELAYS_MS.length; attempt += 1) {
+-      const current = readComments(repo, number).find((comment) => comment.id === ask);
++      thread = readComments(repo, number);
++      const current = thread.find((comment) => comment.id === ask);
+       const claim = current === undefined ? undefined : TOOK_TAG.readProse(current.body);
+       if (claim !== undefined) {
+         // Somebody else's claim overwrote this run's between the PATCH and this
+@@ -622,7 +636,6 @@ async function main(): Promise<void> {
+     // somebody wrote) is older and holds, and this run takes its line back —
+     // unless that older claim's run is finished and never answered, which the
+     // heal inside `raceOutcome` ignores.
+-    const thread = readComments(repo, number);
+     const outcome = raceOutcome(thread, { id: ask, ask }, (run) => runFinishedOn(repo, run));
+     if (outcome === "held") {
+       claimHeld(thread, () => mustSucceed(patchCommentBody(repo, ask, original), `release the claim on #${number}`));
