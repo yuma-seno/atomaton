@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T04:53:18.807Z",
+  "generatedAt": "2026-12-31T04:56:33.283Z",
   "fullReadAt": "2026-12-31T04:13:17.238Z",
   "runNumber": "4898",
   "truncated": [],
@@ -1107,7 +1107,7 @@
         "login": "yuma-seno",
         "at": "2026-12-30T07:09:12Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [
         {
@@ -1349,8 +1349,28 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-31T03:12:29Z",
+      "updatedAt": "2026-12-31T04:56:29Z",
       "prs": [
+        {
+          "number": 2488,
+          "title": "停止と凍結の後始末: 閉じる操作もテストの「書き込み」に数え、使われないコードを消す (#2148)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2488",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-31T04:56:26Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2148
+          ]
+        },
         {
           "number": 2487,
           "title": "木の止め方を 2 つにする：!stop は配下を閉じ、!freeze / !unfreeze は配下を止めたまま戻す (#2148)",
@@ -1457,14 +1477,14 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-31T04:52:41Z",
+                  "updatedAt": "2026-12-31T04:55:54Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
-                  "agent": "engineer",
+                  "agent": "reviewer",
                   "issues": [
                     2478
                   ]
