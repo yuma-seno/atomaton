@@ -1,0 +1,71 @@
+0a9dd1f09 Merge main into atomaton/issue-2262
+60be24f08 Merge pull request #2540 from yuma-seno/atomaton/issue-2504
+src/adapters/github/base-edit.ts:121:  const fetched = repo().git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`]);
+src/adapters/github/base-edit.ts:193:  const pushed = repo().git(["push", "origin", `${commit}:refs/heads/${branch}`]);
+src/adapters/github/git-network.ts:235:    return repo.git(["push", ...flags, "origin", ...refspecs]);
+src/adapters/github/repo-slug.ts:48:    const { code, stdout } = gitRun("remote", "get-url", "origin");
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:750:      const fetched = gitRepo.git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${branch}`]);
+src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:794:    const pushed = gitRepo.git(["push", "origin", `${commitSha}:refs/heads/${branch}`]);
+src/entrypoints/tools/mcp/lib/github/family.ts:22:  const fetched = dataRepo().git(["fetch", "--depth=1", "origin", `+refs/heads/${DASHBOARD_BRANCH}:${tracking}`]);
+src/entrypoints/machinery/verify-update-overwrite.ts:305:    ["fetch", "--unshallow", "--no-tags", "origin", head.stdout.trim()],
+src/entrypoints/machinery/prune-atomaton-data.ts:161:  if (dataRepo().git(["fetch", "origin", BRANCH]).code !== 0) {
+src/entrypoints/machinery/prune-atomaton-data.ts:209:      git("fetch", "origin", BRANCH);
+src/entrypoints/machinery/prune-atomaton-data.ts:243:      if (git("push", "origin", `HEAD:${BRANCH}`).code === 0) {
+src/entrypoints/machinery/lib/rescue.ts:314:  const out = must(run(["ls-remote", remoteUrl(), ...refs]), "git ls-remote");
+src/entrypoints/machinery/lib/rescue.ts:326:  must(run(["push", "--quiet", remoteUrl(), `:${ref}`]), `deleting ${state.branch}`);
+src/entrypoints/machinery/lib/rescue.ts:399:    return run(["push", "--quiet", "--force", remoteUrl(), `${commit}:refs/heads/${state.branch}`]);
+src/entrypoints/machinery/write-metrics-report.ts:430:  if (dataRepo().git(["fetch", "origin", BRANCH]).code !== 0) {
+src/entrypoints/machinery/scan-secrets.ts:150:    git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "--unshallow", "origin", baseRefspec, head);
+src/entrypoints/machinery/scan-secrets.ts:154:  if (git("fetch", "--quiet", "origin", base.branch).code !== 0) {
+src/entrypoints/machinery/update-atomaton.ts:683:  if (!github) return ["push", "--force", url, `HEAD:refs/heads/${branch}`];
+src/entrypoints/machinery/update-atomaton.ts:725:  const fetched = git(["fetch", "--quiet", "--no-tags", "origin", `refs/heads/${branch}`]);
+src/entrypoints/local/update.ts:80:  const fetched = gitRun("fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
+----
+function gitWithToken(env: NodeJS.ProcessEnv): ScanDeps["git"] {
+  const token = env.ATOMATON_FETCH_TOKEN;
+  if (!token) return gitRun;
+  const auth = {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `http.${env.GITHUB_SERVER_URL ?? "https://github.com"}/.extraheader`,
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+  };
+  return (...args) => gitRunWith({ env: auth }, ...args);
+}
+
+function main(): void {
+  const { values } = parseArgs({ options: { "fetch-only": { type: "boolean" } } });
+  const status = scanSecrets(
+    {
+      git: gitWithToken(process.env),
+      curl,
+      run,
+      env: process.env,
+      projectBase: repositoryBaseBranch,
+      out: (line) => console.log(line),
+      err: (line) => console.error(line),
+    },
+    { fetchOnly: values["fetch-only"] },
+  );
+  if (status !== 0) process.exit(status);
+}
+
+if (import.meta.main) main();
+src/adapters/github/gh.ts:662:/** What a caller of `gitRunWith` may add to one invocation. */
+src/adapters/github/gh.ts:690:export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult {
+src/entrypoints/machinery/scan-secrets.ts:55: * `--fetch-only` before anything of the pull request's runs, and the scan after it
+src/entrypoints/machinery/scan-secrets.ts:60: *   scan-secrets.ts --fetch-only   only fetch what the scan reads, with the token in
+src/entrypoints/machinery/scan-secrets.ts:64:import { gitRun, gitRunWith, type RunResult } from "../../adapters/github/gh.ts";
+src/entrypoints/machinery/scan-secrets.ts:259:function gitWithToken(env: NodeJS.ProcessEnv): ScanDeps["git"] {
+src/entrypoints/machinery/scan-secrets.ts:267:  return (...args) => gitRunWith({ env: auth }, ...args);
+src/entrypoints/machinery/scan-secrets.ts:271:  const { values } = parseArgs({ options: { "fetch-only": { type: "boolean" } } });
+src/entrypoints/machinery/scan-secrets.ts:274:      git: gitWithToken(process.env),
+src/entrypoints/machinery/scan-secrets.ts:282:    { fetchOnly: values["fetch-only"] },
+src/workflows/atomaton-check.wac.ts:357:    run: `bun --config=/dev/null --no-env-file run ${scriptFile(EXPORTED_MACHINERY, scanSecretsRef)} --fetch-only\n`,
+----
+26:import { ghRead, ghReadAs, gitRun } from "../../adapters/github/gh.ts";
+53:  const branch = gitRun("symbolic-ref", "--short", "-q", "HEAD");
+55:  const commit = gitRun("rev-parse", "HEAD");
+80:  const fetched = gitRun("fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
+81:  if (fetched.code !== 0) fail(`could not fetch ${base.branch} from origin: ${fetched.stderr}`);
+87:  const moved = gitRun("switch", "--quiet", "--detach", `origin/${base.branch}`);
+90:    const back = gitRun("switch", "--quiet", ...home.args);

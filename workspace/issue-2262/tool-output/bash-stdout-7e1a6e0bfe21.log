@@ -1,0 +1,152 @@
+export function gitFetch(...args: string[]): RunResult {
+  const { flags, specs } = split(args);
+  const repo = openBorrowingRepo();
+  try {
+    const fetched = retryGitRemoteRead("fetch", () => repo.git([
+      "fetch", "--no-tags", ...flags, "origin",
+      ...specs.map((spec, i) => `+${spec.src}:refs/fetched/${i}`),
+    ]);
+    if (fetched.code !== 0) return fetched;
+    return gitRun(
+      "-c", `safe.directory=${repo.dir}`,
+      "fetch", "--no-tags", "--update-shallow", ...flags, repo.dir,
+      ...specs.map((spec, i) => {
+        const dst = spec.dst ?? `refs/remotes/origin/${spec.src.replace(/^refs\/heads\//, "")}`;
+        return `${spec.force || spec.dst === undefined ? "+" : ""}refs/fetched/${i}:${dst}`;
+      }),
+    );
+  } finally {
+    repo.dispose();
+  }
+}
+
+/**
+ * Push to the remote. The sources are revisions of the repository of the current
+ * directory; a refspec without a destination pushes the branch of that name. No ref of
+ * the work tree is moved, so a caller that wants `origin/<branch>` updated says so.
+ */
+export function gitPush(...args: string[]): RunResult {
+  const { flags, specs } = split(args);
+  const refspecs: string[] = [];
+  for (const spec of specs) {
+    let sha = "";
+    if (spec.src !== "") {
+      const read = gitRun("rev-parse", "--verify", spec.src);
+      if (read.code !== 0 || !SHA.test(read.stdout)) return { ...read, code: read.code || 1 };
+      sha = read.stdout;
+    }
+    refspecs.push(`${spec.force ? "+" : ""}${sha}:${spec.dst ?? `refs/heads/${spec.src}`}`);
+  }
+  const repo = openBorrowingRepo();
+  try {
+    return repo.git(["push", ...flags, "origin", ...refspecs]);
+  } finally {
+    repo.dispose();
+  }
+}
+
+/** `git ls-remote` against the remote; `args` are its flags and ref patterns. */
+export function gitLsRemote(...args: string[]): RunResult {
+  const repo = openPrivateRepo();
+  try {
+    return repo.git([
+      "ls-remote",
+      ...args.filter((arg) => arg.startsWith("-")),
+      remoteUrl(),
+      ...args.filter((arg) => !arg.startsWith("-")),
+    ]);
+  } finally {
+    repo.dispose();
+  }
+}
+ * it is the answer "no changes", and a caller that treats it as a failure abandons
+ * the steps that came after the commit.
+ */
+export function nothingToCommit(result: RunResult): boolean {
+  return /nothing to commit|no changes added to commit/i.test(`${result.stdout} ${result.stderr}`);
+}
+
+/** Run a `git` command on the work tree, as `work-tree-git.ts` says it is run. */
+export function gitRun(...args: string[]): RunResult {
+  const { cmd, env } = workTreeGit(args);
+  return run(cmd, env);
+}
+
+/**
+ * Run one read of the remote, retrying the way `ghRead` does. `command` names it in the log;
+ * `run` is the git that talks to the remote (`git-network.ts`).
+ *
+ * `git` words a dropped connection differently from `gh`, hence the second pattern. A
+ * branch or a remote that is not there matches neither, and is answered at once.
+ */
+export function retryGitRemoteRead<T extends RunResult>(command: "ls-remote" | "fetch", run: () => T): T {
+  return retryRead(
+    `git ${command}`,
+    run,
+    (result) =>
+      looksTransient(result) ||
+      /(could not resolve host|failed to connect|couldn't connect|connection (refused|timed out)|returned error: (429|5[0-9][0-9])|early EOF|RPC failed|hung up unexpectedly|GnuTLS|SSL_ERROR|HTTP\/2 stream)/i.test(
+        result.stderr,
+      ),
+  );
+}
+
+/** What a caller of `gitRunWith` may add to one invocation. */
+export interface GitRunOptions {
+  /** Variables added to the inherited environment, for this one process. */
+  env: Record<string, string>;
+  /** Text for the command's stdin, for the commands that take one (`hash-object --stdin`). */
+  stdin?: string;
+}
+
+/**
+ * Run one `git` command with variables added to its environment.
+ *
+ * Two callers, and both build a tree out of plumbing rather than checking anything out:
+ * `mcp/attachments.ts`, publishing drafts onto an orphan branch, and
+ * `adapters/github/base-edit.ts`, committing an amendment onto the base branch's own
+ * tree without a switch. That means `GIT_INDEX_FILE` has to point at a temporary index
+ * — and it must NOT mean assigning to `process.env`, because that variable would stay
+ * set for every later `git` in the same server process: the next tool call's `git` would
+ * read and write an index holding only those files, and the run's own checkout would be
+ * the thing that broke. The environment is built for one process and dies with it.
+ *
+ * It lives here rather than as a local `Bun.spawnSync` in that server because it is
+ * `gitRun` with one more thing added, and a second copy of the spawn-and-trim would
+ * be a second place for the two to disagree about what a `RunResult` is.
+ *
+ * The environment is ADDED to rather than replacing it. A command that had to restate
+ * PATH, HOME and whatever `actions/checkout` left in `.git/config` is a command that
+ * will eventually restate one of them wrongly.
+ */
+export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult {
+  const proc = Bun.spawnSync({
+    cmd: ["git", ...args],
+    stdout: "pipe",
+    stderr: "pipe",
+    ...(options.stdin !== undefined ? { stdin: Buffer.from(options.stdin) } : {}),
+    env: { ...process.env, ...options.env },
+  });
+  return {
+    code: proc.exitCode ?? 1,
+    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
+    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
+  };
+}
+
+/**
+ * Throw unless a command exited 0, naming what it was trying to do.
+ *
+ * `what` completes the sentence — "could not <what>" — and the command's own last
+ * words follow it, stderr first: stdout is where a command that worked puts its
+ * answer, so when both speak the failure is the half worth reading.
+ *
+ * One definition because every `gh` and `git` caller in this repository makes this
+ * check, and a copy per call site is what lets two of them disagree about which
+ * stream is the reason. A caller whose failure is a sentence other than "could not
+ * <what>" keeps its own `if` and its own words: the check is not worth a message
+ * bent out of shape.
+ */
+export function mustSucceed(result: RunResult, what: string): void {
+  if (result.code !== 0) throw new Error(`could not ${what}: ${result.stderr || result.stdout}`);
+}

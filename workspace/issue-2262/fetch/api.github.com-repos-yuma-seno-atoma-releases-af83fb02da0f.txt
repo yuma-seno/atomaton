@@ -68,7 +68,7 @@
         "state": "uploaded",
         "size": 14461336,
         "digest": "sha256:d540f8e011480c826f247f21cd4bdf4d38b0dab1159a8e41a56538954ed8c69f",
-        "download_count": 552,
+        "download_count": 574,
         "created_at": "2026-12-26T16:54:29Z",
         "updated_at": "2026-12-26T16:54:31Z",
         "browser_download_url": "https://github.com/yuma-seno/atoma/releases/download/v0.12.17/atoma-linux-x86_64"
@@ -104,7 +104,7 @@
         "state": "uploaded",
         "size": 12400432,
         "digest": "sha256:98d0b0cb7125cfe63cf4e2aec14396941d6c33622973d7bbab58de80a71564fe",
-        "download_count": 1,
+        "download_count": 3,
         "created_at": "2026-12-26T16:57:14Z",
         "updated_at": "2026-12-26T16:57:21Z",
         "browser_download_url": "https://github.com/yuma-seno/atoma/releases/download/v0.12.17/atoma-macos-arm64"
@@ -140,7 +140,7 @@
         "state": "uploaded",
         "size": 12893768,
         "digest": "sha256:4b55dcebe351397f940546faf9b03fe9118e552abcc976f3f32682fd05514e96",
-        "download_count": 1,
+        "download_count": 4,
         "created_at": "2026-12-26T16:57:14Z",
         "updated_at": "2026-12-26T16:57:16Z",
         "browser_download_url": "https://github.com/yuma-seno/atoma/releases/download/v0.12.17/atoma-macos-x86_64"
@@ -176,7 +176,7 @@
         "state": "uploaded",
         "size": 12703232,
         "digest": "sha256:0c786cda073dbcfe883706f1bcce841f4ce089c27d6b0ae991649cbbd2c11a3d",
-        "download_count": 1,
+        "download_count": 4,
         "created_at": "2026-12-26T16:56:32Z",
         "updated_at": "2026-12-26T16:56:33Z",
         "browser_download_url": "https://github.com/yuma-seno/atoma/releases/download/v0.12.17/atoma-windows-x86_64.exe"

@@ -1,0 +1,111 @@
+export function gitRun(...args: string[]): RunResult {
+  const { cmd, env } = workTreeGit(args);
+  return run(cmd, env);
+}
+
+/**
+ * Run one read of the remote, retrying the way `ghRead` does. `command` names it in the log;
+ * `run` is the git that talks to the remote (`git-network.ts`).
+ *
+ * `git` words a dropped connection differently from `gh`, hence the second pattern. A
+ * branch or a remote that is not there matches neither, and is answered at once.
+ */
+export function retryGitRemoteRead<T extends RunResult>(command: "ls-remote" | "fetch", run: () => T): T {
+  return retryRead(
+    `git ${command}`,
+    run,
+    (result) =>
+      looksTransient(result) ||
+      /(could not resolve host|failed to connect|couldn't connect|connection (refused|timed out)|returned error: (429|5[0-9][0-9])|early EOF|RPC failed|hung up unexpectedly|GnuTLS|SSL_ERROR|HTTP\/2 stream)/i.test(
+        result.stderr,
+      ),
+  );
+}
+
+/** What a caller of `gitRunWith` may add to one invocation. */
+export interface GitRunOptions {
+  /** Variables added to the inherited environment, for this one process. */
+  env: Record<string, string>;
+  /** Text for the command's stdin, for the commands that take one (`hash-object --stdin`). */
+  stdin?: string;
+}
+
+/**
+ * Run one `git` command with variables added to its environment.
+ *
+ * Two callers, and both build a tree out of plumbing rather than checking anything out:
+ * `mcp/attachments.ts`, publishing drafts onto an orphan branch, and
+ * `adapters/github/base-edit.ts`, committing an amendment onto the base branch's own
+ * tree without a switch. That means `GIT_INDEX_FILE` has to point at a temporary index
+ * — and it must NOT mean assigning to `process.env`, because that variable would stay
+ * set for every later `git` in the same server process: the next tool call's `git` would
+ * read and write an index holding only those files, and the run's own checkout would be
+ * the thing that broke. The environment is built for one process and dies with it.
+ *
+ * It lives here rather than as a local `Bun.spawnSync` in that server because it is
+ * `gitRun` with one more thing added, and a second copy of the spawn-and-trim would
+ * be a second place for the two to disagree about what a `RunResult` is.
+ *
+ * The environment is ADDED to rather than replacing it. A command that had to restate
+ * PATH, HOME and whatever `actions/checkout` left in `.git/config` is a command that
+ * will eventually restate one of them wrongly.
+ */
+export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult {
+2
+=================== src/entrypoints/machinery/save-agent-session.ts
+39: <<<<<<< HEAD
+40: import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+41: import { archiveSession, compactionArchiveDir, saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+42: =======
+43: import { SESSION_UNSAVED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+44: import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+45: >>>>>>> refs/remotes/origin/main
+=================== src/entrypoints/tools/mcp/shell.ts
+400: <<<<<<< HEAD
+401:     description: "Execute one foreground bash command and return its exit code, the directory it ran in, stdout, stderr, and a coarse duration bucket (`duration_bucket`: <1s, 1-10s, 10s-1m, 1m+). Use this for tests, builds, linting, and focused read-only inspection. Set timeout_seconds for commands that may run longer than five minutes. Commands run on the same machine and with the same filesystem as every other tool: a file you write in the repository is the same file `github` commits and the files server reads, at the same path. Writes OUTSIDE the repository mostly fail rather than silently not persisting: $HOME is not writable and system packages cannot be installed. $HOME itself also cannot be LISTED -- `ls ~` is refused -- while paths under it can be read and executed, so use `command -v` or a direct path rather than listing the home directory to find a toolchain. /tmp is writable. Within it, `/tmp/atomaton-workspace` is the one place that SURVIVES: anything you leave there is restored on the next run on this issue and is shared with the other agents working on it. Put notes, scratch scripts and intermediate output there rather than in the repository, where they would be committed as part of the work. Elsewhere under /tmp is fine for scratch that does not need to outlive the run. That is a real error you can read, not a write that looks like it worked. If something must persist, add it to `environment.system_commands` (what needs sudo or a global install) or `environment.setup_commands` (what the work tree declares) in .github/atomaton/config.yaml and say so in your report; a person merges that and the next run has it. Some commands are routed to MCP tools instead of running here -- Git mutations, `gh`, `curl`, `wget`, `ssh`, `scp`, `rsync` -- and the set may grow, so read the refusal rather than assuming a fixed list: each one names the tool to use in its place. Read-only Git inspection (status, diff, log) runs normally. Output is capped: a long stdout or stderr keeps its beginning and its END, with a marker naming how much was dropped from the middle, and `output_truncated` set. So a build log keeps its failure -- but if you see that marker, narrow the command (a specific test, `grep`, `tail`) rather than re-running the same one and expecting more.",
+402: =======
+403:     description: "Execute one foreground bash command and return its exit code, the directory it ran in, stdout, stderr, and a coarse duration bucket (`duration_bucket`: <1s, 1-10s, 10s-1m, 1m+). Use this for tests, builds, linting, and focused read-only inspection. Set timeout_seconds for commands that may run longer than five minutes. Commands run on the same machine and with the same filesystem as every other tool: a file you write in the repository is the same file `github` commits and the files server reads, at the same path. Writes OUTSIDE the repository mostly fail rather than silently not persisting: $HOME is not writable and system packages cannot be installed. $HOME itself also cannot be LISTED -- `ls ~` is refused -- while paths under it can be read and executed, so use `command -v` or a direct path rather than listing the home directory to find a toolchain. /tmp is writable. Within it, `/tmp/atomaton-workspace` is the one place that SURVIVES: anything you leave there is restored on the next run on this issue and is shared with the other agents working on it. Put notes, scratch scripts and intermediate output there rather than in the repository, where they would be committed as part of the work. Elsewhere under /tmp is fine for scratch that does not need to outlive the run. That is a real error you can read, not a write that looks like it worked. If something must persist, add it to `environment.setup_commands` in .github/atomaton/config.yaml and say so in your report; a person merges that and the next run has it. Some commands are routed to MCP tools instead of running here -- Git mutations, `gh`, `curl`, `wget`, `ssh`, `scp`, `rsync` -- and the set may grow, so read the refusal rather than assuming a fixed list: each one names the tool to use in its place. Read-only Git inspection (status, diff, log) runs normally. A long output is not returned whole: stdout over 4,000 characters or stderr over 2,000 is saved (after redaction) to a file under /tmp/atomaton-workspace/tool-output, and the result carries its beginning and END, with a marker naming the file, its line and byte counts, and `output_truncated` set. When you need what was left out, `read` or `grep` that file rather than running the command again.",
+404: >>>>>>> refs/remotes/origin/main
+=================== src/workflows/atomaton-check.wac.ts
+340: <<<<<<< HEAD
+341:  * The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`.
+342:  * They run its code on the default branch's run, so they may only read the cache (#2503).
+343:  */
+344: const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY, cacheMode: "read" } as const;
+345: =======
+346:  * The secret scan's history, on a repository a tokenless check cannot fetch from.
+347:  *
+348:  * A public one needs no step: the scan fetches for itself. The token is this step's
+349:  * alone, and the flags keep bun from loading the pull request's `bunfig.toml` and `.env`
+350:  * into a process that holds it.
+351:  */
+352: function fetchHistoryOfPrivateRepository() {
+353:   return new TypedOutputsStep({
+354:     name: "Fetch the history the secret scan reads",
+355:     if: Condition.of("github.event.repository.private"),
+356:     // A job that reads no history must not fail on this; the scan fails by itself without it.
+357:     "continue-on-error": true,
+358:     shell: "bash",
+359:     env: {
+360:       ATOMATON_FETCH_TOKEN: "${{ github.token }}",
+361:       ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+362:     },
+363:     run: `bun --config=/dev/null --no-env-file run ${scriptFile(EXPORTED_MACHINERY, scanSecretsRef)} --fetch-only\n`,
+364:   });
+365: }
+366: 
+367: /** The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`. */
+368: const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY } as const;
+369: >>>>>>> refs/remotes/origin/main
+=================== src/workflows/atomaton-runner.wac.ts
+305: <<<<<<< HEAD
+306:     // The token is for the fetch: the checkout persisted none.
+307:     env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch, GH_TOKEN: "${{ github.token }}" },
+308:     // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+309: =======
+310:     // No credential here: this step runs git only, over the credential
+311:     // `actions/checkout` already persisted into the local git config. The `gh`
+312:     // read that names the branch is the step above.
+313:     env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
+314:     // The fetch, the re-label and when they fail the run are `checkout-pr-branch.ts`,
+315: >>>>>>> refs/remotes/origin/main

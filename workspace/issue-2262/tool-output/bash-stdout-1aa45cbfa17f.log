@@ -1,0 +1,99 @@
+== HEAD
+HEAD:src/adapters/github/base-edit.ts:121:  const fetched = repo().git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`]);
+HEAD:src/adapters/github/base-edit.ts:193:  const pushed = repo().git(["push", "origin", `${commit}:refs/heads/${branch}`]);
+HEAD:src/adapters/github/git-network.ts:235:    return repo.git(["push", ...flags, "origin", ...refspecs]);
+HEAD:src/entrypoints/local/update.ts:80:  const fetched = gitRun("fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
+HEAD:src/entrypoints/machinery/clone-declared-repositories.ts:96:      cmd: ["git", "clone", "--depth", "1", cloneUrl(entry.repo), target],
+HEAD:src/entrypoints/machinery/lib/rescue.ts:314:  const out = must(run(["ls-remote", remoteUrl(), ...refs]), "git ls-remote");
+HEAD:src/entrypoints/machinery/lib/rescue.ts:326:  must(run(["push", "--quiet", remoteUrl(), `:${ref}`]), `deleting ${state.branch}`);
+HEAD:src/entrypoints/machinery/lib/rescue.ts:399:    return run(["push", "--quiet", "--force", remoteUrl(), `${commit}:refs/heads/${state.branch}`]);
+HEAD:src/entrypoints/machinery/prune-atomaton-data.ts:161:  if (dataRepo().git(["fetch", "origin", BRANCH]).code !== 0) {
+HEAD:src/entrypoints/machinery/testing/update-fixture.ts:120:  gitIn(dir, ["clone", "--bare", "--quiet", dir, bare]);
+HEAD:src/entrypoints/machinery/update-atomaton.ts:683:  if (!github) return ["push", "--force", url, `HEAD:refs/heads/${branch}`];
+HEAD:src/entrypoints/machinery/update-atomaton.ts:725:  const fetched = git(["fetch", "--quiet", "--no-tags", "origin", `refs/heads/${branch}`]);
+HEAD:src/entrypoints/machinery/verify-update-overwrite.ts:305:    ["fetch", "--unshallow", "--no-tags", "origin", head.stdout.trim()],
+HEAD:src/entrypoints/machinery/write-metrics-report.ts:430:  if (dataRepo().git(["fetch", "origin", BRANCH]).code !== 0) {
+HEAD:src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:750:      const fetched = gitRepo.git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${branch}`]);
+HEAD:src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:794:    const pushed = gitRepo.git(["push", "origin", `${commitSha}:refs/heads/${branch}`]);
+HEAD:src/entrypoints/tools/mcp/lib/github/family.ts:22:  const fetched = dataRepo().git(["fetch", "--depth=1", "origin", `+refs/heads/${DASHBOARD_BRANCH}:${tracking}`]);
+== MERGE_HEAD
+MERGE_HEAD:src/adapters/github/base-edit.ts:124:  const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`);
+MERGE_HEAD:src/adapters/github/base-edit.ts:196:  const pushed = gitRun("push", "origin", `${commit}:refs/heads/${branch}`);
+MERGE_HEAD:src/adapters/github/branch-placement.ts:242:    const fetched = gitRun("fetch", "origin", `refs/heads/${plan.name}:refs/remotes/origin/${plan.name}`);
+MERGE_HEAD:src/adapters/github/branch-placement.ts:283:  const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
+MERGE_HEAD:src/entrypoints/local/update.ts:80:  const fetched = gitRun("fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
+MERGE_HEAD:src/entrypoints/machinery/clone-declared-repositories.ts:96:      cmd: ["git", "clone", "--depth", "1", cloneUrl(entry.repo), target],
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:78:  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:88:  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:131:  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:141:  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:184:  const fetched = gitRun("fetch", "origin", branch, "--depth=1");
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:254:  const pushed = gitRun("push", "--force", "origin", `${commit.stdout}:refs/heads/${branch}`);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:319:    return () => gitRun("fetch", "origin", DATA_REFSPEC);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:322:    const fetched = gitRun("fetch", "--depth=1", "--filter=blob:none", "origin", DATA_REFSPEC);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:350:  const exists = () => gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 0;
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:364:    const created = gitRun("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:413:      const pushed = gitRun("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:443:  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 2) return { kind: "absent" };
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:532:  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) return undefined;
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:534:  gitRun("fetch", "origin", DATA_BRANCH);
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:612:  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return { restored: false };
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:765:  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
+MERGE_HEAD:src/entrypoints/machinery/lib/atomaton-data.ts:773:  gitRun("fetch", "origin", DATA_BRANCH);
+MERGE_HEAD:src/entrypoints/machinery/lib/rescue.ts:308:  const out = must(run(["ls-remote", remote, ...refs]), "git ls-remote");
+MERGE_HEAD:src/entrypoints/machinery/lib/rescue.ts:320:  must(run(["push", "--quiet", state.remote, `:${ref}`]), `deleting ${state.branch}`);
+MERGE_HEAD:src/entrypoints/machinery/lib/rescue.ts:393:    return run(["push", "--quiet", "--force", state.remote, `${commit}:refs/heads/${state.branch}`]);
+MERGE_HEAD:src/entrypoints/machinery/prune-atomaton-data.ts:160:  if (gitRun("fetch", "origin", BRANCH).code !== 0) {
+MERGE_HEAD:src/entrypoints/machinery/testing/update-fixture.ts:120:  gitIn(dir, ["clone", "--bare", "--quiet", dir, bare]);
+MERGE_HEAD:src/entrypoints/machinery/update-atomaton.ts:652:  if (!github) return ["push", "--force", url, `HEAD:refs/heads/${branch}`];
+MERGE_HEAD:src/entrypoints/machinery/update-atomaton.ts:694:  const fetched = git(["fetch", "--quiet", "--no-tags", "origin", `refs/heads/${branch}`]);
+MERGE_HEAD:src/entrypoints/machinery/verify-update-overwrite.ts:305:    ["fetch", "--unshallow", "--no-tags", "origin", head.stdout.trim()],
+MERGE_HEAD:src/entrypoints/machinery/write-metrics-report.ts:429:  if (gitRun("fetch", "origin", BRANCH).code !== 0) {
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:746:      const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${branch}`);
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:790:    const pushed = gitRun("push", "origin", `${commitSha}:refs/heads/${branch}`);
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/github/family.ts:22:  const fetched = gitRun("fetch", "--depth=1", "origin", `+refs/heads/${DASHBOARD_BRANCH}:${tracking}`);
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/github/git.ts:242:  const { code, stdout, stderr } = timed("push", () => gitRun("push", "-u", "origin", branch));
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/github/git.ts:558:  const fetch = gitRun("fetch", "origin", `refs/heads/${branch}:${remoteRef}`);
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/github/git.ts:682:  const fetch = gitRun("fetch", "--unshallow", "origin", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/github/git.ts:734:  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${parent}:${remoteRef}`));
+MERGE_HEAD:src/entrypoints/tools/mcp/lib/github/git.ts:777:  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`));
+    return mergeBaseIntoBranchOrThrow();
+  } catch (error) {
+    // Every result, including this one: a merge that failed half-way is the entry
+    // someone reading the log most needs, and it is the one an early return loses.
+    logOp("merge_base_into_branch", { status: "failed", reason: (error as Error).message });
+    throw error;
+  } finally {
+    // Seconds per stage (fetch, deepen, merge, push, dispatch), written even when the
+    // caller has already given up: the handler runs on after a client timeout, and this
+    // entry is what says which stage was the slow one.
+    logOp("merge_base_into_branch_timing", { ...stageSecs });
+    log(`merge_base_into_branch stage seconds: ${JSON.stringify(stageSecs)}`);
+  }
+}
+
+/** `merge_base_into_branch` for a run with no branch: the parent's tip, detached. */
+function moveToParentTip(parent: string): string {
+  if (commitsNotOnOrigin().length > 0) {
+    mcpFail("This run has commits that are on no branch of origin yet. Call commit_and_push first.");
+  }
+  const remoteRef = `refs/remotes/origin/${parent}`;
+  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${parent}:${remoteRef}`));
+  if (fetch.code) mcpFail(`Cannot fetch base branch '${parent}': ${fetch.stderr || fetch.stdout}`);
+  const moved = gitRun("checkout", "--detach", remoteRef);
+  if (moved.code) mcpFail(`Cannot check out '${parent}': ${moved.stderr || moved.stdout}`);
+  const head = gitRun("rev-parse", "HEAD");
+  if (head.code) mcpFail(`Cannot resolve HEAD: ${head.stderr || head.stdout}`);
+  const baseSha = head.stdout.trim();
+  logOp("merge_base_into_branch", { base: parent, status: "up_to_date", base_sha: baseSha });
+  return JSON.stringify({
+    status: "up_to_date",
+    branch: null,
+    base: parent,
+    base_sha: baseSha,
+    note: "This run has no branch yet, so none was made or pushed. The worktree is at the base branch's tip.",
+  });
+16:import { gitFetch, gitPush } from "../../../../../adapters/github/git-network.ts";
+552:  const fetch = gitFetch(`refs/heads/${branch}:${remoteRef}`);
+676:  const fetch = gitFetch("--unshallow", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
+746:  const fetch = timed("fetch", () => gitFetch(`refs/heads/${base}:${remoteRef}`));

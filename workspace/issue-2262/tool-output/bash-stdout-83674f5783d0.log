@@ -1,0 +1,204 @@
+442afe2036baef5ef1833e3e0f8e0bc89d4a5595
+ docs/contributing/architecture.md                  |    5 +
+ docs/reference/pipeline-entries.md                 |   17 +-
+ docs/reference/tools.md                            |    2 +-
+ docs/setup/github-settings.md                      |   13 +-
+ src/adapters/actions/dispatch-targets.ts           |   16 +-
+ src/adapters/actions/dispatch.ts                   |    5 +-
+ src/adapters/aggregation.test.ts                   |   42 +-
+ src/adapters/aggregation.ts                        |   28 +-
+ src/adapters/github/awaited-issues.ts              |   40 +-
+ src/adapters/github/branch-placement.ts            |   73 +-
+ src/adapters/github/branch-reads.ts                |    6 +-
+ src/adapters/github/gh.ts                          |  126 +-
+ src/adapters/github/merge-signals.ts               |    3 +-
+ src/adapters/github/merged-branch.ts               |   78 +
+ src/adapters/github/ops/comment.ts                 |    3 +-
+ src/adapters/github/tags.ts                        |    5 -
+ src/adapters/post-merge.ts                         |    7 +-
+ src/adapters/runner/pause.test.ts                  |   29 +
+ src/adapters/runner/pause.ts                       |   24 +
+ src/content/agent-definitions/atomaton.md          |    4 +-
+ src/content/config.yaml                            |    9 +
+ src/content/models.yaml                            |    4 +-
+ .../skills/delivery/pipeline-setup/SKILL.md        |   14 +-
+ .../skills/engineering/environment/SKILL.md        |    6 +-
+ src/domain/work/close-readiness.ts                 |    8 +-
+ src/domain/work/pr-head-branch.ts                  |   12 +-
+ src/entrypoints/machinery/checkout-branch.test.ts  |   51 +-
+ src/entrypoints/machinery/checkout-issue-branch.ts |    4 +-
+ src/entrypoints/machinery/checkout-pr-branch.ts    |   23 +-
+ src/entrypoints/machinery/claim-turn.ts            |    7 +-
+ .../machinery/close-with-remove-branch.test.ts     |    2 +
+ src/entrypoints/machinery/dispatch-agent.ts        |    3 +-
+ .../machinery/dispatch-post-merge.test.ts          |   78 +
+ src/entrypoints/machinery/dispatch-post-merge.ts   |    9 +
+ src/entrypoints/machinery/lib/lost-wake.ts         |    7 +-
+ src/entrypoints/machinery/lib/pr-head-branch.ts    |    7 +-
+ src/entrypoints/machinery/lib/setup-failure.ts     |   16 +
+ src/entrypoints/machinery/lib/thaw-events.ts       |    6 +-
+ src/entrypoints/machinery/lib/turn-labels.ts       |    3 +-
+ src/entrypoints/machinery/patrol-lost-wake.test.ts |   11 +-
+ .../machinery/post-notice-comment.test.ts          |   22 +
+ src/entrypoints/machinery/post-notice-comment.ts   |   18 +
+ .../machinery/reopen-if-branch-remains.test.ts     |    3 +-
+ .../machinery/report-pre-claim-failure.test.ts     |    9 +
+ .../machinery/report-pre-claim-failure.ts          |    9 +-
+ .../machinery/resolve-pr-branch.test.ts            |   73 +-
+ src/entrypoints/machinery/resolve-pr-branch.ts     |   36 +-
+ .../machinery/resume-waiting-issue.test.ts         |   72 +-
+ src/entrypoints/machinery/resume-waiting-issue.ts  |  129 +-
+ src/entrypoints/machinery/save-agent-session.ts    |    7 +-
+ src/entrypoints/machinery/scan-secrets.test.ts     |  229 +-
+ src/entrypoints/machinery/scan-secrets.ts          |   94 +-
+ src/entrypoints/machinery/testing/fake-gh-env.ts   |   10 +-
+ src/entrypoints/machinery/testing/flaky-remote.ts  |   32 +
+ src/entrypoints/machinery/testing/harness.ts       |    3 +-
+ src/entrypoints/machinery/testing/mcp-server.ts    |  130 +
+ src/entrypoints/machinery/unfreeze-tree.test.ts    |   25 +
+ src/entrypoints/machinery/validate-pull-request.ts |    6 +-
+ src/entrypoints/tools/mcp/github.ts                |   16 +-
+ .../tools/mcp/lib/github-public/read.ts            |    7 +-
+ src/entrypoints/tools/mcp/lib/github/git.ts        |   55 +-
+ src/entrypoints/tools/mcp/lib/github/issues.ts     |    9 +-
+ src/entrypoints/tools/mcp/lib/github/plumbing.ts   |    4 +-
+ src/entrypoints/tools/mcp/lib/github/pr-read.ts    |   20 +-
+ src/entrypoints/tools/mcp/lib/saved-output.test.ts |  129 +
+ src/entrypoints/tools/mcp/lib/saved-output.ts      |  157 +
+ src/entrypoints/tools/mcp/mcp-servers.test.ts      | 3032 ++++++++++++++++++
+ src/entrypoints/tools/mcp/mcp.test.ts              | 3308 +-------------------
+ src/entrypoints/tools/mcp/shell.ts                 |   30 +-
+ src/workflows/actions/declared-job.ts              |   15 +-
+ src/workflows/atomaton-check.wac.ts                |   34 +-
+ src/workflows/atomaton-manual-comment.wac.ts       |   16 +-
+ src/workflows/atomaton-pr-closed.wac.ts            |   27 +-
+ src/workflows/atomaton-runner.wac.ts               |   10 +-
+ src/workflows/runner/branch.ts                     |    6 +-
+ tests/contract/comment-write-sites.test.ts         |    8 +-
+ tests/contract/declared-commands.test.ts           |   65 +
+ tests/contract/generated-workflows.test.ts         |   59 +-
+ tests/contract/pause-cap.test.ts                   |   28 +
+ tests/contract/pr-checkout.test.ts                 |   12 +-
+ tests/contract/push-sites.test.ts                  |    1 +
+ tests/contract/read-calls.test.ts                  |  104 +
+ tests/contract/workflow-lint-script.test.ts        |   12 +
+ tests/test-timings.json                            |  413 +++
+ tests/workflow-lint/lint-workflows.sh              |    6 +-
+ 85 files changed, 5718 insertions(+), 3578 deletions(-)
+=================== src/adapters/github/branch-reads.ts
+31: <<<<<<< HEAD
+32: import { gitRun } from "./gh.ts";
+33: import { gitLsRemote } from "./git-network.ts";
+34: =======
+35: import { gitRemoteRead, gitRun } from "./gh.ts";
+36: >>>>>>> refs/remotes/origin/main
+95: <<<<<<< HEAD
+96:   const { code, stdout, stderr } = gitLsRemote("--heads", `refs/heads/${branch}`);
+97: =======
+98:   const { code, stdout, stderr } = gitRemoteRead("ls-remote", "--heads", "origin", `refs/heads/${branch}`);
+99: >>>>>>> refs/remotes/origin/main
+142: <<<<<<< HEAD
+143:   const symref = gitLsRemote("--symref", "HEAD");
+144: =======
+145:   const symref = gitRemoteRead("ls-remote", "--symref", "origin", "HEAD");
+146: >>>>>>> refs/remotes/origin/main
+=================== src/adapters/github/gh.ts
+639: <<<<<<< HEAD
+640:   const { cmd, env } = workTreeGit(args);
+641:   return run(cmd, env);
+642: =======
+643:   return run(["git", ...args]);
+644: }
+645: 
+646: /**
+647:  * Run a `git` command that only reads from the remote, retrying the way `ghRead` does.
+648:  *
+649:  * `git` words a dropped connection differently from `gh`, hence the second pattern. A
+650:  * branch or a remote that is not there matches neither, and is answered at once.
+651:  */
+652: export function gitRemoteRead(command: "ls-remote" | "fetch", ...args: string[]): RunResult {
+653:   return retryRead(
+654:     `git ${command}`,
+655:     () => gitRun(command, ...args),
+656:     (result) =>
+657:       looksTransient(result) ||
+658:       /(could not resolve host|failed to connect|couldn't connect|connection (refused|timed out)|returned error: (429|5[0-9][0-9])|early EOF|RPC failed|hung up unexpectedly|GnuTLS|SSL_ERROR|HTTP\/2 stream)/i.test(
+659:         result.stderr,
+660:       ),
+661:   );
+662: }
+663: 
+664: /** What a caller of `gitRunWith` may add to one invocation. */
+665: export interface GitRunOptions {
+666:   /** Variables added to the inherited environment, for this one process. */
+667:   env: Record<string, string>;
+668:   /** Text for the command's stdin, for the commands that take one (`hash-object --stdin`). */
+669:   stdin?: string;
+670: }
+671: 
+672: /**
+673:  * Run one `git` command with variables added to its environment.
+674:  *
+675:  * Two callers, and both build a tree out of plumbing rather than checking anything out:
+676:  * `mcp/attachments.ts`, publishing drafts onto an orphan branch, and
+677:  * `adapters/github/base-edit.ts`, committing an amendment onto the base branch's own
+678:  * tree without a switch. That means `GIT_INDEX_FILE` has to point at a temporary index
+679:  * — and it must NOT mean assigning to `process.env`, because that variable would stay
+680:  * set for every later `git` in the same server process: the next tool call's `git` would
+681:  * read and write an index holding only those files, and the run's own checkout would be
+682:  * the thing that broke. The environment is built for one process and dies with it.
+683:  *
+684:  * It lives here rather than as a local `Bun.spawnSync` in that server because it is
+685:  * `gitRun` with one more thing added, and a second copy of the spawn-and-trim would
+686:  * be a second place for the two to disagree about what a `RunResult` is.
+687:  *
+688:  * The environment is ADDED to rather than replacing it. A command that had to restate
+689:  * PATH, HOME and whatever `actions/checkout` left in `.git/config` is a command that
+690:  * will eventually restate one of them wrongly.
+691:  */
+692: export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult {
+693:   const proc = Bun.spawnSync({
+694:     cmd: ["git", ...args],
+695:     stdout: "pipe",
+696:     stderr: "pipe",
+697:     ...(options.stdin !== undefined ? { stdin: Buffer.from(options.stdin) } : {}),
+698:     env: { ...process.env, ...options.env },
+699:   });
+700:   return {
+701:     code: proc.exitCode ?? 1,
+702:     stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
+703:     stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
+704:   };
+705: >>>>>>> refs/remotes/origin/main
+=================== src/entrypoints/machinery/checkout-issue-branch.ts
+34: <<<<<<< HEAD
+35: import { gitRun } from "../../adapters/github/gh.ts";
+36: import { gitFetch } from "../../adapters/github/git-network.ts";
+37: =======
+38: import { gitRemoteRead, gitRun } from "../../adapters/github/gh.ts";
+39: >>>>>>> refs/remotes/origin/main
+58: <<<<<<< HEAD
+59:   const fetched = gitFetch(`refs/heads/${branch}:refs/remotes/origin/${branch}`);
+60: =======
+61:   const fetched = gitRemoteRead("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+62: >>>>>>> refs/remotes/origin/main
+=================== src/entrypoints/machinery/checkout-pr-branch.ts
+38: <<<<<<< HEAD
+39: import { gitRun } from "../../adapters/github/gh.ts";
+40: import { gitFetch } from "../../adapters/github/git-network.ts";
+41: =======
+42: import { gitRemoteRead, gitRun } from "../../adapters/github/gh.ts";
+43: >>>>>>> refs/remotes/origin/main
+59: <<<<<<< HEAD
+60:   const fetched = gitFetch(`refs/heads/${branch}:refs/remotes/origin/${branch}`);
+61: =======
+62:   const fetched = gitRemoteRead("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+63: >>>>>>> refs/remotes/origin/main
+=================== src/entrypoints/machinery/save-agent-session.ts
+39: <<<<<<< HEAD
+40: import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+41: import { archiveSession, compactionArchiveDir, saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+42: =======
+43: import { SESSION_UNSAVED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+44: import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+45: >>>>>>> refs/remotes/origin/main

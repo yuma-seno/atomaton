@@ -1,0 +1,277 @@
+ * tests hold to the servers their `tools.yaml` declares.
+ */
+describe("mcp/delegate.ts", () => {
+  /** The roster this repository ships, as both servers are pointed at it. */
+  const ROSTER_DIR = "src/content/delegates";
+
+  /**
+   * Start a delegate server and return what it logged on stderr once it was up.
+   *
+   * The log line is the only place a definition's resolved tools file can be seen: it
+   * names the servers the sub-run will be handed and the hook paths in them, and the
+   * file itself is written into a temp directory and removed with it.
+   */
+  const startServer = async (args: string[], env: Record<string, string> = {}) => {
+    const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, ...args], {
+      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ...env },
+      cwd: process.cwd(),
+    });
+    let stderr = "";
+    const started = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`server did not start: ${stderr}`)), 5000);
+      child.stderr.on("data", (d) => {
+        stderr += d.toString();
+        if (stderr.includes("Starting atomaton-delegate-mcp-server")) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`delegate exited ${code}: ${stderr}`));
+      });
+    });
+    await started;
+    child.kill();
+    return stderr;
+  };
+
+  test("initialize returns server info", async () => {
+    const r = await sendRequest("delegate.ts", INIT_REQUEST, {}, process.cwd(), [
+      "--roster", "delegate", "--delegates-dir", ROSTER_DIR,
+    ]);
+    expect(r.result.serverInfo.name).toBe("atomaton-delegate-mcp");
+  });
+
+  test("advertises one tool per folder the roster names, taking task and context", async () => {
+    const r = await sendRequest(
+      "delegate.ts",
+      { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+      {},
+      process.cwd(),
+      ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
+    );
+    // The names are the FOLDER names, which is what makes two definitions two tools
+    // rather than two servers claiming one name.
+    const names = r.result.tools.map((t: { name: string }) => t.name);
+    expect(names).toEqual(["delegate", "delegate_large"]);
+    const tool = r.result.tools[0];
+    expect(tool.inputSchema.required).toEqual(["task"]);
+    expect(tool.inputSchema.properties).toHaveProperty("task");
+    expect(tool.inputSchema.properties).toHaveProperty("context");
+  });
+
+  /**
+   * Every roster entry gets its own server, and neither sees the other's folders.
+   *
+   * This is the confinement, and it is why the roster is keyed by server rather
+   * than being one flat list: an agent holding `files_readonly` is given
+   * `delegate_readonly`, and a writing delegate on the same server would be one tool
+   * call away from the reach that agent's whole tool set says it does not have.
+   */
+  test("each roster key offers only its own folders", async () => {
+    const r = await sendRequest(
+      "delegate.ts",
+  serveAsRepository(root, remote);
+      { jsonrpc: "2.0", id: 20, method: "tools/list", params: {} },
+      {},
+      process.cwd(),
+      ["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR],
+    );
+    const names = r.result.tools.map((t: { name: string }) => t.name).sort();
+    expect(names).toEqual(["delegate_readonly", "delegate_readonly_large"]);
+  });
+
+  /**
+   * The read-only entry says so in the description, because the description is
+   * what the model reads before deciding whether to ask for a change.
+   */
+  test("the read-only entry's description says it cannot change anything", async () => {
+    const r = await sendRequest(
+      "delegate.ts",
+      { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} },
+      {},
+      process.cwd(),
+      ["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR],
+    );
+    expect(r.result.tools[0].description).toContain("CANNOT change anything");
+  });
+
+  /**
+   * The command promise follows the shell, and the two rosters never share it.
+   *
+   * The description was one text for both rosters, so the read-only one promised
+   * "running one command" — and a caller that delegated a command spent a whole run
+   * being told the capability did not exist. The split is pinned on both sides: the
+   * writing delegate promises the command, the read-only one refuses it in so many
+   * words, and the phrasing the old shared text used appears in neither.
+   */
+  test("the command promise follows the shell, and the rosters do not share it", async () => {
+    const descriptions = async (roster: string) => {
+      const r = await sendRequest(
+        "delegate.ts",
+        { jsonrpc: "2.0", id: 5, method: "tools/list", params: {} },
+        {},
+        process.cwd(),
+        ["--roster", roster, "--delegates-dir", ROSTER_DIR],
+      );
+      return new Map(
+        (r.result.tools as { name: string; description: string }[]).map((t) => [t.name, t.description]),
+      );
+    };
+    const writing = await descriptions("delegate");
+    const readOnly = await descriptions("delegate_readonly");
+
+    for (const name of ["delegate", "delegate_large"]) {
+      const d = writing.get(name) ?? "";
+      expect(d, name).toContain("run one command to answer a question");
+      expect(d, name).not.toContain("CANNOT run commands");
+    }
+    for (const name of ["delegate_readonly", "delegate_readonly_large"]) {
+      const d = readOnly.get(name) ?? "";
+      expect(d, name).toContain("CANNOT run commands");
+      expect(d, name).toContain("no shell");
+      expect(d, name).not.toMatch(/run(ning)? one command/);
+    }
+  });
+
+  /**
+   * The four reads worth delegating, and the boundary that keeps them from being read
+   * as "delegate everything".
+   *
+   * #216, measured: the trigger ("reading you will not use again") was already in the
+   * caller's prompt and in this description, and delegate calls were still 55 of 17,278
+   * tool calls over 185 sessions — 1 call in the 67 sessions of the two days before this
+   * was written. A rule whose edge a model cannot see is a rule it does not act on, so
+   * the description names four shapes a caller can match against the tree in front of
+   * it, each a read whose product is a line, a shortlist, or a yes.
+   *
+   * The boundary is pinned with them because the four alone read as an instruction to
+   * delegate more: the file being edited, and anything consulted again during the run,
+   * have to stay in the caller's own reading, or a run edits a file it never read.
+   *
+   * And a ceiling is pinned with both. A tool description is resent on every turn of
+   * every run holding the tool, so the examples had to be paid for out of the budget the
+   * old text already spent — the old one measured 1,918 characters, this one 1,982 — and
+   * the ceiling is what stops the next good example from being added on top of it.
+   */
+  test("the delegate description names the four reads worth delegating, and the boundary", async () => {
+    const r = await sendRequest(
+      "delegate.ts",
+      { jsonrpc: "2.0", id: 7, method: "tools/list", params: {} },
+      {},
+      process.cwd(),
+      ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
+    );
+    const d = (r.result.tools as { name: string; description: string }[]).find(
+      (t) => t.name === "delegate",
+    )!.description;
+
+    // The trigger, unchanged, so the examples extend it rather than replace it.
+    expect(d, "the trigger").toContain("reading you will not use again");
+    // One thing out of a file that is not being edited.
+    expect(d, "a single answer out of a large read").toContain(
+      "opened for one thing you will not edit",
+    );
+    // Candidates opened to narrow down, where only the last one is kept.
+    expect(d, "narrowing down by opening candidates").toContain(
+      "candidate files opened in turn to narrow down",
+    );
+    // Search hits that would otherwise be read one by one.
+    expect(d, "grep hits read in turn").toContain("grep hits you would otherwise read one by one");
+    // A question whose answer is one line.
+    expect(d, "an existence question").toContain("a question whose answer is one line");
+    // What it buys, said once.
+    expect(d, "the saving is named").toContain("What it saves is the transcript");
+    // The boundary: the edits stay here, and so does anything read twice.
+    expect(d, "the file being edited is read here").toContain("The file you are about to edit");
+    expect(d, "and so is anything the run returns to").toContain("consult again during this run");
+    // The limits are a tail, not a paragraph of their own.
+    expect(d, "the limits are one short tail").toContain("Ten minutes, one report, no session");
+    expect(
+      d.length,
+      "a tool description is prompt cost on every turn: reword inside this, do not append",
+    ).toBeLessThan(2100);
+  });
+
+  /**
+   * `task` is one text for both rosters, so it may promise only what every delegate
+   * can do. It used to say "make one change, run one command" — neither of which the
+  serveAsRepository(root, remote);
+   * read-only half could do — and what else a delegate takes now lives in the
+   * description, which is per-roster.
+   */
+  test("the shared task description promises neither a change nor a command", async () => {
+    for (const roster of ["delegate", "delegate_readonly"]) {
+      const r = await sendRequest(
+        "delegate.ts",
+        { jsonrpc: "2.0", id: 6, method: "tools/list", params: {} },
+        {},
+        process.cwd(),
+        ["--roster", roster, "--delegates-dir", ROSTER_DIR],
+      );
+      for (const tool of r.result.tools as {
+        name: string;
+        inputSchema: { properties: { task: { description: string } } };
+      }[]) {
+        const task = tool.inputSchema.properties.task.description;
+        expect(task, `${roster}/${tool.name}`).not.toContain("make one change");
+        expect(task, `${roster}/${tool.name}`).not.toContain("run one command");
+        expect(task, `${roster}/${tool.name}`).toContain("read and report");
+      }
+    }
+  });
+
+  /**
+   * Which delegate is free is read from the `model:` line, not from the folder name.
+   *
+   * This is the whole reason the tier is in the description rather than in the
+   * caller's prompt: a project that points a folder at a paid model, or renames one,
+   * changes what the caller is told without touching an agent definition. A folder
+   * named for a tier its model does not belong to would be the drift this catches.
+   */
+  test("the tier a caller is told about comes from the model, not from the name", async () => {
+    // The chosen row is read from the machinery root's models.yaml, so a file is put
+    // there that names a `/free` model for the plain delegates and a paid one for the
+    // `_large` ones. The shipped file is not used: it names no free model, and the tier
+    // is a property of the model, which is what this test pins.
+    const root = mkdtempSync(join(tmpdir(), "atomaton-tier-"));
+    mkdirSync(join(root, ".github/atomaton"), { recursive: true });
+    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
+    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
+    writeFileSync(
+      join(root, ".github/atomaton/models.yaml"),
+      "agents:\n" + free("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
+    );
+    // The roster directory is resolved under the same root.
+  serveAsRepository(root, remote);
+    mkdirSync(join(root, "src/content"), { recursive: true });
+    symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
+    const rootEnv = { ATOMATON_MACHINERY_ROOT: root };
+    const r = await sendRequest(
+      "delegate.ts",
+      { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} },
+      rootEnv,
+      process.cwd(),
+      ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
+    );
+    const byName = new Map(
+      (r.result.tools as { name: string; description: string }[]).map((t) => [t.name, t.description]),
+    );
+    expect(byName.get("delegate")).toContain("FREE");
+    expect(byName.get("delegate_large")).toContain("PAID");
+    expect(byName.get("delegate_large")).toContain("reach for the free delegate first");
+    // And the shared-limit consequence, which is what makes a refusal readable
+    // rather than a failure: the caller is told to try it and read the answer.
+    expect(byName.get("delegate")).toContain("shared with every other agent");
+    // #238: the exhaustion case is named, and names no other delegate — the paid
+    // delegates are files a project renames or deletes, so the description points
+    // at "the paid delegates in your tool list", never at a spelled name.
+    expect(byName.get("delegate")).toContain("no task fits");
+    // #459: the fallback is said in so many words — a caller reading the 402 is
+364:  serveAsRepository(root, remote);
+489:  serveAsRepository(root, remote);
+536:  serveAsRepository(root, remote);
+2225:    const remote = join(root, "remote.git");
+2227:    git(root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+2228:    serveAsRepository(root, remote);

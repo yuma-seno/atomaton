@@ -1,0 +1,225 @@
+/**
+ * git-network.ts — the git that talks to the remote, and so holds the token.
+ *
+ * The remote is not an argument: it is this repository on the server the job names
+ * (`GITHUB_SERVER_URL` / `GITHUB_REPOSITORY`), never `origin` as the work tree's
+ * `.git/config` spells it. The token travels in the environment of one process.
+ * No config and no hook of the work tree is read by a process that holds it: such a
+ * process runs on a git directory made here, which borrows the work tree's objects.
+ *
+ * Neutralising the tree's config item by item instead (`-c core.hooksPath=…`) is not
+ * enough: a proxy, `insteadOf`, `sshCommand` or `include.path` would still be read.
+ */
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { gitRun, type RunResult } from "./gh.ts";
+
+const TIMEOUT_MS = 10 * 60 * 1000;
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+/** This repository's address. Throws rather than falling back to anything the tree says. */
+export function remoteUrl(): string {
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  if (repo === "") throw new Error("GITHUB_REPOSITORY is not set, so there is no remote git may be handed the token for.");
+  return `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}`;
+}
+
+/**
+ * The environment of a git that reads only `gitDir`'s own config, and can authenticate
+ * to `remote`.
+ */
+export function isolatedGitEnv(gitDir: string, remote: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (value !== undefined && !name.startsWith("GIT_")) env[name] = value;
+  }
+  Object.assign(env, {
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_DIR: gitDir,
+    GIT_TERMINAL_PROMPT: "0",
+  });
+  // A step that may talk to the remote but must not call the API is given the token
+  // under a name `gh` does not read.
+  const token = process.env.ATOMATON_GIT_TOKEN || process.env.GH_TOKEN || "";
+  if (token !== "" && remote.startsWith("https://")) {
+    env.GIT_CONFIG_COUNT = "1";
+    env.GIT_CONFIG_KEY_0 = `http.${new URL(remote).origin}/.extraheader`;
+    env.GIT_CONFIG_VALUE_0 = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+  }
+  return env;
+}
+
+export interface PrivateGitOptions {
+  /** Variables added for this one process, such as `GIT_INDEX_FILE`. */
+  env?: Record<string, string>;
+  stdin?: string;
+  /** Hand stdout back as written rather than trimmed. */
+  raw?: boolean;
+  /** Run in a worktree added from this repository, rather than on the repository itself. */
+  cwd?: string;
+}
+
+export interface PrivateRunResult extends RunResult {
+  /** stdout undecoded, for the commands whose answer is not text. */
+  bytes: Buffer;
+}
+
+/** A git directory the machinery owns, with this repository as its `origin`. */
+export interface PrivateRepo {
+  readonly dir: string;
+  git(args: readonly string[], options?: PrivateGitOptions): PrivateRunResult;
+  dispose(): void;
+}
+
+/** Lend `repo` the objects of the work tree in the current directory, when there is one. */
+function borrowWorkTree(repo: PrivateRepo): void {
+  const common = gitRun("rev-parse", "--git-common-dir");
+  if (common.code !== 0) return;
+  const source = resolve(common.stdout);
+  writeFileSync(join(repo.dir, "objects", "info", "alternates"), `${join(source, "objects")}\n`);
+  try {
+    // Only lines that are object names are copied, so a link planted here carries nothing over.
+    const path = join(source, "shallow");
+    if (statSync(path).isFile()) {
+      const shallow = readFileSync(path, "utf8").split("\n").filter((line) => SHA.test(line));
+      if (shallow.length > 0) writeFileSync(join(repo.dir, "shallow"), `${shallow.join("\n")}\n`);
+    }
+  } catch {
+    // Not shallow.
+  }
+  // What the tree already has, so that a fetch transfers only what it lacks. Listed here
+  // because git's own listing runs in the tree's repository, under its config
+  // (`core.alternateRefsCommand` below turns that off).
+  const listed = gitRun("for-each-ref", "--format=%(objectname)");
+  const shas = [...new Set(listed.stdout.split("\n").filter((line) => SHA.test(line)))];
+  if (shas.length === 0) return;
+  const held = repo.git(["cat-file", "--batch-check=%(objectname)"], { stdin: `${shas.join("\n")}\n` });
+  const updates = held.stdout.split("\n").filter((line) => SHA.test(line)).map((sha) => `create refs/have/${sha} ${sha}\n`);
+  repo.git(["update-ref", "--stdin"], { stdin: updates.join("") });
+}
+
+/**
+ * A new private git directory, removed by `dispose` or when the process exits.
+ *
+ * Readable by other users, so that the work tree's git can fetch from it. It never
+ * holds the token: that is only ever in a process's environment.
+ */
+export function openPrivateRepo(): PrivateRepo {
+  const url = remoteUrl();
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-git-"));
+  const remove = () => rmSync(dir, { recursive: true, force: true });
+  process.once("exit", remove);
+  const repo: PrivateRepo = {
+    dir,
+    git(args, options = {}) {
+      const env: Record<string, string> = { ...isolatedGitEnv(dir, url), ...options.env };
+      if (options.cwd !== undefined) delete env.GIT_DIR;
+      const proc = Bun.spawnSync({
+        cmd: ["git", ...args],
+        cwd: options.cwd ?? dir,
+        env,
+        stdin: options.stdin === undefined ? "ignore" : Buffer.from(options.stdin),
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: TIMEOUT_MS,
+      });
+      const stdout = proc.stdout?.toString("utf8") ?? "";
+      const stderr = proc.stderr?.toString("utf8").trim() ?? "";
+      return {
+        bytes: proc.stdout ?? Buffer.alloc(0),
+        code: proc.exitedDueToTimeout ? 1 : (proc.exitCode ?? 1),
+        stdout: options.raw ? stdout : stdout.trim(),
+        stderr: proc.exitedDueToTimeout ? `${stderr}\ngit timed out after ${TIMEOUT_MS / 1000}s and was stopped`.trim() : stderr,
+      };
+440- */
+441-export function ghRead(...args: string[]): RunResult {
+442-  refuseWriteInRead(args);
+443:  return retryRead(`gh ${args.slice(0, 2).join(" ")}`, () => gh(...args), looksTransient);
+444-}
+445-
+446-/**
+447- * Three attempts, widening, because the point is to outlast a blip rather than to
+448- * sit out an outage: a run holds a runner while it sleeps.
+449- */
+450-const READ_RETRY_DELAY_MS: readonly number[] = [2_000, 6_000];
+451-
+452-/**
+453- * The retry every read shares, whoever it is read as.
+454- *
+455- * One body rather than a second loop beside this one, because the two reads differ
+456- * only in the environment of the child: the delays, `looksTransient` and the warning
+457- * line are the same statement about the same failure, and a copy would let the
+458- * token-bearing read drift into being a slightly different read.
+459- *
+460- * `what` names the call in the warning, and `attempt` is a thunk so a retry re-runs
+461- * exactly the call that failed. `git`'s remote reads share it, with their own `transient`.
+462- */
+463:function retryRead(what: string, attempt: () => RunResult, transient: (result: RunResult) => boolean): RunResult {
+464-  let result = attempt();
+465-  for (const delay of READ_RETRY_DELAY_MS) {
+466-    if (result.code === 0 || !transient(result)) return result;
+467-    console.error(`::warning::${what} failed transiently, retrying: ${result.stderr || result.stdout}`);
+468-    pause(delay);
+469-    result = attempt();
+470-  }
+471-  return result;
+472-}
+473-
+474-/**
+475- * Run a READ as `token`, retrying the way `ghRead` does.
+476- *
+477- * The update lane's reads are reads. `ghAs` is one attempt because it is used for
+478- * writes, so a 504 while listing the pull requests open on the update branch used to
+479- * come back as a failure -- and a failed read there is answered with `0`, which means
+480- * "no pull request is open". Both halves of that are the point: the retry is what
+481- * `ghRead` already had, and the caller is not allowed to fall back to the ambient
+482- * identity when it has no token.
+483- */
+484-export function ghReadAs(token: UpdateToken, ...args: string[]): RunResult {
+485-  refuseWriteInRead(args);
+486:  return retryRead(`gh ${args.slice(0, 2).join(" ")}`, () => ghAs(token, ...args), looksTransient);
+487-}
+488-
+489-/**
+490- * Whether a failure came from the far end rather than from the request.
+491- *
+492- * A 404 is an answer; a 504 is the absence of one. 429 belongs here as well: it is a
+493- * request to wait, and waiting is what a retry does.
+494- */
+495:export function looksTransient(result: RunResult): boolean {
+496-  const text = `${result.stderr} ${result.stdout}`;
+497-  // Character classes rather than shorthand: this line has lost a backslash to
+498-  // tooling twice, and `5dd` compiles just as happily as the version that works.
+499-  if (/HTTP (429|5[0-9][0-9])(?![0-9])/.test(text)) return true;
+500-  return /(timeout|timed out|connection reset|unexpected EOF|TLS handshake|temporary failure)/i.test(text);
+501-}
+502-
+503-/**
+504- * Run `gh` and keep its stdout as bytes.
+505- *
+506- * `gh` above decodes stdout as UTF-8 and trims it, which is right for JSON and
+507- * ruinous for anything else: a PNG through that comes out as replacement
+508- * characters with its ends shaved off. Anything binary — an attached image, a
+509- * downloaded asset — has to come through here instead.
+510- */
+511-export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } {
+512-  refuseWriteInRead(args);
+513-  refuseDispatch(args);
+514-  countCall(args);
+515-  const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
+516-  const code = proc.exitCode ?? 1;
+517-  explainRefusal({ code, text: proc.stderr ? proc.stderr.toString("utf8") : "" });
+518-  return { code, bytes: proc.stdout ?? new Uint8Array() };
+519-}
+520-
+521-/**
+522- * Run `gh` and parse its stdout as JSON. Throws on non-zero exit.
+523- *
+524- * `T | null`, because empty stdout produces `null` and the signature used to say
+525- * `T`. `null as T` is a cast that makes the type system agree with a claim that
+--
+650- * branch or a remote that is not there matches neither, and is answered at once.
+651- */
+652-export function gitRemoteRead(command: "ls-remote" | "fetch", ...args: string[]): RunResult {

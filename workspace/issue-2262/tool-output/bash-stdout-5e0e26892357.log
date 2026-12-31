@@ -1,0 +1,154 @@
+  const fromWorkflow = (env.ATOMATON_DEFAULT_BRANCH ?? "").trim();
+  if (!project.known && fromWorkflow) return { known: true, branch: fromWorkflow };
+  return project;
+}
+
+/** The commits this branch adds, as a range gitleaks can be pointed at. */
+export function branchRange(base: BaseRead, git: ScanDeps["git"]): RangeRead {
+  // A pull request sets GITHUB_BASE_REF; a dispatch -- the agent path -- does not,
+  // and the branches start from what this project calls its base.
+  //
+  // This used to read `GITHUB_BASE_REF || ATOMATON_BASE_BRANCH || "main"`. Nothing
+  // sets `ATOMATON_BASE_BRANCH` and nothing documents it: it was `ATOMA_BASE_BRANCH`
+  // before the rename and survived the audit as a name with no writer. And `"main"`
+  // was a guess standing in for a value this repository already holds -- on a project
+  // whose base is `develop`, every dispatched scan computed its range against a branch
+  // the work does not come from, and either found nothing or scanned the wrong commits.
+  if (!base.known) return { known: false, why: base.why };
+
+  const shallow = () => git("rev-parse", "--is-shallow-repository").stdout.trim() !== "false";
+  // Only these two histories, not every branch, and only when shallow: the filter would
+  // turn a complete clone into a partial one. A fetch that fails is judged below, by
+  // what the checkout then holds.
+  if (shallow()) {
+    const head = git("rev-parse", "HEAD").stdout.trim();
+    const baseRefspec = `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`;
+    git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "--unshallow", "origin", baseRefspec, head);
+  }
+
+  let tip = "FETCH_HEAD";
+  if (git("fetch", "--quiet", "origin", base.branch).code !== 0) {
+    // No token to fetch with: the copy of the base fetched before will do.
+    tip = `refs/remotes/origin/${base.branch}`;
+    if (git("rev-parse", "--verify", "--quiet", tip).code !== 0) {
+      return { known: false, why: `could not fetch '${base.branch}' from origin, so there is no range to scan` };
+    }
+  }
+  if (shallow()) {
+    return { known: false, why: `the history could not be fetched and the checkout is shallow, so there is no range to scan` };
+  }
+  const mergeBase = git("merge-base", tip, "HEAD");
+  if (mergeBase.code !== 0 || !mergeBase.stdout.trim()) {
+    return { known: false, why: `git found no merge base with '${base.branch}', so there is no range to scan` };
+  }
+  return { known: true, range: `${mergeBase.stdout.trim()}..HEAD` };
+}
+
+}
+
+/**
+ * `git`, holding the token when `ATOMATON_FETCH_TOKEN` carries one: through each child's
+ * environment, so nothing is written to the checkout and nothing is in argv. Handed to
+ * the child explicitly, because `Bun.spawnSync` does not see a later `process.env`.
+ */
+function gitWithToken(env: NodeJS.ProcessEnv): ScanDeps["git"] {
+  const token = env.ATOMATON_FETCH_TOKEN;
+  if (!token) return gitRun;
+  const auth = {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `http.${env.GITHUB_SERVER_URL ?? "https://github.com"}/.extraheader`,
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+  };
+  return (...args) => gitRunWith({ env: auth }, ...args);
+}
+
+function main(): void {
+  const { values } = parseArgs({ options: { "fetch-only": { type: "boolean" } } });
+  const status = scanSecrets(
+    {
+      git: gitWithToken(process.env),
+      curl,
+      run,
+      env: process.env,
+      projectBase: repositoryBaseBranch,
+      out: (line) => console.log(line),
+      err: (line) => console.error(line),
+    },
+    { fetchOnly: values["fetch-only"] },
+  );
+  if (status !== 0) process.exit(status);
+}
+
+if (import.meta.main) main();
+
+/** What a check that named no secret runs: the pull request's tree, and no credential slot. */
+function plainCheckSteps(): readonly unknown[] {
+  return [
+    // One commit. A command that reads history fetches what it reads (`scan-secrets.ts`).
+    new ActionsCheckoutV4({
+      name: "Checkout the pull request",
+      with: { ref: PR_HEAD_REF, "fetch-depth": 1, "persist-credentials": false },
+    }),
+    // Two trees, because the two play two parts: the pull request's is where the
+    // project's commands run, and the default branch's -- the machinery -- is what
+    // `environment.setup_commands` are read from and where the tool servers' own files
+    // live. Which of the two every script below comes from is an argument at its call
+    // site, so this job cannot read a script out of the tree it is judging.
+    ...machinerySteps({ persistCredentials: false }),
+    ...setupBunSteps(),
+    // Before the first step that runs the pull request's code, which is the next one.
+    fetchHistoryOfPrivateRepository(),
+    ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS, { restoreOnly: true }),
+    runWithoutCredentials(),
+  ];
+}
+
+/**
+ * What a check that named secrets runs: the default branch's tree, plus those secrets.
+ *
+ * The tree is the difference, and it is the one that matters. Commands here resolve
+ * against what a person released, so a pull request editing `scripts/check-cloud.sh`
+ * cannot have that edit run with a credential in the environment; the pull request is
+ * checked out beside them as data and named by `$ATOMATON_PR_TREE`.
+ */
+function credentialledCheckSteps(): readonly unknown[] {
+  return [
+    defaultBranchCheckout("Checkout the default branch, whose commands these are"),
+    dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
+    ...setupBunSteps(),
+    ...environmentSetupSteps(WORKTREE_MACHINERY, CHECK_EXTRAS),
+    runCredentialledChecks(),
+  ];
+}
+
+/**
+ * The wave jobs: two per slot, each waiting for the slot before it.
+ *
+ * The two kinds of check have to split WITHIN a wave rather than once across the list.
+ * Called once, the split would put every uncredentialled check in one job and every
+ * credentialled one in another, and the two would run at the same time however the
+ * waves were numbered — a check in wave 2 would start before wave 1 had finished.
+ *
+ * `after` is the previous slot's pair, so a wave starts when both halves of the wave
+ * before it have passed or been empty. See `matrixJob` for why a skipped wave has to be
+ * allowed through rather than treated as a failed dependency.
+ */
+const waveJobs: DefinedJob[] = [];
+{
+  let after: readonly DefinedJob<Record<string, string>>[] = [];
+  for (const slot of WAVE_SLOTS) {
+    const plain = matrixJob(
+      `${CHECKS_JOB_PREFIX}-w${slot}`,
+      planChecksJob,
+      { output: checkOutput(slot, "PLAIN"), after, ...PLAIN_CHECK_MATRIX },
+      plainCheckSteps(),
+    );
+    const credentialled = matrixJob(
+      `${CREDENTIALLED_CHECKS_JOB_PREFIX}-w${slot}`,
+      planChecksJob,
+      { output: checkOutput(slot, "SECRET"), after, ...CHECK_MATRIX },
+      credentialledCheckSteps(),
+    );
+    waveJobs.push(plain, credentialled);
+    after = [plain, credentialled];
+src/workflows/atomaton-check.wac.ts:23:import { ref as scanSecretsRef } from "../entrypoints/machinery/scan-secrets.ts";

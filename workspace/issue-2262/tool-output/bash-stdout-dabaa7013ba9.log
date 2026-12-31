@@ -1,0 +1,80 @@
+src/entrypoints/tools/mcp/mcp.test.ts:2162:  function sendRequestKeepingFrames(
+src/entrypoints/tools/mcp/mcp.test.ts-2163-    tool: string,
+src/entrypoints/tools/mcp/mcp.test.ts-2164-    args: Record<string, unknown>,
+src/entrypoints/tools/mcp/mcp.test.ts-2165-    env: Record<string, string> = {},
+src/entrypoints/tools/mcp/mcp.test.ts-2166-    cwd = process.cwd(),
+src/entrypoints/tools/mcp/mcp.test.ts-2167-    id = 90,
+src/entrypoints/tools/mcp/mcp.test.ts-2168-    timeoutMs = 30_000,
+src/entrypoints/tools/mcp/mcp.test.ts-2169-  ): Promise<{ frames: any[]; stderr: string }> {
+src/entrypoints/tools/mcp/mcp.test.ts-2170-    return new Promise((resolve, reject) => {
+src/entrypoints/tools/mcp/mcp.test.ts-2171-      const child = spawn("bun", ["run", `${SCRIPTS_DIR}/github.ts`], {
+src/entrypoints/tools/mcp/mcp.test.ts-2172-        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ...env },
+src/entrypoints/tools/mcp/mcp.test.ts-2173-        cwd,
+src/entrypoints/tools/mcp/mcp.test.ts-2174-      });
+src/entrypoints/tools/mcp/mcp.test.ts-2175-      let out = "";
+src/entrypoints/tools/mcp/mcp.test.ts-2176-      let err = "";
+src/entrypoints/tools/mcp/mcp.test.ts-2177-      child.stdout.on("data", (d) => (out += d.toString()));
+src/entrypoints/tools/mcp/mcp.test.ts-2178-      child.stderr.on("data", (d) => (err += d.toString()));
+src/entrypoints/tools/mcp/mcp.test.ts-2179-      const frames = () =>
+src/entrypoints/tools/mcp/mcp.test.ts-2180-        out.split("\n").filter((l) => l.trim()).map((line) => {
+src/entrypoints/tools/mcp/mcp.test.ts-2181-          try {
+src/entrypoints/tools/mcp/mcp.test.ts-2182-            return JSON.parse(line) as any;
+--
+src/entrypoints/machinery/testing/mcp-server.ts:39:export function sendRequest(
+src/entrypoints/machinery/testing/mcp-server.ts-40-  script: string,
+src/entrypoints/machinery/testing/mcp-server.ts-41-  request: Record<string, unknown>,
+src/entrypoints/machinery/testing/mcp-server.ts-42-  env: Record<string, string> = {},
+src/entrypoints/machinery/testing/mcp-server.ts-43-  cwd = process.cwd(),
+src/entrypoints/machinery/testing/mcp-server.ts-44-  extraArgs: string[] = [],
+src/entrypoints/machinery/testing/mcp-server.ts-45-  timeoutMs = 5000,
+src/entrypoints/machinery/testing/mcp-server.ts-46-): Promise<any> {
+src/entrypoints/machinery/testing/mcp-server.ts-47-  return new Promise((resolve, reject) => {
+src/entrypoints/machinery/testing/mcp-server.ts-48-    // An absolute path is a script the test wrote rather than one under `src/` —
+src/entrypoints/machinery/testing/mcp-server.ts-49-    // the entry that deliberately does NOT harden itself, which no shipped program is.
+src/entrypoints/machinery/testing/mcp-server.ts-50-    const path = isAbsolute(script) ? script : `${SCRIPTS_DIR}/${script}`;
+src/entrypoints/machinery/testing/mcp-server.ts-51-    const child = spawn("bun", ["run", path, ...extraArgs], {
+src/entrypoints/machinery/testing/mcp-server.ts-52-      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+src/entrypoints/machinery/testing/mcp-server.ts-53-      cwd,
+src/entrypoints/machinery/testing/mcp-server.ts-54-    });
+src/entrypoints/machinery/testing/mcp-server.ts-55-    let out = "";
+src/entrypoints/machinery/testing/mcp-server.ts-56-    child.stdout.on("data", (d) => (out += d.toString()));
+src/entrypoints/machinery/testing/mcp-server.ts-57-    const timer = setTimeout(() => {
+src/entrypoints/machinery/testing/mcp-server.ts-58-      child.kill();
+src/entrypoints/machinery/testing/mcp-server.ts-59-      reject(new Error(`timed out waiting for response from ${script}`));
+src/entrypoints/tools/mcp/mcp-servers.test.ts:11:import { GITHUB_WORKFLOWS_REFUSAL, INIT_PARAMS, INIT_REQUEST, SCRIPTS_DIR, fakeGhSeam, git, makeRemoteBranchFixture, refusePushesAsGitHub, sendRequest } from "../../machinery/testing/mcp-server.ts";
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2632:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2673:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:9:import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain, removeTemp, runWithFakeGh, scriptPath, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
+src/entrypoints/tools/mcp/mcp.test.ts:20:import { GITHUB_WORKFLOWS_REFUSAL, INIT_PARAMS, INIT_REQUEST, SCRIPTS_DIR, fakeGhSeam, git, makeRemoteBranchFixture, refusePushesAsGitHub, sendRequest } from "../../machinery/testing/mcp-server.ts";
+src/entrypoints/tools/mcp/mcp.test.ts:264:function makeShallowMergeBaseFixture(): { root: string; seed: string; work: string } {
+src/entrypoints/tools/mcp/mcp.test.ts:316:  serveAsRepository(root, remote);
+src/entrypoints/tools/mcp/mcp.test.ts:615:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:640:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:663:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:693:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:762:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:829:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:889:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:962:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1039:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1136:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1208:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1262:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1324:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1447:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1521:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1564:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1612:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1735:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:1981:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:2069:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:2115:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:2227:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:2283:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:2373:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:2436:    const { root, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:2946:    const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:3058:    const { root, seed, work } = makeShallowMergeBaseFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:3108:    const { root, work } = makeShallowMergeBaseFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:7853:      const { root, seed, work } = makeRemoteBranchFixture();
+src/entrypoints/tools/mcp/mcp.test.ts:9468:    const { root, work } = makeRemoteBranchFixture();

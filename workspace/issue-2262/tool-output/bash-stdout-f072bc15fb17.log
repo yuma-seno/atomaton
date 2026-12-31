@@ -1,0 +1,229 @@
+ * fine-grained token has no such header, and a scope that cannot be read is not one that
+ * is missing -- the push is then the one that tells.
+ */
+function hasWorkflowScope(token: UpdateToken): boolean | null {
+  const answer = ghReadAs(token, "api", "-i", "user");
+  if (answer.code !== 0) fail(`gh could not reach GitHub with its login: ${answer.stderr.trim() || answer.stdout.trim()}`);
+  const header = /^x-oauth-scopes:(.*)$/im.exec(answer.stdout);
+  if (header === null) return null;
+  return header[1]!.split(",").map((scope) => scope.trim()).includes("workflow");
+}
+
+/** Where this checkout is, as a name `git switch` takes back: its branch, or the commit when detached. */
+function currentPlace(): { args: string[]; label: string } {
+  const branch = gitRun("symbolic-ref", "--short", "-q", "HEAD");
+  if (branch.code === 0 && branch.stdout !== "") return { args: [branch.stdout], label: branch.stdout };
+  const commit = gitRun("rev-parse", "HEAD");
+  if (commit.code !== 0) fail(`could not read where this checkout is: ${commit.stderr}`);
+  return { args: ["--detach", commit.stdout], label: commit.stdout };
+}
+
+function main(): void {
+  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { to: { type: "string" } } });
+
+  requireCleanTree();
+
+  const token = updateTokenFromGhLogin(ghRead);
+  if (token === null) fail("gh is not logged in. Run `gh auth login`, then run this again. Nothing has been changed.");
+  if (hasWorkflowScope(token) === false) {
+    fail(
+      "the gh login has no `workflow` scope, and a release ships workflows, which GitHub refuses to push without it. " +
+        "Run `gh auth refresh -h github.com -s workflow`, then run this again. Nothing has been changed.",
+    );
+  }
+
+  const named = ghRead("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner");
+  const repo = named.stdout.trim();
+  if (named.code !== 0 || repo === "") fail(`could not tell which repository this is: ${named.stderr.trim()}`);
+
+  const base = baseBranch();
+  if (!base.known) fail(`could not tell this project's base branch: ${base.why}`);
+  const fetched = gitRun("fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
+  if (fetched.code !== 0) fail(`could not fetch ${base.branch} from origin: ${fetched.stderr}`);
+
+  // The update is computed from the tree it stands in, so it stands on the base branch as
+  // origin has it, whatever this checkout was doing. Put back at exit -- also on the
+  // run's own `process.exit`s -- because a person's checkout is not the update's to keep.
+  const home = currentPlace();
+  const moved = gitRun("switch", "--quiet", "--detach", `origin/${base.branch}`);
+  if (moved.code !== 0) fail(`could not switch to origin/${base.branch}: ${moved.stderr}`);
+  process.on("exit", () => {
+    const back = gitRun("switch", "--quiet", ...home.args);
+    if (back.code !== 0) {
+      console.error(`error: could not switch back to ${home.label}: ${back.stderr}. Run \`git status\` to see where this checkout is.`);
+    }
+  });
+
+  const result = openUpdatePullRequest({ repo, source: 0, tag: values.to ?? "", token, stopIfOpen: true });
+  if ("stopped" in result) {
+    const where = result.pr === undefined ? "" : `: https://github.com/${repo}/pull/${result.pr}`;
+    console.error(`stopped, nothing written: ${result.why}${where}`);
+    process.exit(result.stopped === "branch-differs" ? 1 : 0);
+  }
+  console.error(
+    `opened https://github.com/${repo}/pull/${result.prNumber} on ${result.branch}. ` +
+      "Its checks are running; this does not wait for them and does not merge. Read it and merge it yourself.",
+  );
+}
+
+main();
+export function gitRun(...args: string[]): RunResult {
+  const { cmd, env } = workTreeGit(args);
+  return run(cmd, env);
+}
+export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult {
+  const proc = Bun.spawnSync({
+    cmd: ["git", ...args],
+    stdout: "pipe",
+    stderr: "pipe",
+    ...(options.stdin !== undefined ? { stdin: Buffer.from(options.stdin) } : {}),
+    env: { ...process.env, ...options.env },
+  });
+  return {
+    code: proc.exitCode ?? 1,
+    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
+    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
+  };
+}
+ * read back from there rather than from `ls-remote`. Two reasons, both measured shapes
+ * from elsewhere in this repository: a run's checkout may be shallow, so the tip
+ * `ls-remote` named a moment earlier can be an object this repository does not have;
+ * and `FETCH_HEAD` is a shared ref that every `merge-base` caller reads to
+ * decide what a change branched from, so a tool that overwrote it would change the
+ * answer of a check running beside it.
+ */
+export function fetchBaseTip(): { base: string; sha: string } {
+  const resolved = baseBranch();
+  if (!resolved.known) throw new Error(`the base branch could not be determined: ${resolved.why}`);
+  const base = resolved.branch;
+
+  const tip = readOriginBranch(base);
+  if (!tip.known) throw new Error(`\`${base}\` could not be read from origin: ${tip.why}`);
+  if (!tip.present) throw new Error(`origin has no \`${base}\` branch, so there is nothing to amend.`);
+
+  // `+`, because the remote-tracking ref is this repository's cache of what origin
+  // says, not a ref anything authored: a run whose checkout holds a stale one should
+  // amend the branch as it is now, and `old` not matching is what catches a base that
+  // moved. The fetch writes no `FETCH_HEAD` -- see above.
+  const remoteRef = `refs/remotes/origin/${base}`;
+  const fetched = repo().git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`]);
+  mustSucceed(fetched, `fetch \`${base}\` from origin`);
+  const commit = repo().git(["rev-parse", `${remoteRef}^{commit}`]);
+  // Not `mustSucceed`: the fetch worked, so the failure is the sha rather than a step,
+  // and "could not resolve" is the half of the sentence a reader needs.
+  if (commit.code !== 0) {
+    throw new Error(`\`${base}\` was fetched but its commit could not be resolved: ${commit.stderr || commit.stdout}`);
+  }
+  return { base, sha: commit.stdout.trim() };
+}
+
+/** One file to write: its repository path, its whole new text, and the mode to write. */
+export interface StagedFile {
+  readonly path: string;
+  readonly text: string;
+  readonly mode: string;
+}
+
+/** What `update-index --index-info` is fed: mode, blob, path, NUL after each record. */
+function indexInfoFor(entries: readonly { blob: string; mode: string; target: string }[]): string {
+  return entries.map((entry) => `${entry.mode} blob ${entry.blob}\t${entry.target}\0`).join("");
+}
+
+/**
+ * Build one commit on top of `baseSha` holding exactly `files`, in a temporary index.
+ *
+ * Every path is read back out of the tree about to be committed, because
+ * `git update-index` reports some paths it did not stage as a warning and exit code 0
+ * — so a commit that dropped a file would otherwise be reported as success, with a
+ * pull request for a change that is not in it.
+ */
+export function buildCommitOnBase(baseSha: string, files: readonly StagedFile[], message: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-amend-"));
+  // One index for these commands only. Assigning `GIT_INDEX_FILE` on `process.env`
+  // would leave the run's own index described by a tree holding three files, and every
+  // later `git` in this server would act on it.
+  const env = { env: { GIT_INDEX_FILE: join(dir, "index") } };
+  try {
+    const seeded = repo().git(["read-tree", baseSha], env);
+    mustSucceed(seeded, "start from the base branch's tree");
+
+    const staged: { blob: string; mode: string; target: string }[] = [];
+    for (const file of files) {
+      const hashed = repo().git(["hash-object", "-w", "--stdin", "--no-filters"], { ...env, stdin: file.text });
+      mustSucceed(hashed, `write \`${file.path}\` into the object store`);
+      staged.push({ blob: hashed.stdout, mode: file.mode, target: file.path });
+    }
+
+    const indexed = repo().git(["update-index", "-z", "--index-info"], { ...env, stdin: indexInfoFor(staged) });
+    mustSucceed(indexed, "stage the change");
+
+    const tree = repo().git(["write-tree"], env);
+    mustSucceed(tree, "write the tree");
+
+    const missing = files.filter((file) => repo().git(["cat-file", "-e", `${tree.stdout}:${file.path}`]).code !== 0);
+    if (missing.length > 0) {
+      throw new Error(
+        `git did not accept ${missing.map((file) => `\`${file.path}\``).join(", ")} into the tree, so nothing was ` +
+          "pushed. A path must be repository-relative and may not contain `..`.",
+      );
+    }
+
+    const commit = repo().git([...commitIdentity(), "commit-tree", tree.stdout, "-p", baseSha, "-m", message]);
+    mustSucceed(commit, "create the commit");
+    return commit.stdout.trim();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Push `commit` as the tip of `branch` on `origin`, or throw saying why it was refused. */
+export function pushCommit(commit: string, branch: string): void {
+  const pushed = repo().git(["push", "origin", `${commit}:refs/heads/${branch}`]);
+  if (pushed.code === 0) return;
+  // The race is git's fast-forward evidence alone — `non-fast-forward`, `fetch first` —
+  // and not every line that says "rejected": GitHub's own refusals for what a push
+  // touches (`refusing to allow … without 'workflows' permission`, recorded at #799)
+  // travel on `! [remote rejected]` lines too, and this call named one a race the way
+  // `publish_draft` named #878's. Either answer quotes the push, so the refusal names
+  // itself instead of being guessed at.
+      ...specs.map((spec, i) => `+${spec.src}:refs/fetched/${i}`),
+    ]));
+    if (fetched.code !== 0) return fetched;
+    return gitRun(
+      "-c", `safe.directory=${repo.dir}`,
+      "fetch", "--no-tags", "--update-shallow", ...flags, repo.dir,
+      ...specs.map((spec, i) => {
+        const dst = spec.dst ?? `refs/remotes/origin/${spec.src.replace(/^refs\/heads\//, "")}`;
+        return `${spec.force || spec.dst === undefined ? "+" : ""}refs/fetched/${i}:${dst}`;
+      }),
+    );
+  } finally {
+    repo.dispose();
+  }
+}
+
+/**
+ * Push to the remote. The sources are revisions of the repository of the current
+ * directory; a refspec without a destination pushes the branch of that name. No ref of
+ * the work tree is moved, so a caller that wants `origin/<branch>` updated says so.
+ */
+export function gitPush(...args: string[]): RunResult {
+  const { flags, specs } = split(args);
+  const refspecs: string[] = [];
+  for (const spec of specs) {
+    let sha = "";
+    if (spec.src !== "") {
+      const read = gitRun("rev-parse", "--verify", spec.src);
+      if (read.code !== 0 || !SHA.test(read.stdout)) return { ...read, code: read.code || 1 };
+      sha = read.stdout;
+    }
+    refspecs.push(`${spec.force ? "+" : ""}${sha}:${spec.dst ?? `refs/heads/${spec.src}`}`);
+  }
+  const repo = openBorrowingRepo();
+  try {
+    return repo.git(["push", ...flags, "origin", ...refspecs]);
+  } finally {
+    repo.dispose();
+  }
+}
+

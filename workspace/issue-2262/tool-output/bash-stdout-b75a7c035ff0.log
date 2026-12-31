@@ -1,0 +1,68 @@
+import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+import { archiveSession, compactionArchiveDir, saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+=======
+import { SESSION_UNSAVED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+>>>>>>> refs/remotes/origin/main
+import { defineScript } from "./lib/script-ref.ts";
+import { pause } from "../../adapters/runner/pause.ts";
+
+export interface SaveAgentSessionArgs {
+  session: string;
+  type: string;
+  number: string | number;
+  agent: string;
+}
+
+export const ref = defineScript<SaveAgentSessionArgs>(import.meta.url);
+
+/** Delays between reads of the comment just posted. GitHub does not guarantee read-after-write. */
+const READ_DELAYS_MS = [250, 500, 1_000];
+
+41:import { archiveSession, compactionArchiveDir, saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+43:import { SESSION_UNSAVED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+83:  return withLLMContext("include", lines.join("\n"));
+131:  const dir = compactionArchiveDir(sessionPath);
+136:      const archived = archiveSession(type, number, agent, readFileSync(path, "utf8"));
+fe9183119 Merge main into atomaton/issue-2380
+9f6996d34 読み取り関数は書き込みを断り、ステップの通知は部品を通して投稿する (#2217)
+687afb6eb refactor: コメントの投稿・編集・削除を ops/comment.ts に寄せ、書き込み関数の import を一覧で固定する
+65aba0830 test: 再試行の待ちを 1 つの関数に通し、テストでは上限を掛ける
+d92ff4546 Machinery logs: info for expected stand-downs, cause and consequence on failures
+ba78c9935 Let a raised save failure reach the notice, not the stack trace
+64504d4d2 Record a lost session, and a deleted comment, only where each is true
+90a32380e Build: rename the source tree's snake_case files to kebab-case
+34:export function sessionTargetPath(type: string, number: string | number, agent: string): string {
+38:export function nextArchiveSessionPath(
+45:  const archivePattern = new RegExp(`^${escapedAgent}-(\\d+)\\.json$`);
+47:    .map((name) => archivePattern.exec(name))
+77:export function restoreSession(targetPath: string): StoredSession {
+127: * The archive is not listed. An archived session is a memory a later run already
+130:export function listSessionRefs(dir: string): StoredSessionRefs {
+183:export function restoreFromBranch(branch: string): ((path: string) => string | undefined) | undefined {
+233:export function saveAsOnlyCommit(
+349:export function commitDataChanges(changes: DataChanges, commitMessage: string): string | undefined {
+439:export function fetchDataTip(): { kind: "fetched" } | { kind: "absent" } | { kind: "failed"; why: string } {
+466:export function readDataFiles(pathspecs: readonly string[]): { files: { path: string; content: string }[] } | { why: string } {
+517:export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
+522: * Preserve a session before recovery as the next numbered archive entry.
+524: * recoveries racing on the same context cannot select the same archive path.
+526:export function archiveSession(
+535:  const worktreeDir = mkdtempSync(join(tmpdir(), "atomaton-data-archive-wt-"));
+538:  let archivedPath: string | undefined;
+547:      const archiveDir = join(worktreeDir, sessionDir(type, number), ARCHIVE_DIR);
+548:      mkdirSync(archiveDir, { recursive: true });
+549:      const relativePath = nextArchiveSessionPath(type, number, agent, readdirSync(archiveDir));
+555:      gitIn(worktreeDir, "commit", "-m", `session: archive ${agent} on ${type} ${number}`);
+558:        archivedPath = relativePath;
+570:  return archivedPath;
+587:export function workspaceTargetPrefix(rootIssue: string | number): string {
+594: * `git archive | tar -x` rather than a sparse checkout: it needs no worktree, no
+611:export function restoreWorkspace(prefix: string, destDir: string): { restored: boolean; tree?: string } {
+617:  // Read after the fetch, before the archive, so it describes the tree restored.
+621:  const archive = Bun.spawnSync({
+622:    cmd: ["git", "archive", "--format=tar", `origin/${DATA_BRANCH}:${prefix}`],
+626:  if (archive.exitCode !== 0) {
+627:    console.error(`[atomaton-data] git archive failed: ${archive.stderr.toString().trim()}`);
+632:    stdin: archive.stdout,
+752:export function saveWorkspace(

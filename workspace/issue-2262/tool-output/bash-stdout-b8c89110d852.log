@@ -1,0 +1,66 @@
+import { describe, expect, test } from "bun:test";
+import { spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
+import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
+import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
+import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
+import { GITHUB_WORKFLOWS_REFUSAL, INIT_PARAMS, INIT_REQUEST, SCRIPTS_DIR, fakeGhSeam, git, makeRemoteBranchFixture, refusePushesAsGitHub, sendRequest } from "../../machinery/testing/mcp-server.ts";
+
+// The servers other than `github` and `atomaton`, which are in `mcp.test.ts`. Two files
+// so that neither is long enough to stretch the shard that draws it.
+
+describe("mcp/shell.ts", () => {
+  // It calls no `hardenCredentialHolder` and still serves, which is the one
+  // exemption `serveMcpServer` takes (`hardening: "exempt"`). Every test in this
+  // block would be an `isError` refusal if the exemption were removed, so this one
+  // is what holds it: no credential, the untrusted class, and the tool lookups an
+  // arbitrary-command server exists for.
+  test("executes a foreground command and returns its output", async () => {
+    const response = await sendRequest("shell.ts", {
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "bash", arguments: { command: "printf hello", timeout_seconds: 5 } },
+    });
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "completed", exit_code: 0, stdout: "hello", stderr: "" });
+    // A command that finishes inside its ceiling is never signalled, so nothing in
+    // the result says one was.
+    expect(result.signal).toBeUndefined();
+  });
+
+  // A result is resent on every later inference, so a long stream goes to a file.
+  // The file persists on `atomaton-data`, so it is the redacted text that is saved.
+  test("saves a long output to a file, redacted, and returns an excerpt naming it", async () => {
+    const secret = "ghp_" + "a".repeat(36);
+    const response = await sendRequest("shell.ts", {
+      jsonrpc: "2.0", id: 4, method: "tools/call",
+      params: {
+304:    const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, ...args], {
+305:      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+625:      const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, "--roster", "delegate", "--delegates-dir", dir], {
+626:        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo" },
+651:      const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, "--roster", "delegate", "--delegates-dir", dir], {
+652:        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo" },
+671:    const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`], {
+672:      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo" },
+787:        "    env: {}",
+902:  // This server declares `env: {}` so that it holds no credentials. Accepting
+2222:    const remote = join(root, "remote.git");
+2224:    git(root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+2274:      const child = spawn(
+2277:        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ATOMATON_MACHINERY_ROOT: configDir, ...env }, cwd },
+2566:            env: {},
+2589:        const child = spawn("bun", ["--preload", preload, `${SCRIPTS_DIR}/search.ts`], {
+2590:          env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ATOMATON_MACHINERY_ROOT: configDir, ...gh.env },
+2676:      const hooks = join(root, "remote.git", "hooks");
+213:  const remote = join(root, "remote.git");
+216:  git(root, "init", "--bare", "--initial-branch=main", remote);
+266:  const remote = join(root, "remote.git");
+269:  git(root, "init", "--bare", "--initial-branch=main", remote);
+310:function makeStackedRunFixture(): { root: string; seed: string; work: string } {
+312:  const remote = join(root, "remote.git");
+315:  git(root, "init", "--bare", "--initial-branch=main", remote);
+3298:      expect(git(join(root, "remote.git"), "rev-parse", "atomaton/issue-1")).toBe(merged);
