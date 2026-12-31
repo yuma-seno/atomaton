@@ -1,13 +1,14 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssueCommentCreatedEvent } from "@octokit/webhooks-types";
-import { Condition, countGhCallLine, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+import { Condition, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
+import { ref as postNoticeRef } from "../entrypoints/machinery/post-notice-comment.ts";
 import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse-comment-command.ts";
 import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
 import { ref as guardCommentRef } from "../entrypoints/machinery/guard-comment-during-run.ts";
@@ -21,7 +22,7 @@ import { ref as closeWithRemoveBranchRef } from "../entrypoints/machinery/close-
 import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
 import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
-import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+import { DISPATCH_TAG } from "../adapters/github/tags.ts";
 
 // Invoke agents via /agent-name slash command in issue/PR comments.
 // Slash-command DISPATCH is restricted to people who can write to the repository
@@ -400,19 +401,12 @@ const commandErrorStep = new TypedOutputsStep({
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: targetStep.outputs.number,
-    ERROR: parseCommandStep.outputs.error,
+    NOTICE: `Atomaton command error: ${parseCommandStep.outputs.error}`,
   },
-  // Tagged `exclude`: this is addressed to the person who typed the command, not to
-  // the model. An untagged copy joins the next run's context as something the agent
-  // was told, when what it actually says is that somebody's command was malformed.
-  //
   // Not a turn comment: the command never parsed, so it never became an `asked` event
   // and there is no turn here to end. Writing an ending would put a turn on the thread
   // that nobody started.
-  run: `${countGhCallLine(["issue", "comment"])}
-gh issue comment "\${NUMBER}" --body "${LLM_CONTEXT_TAG.write("exclude")}
-Atomaton command error: \${ERROR}"
-`,
+  run: `${scriptCommand(WORKTREE_MACHINERY, postNoticeRef)}\n`,
 });
 
 /**

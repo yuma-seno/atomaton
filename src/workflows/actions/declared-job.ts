@@ -27,13 +27,20 @@ export const COMMANDS_VAR = "ATOMATON_COMMANDS";
  * `matrix.commands` rather than a script reading configuration: the list was already
  * decided by the planning job, from the tree that owns it, and reading it twice is
  * how the two answers come to disagree.
+ *
+ * One `bash -e` per element, whole. Each element travels as one line of JSON, because
+ * splitting on the decoded text would cut a multi-line one apart. `-e` so that a line
+ * in the middle of one still stops the job. `</dev/null` because a command reading
+ * standard input would otherwise consume the elements the loop has yet to read.
  */
 export const RUN_DECLARED_COMMANDS = [
-  `echo "$${COMMANDS_VAR}" | jq -r ".[]" | while IFS= read -r command; do`,
-  '  echo "::group::$command"',
-  '  if ! bash -c "$command"; then',
+  `echo "$${COMMANDS_VAR}" | jq -c ".[]" | while IFS= read -r element; do`,
+  '  command=$(echo "$element" | jq -r .)',
+  "  title=${command%%$'\\n'*}",
+  '  echo "::group::$title"',
+  '  if ! bash -e -c "$command" </dev/null; then',
   '    echo "::endgroup::"',
-  '    echo "::error::${{ matrix.name }}: $command"',
+  '    echo "::error::${{ matrix.name }}: $title"',
   "    exit 1",
   "  fi",
   '  echo "::endgroup::"',

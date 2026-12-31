@@ -20,6 +20,7 @@ import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
 import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
 import { unfinishedNeeds } from "../../../../../adapters/github/unfinished.ts";
+import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
@@ -351,6 +352,8 @@ function withdrawUnfinished(issue: number, reason: string): string {
   const { code, stdout, stderr } = commentOnDetailed(REPO, issue, body);
   if (code) mcpFail(stderr || stdout);
   logOp("close_sub_issue", { number: issue, withdrawn: true });
+  // No longer unfinished, so whoever waited for it waits no more. No event says so.
+  resumeWaiters(REPO, issue);
   return JSON.stringify({ number: issue, closed: true, withdrawn: true });
 }
 
@@ -372,6 +375,8 @@ export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): 
   const { code, stdout, stderr } = closeIssue(REPO, a.issue, { reason: "not planned", comment: withCheckedMentions(a.reason) });
   if (code) mcpFail(stderr || stdout);
   logOp("close_sub_issue", { number: a.issue });
+  // This token's close raises no event.
+  resumeWaiters(REPO, a.issue);
   return JSON.stringify({ number: a.issue, closed: true, reason: "not planned" });
 }
 
@@ -523,8 +528,8 @@ function refuseForeignWaiter(waiting: number): void {
  */
 export function enterWait(waiting: number, on: number, report?: string): { entered: boolean; error?: string } {
   const text =
-    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
-    "and handed to a person when it is closed any other way." +
+    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed; ` +
+    "the resume says when it was not completed." +
     (report === undefined ? "" : `\n\n${report}`);
   const pr = isPrRun() ? nodeNumber() : undefined;
   const posted = postTurnCommentDetailed({
