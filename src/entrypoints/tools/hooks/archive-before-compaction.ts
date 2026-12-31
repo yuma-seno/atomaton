@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
 /**
  * archive-before-compaction.ts — the machinery's `before_compaction` hook: copy the
  * session that is about to be replaced onto the `atomaton-data` branch, before atoma

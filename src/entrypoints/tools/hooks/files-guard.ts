@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
 /**
  * files-guard.ts — counts a search made through the `files` server, and refuses one
  * once too many have gone by with nothing opened.

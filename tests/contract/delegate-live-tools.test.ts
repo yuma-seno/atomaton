@@ -37,7 +37,7 @@ import { EXACT_DELEGATE_TOOL_SETS } from "../../src/domain/machinery/delegates.t
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 const DELEGATES_DIR = join(process.cwd(), "src/content/delegates");
-const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
+const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT}/";
 
 /** The source file a server entry starts, from the same resolution the static tests use. */
 function sourceScriptOf(args: unknown): string | undefined {

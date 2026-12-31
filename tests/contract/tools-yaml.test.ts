@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUN_ISOLATION_FLAGS } from "../../src/domain/machinery/bun-isolation.ts";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,8 +146,7 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
       const wrapper = args[0] ?? "";
       expect(wrapper, "the wrapper that drops to the untrusted user").toContain("run_as_untrusted.sh");
       expect(wrapper.endsWith("/run_as_untrusted.sh"), "and it is named in full").toBe(true);
-      expect(args[1], "which then starts the server itself").toBe("bun");
-      expect(args[2]).toBe("run");
+      expect(args.slice(1, 5), "which then starts the server itself").toEqual(["bun", ...BUN_ISOLATION_FLAGS, "run"]);
       expect(args.at(-1)).toContain("mcp/shell.ts");
       // Named individually rather than as "no flags": each one is a mechanism that
       // would put the shell in another container or raise its privilege.
@@ -372,7 +372,7 @@ function declaredToolsOf(server: string, entry: unknown): string[] {
   // Otherwise the server is a script that defines its own tools. Read the names out
   // of it; a server whose script cannot be found contributes nothing, and the
   // `check-live-tools` phase is where that is caught.
-  const script = (args[1] ?? "").split("/").pop() ?? "";
+  const script = (args[args.indexOf("run") + 1] ?? "").split("/").pop() ?? "";
   const path = join("src/entrypoints/tools/mcp", script);
   if (!script.endsWith(".ts") || !existsSync(path)) return [];
   const text = readFileSync(path, "utf8");

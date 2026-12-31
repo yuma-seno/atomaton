@@ -21,6 +21,7 @@
  * `matrix.secrets` instead — `matrixSecretEnv()` in `declared-job.ts`. Both end in
  * the same `renameSecretSlots()`, which is the half that must not diverge.
  */
+import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
 import {
   RUN_CREDENTIALS,
   SECRET_NAMES_VAR,
@@ -116,7 +117,7 @@ if [ ! -f "$SCRIPT" ]; then
   echo "names=[]" >> "$GITHUB_OUTPUT"
   exit 0
 fi
-bun run "$SCRIPT" --config "$TRUSTED_CONFIG"
+${ISOLATED_BUN} run "$SCRIPT" --config "$TRUSTED_CONFIG"
 `,
     },
     ["names"] as const,

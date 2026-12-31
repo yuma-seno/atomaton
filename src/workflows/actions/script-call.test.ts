@@ -16,6 +16,7 @@
  * wrong on (#1328's merge: main's step, this branch's folding), and because its `Args`
  * interface gives the values a type.
  */
+import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
 import { describe, expect, test } from "bun:test";
 import { ref as cloneDeclaredRepositoriesRef } from "../../entrypoints/machinery/clone-declared-repositories.ts";
 import { EXPORTED_MACHINERY, scriptCommandWithArgs, scriptFile } from "./script-call.ts";
@@ -49,6 +50,6 @@ describe("an invocation too long for one generated line", () => {
   test("and un-folds to exactly that command", () => {
     const unfolded = folded().replace(/ \\\n\s*/g, " ");
     const script = scriptFile(EXPORTED_MACHINERY, cloneDeclaredRepositoriesRef);
-    expect(unfolded).toBe(`bun run ${script} --defaults "${ARGS.defaults}" --dest "${ARGS.dest}"`);
+    expect(unfolded).toBe(`${ISOLATED_BUN} run ${script} --defaults "${ARGS.defaults}" --dest "${ARGS.dest}"`);
   });
 });
