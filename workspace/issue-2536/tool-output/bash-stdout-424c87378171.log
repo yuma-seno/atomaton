@@ -1,0 +1,213 @@
+#!/usr/bin/env bun
+/**
+ * checkout-pr-branch.ts — name the branch a `pr` run is already on, and re-label the
+ * commit this run is on with it.
+ *
+ * A pull request run checks `refs/pull/N/head` out, and that is not a branch: git leaves
+ * the run detached, so there was nothing for `commit_and_push` to push to and it built a
+ * refspec out of git's own description of that state —
+ *
+ *     fatal: invalid refspec '(HEAD detached at pull/802/head)'
+ *
+ * This is the path `atomaton-validate-pr.yml` dispatches when CI fails, so the one agent
+ * whose job is to push a fix onto a red pull request was the one that could not. Twice:
+ * #247, and the run that filed #803.
+ *
+ * ## The tip fetched HERE is the re-label target (#301)
+ *
+ * `HEAD`, and deliberately not `$GITHUB_SHA`, used to be the target. `actions/checkout`
+ * snapshots `refs/pull/N/head` at job start, so a push landing between that moment and
+ * this step left the checkout re-labelling the STALE pull head while the freshly fetched
+ * remote ref sat one commit ahead. `fetch-events` builds the diff from the API's current
+ * head a few steps later, and the reviewer's two halves of one evidence base — the
+ * worktree and the diff — then disagreed inside a single run. Re-labelling the tip
+ * fetched here is what makes the two agree by construction. `$GITHUB_SHA` stays avoided
+ * for the same reason: it names the job-start snapshot too.
+ *
+ * ## Best effort, both halves
+ *
+ * No branch resolved, or a fetch that fails, leaves the run detached rather than stopping
+ * it before the agent has said anything: the tool that needs a branch then refuses with a
+ * message naming what is missing. A run that cannot push is a lost fix; a run that cannot
+ * speak at all is a lost run.
+ *
+ * The name comes from `resolve-pr-branch.ts`, which has already put it through
+ * `git check-ref-format --branch` and the `origin` read. Here it is an argv element and
+ * never shell text, so a name that got past that is still only a string to git.
+ */
+import { gitRun } from "../../adapters/github/gh.ts";
+import { defineScript } from "./lib/script-ref.ts";
+import { writeGitHubEnv } from "./lib/step-output.ts";
+
+export const ref = defineScript(import.meta.url);
+
+function main(): number {
+  const branch = (process.env.BRANCH_NAME ?? "").trim();
+  if (branch === "") {
+    console.log("no pull request head branch to check out; this run stays on the detached checkout");
+    return 0;
+  }
+
+  // The remote-tracking ref as well, so a later `sync_branch` compares against something
+  // current rather than against nothing.
+  const fetched = gitRun("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  if (fetched.code !== 0) {
+    console.log(`::warning::could not fetch ${branch} from origin; this run stays on the detached checkout`);
+    return 0;
+  }
+  const labelled = gitRun("checkout", "-B", branch, `refs/remotes/origin/${branch}`);
+  if (labelled.code !== 0) {
+    console.log(`::warning::could not check out ${branch}; this run stays on the detached checkout`);
+    return 0;
+  }
+  writeGitHubEnv({ BRANCH: branch });
+  console.log(`on the pull request's head branch: ${branch}`);
+  return 0;
+}
+
+if (import.meta.main) process.exit(main());
+#!/usr/bin/env bun
+/**
+ * resolve-pr-branch.ts — the head branch of the pull request a `pr` run is on.
+ *
+ * A `pr` run checks the pull request out through `refs/pull/N/head`, and that is
+ * not a branch: `actions/checkout` fetches it to `refs/remotes/pull/N/head` and
+ * checks *that* out, so git leaves the run detached and
+ * `git rev-parse --abbrev-ref HEAD` answers `HEAD`. There was therefore nothing
+ * for `commit_and_push` to push to, and it built a refspec out of git's own
+ * description of the state --
+ *
+ *     fatal: invalid refspec '(HEAD detached at pull/802/head)'
+ *
+ * -- so the one agent whose job is to push a fix onto a red pull request was the
+ * one that could not. Observed twice: #247, and the run that filed #803.
+ *
+ * This is the counterpart of `resolve-issue-branch.ts`. It answers *which* branch
+ * the pull request is already from; the workflow step beside it materialises that
+ * branch at the commit the run already has. A script rather than inline bash
+ * because the decision is the part that can be wrong, and this way it is decided
+ * where it can be tested without a runner.
+ *
+ * It no longer holds the decision itself. The three gates a head branch has to pass
+ * -- not a fork's, a name git accepts, a branch `origin` has -- are in
+ * `lib/pr-head-branch.ts`, because a `pr` run is no longer the only entrance that
+ * resolves a head branch: `dispatch-pr-validation.ts` resolves one for a person's
+ * comment on a pull request, which used to read the name inline and pass it on
+ * unchecked (#344).
+ *
+ * Best-effort, in the same way and for the same reason: nothing here fails the
+ * run. An empty `branch` output means this run has no branch it may push to, it
+ * stays on the detached checkout, and the tool that needs a branch refuses with a
+ * message saying what the run cannot do. Stopping before the agent has said
+ * anything would be worse than that.
+ *
+ * Usage:
+ *   resolve-pr-branch.ts --repo owner/name --number 12
+ *
+ * Writes `branch=<name-or-empty>` to $GITHUB_OUTPUT.
+ */
+import { parseArgs } from "node:util";
+import { describePrHeadRefusal } from "../../domain/work/pr-head-branch.ts";
+import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
+
+export interface ResolvePrBranchArgs {
+  repo: string;
+  number: string;
+}
+
+export const ref = defineScript<ResolvePrBranchArgs>(import.meta.url);
+
+function log(message: string): void {
+  console.error(`[atomaton-pr-branch] ${message}`);
+}
+
+function main(): void {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: { repo: { type: "string" }, number: { type: "string" } },
+  });
+
+  const repo = (values.repo ?? "").trim();
+  const number = Number((values.number ?? "").trim());
+
+  // Never exits non-zero. Every path below either resolves a name or resolves
+  // nothing, and says on stderr which of the two happened and why.
+  let branch = "";
+  if (!repo || !Number.isInteger(number) || number <= 0) {
+    log("missing --repo or --number; this run has no branch to check out");
+  } else {
+    const resolved = resolvePrHeadBranch(repo, number);
+    if (resolved.refusal) log(describePrHeadRefusal(number, resolved.refusal));
+    branch = resolved.branch;
+  }
+
+  log(
+    branch
+      ? `the pull request's head branch is ${branch}`
+      : "no head branch to check out; staying on the detached checkout",
+  );
+  writeStepOutput({ branch });
+}
+
+if (import.meta.main) main();
+30-import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+31-import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
+32-import { ref as checkoutIssueBranchRef } from "../entrypoints/machinery/checkout-issue-branch.ts";
+33:import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr-branch.ts";
+34-import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
+35-import { NODE_TYPES } from "../domain/work/node-type.ts";
+36-import { SESSION_MODES } from "../domain/work/comment-command.ts";
+37-import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
+38-import {
+39-  buildContextStep,
+40-  injectCalleesStep,
+41-  injectDispatcherStep,
+42-  readCalleesStep,
+43-  restoreSessionStep,
+44-} from "./runner/context.ts";
+45-import {
+46-  AGENT_INPUT_DESC,
+47-  ASK_INPUT_DESC,
+48-  DISPATCHED_BY_INPUT_DESC,
+49-  NOTIFY_INPUT_DESC,
+50-  NUMBER_INPUT_DESC,
+51-  RELOAD_COUNT_INPUT_DESC,
+52-  SESSION_MODE_INPUT_DESC,
+53-} from "./runner/inputs.ts";
+54-import {
+55-  armChecksWaitStep,
+56-  configFindingsStep,
+57-  dirtyStep,
+58-  dispatchNextAgentStep,
+--
+292-    // `actions/checkout` already persisted into the local git config. The `gh`
+293-    // read that names the branch is the step above.
+294-    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
+295:    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+296-    // which carries why the tip fetched there — and not `HEAD` — is the re-label target
+297-    // (#301).
+298-    run: scriptCommand(EXPORTED_MACHINERY, checkoutPrBranchRef),
+299-  }),
+300-  // ── The Atoma CLI moved here, to be before the environment setup ────────────
+301-  //
+302-  // Both steps used to sit well below, after environment setup. They are here now
+303-  // because the credential check below needs the binary, and the check has to run
+304-  // BEFORE environment setup: that setup -- `bun install` and whatever else a
+305-  // project declared -- is the cost a run spends before it finds out its provider
+306-  // has no credential.
+307-  //
+308-  // What the move costs: on `atoma_version: source` the CLI is built with `cargo`,
+309-  // and an adopter whose `environment.setup_commands` installs Rust would now be
+310-  // building before that install. GitHub's own images carry a toolchain, which is
+311-  // what `source` has always rested on.
+312-  checkoutAtomaSourceStep,
+313-  ...installAtomaCli,
+314-  // Before the setup, and before anything a run's provider would be needed by.
+315-  // The one thing this costs when it is wrong is a dispatch, and the one it costs
+316-  // when it is absent is a whole runner: see the module comment.
+317-  providerCredentialCheckStep(EXPORTED_MACHINERY),
+318-  // Claim, label and dashboard come before the heavy installs below. None of these
+319-  // scripts needs `bun install`, the MCP packages or `setup_commands` (they are
+320-  // bundled and import only `node:` modules), and the label is what a person
