@@ -4,7 +4,7 @@ import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { GH_CALLS_FILE_ENV, untrustedCallsFile } from "../domain/record/gh-calls.ts";
-import { ghCallSteps, ghEtagStoreCommand, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+import { ghCallSteps, ghEtagStoreCommand, JobCondition, refuseReusedRunnerStep, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import {
@@ -179,7 +179,9 @@ const runJob = new NormalJob("run", {
   // there is one source: the move step writes it, and the three steps before that
   // one (validate, make the run directory, checkout) do not read it.
 }).addSteps([
-  // Before everything: a self-hosted image is the one machine nothing here installs
+  // Before everything, as in every other job; this one is not a `DefinedJob`.
+  refuseReusedRunnerStep(),
+  // Before the work: a self-hosted image is the one machine nothing here installs
   // onto, so a missing tool is named here, all of them at once, rather than as the
   // first of several failures later in the run.
   preflightToolsStep,
