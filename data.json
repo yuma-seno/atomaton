@@ -1,11 +1,35 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T12:34:26.597Z",
+  "generatedAt": "2026-12-31T12:34:54.028Z",
   "fullReadAt": "2026-12-31T12:18:10.493Z",
-  "runNumber": "4968",
+  "runNumber": "4969",
   "truncated": [],
   "issues": [
+    {
+      "number": 2523,
+      "title": "マージ後の run で merge_base_into_branch を呼ぶと削除済みのサブ Issue のブランチが作り直され、request_close_issue が拒否する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2523",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-31T12:34:37Z",
+      "prs": []
+    },
     {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
@@ -1569,28 +1593,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2523,
-      "title": "マージ後の run で merge_base_into_branch を呼ぶと削除済みのサブ Issue のブランチが作り直され、request_close_issue が拒否する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2523",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-31T12:31:00Z",
-      "prs": []
     },
     {
       "number": 2406,
