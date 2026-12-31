@@ -46,10 +46,8 @@ const REQUEST_TIMEOUT_MS = 30_000;
  * handles `file:` URLs, and this server declares `env: {}` precisely so that it
  * holds no credentials.
  *
- * That made it the cheapest way to reach the two places a credential actually
- * sits — `/proc/<pid>/environ` of a server that does hold one, and the
- * `http.extraheader` line `actions/checkout` writes into `.git/config` — without
- * going anywhere near the `shell` server or the routing rules that watch it.
+ * That made it the cheapest way to reach a credential — the process environment of a
+ * server that does hold one, or any file holding one — without going anywhere near the `shell` server or the routing rules that watch it.
  *
  * Checked here rather than in the handler so the constraint is in the JSON Schema
  * the model reads, and so a rejected call names the reason.

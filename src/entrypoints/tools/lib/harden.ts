@@ -75,8 +75,8 @@
  * make it non-dumpable, and the flag does not survive its `execve` either — so
  * while `gh` runs, GH_TOKEN is in a readable environment block. That exposure is
  * accepted rather than fixed: GH_TOKEN expires with the job, the agent can
- * already use it through the github tools, and `actions/checkout` leaves the same
- * value in `.git/config` inside the work tree.
+ * already use it through the github tools, and the readers are the other servers
+ * that hold it.
  *
  * A third-party server. It will not call this, and nothing can call it on its
  * behalf. It runs as the untrusted user, so the costs are bounded to that class:

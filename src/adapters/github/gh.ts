@@ -325,8 +325,8 @@ function runDispatch(argv: string[]): RunResult {
  * came back 502 may well have been applied, and a second attempt would apply it twice.
  * A token-bearing READ is `ghReadAs`, which retries.
  *
- * The environment is built for one process and dies with it, the same rule
- * `gitRunWith` states: assigning `GH_TOKEN` into `process.env` would leave every
+ * The environment is built for one process and dies with it: assigning `GH_TOKEN`
+ * into `process.env` would leave every
  * later `gh` in this script acting as the token, which is a decision the caller
  * makes per call or not at all.
  */

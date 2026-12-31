@@ -220,12 +220,10 @@ tools:
     # leaves the reviewed tree, and an agent that does that should have to name the
     # server it does it with.
     #
-    # `fetch_attachment` reads anonymously; `publish_draft` runs `git` in this
-    # process, which inherits the checkout's own `.git/config` -- where
-    # `actions/checkout` left the credential. `GH_TOKEN` is declared so that
-    # `publish_draft` can ask GitHub whether a stop or a freeze holds the run. The
-    # server also reads `AGENT` (for the commit identity), which the runner passes
-    # to it already.
+    # `fetch_attachment` reads anonymously. `publish_draft` spends `GH_TOKEN` on
+    # its fetch and push, and to ask GitHub whether a stop or a freeze holds the
+    # run. The server also reads `AGENT` (for the commit identity), which the
+    # runner passes to it already.
     #
     # There is deliberately no tool here that uploads to GitHub's own attachment
     # store. Measured: the token a run holds -- an Actions installation token -- can
