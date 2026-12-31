@@ -26,9 +26,9 @@
  * the ask is unclaimed, and an expiry that has just posted its notice reads a thread whose
  * newest word is still the run it is answering.
  *
- * `closing` is the close-event strip: the caller's event IS the closure, and
- * `applyTurnLabels` still reads the node open-or-closed itself at the write (#352),
- * because that read has to be the one made at the write.
+ * `closing` is the close-event strip: the caller's event IS the closure, and the caller
+ * still reads the node open-or-closed just before the write (`restandWear`, #352), because
+ * that read has to be the one made at the write.
  *
  * ## What the projection leaves to the applier
  *
@@ -89,7 +89,7 @@ export function projectTurnLabels(
   switch (act) {
     case "closing":
       // The caller's event is the closure. Whether the node is still open at the write is
-      // `applyTurnLabels`' own read (#352): a strip on a node the read says is open writes
+      // answered by the read handed to `applyTurnLabels` (#352): a strip on a node it says is open writes
       // nothing, and a close event's phase must not be talked out of by an older read.
       return { write: true, phase: "closed", why: "the node closed, so neither turn label belongs on it" };
     case "taking":

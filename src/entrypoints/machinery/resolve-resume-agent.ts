@@ -26,7 +26,6 @@ import { commentFromView } from "../../adapters/github/comments.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
-import { listComments } from "../../adapters/github/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 

@@ -415,8 +415,8 @@ function main(): void {
   const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
   if (refusalLabelMove) {
     if (outcome === "refused-closed") {
-      // No read: the act names its side, and a closed node's labels come off through the
-      // applier's own #352 read.
+      // No thread read: the act names its side, and a closed node's labels come off
+      // through the #352 check on the `restandWear` read.
       applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, restandWear(values.repo ?? "", number));
     } else {
       const repo = values.repo ?? "{owner}/{repo}";
