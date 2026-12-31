@@ -365,11 +365,32 @@ index 6a920d7499..861d552c9c 100644
    test("a command typed during the freeze on a pull request waiting for CI does not hide the wait", () => {
      const body = "<!-- atomaton:parent-issue=900 -->";
      const held = bot(558, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=555 run=1 to=agent when=checks@abc1234 -->\n<!-- atomaton:next=reviewer -->");
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index be788438dc..9c5a1a6953 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -1653,7 +1653,15 @@ describe("mcp/github.ts", () => {
+           params: { name: "commit_and_push", arguments: { message: "fix the findings" } },
+         },
+         // What the runner sets on a `pr` run: the branch env is the literal HEAD.
+-        { BRANCH: "HEAD", TYPE: "pr", NUMBER: "802" },
++        {
++          BRANCH: "HEAD",
++          TYPE: "pr",
++          NUMBER: "802",
++          ...fakeGhSeam(),
++          FAKE_GH_LOG: join(root, "gh.log"),
++          // Number 802 is a pull request, so the run has no issue to cut a branch for.
++          FAKE_GH_RESPONSES: JSON.stringify([{ match: ["api", "repos/owner/repo/issues/802"], stdout: JSON.stringify({ pull_request: {} }) }]),
++        },
+         work,
+       );
+ 
 diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
-index 47c2f93fb1..33231f3d0a 100644
+index 44d308b4b7..e76cd13b23 100644
 --- a/src/workflows/atomaton-pr-closed.wac.ts
 +++ b/src/workflows/atomaton-pr-closed.wac.ts
-@@ -34,6 +34,9 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+@@ -34,6 +34,9 @@ import { ref as postNoticeRef } from "../entrypoints/machinery/post-notice-comme
  // Three things happen for a merged pull request, and the order between them is the
  // point:
  //
