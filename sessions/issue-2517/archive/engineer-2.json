@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2517: 段 3-3b-1: エージェントの起動・子の起動・終わりの印とその記録コメントは書く直前に組み立て直す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2493\n\n#2493 の 3 つの子の 1 番目です。後の 2 つ（停止・クローズ・マージ、集約・返事・patrol）は、ここで決めた型の形に従います。\n\n## 先に読むもの\n- #2493 と、PR #2495 の本文（3-3a で決まった `Fresh` の通し方と、回数の数え方の実例）\n- #2461 の本文（API の回数の数え方と「残した判定」の表）\n\n## 目的\n起動と終わりの印に関わる外への書き込みを、直前に組み立て直した姿で決めます（#1974 の条件 5）。古い姿を渡すと型エラーにします。\n\n## 範囲\n- `claim-turn`、`src/adapters/actions/dispatch.ts`、`dispatch-targets.ts`、`dispatch-agent`、`dispatch-pr-validation`、launch-gate の、起動・記録と印のコメント・印の削除\n- 子の起動とその記録のコメント\n- 終わりの印（`ending-comment.ts`）と、共通のコメント投稿の関数（`comments.ts`）の型\n- 上のファイル名は grep で拾った出発点です。漏れがあれば足してください。CI や deploy の dispatch のように、ノードの姿に基づかないものは対象外です。\n\n## 型の形\n- 3-3a と同じく、書き込みを決める関数は `Fresh` の読み取りを引数で受け取り、自分では読みません。\n- 共通の関数の型を変える場合は、3-3c（#2494、MCP の道具）が使える形にします。\n- 固定の通知のように姿に基づかないコメントは、型を求めずに書ける形を残します。\n- この段の範囲外の呼び手は、型を通すのに必要な最小限の変更にとどめます。停止・クローズ・マージ・集約・patrol の判断は後の子が扱います。\n\n## 守ること\n- API の回数の条件は緩めません（2026-12-26 のオーナー決定）。今の読みを置き換える方法を先に試します。それでも増える箇所は例外にし、理由と回数を PR 本文に書きます。\n- 回数は #2461 の数え方で、着手時の base との前後を PR 本文に書きます。\n- #2461 の表のうち、この範囲で回数を増やさず移せる行があれば移します。\n- #2480（3-4、古い判定の削除）の範囲には手を広げません。\n- MCP の道具の中の書き込みは扱いません（#2494）。\n\n## 受け入れ条件\n1. 範囲内の書き込みは直前に組み立て直した姿を使います。古い姿を渡すと型エラーになることを試験（`@ts-expect-error`）で示します。\n2. run ごとの API の回数が増えていません。\n3. `bun run lint` と `bun run test` が通ります。\n4. PR 本文に、型の形（後の子が従うもの）、対象外にしたコメントと dispatch の線引き、例外とその API の回数があります。\n\n## 閉じる条件\nこの Issue の PR が `atomaton/issue-2493` にマージされ、その head で 1〜4 が満たされ CI が緑であること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2517",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T09:26:33Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "507e943522c79ddc216e4805ece7e93bac4065f3a5de7b932aa7bdae29865c46",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
