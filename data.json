@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T09:14:30.081Z",
+  "generatedAt": "2026-12-31T09:18:13.415Z",
   "fullReadAt": "2026-12-31T09:14:30.081Z",
+  "runNumber": "4938",
   "truncated": [],
   "issues": [
     {
@@ -579,14 +580,14 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-31T09:14:59Z",
+          "updatedAt": "2026-12-31T09:17:13Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2511
           ]
@@ -1312,6 +1313,38 @@
               "parent": 2475,
               "children": [
                 {
+                  "number": 2493,
+                  "title": "段 3-3b: 機械側のコメント・印・起動・クローズは書く直前に組み立て直す",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/2493",
+                  "state": "open",
+                  "subtreeState": "open",
+                  "labels": [
+                    "atomaton/sub-issue"
+                  ],
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [
+                    {
+                      "login": "yuma-seno",
+                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                    }
+                  ],
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-31T09:17:36Z"
+                  },
+                  "parent": 2479,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-31T09:17:36Z",
+                  "prs": []
+                },
+                {
                   "number": 2494,
                   "title": "段 3-3c: エージェントの書き込みの道具は書く直前に組み立て直す",
                   "url": "https://github.com/yuma-seno/atomaton/issues/2494",
@@ -1333,30 +1366,6 @@
                     "total": 0
                   },
                   "updatedAt": "2026-12-31T06:32:59Z",
-                  "prs": []
-                },
-                {
-                  "number": 2493,
-                  "title": "段 3-3b: 機械側のコメント・印・起動・クローズは書く直前に組み立て直す",
-                  "url": "https://github.com/yuma-seno/atomaton/issues/2493",
-                  "state": "open",
-                  "subtreeState": "open",
-                  "labels": [
-                    "atomaton/sub-issue"
-                  ],
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "parent": 2479,
-                  "children": [],
-                  "progress": {
-                    "done": 0,
-                    "total": 0
-                  },
-                  "updatedAt": "2026-12-31T06:32:54Z",
                   "prs": []
                 },
                 {
