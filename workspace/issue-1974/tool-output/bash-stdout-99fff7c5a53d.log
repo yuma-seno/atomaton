@@ -1,0 +1,137 @@
+./entrypoints/machinery/request-stop.ts:51: * event is a `waiting` ending, and the claim it holds open has no run left to answer
+./entrypoints/machinery/request-stop.ts:179: *   - `parked` — the newest event is a `waiting` ending that no later claim has taken
+./entrypoints/machinery/request-stop.ts:231: * The `waiting` ending this closes has two writers: a run that parks on a child, and
+./entrypoints/machinery/request-stop.ts:266: * ask the park's ending answers: the park's `waiting` ending is itself the request, and only
+./entrypoints/machinery/request-stop.ts:530:    waiting = request?.state === "waiting" ? request : undefined;
+./entrypoints/machinery/validate-pull-request.ts:318:   * `waiting` ending `create_pr` left (#285).
+./entrypoints/machinery/validate-pull-request.ts:1351: * Write off a `waiting` ending that a concluded verdict leaves with nobody coming (#1347):
+./entrypoints/machinery/validate-pull-request.ts:1365:  if (park === undefined || park.event !== "waiting") return undefined;
+./entrypoints/machinery/validate-pull-request.ts:1782:  const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
+./entrypoints/machinery/patrol-turns.ts:49: *   the park (`turn.ts`'s `waiting`). A request left on that parent is therefore not a
+./entrypoints/machinery/expire-checks-wait.ts:21: * held by `atomaton/in-progress`, written `waiting` on the thread, with nothing running
+./entrypoints/machinery/expire-checks-wait.ts:159: * hand-back itself — the thread's newest word must stop being a `waiting` ending nothing
+./entrypoints/machinery/expire-checks-wait.ts:196:   * The comment this wait's `waiting` ending was written on — the ask the validation
+./entrypoints/machinery/expire-checks-wait.ts:405: * itself, not the prose — a turn left parked on a `waiting` ending nothing will answer
+./entrypoints/machinery/expire-checks-wait.ts:717:    // hand-back itself — the turn cannot stay parked on a `waiting` ending nothing
+./entrypoints/machinery/resume-subtree.ts:22: * counts) is put back into the parked state instead: the `waiting` record and the
+./entrypoints/machinery/dispatch-pr-validation.ts:67:   * person's command for the manual-comment path, the `waiting` ending for
+./entrypoints/machinery/lib/post-result/ending.ts:12: * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones
+./entrypoints/machinery/lib/post-result/ending.ts:24: * says a named agent holds it, `waiting` says the machinery does, and `refused` says
+./entrypoints/machinery/lib/park-handback.ts:5: * A park is a `waiting` ending, and it does not close the claim it answers (#208): the
+./entrypoints/machinery/lib/park-handback.ts:48: * ask/run pair off the park's own `waiting` ending, which makes the claim this
+./entrypoints/machinery/lib/handoff-validation.ts:312: * own writer reading the same list before it posts a `waiting` ending is why this
+./entrypoints/tools/lib/launch-readiness.ts:106: * `waiting` for parked children, `handoff`, `stopped`, `limit`, `refused` — is a turn
+./entrypoints/tools/mcp/atomaton.ts:388:  // `complete` is computed above, beside the `waiting` tag it also decides.
+./entrypoints/tools/mcp/atomaton.ts:482:  // `handoff`, not `waiting`: the new run is on THIS node and continues this turn — the
+./entrypoints/tools/mcp/lib/github/pr-write.ts:376:  // The `waiting` ending goes up BEFORE the dispatch, and its comment id is the ask
+./entrypoints/tools/mcp/lib/github/pr-write.ts:384:  // The `waiting` tag records that this run stopped to wait on a child (the pull
+./entrypoints/tools/mcp/lib/github/pr-write.ts:452:    // The pull request's own hold (#965), posted only now. The `waiting` ending above is
+./entrypoints/tools/mcp/lib/github/plumbing.ts:414:      "queued", "in_progress", "completed", "waiting", "requested", "pending",
+./entrypoints/tools/mcp/lib/github/git.ts:277:      // shape `create_pr` uses for its `waiting` ending (#285). Quoting the pushing
+./entrypoints/tools/mcp/lib/github/issues.ts:503: * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
+./entrypoints/tools/mcp/lib/github/issues.ts:504: * `waiting` ending on the thread, the in-progress label kept, and the run over.
+./entrypoints/tools/mcp/lib/github/issues.ts:665: * `waiting` moves onto the comment as a tag, on its first line, because the existing
+./domain/work/parked-parent.ts:8: * the parent's turn is PARKED on those children (`turn.ts`'s `waiting` ending). The park
+./domain/work/parked-parent.ts:39:   * Both halves are `adapters/github/thread.ts`'s `parkedOn`: a `waiting` ending that
+./domain/work/handback.ts:8: * that never concluded, a run's own `waiting` or `stopped` ending, a refusal's label
+./domain/work/handback.ts:61: *     an ending already on the thread (an expiry's parked `waiting` ending, a refusal
+./domain/work/turn.ts:130:   * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
+./domain/work/turn.ts:267:   * account of the node the guard asks about a `waiting` thread, so the two cannot
+./domain/work/handoff.ts:228: *   - the newest turn event is that park (`waiting`). A `free`, `chain` or `with-person`
+./domain/work/handoff.ts:237:  if (thread.newestTurnEvent?.event !== "waiting") return undefined;
+./domain/work/stale-lock.ts:11: * arrives that could release it. A park (`atomaton:ended=waiting`) is the same shape one
+./domain/work/stale-lock.ts:154: * The same shape as a park — a `waiting` ending with its claim still open — and a
+./domain/work/stale-lock.ts:483: * run has taken it up yet. `requestOf` reads that one as `waiting`, and the guard removes a
+./domain/work/stale-lock.ts:497:  /** Whether the thread's newest event is a `waiting` ending — a parked turn (#208). */
+./domain/work/stale-lock.ts:500:   * Whether that `waiting` ending is a VALIDATION's hold rather than a park (#937, #965).
+./domain/work/pr-validation.ts:356: * `queued` is the ordinary one, and `requested`, `pending` and `waiting` are the same
+./domain/work/pr-validation.ts:364:  return ["queued", "requested", "pending", "waiting"].includes(status.trim().toLowerCase());
+./domain/work/request.ts:20:export type RequestState = "waiting" | "handed-over" | "returned" | "withdrawn";
+./domain/work/request.ts:80:  let state: RequestState = "waiting";
+./domain/work/request.ts:109:  // `launched` and an old `waiting` are a run that ended, like `done`.
+./domain/work/request.ts:110:  if (["done", "launched", "waiting"].includes(entry.ended?.verb ?? "") && (released === 0 || released === ask || (answered > 0 && released === answered))) {
+./domain/work/request.ts:128:  if (request === undefined || request.state !== "waiting" || request.when.kind !== "checks") return undefined;
+./domain/work/turn-standing.ts:140:type ChecksStanding = "waiting" | "settled" | "unread" | "not-asked";
+./domain/work/turn-standing.ts:169:  if (signals.activeRuns.length > 0) return "waiting";
+./domain/work/turn-standing.ts:178:  return required.some((check) => check.standing !== "passing") ? "waiting" : "settled";
+./domain/work/turn-standing.ts:214:      heldForChecks: word.heldForChecks ?? (word.selfCall === true && checks === "waiting"),
+./domain/work/turn-standing.ts:216:      checksNotLanded: checks === "waiting",
+./domain/work/turn-labels.ts:175:  if (request?.state === "waiting" && request.to === "person") {
+./domain/work/turn-labels.ts:184:  if (newest?.event === "waiting") {
+./domain/work/turn-labels.ts:187:  if (request?.state === "waiting" && !handedBackSince) {
+./domain/work/turn-labels.ts:200:  if (request?.state === "waiting" && request.to === "person") return undefined;
+./domain/work/thread.ts:77:  | "waiting"
+./domain/work/thread.ts:126:   * One of `returned`, `handed-off`, `waiting` -- the same three `TurnEvent`s an ending
+./domain/work/thread.ts:130:  ending: (body: string) => "returned" | "handed-off" | "waiting" | "";
+./domain/work/thread.ts:332:   * One ending does not hand the ball back while answering: `waiting` PARKS the
+./domain/work/thread.ts:343:   * it (#208). The stop receipt reads this to end a PARK: the claim a `waiting`
+./domain/work/thread.ts:409: * `waiting` counts (#208): a parked turn is not a returned one — the ball sits with the
+./domain/work/thread.ts:415:  return newest === "asked" || newest === "handed-off" || newest === "waiting";
+./domain/work/thread.ts:513: * just wrote, the `waiting` ending that opened a pull request), and this asks one
+./domain/work/thread.ts:518: *   - An ending answers the quoted ask with `handed-off` or `waiting` — the ball
+./domain/work/thread.ts:560:): "run-coming" | "handed-off" | "waiting" | "own-verdict" | "newer-open-ask" | "newer-claimed-ask" | undefined {
+./domain/work/thread.ts:561:  let answeredHere: "returned" | "handed-off" | "waiting" | undefined;
+./domain/work/thread.ts:597:  if (answeredHere === "waiting") return "waiting";
+./domain/work/thread.ts:806:        // A `waiting` ending does not close the claim it answers (#208): it PARKS
+./domain/work/thread.ts:815:        if (answered !== undefined && answered === openClaim && event !== "waiting") openClaim = undefined;
+./domain/work/thread.ts:848:  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
+./domain/work/thread.ts:1024:   * The newest event is a `waiting` ending: a run parked the turn on work under
+./domain/work/thread.ts:1056: * `shapedThread` left it. A claim survives a `waiting` ending on purpose (#208) --
+./domain/work/thread.ts:1067:    return newest === "waiting" ? { kind: "parked" } : { kind: "in-flight" };
+./domain/work/thread.ts:1070:  if (newest === "waiting") return { kind: "parked" };
+./domain/work/node-standing.ts:248: * An old `waiting` says only that a run ended, so its links are asked while it is the newest
+./domain/work/node-standing.ts:254:  return comments[index]?.ended?.verb === "waiting" ? index : -1;
+./domain/work/node-standing.ts:259:  if (ended === undefined || ended.verb === "waiting") return false;
+./domain/work/test-request-reader.ts:22:        : ending === "waiting"
+./domain/work/completion-mention.ts:82: * beside an ending tag that says `waiting` would be the machinery contradicting its own tag.
+./workflows/runner/loop.ts:344: * has already written `waiting` and held the guard: no validation is coming, so nothing
+./workflows/runner/loop.ts:352: * result comment — the comment carrying the `waiting` ending — and it is what the
+./workflows/atomaton-validate-pr.wac.ts:498:      // comment, the `waiting` ending that opened the pull request. Two things are judged
+./workflows/atomaton-validate-pr.wac.ts:849:      // the thread's newest word is `waiting` — so "nobody was dispatched" here means the
+./adapters/actions/dispatch.ts:777: * comment — a marker, a hand-off, the `waiting` ending that opened a pull request — is
+./adapters/actions/dispatch.ts:1195: *     `askSuperseded` (`domain/work/thread.ts`): an answering `handed-off`/`waiting`
+./adapters/actions/dispatch.ts:1298:  // reasons are the thread having done something WITH this ask — a hand-off, a `waiting`
+./adapters/aggregation.ts:159:   * rather than a silent `waiting`-like no-op because the run log is where a person
+./adapters/aggregation.ts:165:  | { kind: "waiting"; remaining: number }
+./adapters/aggregation.ts:253:    case "waiting":
+./adapters/aggregation.ts:373:        // the `waiting` answer below is the only other record of it.
+./adapters/aggregation.ts:382:    return { kind: "waiting", remaining };
+./adapters/aggregation.ts:646:      return { kind: "waiting", remaining: count() };
+./adapters/github/tags.ts:202: * `waiting` is the same fact for the OTHER way a run leaves work behind: not the next
+./adapters/github/tags.ts:247:    // `subtree`, and the verb `waiting`, are read off old threads only: nothing writes them.
+./adapters/github/tags.ts:655: * request: `create_pr` posts its `waiting` ending on the ISSUE, and the run it dispatches
+./adapters/github/tags.ts:990: * A `launched` ending (and an old `waiting` one) is a run handing the node to the work under
+./adapters/github/tags.ts:991: * it. An old `waiting` one with `atomaton:changed` beside it is the exception:
+./adapters/github/tags.ts:1000:  return (verb !== "launched" && verb !== "waiting") || CHANGED_TAG.hasProse(body);
+./adapters/github/tags.ts:1011: * launched, a commit's checks, or an awaited issue. An old `waiting` alone says only that
+./adapters/github/tags.ts:1018:  return (ended.verb === "done" || ended.verb === "waiting") && (ended.checksSha !== undefined || AWAITS_TAG.hasProse(body));
+./adapters/github/busy-descendants.ts:106:  if (parked && requestOf(read.node.comments)?.state !== "waiting") return false;
+./adapters/github/run-status.ts:43: * `requested`, `waiting` and `pending` for a run that has not finished, so the ONE
+./adapters/github/run-status.ts:59: * `in_progress`, `requested`, `waiting`, `pending` — is a run that is not over, and a
+./adapters/github/turn-comment.ts:58:   * `waiting` is the one to reach for when the run started work UNDER the node
+./adapters/github/turn-comment.ts:72:   * It matters most for `waiting`. A run that parks on a child posts no result
+./adapters/github/node-snapshot.ts:398:    ((ended === undefined || ended.verb === "waiting" || ended.verb === "launched") &&
+./adapters/github/removed-comment.ts:394: *     `waiting` ending — the parked turn the expiry ends (#937) — and no claim follows
+./adapters/github/removed-comment.ts:423:  if (shaped.events[shaped.events.length - 1] !== "waiting") return undefined;
+./adapters/github/thread.ts:144:  // The ending is the tag that means "how this run ended". `handoff` and `waiting` are
+./adapters/github/thread.ts:152:    if (parksTurn(body)) return "waiting";
+./adapters/github/thread.ts:153:    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused" || ended === "waiting") return "returned";
+./adapters/github/thread.ts:435: * which is the `waiting` ending's own comment.
+./adapters/github/thread.ts:473:  const park = shaped.events[shaped.events.length - 1] === "waiting" ? newestWaiting(entries) : undefined;
+./adapters/github/thread.ts:547:  if (shaped.events[shaped.events.length - 1] !== "waiting") return neither;
+./adapters/github/thread.ts:598: * The stop receipt reads this to end a park: a `waiting` ending holds the claim
+./adapters/github/thread.ts:600: * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`
+./adapters/github/merge-signals.ts:326:  // `in_progress` and, on some paths, `requested`, `waiting` or `pending`. Naming the
+./adapters/github/mirror-checks.ts:87:    ...pendingMirrorOutput(mirrorCiTitle("waiting"), summary),
+./adapters/github/request-fields.ts:57:      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+===
+./entrypoints/machinery/manage-dispatch-loop.ts:22:import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/
+./entrypoints/machinery/manage-dispatch-loop.ts:39:  if (!isResultComment(body) || CHANGED_TAG.readProse(body) === "yes") return undefined;
+./entrypoints/machinery/decide-turn-ending.ts:68:import { ENDED_TAG, NEXT_TAG, isResultComment } from "../../adapters/github/tags.ts";
+./entrypoints/machinery/decide-turn-ending.ts:119:    if (!isResultComment(body)) continue;
+./adapters/github/tags.ts:996:export function isResultComment(body: string): boolean {
+./adapters/github/tags.ts:1014:export function parksTurn(body: string): boolean {
+./adapters/github/thread.ts:49:  parksTurn,
+./adapters/github/thread.ts:152:    if (parksTurn(body)) return "waiting";
+./adapters/github/thread.ts:505:    if (!parksTurn(entry.body)) continue;
+./adapters/github/thread.ts:555:    if (parksTurn(entry.body)) break;

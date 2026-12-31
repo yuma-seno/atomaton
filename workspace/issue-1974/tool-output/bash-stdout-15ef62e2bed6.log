@@ -1,0 +1,99 @@
+ * node since it parked, and a handover no run has taken up.
+ */
+function readWaits(repo: string, number: number, list = listComments): { awaited: Set<number>; claimed: boolean; unfixed: boolean } {
+  const awaited = new Set<number>();
+  let claimed = false;
+  let unfixed = false;
+  for (const { body = "", user } of list(repo, number)) {
+    // A tag is a record only where the machinery wrote it, so no person can park a node.
+    if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
+    if (TOOK_TAG.readProse(body) !== undefined) {
+      unfixed = false;
+      claimed = true;
+    }
+    if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
+    const on = AWAITS_TAG.readProse(body);
+    const verb = ENDED_TAG.readProse(body)?.verb;
+    if (on !== undefined || verb === "launched") claimed = false;
+    if (on !== undefined) awaited.add(on);
+    // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
+    // node a person holds would read as working until the environment issue closed.
+    // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
+    else if (verb !== undefined && verb !== "launched" && verb !== "refused") awaited.clear();
+  }
+  return { awaited, claimed, unfixed };
+}
+
+function stillOpen(repo: string, awaited: Set<number>): number[] {
+  return [...awaited].filter((issue) => {
+    const state = readTargetState(issue, repo);
+    if (!state.known) throw new Error(`could not read awaited issue #${issue}: ${state.why}`);
+    return state.state === "open";
+ * the thread's newest turn event, which for a park is the park itself. The pair is read
+ * off that comment's own ending tag, where the run that wrote the park named the ask it
+ * was answering; an ending that is not in the listing yet, or that names no ask
+ * (`answers=0`), leaves the pair out. Those checks are skipped rather than guessed, the
+ * rule every anchor field follows — see `domain/work/handback.ts`.
+ */
+export function endingAnchor(standing: ThreadStanding, ending: number): HandoverAnchor {
+  const entry = standingComments(standing).find((comment) => comment.id === ending);
+  const identity = entry === undefined ? undefined : ENDED_TAG.readProse(entry.body);
+  return {
+    newest: ending,
+    ...(identity !== undefined && identity.answers > 0 ? { ask: identity.answers } : {}),
+    ...(identity !== undefined && identity.run > 0 ? { run: identity.run } : {}),
+  };
+}
+ * path a run takes before it does any work. `answers=0` — a run that answered an issue's
+ * body rather than a comment — matches no ask here, which is the honest answer for it.
+ */
+function answeredOn(comments: readonly { body: string }[], ask: number, run: number): boolean {
+  return comments.some((comment) => {
+    const ended = ENDED_TAG.readProse(comment.body);
+    return ended !== undefined && ended.answers === ask && ended.run === run;
+  });
+}
+
+/**
+ * Every comment on the node, oldest first, as the claim reads them.
+ *
+ * The read is the shared `listComments`; the projection to ids, bodies and
+ * authorship is this caller's, and a failed read THROWS here: the claim is the
+ * turn's identity, and a run that could not see the older claims must not decide
+ * it holds the turn.
+ */
+function readComments(repo: string, number: number) {
+adapters/post-merge.ts:224:      turnCommentBody({ ended: "done", audience: "person", body: comment, ...ending }),
+domain/work/test-request-reader.ts:14:    const ending = stubs.ending(body);
+domain/work/completion-mention.ts:125:  if (signals.chainContinues || signals.ending.continues === true) return false;
+domain/work/completion-mention.ts:126:  if (signals.ending.ended === "no-report") return true;
+domain/work/completion-mention.ts:127:  if (signals.ending.next) return false;
+domain/work/completion-mention.ts:133:  if (signals.ending.ended === "awaiting-checks") return false;
+domain/work/completion-mention.ts:136:  if (signals.ending.ended === "parked") return false;
+domain/work/completion-mention.ts:137:  if (signals.agentCalledHuman && signals.ending.ended === "finished") return false;
+entrypoints/machinery/post-result-comment.ts:515:  const ending = standingEnding.ending;
+entrypoints/machinery/resume-subtree.ts:194:    } else if (ending.ending === "stopped") {
+entrypoints/machinery/lib/post-result/comment-body.ts:201:  }).ending;
+entrypoints/machinery/lib/post-result/comment-body.ts:253:    ending: derived.ending,
+entrypoints/machinery/decide-turn-ending.ts:172:  const ending = decided.ending;
+ */
+export function describeGateResult(result: DispatchGateResult, closedNum: number, parent?: number): string {
+  // `parent` is optional because the in-run callers do not know it: a close
+  // reaches the gate through the sub-issue's own link. Named as "the parent"
+  // there rather than printed as `#0`, which would be a number that identifies
+  // a different thing.
+  const which = parent === undefined ? "the parent issue" : `#${parent}`;
+  switch (result.kind) {
+    case "not-tracked":
+      return `#${closedNum} is not a tracked sub-issue; nothing to aggregate.`;
+    case "not-attributed":
+      return (
+        `#${closedNum} was not started by an agent, so ${which} is not woken for its completion: ` +
+        `a run a person started by hand is theirs, not ${which}'s. Nothing to do.`
+      );
+    case "waiting":
+      return `${result.remaining} sibling(s) of ${which} still open. No action needed.`;
+    case "already-aggregated":
+      return (
+        `Another caller already aggregated #${closedNum} — or is aggregating ${which} for a sibling's ` +
+        `completion written at the same moment. Nothing to do: this is the normal race, and the ` +
