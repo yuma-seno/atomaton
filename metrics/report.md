@@ -663,28 +663,6 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Runner | `api repos/:repo/branches/atomaton/issue-1974` | 1 |
 | Atomaton Runner | `api repos/:repo/branches/main` | 1 |
 | Atomaton Runner | `workflow run` | 1 |
-| **Atomaton Manual Comment** | (all) | 325 |
-| Atomaton Manual Comment | `api graphql` | 211 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n/comments` | 30 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n` | 18 |
-| Atomaton Manual Comment | `api rate_limit` | 14 |
-| Atomaton Manual Comment | `run list` | 12 |
-| Atomaton Manual Comment | `search code` | 11 |
-| Atomaton Manual Comment | `api repos/:repo/collaborators/yuma-seno/permission` | 9 |
-| Atomaton Manual Comment | `issue view` | 5 |
-| Atomaton Manual Comment | `pr list` | 2 |
-| Atomaton Manual Comment | `pr view` | 2 |
-| Atomaton Manual Comment | `api repos/:repo/actions/runs/:n` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/branches/atomaton/issue-1974` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/branches/main` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/collaborators` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1974` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n/labels` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/issues/comments/:n` | 1 |
-| Atomaton Manual Comment | `api repos/:repo/pulls` | 1 |
-| Atomaton Manual Comment | `label create` | 1 |
-| Atomaton Manual Comment | `workflow run` | 1 |
 | **Atomaton Patrol** | (all) | 192 |
 | Atomaton Patrol | `api graphql` | 110 |
 | Atomaton Patrol | `api repos/:repo/issues/:n/comments` | 25 |
@@ -751,7 +729,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton New Release | `api repos/:repo/releases/latest` | 1 |
 | Atomaton New Release | `issue list` | 1 |
 
-Total: 1352 calls.
+Total: 1027 calls.
 
 ### By hour
 
