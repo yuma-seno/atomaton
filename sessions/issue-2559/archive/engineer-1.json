@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2559: アップデート PR で reviewer が直しを求めても engineer が起動せず人待ちになる\n**Labels:** atomaton/in-progress\n\n## 課題\n\nv0.46.0 のアップデート PR（`Take Atomaton v0.46.0 onto this tree`）では、アップグレードに伴う設定の移行（`setup_commands` から `system_commands` への移動など）が要った。ところが `reviewer` が直しを指摘しても `engineer` が自動で起動せず、`ended=done` で人待ちになった。\n\nv0.46.0 の実データで確かめた原因は、次の 2 つが重なったこと。\n\n1. **アップデート PR に `Opened by` 行がない**：`reviewer.md` のルールでは、PR 本文の `Opened by` 行が指すエージェントへ差し戻し、その行が無ければ人に返す。`update-atomaton.ts` が作るアップデート PR にはこの行がないので、`reviewer` はエージェントに差し戻せず、人待ちで終わる。\n2. **`ADOPT_INSTRUCTIONS` が `config.yaml` の変更を絞っている**：`validate-pull-request.ts` の `ADOPT_INSTRUCTIONS` に「`Change config.yaml or models.yaml only where definition validation requires it.`」とある。そのため、リリースノート（upgrade-notes）が求める移行でも `engineer` は `config.yaml` に触らずに残す。`reviewer` もそれを「人の例外許可待ち」として人に返す。\n\n## 目指す姿・要件\n\n1. アップデート PR で `reviewer` が直しを求めたら、人待ちにせず、自動で `engineer` に差し戻し、直して再レビューするまで回る。そのために、アップデート PR の作成元と差し戻し先をはっきり判定できる形にする。\n2. アップデート PR の取り込みで、アップグレードに伴う明確な設定の移行（upgrade-notes に書かれた移行など）については、`engineer` が委縮して人待ちにしないよう、`ADOPT_INSTRUCTIONS` の扱いを整理する。ただし、移行と関係のない設定の改変は許さないという安全な線引きは保つ。\n3. 関連するテストとドキュメントも直す。\n\n## 受け入れ条件\n\n- アップデート PR で `reviewer` が直しを求めると、`engineer` が自動で起動する。テストで確かめる。\n- upgrade-notes が求める設定の移行は、`engineer` が取り込みの中で行える。移行と関係のない設定の改変は、引き続き止められる。テストで確かめる。\n- 関連するドキュメントが、新しい動きと食い違っていない。\n\n/atomaton\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2559",
+        "author": "yuma-seno",
+        "created_at": "2027-01-01T14:40:03Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "設計を決めたので、実装を `engineer` に渡します。直しは2つで、1本の PR にまとまる大きさです。\n\n/engineer\n#2559 を実装して PR を開いてください。レビュアーは `reviewer` です。\n\n1. アップデート PR の本文の末尾に、`create_pr` と同じ形の ``_Opened by `engineer`_`` 行を書いてください。\n2. `ADOPT_INSTRUCTIONS` で、アップグレードが要求する設定の移行を許可してください。移行と関係のない設定の変更は、引き続き禁止します。\n\n<details><summary>設計の理由と範囲、受け入れ条件</summary>\n\n**1. 差し戻し先**\n\n- `reviewer.md` とマージキュー（`lib/merge-queue-ports.ts` の `OPENED_BY`）は、どちらも `Opened by` 行を読みます。本文にこの行を足せば、両方が `engineer` に差し戻せる見込みです。\n- 本文を作るのは `update-atomaton.ts` の `updateBody` です。作成時と、書き直す2か所のすべてで行が残るようにしてください。`local-scripts/update.ts` も同じ経路を通ります。\n- 行の形は `pr-write.ts` の `footnote` が決めています。形が二重定義にならないようにしてください。`update_pr` で本文を書き換えても行が残ることも確かめてください。\n- `engineer` の定義がないプロジェクトでは、行を書きません。定義の差分が本文に取り切れていないとき（`diffMissing`）も書きません。後者は、今も人が引き取ると決めている場合です。\n- `atomaton:origin-agent` タグは足さないでください。マージ後の再起動（`reinvoke-origin-agent`）と、CI が赤いときの振り分けまで変わるためです。\n- `reviewer` の `/engineer` が token 所有者名義の PR でも実際に起動につながるかは、私は確かめていません。別の理由で止まる箇所がないか確かめてください。\n\n**2. 設定の移行**\n\n- 今の文は `validate-pull-request.ts` の「Change `config.yaml` or `models.yaml` only where definition validation requires it.」です。\n- 許可するのは、定義の検証が要求する変更と、対象リリースまでの手順が求める移行です。手順とは、PR 本文の移行・設定の問題の節と、旧版より後から対象版までのリリースノート冒頭の手順を指します。\n- 利用側の木には upstream の `upgrade-notes.md` がありません。リリースノートをどこで読むかを、指示の中に書いてください。`engineer` は `web` と `github_public` を持っています。本文にノートを埋め込むほうがよいと判断した場合は、理由を PR に書いてください。\n- 変えた設定は、どの手順に基づくかを報告に1件ずつ書かせてください。手順にない変更はしないと明記してください。\n- `reviewer` がこの移行を「人の例外許可待ち」にしないことも必要です。スレッドの指示コメントだけで足りるかを判断し、足りなければ `reviewer.md` にも書いてください。\n- 設定変更を機械的に検査する仕組みは足しません。`.github/**` の変更は今も人がマージするためです。\n\n**受け入れ条件（テストで確かめる）**\n\n- アップデート PR の本文から、差し戻し先が `engineer` と読める。`reviewer.md` の規則とマージキューの両方が対象です。\n- 取り込みの指示が、手順に基づく移行を許し、無関係な設定変更を禁じている。\n- `docs/setup/update.md` など、関連するドキュメントが新しい動きと一致している。\n\n**範囲外**\n\n定義に変更がなく設定の移行だけがあるリリースでは、今も `engineer` は起動しません。この Issue では変えません。\n\nこの修正を取り込むアップデート PR は旧版のスクリプトが作るので、新しい動きが効くのはその次のアップデートからです。PR の本文にもそう書いてください。\n\n</details>\n\n---\n_Tokens: 816756 total (808106 prompt + 8650 completion, 755075 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/53153206652) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8283567897,
+        "author": "github-actions[bot]",
+        "created_at": "2027-01-01T14:49:09Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "15f0254fb2edae94b6ad14694e037186a01746db8e44d6f838ad7cd120870268",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
