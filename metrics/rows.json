@@ -94092,37 +94092,41 @@
     {
       "path": "sessions/issue-1974/atomaton.json",
       "agent": "atomaton",
-      "messages": 127,
-      "calls": 59,
+      "messages": 167,
+      "calls": 67,
       "failed": 2,
       "refused": 0,
       "skills": [
+        "japanese",
         "japanese"
       ],
       "reported": true,
       "tools": {
-        "load_skill": 1,
+        "load_skill": 2,
         "get_issue_family": 1,
         "get_issue": 4,
         "sync_branch": 2,
         "grep": 5,
         "read": 12,
         "search_remote_code": 7,
-        "list_prs": 4,
+        "list_prs": 5,
         "merge_base_into_branch": 1,
         "get_pr_reviews": 1,
-        "get_issue_comments": 6,
+        "get_issue_comments": 8,
         "get_workflow_run": 1,
         "search_issues": 1,
         "list_issues": 1,
         "get_job_log": 1,
         "wait_for_issue": 1,
-        "get_branch": 4,
-        "get_pr": 3,
+        "get_branch": 6,
+        "get_pr": 4,
         "get_pr_diff": 1,
-        "list_workflow_runs": 2
+        "list_workflow_runs": 2,
+        "bash": 1
       },
-      "acts": {},
+      "acts": {
+        "other": 1
+      },
       "runs": [
         {
           "started": "2026-12-21T10:26:12Z",
@@ -94385,6 +94389,27 @@
               "list_prs": 3,
               "list_workflow_runs": 2,
               "search_remote_code": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2027-01-01T22:15:33Z",
+          "ended": "2027-01-01T22:16:07Z",
+          "seconds": 34,
+          "ended_because": "completed",
+          "messages": 167,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "get_branch": 2,
+              "get_issue_comments": 2,
+              "get_pr": 1,
+              "list_prs": 1
+            },
+            "shell": {
+              "bash": 1
             }
           },
           "loop_recoveries": 0
