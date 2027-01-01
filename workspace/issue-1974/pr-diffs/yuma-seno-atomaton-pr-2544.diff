@@ -1029,22 +1029,87 @@ index 2874e28ce6..b5922adac0 100644
      console.error(
        `could not post the "this issue is stopped" notice on #${opts.parent}, so the thread does not say why ` +
          `nothing was aggregated — the stop receipt above it is the only record`,
+diff --git a/src/adapters/github/awaited-issues.test.ts b/src/adapters/github/awaited-issues.test.ts
+new file mode 100644
+index 0000000000..2821949906
+--- /dev/null
++++ b/src/adapters/github/awaited-issues.test.ts
+@@ -0,0 +1,26 @@
++import { describe, expect, test } from "bun:test";
++import { awaitedOn } from "./awaited-issues.ts";
++
++const bot = (body: string) => ({ body, user: { type: "Bot" } });
++const PARKED = bot("<!-- atomaton:ended=done answers=1 run=1 -->\n<!-- atomaton:awaits=40 -->");
++const TOOK = bot("<!-- atomaton:took=5 run=2 -->");
++const ended = (tag: string) => bot(`<!-- atomaton:ended=${tag} -->`);
++
++const awaitedAfter = (...later: ReturnType<typeof bot>[]) => awaitedOn("owner/repo", 9, () => [PARKED, ...later].map((comment, id) => ({ id, ...comment })));
++
++describe("awaitedOn", () => {
++  test("a run that answered while the node was parked leaves the wait", () => {
++    expect(awaitedAfter(TOOK, ended("done answers=5 run=2"))).toEqual([40]);
++    expect(awaitedAfter(TOOK, ended("waiting answers=5 run=2"))).toEqual([40]);
++  });
++
++  test("a stop, a hand-off and the machinery handing the node back end the wait", () => {
++    for (const tag of ["stopped answers=5 run=2", "handoff answers=5 run=2", "done answers=0 run=0", "done answers=5 run=2 to=agent"]) {
++      expect(awaitedAfter(TOOK, ended(tag))).toEqual([]);
++    }
++  });
++
++  test("the run a resume started collects the wait", () => {
++    expect(awaitedAfter(bot("<!-- atomaton:resumed-by=40 -->"), TOOK, ended("done answers=5 run=2"))).toEqual([]);
++  });
++});
 diff --git a/src/adapters/github/awaited-issues.ts b/src/adapters/github/awaited-issues.ts
-index 2e95d326ee..3219b7b252 100644
+index 2e95d326ee..839b18bab2 100644
 --- a/src/adapters/github/awaited-issues.ts
 +++ b/src/adapters/github/awaited-issues.ts
-@@ -28,12 +28,12 @@ function readWaits(repo: string, number: number, list = listComments): { awaited
+@@ -7,7 +7,7 @@
+  */
+ import { actorOfUserType } from "./actor.ts";
+ import { listComments } from "./comment-list.ts";
+-import { AWAITS_TAG, ENDED_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
++import { AWAITS_TAG, ENDED_TAG, RESUMED_BY_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
+ import { readTargetState } from "./target-state.ts";
+ 
+ /**
+@@ -18,22 +18,33 @@ function readWaits(repo: string, number: number, list = listComments): { awaited
+   const awaited = new Set<number>();
+   let claimed = false;
+   let unfixed = false;
++  // Resumed for, and gone once a run takes the node: that run collects the wait.
++  const resumed = new Set<number>();
+   for (const { body = "", user } of list(repo, number)) {
+     // A tag is a record only where the machinery wrote it, so no person can park a node.
+     if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
++    // Ahead of the claim: a run may claim the very comment that resumed it.
++    const by = RESUMED_BY_TAG.readProse(body);
++    if (by !== undefined) resumed.add(by);
+     if (TOOK_TAG.readProse(body) !== undefined) {
+       unfixed = false;
+       claimed = true;
++      for (const issue of resumed) awaited.delete(issue);
++      resumed.clear();
+     }
      if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
      const on = AWAITS_TAG.readProse(body);
-     const verb = ENDED_TAG.readProse(body)?.verb;
+-    const verb = ENDED_TAG.readProse(body)?.verb;
 -    if (on !== undefined || verb === "waiting") claimed = false;
-+    if (on !== undefined || verb === "launched") claimed = false;
++    const ended = ENDED_TAG.readProse(body);
++    if (on !== undefined || ended?.verb === "launched") claimed = false;
      if (on !== undefined) awaited.add(on);
-     // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
-     // node a person holds would read as working until the environment issue closed.
+-    // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
+-    // node a person holds would read as working until the environment issue closed.
      // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
 -    else if (!["waiting", "refused"].includes(verb ?? "waiting")) awaited.clear();
-+    else if (verb !== undefined && verb !== "launched" && verb !== "refused") awaited.clear();
++    else if (ended === undefined || ended.verb === "launched" || ended.verb === "refused") continue;
++    // A run that only answered something ends on a `done` of its own, and leaves the wait.
++    // An old `waiting` says the same.
++    else if (ended.verb === "waiting" || (ended.verb === "done" && ended.to === undefined && ended.run)) claimed = false;
++    // Any other ending (a `/stop`, a hand-off, the machinery handing the node back) ends the
++    // wait, or a node a person holds would read as working until the environment issue closed.
++    else awaited.clear();
    }
    return { awaited, claimed, unfixed };
  }
@@ -7396,6 +7461,25 @@ index 67f33f7a4c..2e3a057a75 100644
    }
  
    if (starting.length === 0) {
+diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
+index 9504c0c72f..44fd945d27 100644
+--- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
++++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
+@@ -109,6 +109,14 @@ describe("resume-waiting-issue.ts", () => {
+     expect(r.calls).not.toContain("atomaton/waiting-for-person");
+   });
+ 
++  test("not planned hands over a waiter another run answered on since it parked", () => {
++    const took = { id: 6, body: "<!-- atomaton:took=5 run=1 -->", user: { type: "Bot" } };
++    const answered = { id: 7, body: "<!-- atomaton:ended=done answers=5 run=1 -->", user: { type: "Bot" } };
++    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, took, answered])]);
++    expect(r.calls).toContain("atomaton/waiting-for-person");
++    expect(r.dispatched).toBe(false);
++  });
++
+   test("no tag starts nothing", () => {
+     const r = run([issue("Environment defect.", "completed"), ...waiter()]);
+     expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
 index 7228a48262..bd2332e7c2 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.ts
@@ -8157,7 +8241,7 @@ index f1c1654306..20290ef178 100644
        body:
          `Atomaton: rebuilding the environment and restarting \`${agent}\` ` +
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
-index e5e9ffcc41..06c7590baf 100644
+index e5e9ffcc41..357c258672 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
 @@ -18,12 +18,14 @@ import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner
@@ -8293,6 +8377,17 @@ index e5e9ffcc41..06c7590baf 100644
      return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
    }
    const unchecked = duplicate === null || sameDefect === null;
+@@ -498,8 +500,8 @@ function refuseForeignWaiter(waiting: number): void {
+ }
+ 
+ /**
+- * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
+- * `waiting` ending on the thread, the in-progress label kept, and the run over.
++ * Park `waiting` on `on`: a `done` ending that names what it awaits, the in-progress label
++ * kept, and the run over.
+  */
+ function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
+   const text =
 @@ -510,7 +512,7 @@ function enterWait(waiting: number, on: number): { entered: boolean; error?: str
      number: String(waiting),
      repo: REPO,
