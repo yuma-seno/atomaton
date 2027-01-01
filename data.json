@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T13:44:32.567Z",
+  "generatedAt": "2027-01-01T14:19:57.737Z",
   "fullReadAt": "2027-01-01T13:36:55.539Z",
   "runNumber": "5078",
   "truncated": [],
@@ -1358,8 +1358,28 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T13:44:07Z",
+      "updatedAt": "2027-01-01T14:18:33Z",
       "prs": [
+        {
+          "number": 2558,
+          "title": "ダッシュボードのテストが書き換えた環境変数を、後のテストに残さないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2558",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2027-01-01T14:18:31Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2556
+          ]
+        },
         {
           "number": 2557,
           "title": "テストを周りの ATOMATON_UNTRUSTED_USER に左右されないようにする",
@@ -1368,10 +1388,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T13:37:08Z",
+          "labels": [],
+          "updatedAt": "2027-01-01T14:10:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
