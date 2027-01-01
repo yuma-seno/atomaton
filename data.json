@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T21:21:17.976Z",
+  "generatedAt": "2027-01-01T21:21:22.451Z",
   "fullReadAt": "2027-01-01T20:36:51.911Z",
-  "runNumber": "5090",
+  "runNumber": "5091",
   "truncated": [],
   "issues": [
     {
@@ -26857,6 +26857,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2570,
+      "title": "feat(codex): support ChatGPT subscription login via CODEX_AUTH_JSON",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2570",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2027-01-01T21:21:19Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2564,
       "title": "Take Atomaton v0.46.2 onto this tree",
