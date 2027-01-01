@@ -1,11 +1,63 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T21:08:11.451Z",
+  "generatedAt": "2027-01-01T21:16:20.249Z",
   "fullReadAt": "2027-01-01T20:36:51.911Z",
-  "runNumber": "5089",
+  "runNumber": "5088",
   "truncated": [],
   "issues": [
+    {
+      "number": 2566,
+      "title": "MCP ツールの定義を短くし、合計サイズを Antigravity の予算に十分収める（上限をテストで見張る）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2566",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T21:14:16Z",
+      "prs": [
+        {
+          "number": 2567,
+          "title": "MCP ツール定義を短縮し、合計サイズの上限テストを追加",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2567",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2027-01-01T21:15:55Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2566
+          ]
+        }
+      ]
+    },
     {
       "number": 2568,
       "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
@@ -40,11 +92,13 @@
           "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2569",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2027-01-01T21:06:44Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T21:13:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -53,60 +107,6 @@
           "lastHumanComment": null,
           "issues": [
             2568
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2566,
-      "title": "MCP ツールの定義を短くし、合計サイズを Antigravity の予算に十分収める（上限をテストで見張る）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2566",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-01T20:28:38Z",
-      "prs": [
-        {
-          "number": 2567,
-          "title": "MCP ツール定義を短縮し、合計サイズの上限テストを追加",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2567",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T21:06:30Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "atomaton",
-          "issues": [
-            2566
           ]
         }
       ]
