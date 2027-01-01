@@ -1,0 +1,1104 @@
+diff --git a/docs/concepts/pull-requests.md b/docs/concepts/pull-requests.md
+index ac7daf0e1f..7bcad2bdcf 100644
+--- a/docs/concepts/pull-requests.md
++++ b/docs/concepts/pull-requests.md
+@@ -5,9 +5,9 @@ An agent's pull request is validated by CI, handed to a reviewer if one was name
+ ## What happens after `create_pr`
+ 
+ 1. **Validation starts.** `create_pr` ends by dispatching `atomaton-validate-pr.yml`; an agent's own pull request raises no event by itself. The workflow runs your configured CI on the branch, writes the result as a check run, and then acts on it.
+-2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. `create_pr` records the request on the pull request's own thread, in the same comment as its validation hold: the reviewer and the commit the checks are for. A named agent runs when CI finishes on that commit, on green, on red and when CI reaches no conclusion alike. On red, the failure is posted first so that run sees it. Red is not sent back to the engineer by the machinery; the named agent decides where it goes next.
+-   A change that alters behaviour puts its tests up for review before the implementation exists, as an ordinary pull request whose body says `Tests only — implementation to follow.` Its CI is red, so it cannot merge. The reviewer reads why it is red and sends it back to be implemented; it merges once the implementation is in and CI is green.
+-   After a later push there is no `create_pr` to name anybody, so the agent ends its run with the next agent's call (`/reviewer`, say). That call is dispatched at once by the ending and is not held for CI. The one exception is an agent naming itself while the head's checks are still running (a reviewer asking to be called back): that call is recorded as waiting for those checks, and the validation starts it once they are in. A run that ends on a pull request without naming anybody leaves it to a person once CI finishes.
++2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. With a name it also requires `on_red`. `create_pr` records the request on the pull request's own thread, in the same comment as its validation hold: both agents and the commit the checks are for. When CI finishes on that commit, `reviewer` runs if it passed and `on_red` runs if it failed, after the failure is posted so that run sees it. CI that was cancelled or reached no conclusion starts nobody and is left to a person.
++   A change that alters behaviour puts its tests up for review before the implementation exists, as an ordinary pull request whose body says `Tests only — implementation to follow.` Its CI is red, so it cannot merge, and `on_red` names the reviewer. The reviewer reads why it is red and sends it back to be implemented; it merges once the implementation is in and CI is green.
++   After a later push there is no `create_pr` to name anybody, so the agent ends its run with `hand_off_after_ci(on_green, on_red, report)`, which waits for the head's checks in the same way. CI that had already finished is used as it stands and is not run again. A newer commit arriving first starts nobody and tells a person. A closing `/<agent>` line is dispatched at once and is not held for CI. The one exception is an agent naming itself while the head's checks are still running (a reviewer asking to be called back): that call is recorded as waiting for those checks, and the validation starts it once they are in. A run that ends on a pull request without naming anybody leaves it to a person once CI finishes.
+ 3. **Nobody named.** The pull request carries a notice saying nothing is scheduled to look at it, and on a green result the turn labels move from `atomaton/in-progress` to `atomaton/waiting-for-person`.
+ 4. **A person closes it unmerged.** A person is told on the linked issue and can carry on with a comment. Nothing is closed for them, and the branch is kept so the agent can resume from it. No notice is sent when the issue is already closed, when the pull request has no `atomaton:origin-agent` tag, or when it comes from a fork.
+ 
+diff --git a/src/adapters/actions/ci-run.ts b/src/adapters/actions/ci-run.ts
+index 96fd54c161..957e173c4f 100644
+--- a/src/adapters/actions/ci-run.ts
++++ b/src/adapters/actions/ci-run.ts
+@@ -185,7 +185,13 @@ export function waitable(run: CiRun): boolean {
+  * started afterwards. Among equals the newest wins, because a re-run is the one
+  * somebody just asked for.
+  */
+-export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: string): RunRef | undefined {
++export function findReusableCiRun(
++  runs: CiRun[],
++  workflow: string,
++  headSha: string,
++  /** Take a failed run as the answer too: the sender has already named who starts on red. */
++  adoptFailure = false,
++): RunRef | undefined {
+   const onThisCommit = runs
+     .filter((run) => VERDICT_EVENTS.has(run.event))
+     .filter((run) => aboutHead(run, headSha))
+@@ -201,7 +207,8 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri
+   const failedAt = latestJudged !== undefined && !reusableVerdict(latestJudged) ? startedAt(latestJudged) : "";
+   const run =
+     newest(onThisCommit.filter((candidate) => reusableVerdict(candidate) && startedAt(candidate) > failedAt)) ??
+-    newest(onThisCommit.filter(waitable));
++    newest(onThisCommit.filter(waitable)) ??
++    (adoptFailure ? newest(onThisCommit.filter((candidate) => ciRunJudged(candidate))) : undefined);
+   return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
+ }
+ 
+diff --git a/src/adapters/github/request-fields.ts b/src/adapters/github/request-fields.ts
+index b2f8d7dacb..3402a04096 100644
+--- a/src/adapters/github/request-fields.ts
++++ b/src/adapters/github/request-fields.ts
+@@ -9,7 +9,7 @@ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
+ import type { RequestEntry } from "../../domain/work/request.ts";
+ import { agentResolver } from "../runner/agent-definitions.ts";
+ import { authorCanWrite } from "./author-can-write.ts";
+-import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, FROZEN_COMMAND_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
++import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, FROZEN_COMMAND_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
+ 
+ /** Who wrote a comment: what decides which half of it can make a request. */
+ export interface RequestAuthor {
+@@ -39,6 +39,7 @@ export function requestFieldsOf(
+   const agent = AGENT_TAG.readProse(body);
+   const next = NEXT_TAG.readProse(body);
+   const ended = ENDED_TAG.readProse(body);
++  const nextOnRed = NEXT_ON_RED_TAG.readProse(body);
+   const dispatches = DISPATCHES_TAG.readProse(body);
+   const took = TOOK_TAG.readProse(body);
+   const frozenCommand = FROZEN_COMMAND_TAG.readProse(body);
+@@ -56,6 +57,7 @@ export function requestFieldsOf(
+   return {
+     ...(sender === undefined ? {} : { agent: sender }),
+     ...(addressee === undefined ? {} : { next: addressee }),
++    ...(nextOnRed === undefined ? {} : { nextOnRed }),
+     ...(ended !== undefined
+       ? {
+           ended: {
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 548bf7dab4..feb3f225e1 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -600,6 +600,11 @@ export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
+  * would take this comment for one. This says only what the ending said.
+  */
+ export const NEXT_TAG = stringTag("next", AGENT_NAME_PATTERN);
++/**
++ * The agent a request starts when its commit's checks are red, beside `next` for green.
++ * A request without it starts `next` on either.
++ */
++export const NEXT_ON_RED_TAG = stringTag("next-on-red", AGENT_NAME_PATTERN);
+ /** Tags a posted result comment with which agent generated it (used by reconcile-github-session.ts to exclude an agent's own past comments from its future shared context). */
+ export const AGENT_TAG = stringTag("agent", AGENT_NAME_PATTERN);
+ /**
+diff --git a/src/adapters/runner/ops-log.ts b/src/adapters/runner/ops-log.ts
+index c8502e8e4d..28b4d1828c 100644
+--- a/src/adapters/runner/ops-log.ts
++++ b/src/adapters/runner/ops-log.ts
+@@ -17,7 +17,7 @@
+  */
+ import { appendFileSync } from "node:fs";
+ 
+-const OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
++export const OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
+ 
+ export function logOp(op: string, payload: Record<string, unknown> = {}): void {
+   const entry = { ts: new Date().toISOString(), op, ...payload };
+diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
+index eec7cc42f4..bdcaea6035 100644
+--- a/src/content/agent-definitions/atomaton.md
++++ b/src/content/agent-definitions/atomaton.md
+@@ -223,7 +223,7 @@ On re-entry:
+ 2. Launch only pending children whose dependencies are now satisfied. Never relaunch a closed or previously launched child, except an unfinished one, the way the section below says.
+ 3. If no pending work remains, inspect completed results and verify they satisfy the parent outcome.
+ 4. If integration gaps remain, create narrowly scoped follow-up children and dispatch them under the same policy.
+-5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes, or `""` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.
++5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=..., on_red=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes (with `on_red` naming who is dispatched when it does not), or `""` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.
+ 6. Once that pull request has merged, judge what merged against what this issue asked for, and take whichever of the two post-merge outcomes above that judgement reaches.
+ 
+ ### A child that came back unfinished
+diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
+index 72a2fb7a89..2c6533da12 100644
+--- a/src/content/agent-definitions/engineer.md
++++ b/src/content/agent-definitions/engineer.md
+@@ -38,16 +38,23 @@ mcp_servers:
+ 
+ You implement one well-bounded leaf task and deliver it through a pull request.
+ 
+-## After pushing to an open pull request, end with `/reviewer`
+-
+-**The last line of your closing message is `/reviewer`, alone** (or whichever agent
+-`Opened by` and the review name). A push to an existing pull request schedules
+-nobody: `create_pr(reviewer=...)` names the next agent only when the pull request
+-opens, and taking it out of draft starts no agent either. Write the line even while
+-CI is still running — the call is held until CI finishes on your head, and a red
+-result returns to you.
+-
+-**Ending with "the reviewer gets it once the checks pass" and no `/reviewer` line is
++## After pushing to an open pull request, call `hand_off_after_ci`
++
++**End a pull request run that pushed with
++`hand_off_after_ci(on_green="reviewer", on_red="engineer", report=...)`** (`on_green`
++being whichever agent the review names).
++A push to an existing pull request schedules
++nobody: `create_pr` names the next agents only when the pull request opens, and
++taking it out of draft starts no agent either. The call starts `on_green` once CI
++passes on your head and `on_red` once it fails, and your closing report goes in
++`report`. While the pull request still holds the tests
++alone, its red is intended: pass `on_red="reviewer"`.
++
++A closing `/reviewer` line does not wait for CI: it starts the reviewer at once.
++Use it only when there is nothing for CI to judge, such as an answer to a review
++that pushed nothing.
++
++**Ending with "the reviewer gets it once the checks pass" and neither call is
+ wrong.** That sentence calls nobody: no agent starts, and the pull request waits
+ for a person.
+ 
+@@ -67,8 +74,10 @@ How a leaf is delivered depends on whether it changes behaviour.
+   checks that the tests fail for the right reason and look only at behaviour, then
+   returns it to you with "implement". Write the implementation, call `update_pr`
+   with a body that describes the whole change and no longer has that line, push
+-  with `commit_and_push`, and end with `/reviewer` on a line of its own. The
+-  reviewer is started once CI is green; on red the work comes back to you.
++  with `commit_and_push`, and call `hand_off_after_ci` with
++  `on_green="reviewer"` and `on_red="engineer"`. On the first pull request, the
++  tests-only one, pass `on_red="reviewer"` to `create_pr`, so that its red
++  reaches the reviewer.
+ 
+   For new code that the tests import, commit its empty shape with them: the names
+   and types, with bodies that only return a placeholder. Do not throw from a
+@@ -95,11 +104,12 @@ How a leaf is delivered depends on whether it changes behaviour.
+    discarded, so a run that edits files and then reports has produced nothing.
+    A run that does not finish has its work tree saved for the next run of this
+    agent here, which is a safety net and not a delivery.
+-6. Call `create_pr(title=..., body=..., reviewer="reviewer")`, with the
+-   behaviour and the verification in the body. `reviewer` is required, and it is
+-   one value: an existing agent's name — that agent is dispatched once CI passes —
+-   or `""` to hand the pull request to a person, told so on it and given the turn
+-   once CI is green. Then read `validation_dispatched` in the result — when it is
++6. Call `create_pr(title=..., body=..., reviewer="reviewer", on_red="engineer")`,
++   with the behaviour and the verification in the body. `reviewer` is required,
++   and it is one value: an existing agent's name — that agent is dispatched once
++   CI passes — or `""` to hand the pull request to a person, told so on it and
++   given the turn once CI is green. With a name, `on_red` is required too: the
++   agent dispatched when CI does not pass. Then read `validation_dispatched` in the result — when it is
+    true the session ends there and you are re-invoked later; when it is false
+    nothing was scheduled and no validation covers the head, so the session stays
+    open: report that, and end by calling the person this work belongs to.
+@@ -115,7 +125,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
+ | Situation | Outcome |
+ | --- | --- |
+ | The work is implemented and validated | `commit_and_push`, then `create_pr` |
+-| The pull request is already open and you pushed to it | `commit_and_push`, then `/reviewer` as the last line |
++| The pull request is already open and you pushed to it | `commit_and_push`, then `hand_off_after_ci` |
+ | The deliverable is not code — an explanation, an answer, a report | write the answer as your comment, then end with `/atomaton` so the agent that started you is told the work is done |
+ | The issue is not engineer-ready | begin the response with `/atomaton`, then name the unresolved concerns |
+ | Validation fails for a reason in the issue's own premise | report the contradiction and what you tried, and end — do not implement around it |
+diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
+index 165a7b5fc1..7588d71cc8 100644
+--- a/src/content/prompt-template.md
++++ b/src/content/prompt-template.md
+@@ -566,9 +566,10 @@ and its name — a reviewer after a push that fixes findings, the author after a
+ that asks for changes. "CI will pass and the reviewer will come" is true only of
+ `create_pr(reviewer=...)`, which names its agent when the pull request opens. After a
+ later push nothing is scheduled for anyone: unless your closing message names the next
+-agent, nobody is called, and once CI finishes the pull request waits for a person. Write
+-the call even though CI has not finished — it is held until CI is green on your head, and
+-a red result comes back to you.
++agent, nobody is called, and once CI finishes the pull request waits for a person. That
++line starts the agent at once, without waiting for CI. When who goes next depends on CI's
++answer on your push, call `hand_off_after_ci` instead: it names one agent for green and
++one for red, takes your report, and ends the run.
+ 
+ **After a pull request you opened has merged**, you are started again on the issue,
+ and the question you are here to answer is whether what merged satisfies what the
+diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
+index 1c6f11b289..c323050bc0 100644
+--- a/src/domain/work/pr-validation.test.ts
++++ b/src/domain/work/pr-validation.test.ts
+@@ -70,14 +70,47 @@ describe("decideValidationOutcome", () => {
+     }
+   });
+ 
+-  // No conclusion means the run never reported -- it timed out here, or could not
+-  // be found. It writes a failing check, and a named agent is started all the same.
+-  test("no conclusion writes a failing check and starts the agent the request names", () => {
+-    const outcome = decide("");
+-    expect(outcome.verdict).toBe("no-conclusion");
+-    expect(contextsPassed(outcome.verdict)).toBe(false);
+-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+-    expect(outcome.next?.claim).toEqual({ kind: "comment", id: 1 });
++  // Nothing was judged, so neither side of the request applies and a person takes the turn.
++  test("no conclusion writes a failing check, starts nobody and is owed to a person", () => {
++    for (const conclusion of ["", "cancelled"]) {
++      const outcome = decide(conclusion);
++      expect(contextsPassed(outcome.verdict), conclusion).toBe(false);
++      expect(outcome.next, conclusion).toBeUndefined();
++      expect(outcome.handOver, conclusion).toBeDefined();
++      expect(owedToPerson(outcome, request), conclusion).toBe(true);
++    }
++    expect(decide("").verdict).toBe("no-conclusion");
++  });
++
++  describe("a request naming who starts on red", () => {
++    const split: ValidationRequest = { ...request, onRed: addressed("engineer") };
++    const started = (conclusion: string, asked: ValidationRequest) => {
++      const next = decide(conclusion, asked).next;
++      return next && addresseeName(next.agent);
++    };
++
++    test("starts the green agent on green and the red agent on red", () => {
++      expect(started("success", split)).toBe("reviewer");
++      expect(started("failure", split)).toBe("engineer");
++      expect(started("timed_out", split)).toBe("engineer");
++    });
++
++    test("starts nobody on red when nothing defines the red agent, rather than the green one", () => {
++      expect(started("failure", { ...request, onRed: undefined })).toBeUndefined();
++      expect(started("success", { ...request, onRed: undefined })).toBe("reviewer");
++    });
++
++    test("starts nobody when CI was cancelled", () => {
++      expect(started("cancelled", split)).toBeUndefined();
++    });
++  });
++
++  test("a request that waited for an older commit starts nobody and says why", () => {
++    const stale: ValidationRequest = { claim: { kind: "comment", id: 1 }, to: "agent", staleSha: "0123456789abcdef" };
++    const outcome = decide("success", stale);
++    expect(outcome.next).toBeUndefined();
++    expect(outcome.summary).toContain("0123456");
++    expect(handsToPerson(outcome, stale)).toBe(true);
+   });
+ 
+   test("no conclusion with nobody to start says so to a person", () => {
+diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
+index 73da02a4d4..245a91f602 100644
+--- a/src/domain/work/pr-validation.ts
++++ b/src/domain/work/pr-validation.ts
+@@ -296,6 +296,10 @@ export interface ValidationRequest {
+   readonly to: RequestTarget;
+   /** Started by the verdict: the agent the request names, when it names one that exists. */
+   readonly addressee?: Addressee;
++  /** Present when the request names a second agent for red checks; `undefined` inside when nothing defines it. */
++  readonly onRed?: Addressee | undefined;
++  /** The request waited for an older commit's checks, so it starts nobody here. */
++  readonly staleSha?: string;
+ }
+ 
+ /**
+@@ -409,6 +413,9 @@ export function noConclusionLead(runStatus: string): string {
+ 
+ /** Why nobody was started, for the summary and the failure brief to say in one line. */
+ function notStartedBecause(request: ValidationRequest | undefined): string {
++  if (request?.staleSha !== undefined) {
++    return `the request on the thread waited for the checks of ${request.staleSha.slice(0, 7)}, and a newer commit has arrived since`;
++  }
+   return request === undefined
+     ? "no request on the thread is waiting for this commit's checks"
+     : "the request waiting for this commit's checks names nobody who can be started";
+@@ -439,9 +446,13 @@ function notStartedBecause(request: ValidationRequest | undefined): string {
+ export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
+   const { conclusion, request, engineerAgent } = input;
+ 
+-  // The request this validation advances is the only thing it may start anybody for, and
+-  // it starts the agent it names whether CI is green or red (#2211).
+-  const next = handTo(request, request?.to === "agent" ? request.addressee : undefined);
++  // The request this validation advances is the only thing it may start anybody for. Which
++  // agent is the sender's own choice: `onRed` where the request names one and the checks did
++  // not pass, and otherwise the same agent on green and red (#2211). A broken deliverable
++  // leaves no conclusion, and counts as not passed.
++  const split = request !== undefined && "onRed" in request;
++  const chosen = split && !conclusionPassed(conclusion) ? request?.onRed : request?.addressee;
++  const next = handTo(request, request?.to === "agent" ? chosen : undefined);
+   // Whether the work was actually handed on. A request that names nobody starts nothing
+   // either, and then the failure comment is the only thing that can carry a name.
+   const handedOn = next.next !== undefined;
+@@ -571,13 +582,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     };
+   }
+ 
+-  if (!normalised) {
+-    const lead = noConclusionLead(input.ciRunStatus ?? "");
+-    // A named agent is started whatever CI answered, and reads it for itself (#1872).
+-    if (handedOn) return { verdict: "no-conclusion", ...next, summary: lead };
++  // A run that never concluded, or was cancelled, judged nothing: neither side of the
++  // request applies to it, so a person takes the turn.
++  const cancelled = normalised === "cancelled";
++  if (!normalised || cancelled) {
++    const lead = cancelled ? "CI was cancelled, so it judged nothing." : noConclusionLead(input.ciRunStatus ?? "");
+     const clause = "No agent was started. Comment `/<agent>` here to have this commit checked again.";
+     return {
+-      verdict: "no-conclusion",
++      verdict: cancelled ? "failed" : "no-conclusion",
+       handOver: { lead, clause },
+       summary: `${lead} ${clause}`,
+     };
+diff --git a/src/domain/work/progress.ts b/src/domain/work/progress.ts
+index 978651475f..40e10c42d0 100644
+--- a/src/domain/work/progress.ts
++++ b/src/domain/work/progress.ts
+@@ -60,14 +60,14 @@ export const PAIR_HANDOFF_LIMIT = 4;
+  */
+ export function trailingHandoffs(
+   comments: readonly ChainComment[],
+-  handoffOf: (body: string) => Handoff | undefined,
++  handoffOf: (body: string, newer?: Handoff) => Handoff | undefined,
+   isSkipped: (body: string) => boolean,
+ ): Handoff[] {
+   const handoffs: Handoff[] = [];
+   for (let i = comments.length - 1; i >= 0; i--) {
+     const body = comments[i]?.body ?? "";
+     if (isSkipped(body)) continue;
+-    const handoff = handoffOf(body);
++    const handoff = handoffOf(body, handoffs.at(-1));
+     if (!handoff) break;
+     handoffs.push(handoff);
+   }
+diff --git a/src/domain/work/request.ts b/src/domain/work/request.ts
+index 1f8556dc7e..04157f0088 100644
+--- a/src/domain/work/request.ts
++++ b/src/domain/work/request.ts
+@@ -24,6 +24,8 @@ export interface Request {
+   readonly to: RequestTarget;
+   /** The agent named, when `to` is `agent` and the thread names one (`next=`). */
+   readonly addressee?: string;
++  /** The agent to start instead when the checks are red (`next-on-red=`). */
++  readonly onRed?: string;
+   readonly when: RequestCondition;
+   readonly state: RequestState;
+   /** The agent that wrote the ending comment, when it carries an agent tag. */
+@@ -43,6 +45,8 @@ export interface RequestEntry {
+   readonly command?: string;
+   /** `atomaton:next` — the agent a hand-off names. */
+   readonly next?: string;
++  /** `atomaton:next-on-red` — the agent a request names for red checks. */
++  readonly nextOnRed?: string;
+   readonly ended?: {
+     readonly verb: string;
+     readonly answers: number;
+@@ -94,6 +98,7 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
+   return {
+     to,
+     ...(to === "agent" && addressee !== undefined ? { addressee } : {}),
++    ...(to === "agent" && command === undefined && entry.nextOnRed !== undefined ? { onRed: entry.nextOnRed } : {}),
+     when: ended?.checksSha === undefined ? { kind: "none" } : { kind: "checks", sha: ended.checksSha },
+     state,
+     ...(command === undefined ? {} : { command: true as const }),
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.test.ts b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
+index 04da5e45cd..e55e00a18a 100644
+--- a/src/entrypoints/machinery/manage-dispatch-loop.test.ts
++++ b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
+@@ -190,3 +190,25 @@ describe("manage-dispatch-loop.ts when the comments cannot be read", () => {
+     // The read retries with backoff before giving up, which outlasts the default timeout.
+   }, 30_000);
+ });
++
++/** A wait for checks naming who follows green and who follows red, as `hand_off_after_ci` writes it. */
++function split(id: number, agent: string, onGreen: string, onRed: string): ApiComment {
++  const comment = handoff(id, onGreen, "no", "waiting", agent);
++  return { ...comment, body: `<!-- atomaton:next-on-red=${onRed} -->\n${comment.body}` };
++}
++
++// Which of the two names ran is known only from the hand-off that followed, so a red that
++// keeps coming back has to reach the same ceiling as a ping-pong by closing lines.
++describe("manage-dispatch-loop.ts and a red check going back and forth", () => {
++  test("is refused at the fourth hand-off between the two", () => {
++    const round = (id: number): ApiComment[] => [
++      split(id, "engineer", "atomaton", "reviewer"),
++      CLAIM,
++      handoff(id + 1, "engineer", "no", "handoff", "reviewer"),
++      CLAIMED_MARKER,
++    ];
++    const answer = run([...round(100), ...round(200)]);
++    expect(answer.get("loop_limit_reached")).toBe("true");
++    expect(answer.get("stop_reason")).toContain("back and forth 4 times");
++  });
++});
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.ts b/src/entrypoints/machinery/manage-dispatch-loop.ts
+index 8b65624209..3c395dcc82 100644
+--- a/src/entrypoints/machinery/manage-dispatch-loop.ts
++++ b/src/entrypoints/machinery/manage-dispatch-loop.ts
+@@ -19,7 +19,7 @@
+ import { parseArgs } from "node:util";
+ import { stopReason, trailingHandoffs, type ChainComment, type Handoff } from "../../domain/work/progress.ts";
+ import { listComments, shapeComment } from "../../adapters/github/thread.ts";
+-import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_ON_RED_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -34,11 +34,18 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
+  * The hand-off a comment records, if it is a result comment naming a successor that did
+  * not push. `isResultComment` sorts out a quotation, a fenced sample and a park on child
+  * work, all of which look like one from the outside.
++ *
++ * Where the comment names a second agent for red checks, which of the two ran is read from
++ * `newer`, the hand-off that followed. With none yet, a sender naming itself for red counts
++ * as calling itself, or a run that hands on and changes nothing would never reach a limit.
+  */
+-function handoffOf(body: string): Handoff | undefined {
++function handoffOf(body: string, newer?: Handoff): Handoff | undefined {
+   if (!isResultComment(body) || CHANGED_TAG.readProse(body) === "yes") return undefined;
+   const from = AGENT_TAG.readProse(body);
+-  const to = NEXT_TAG.readProse(body);
++  const green = NEXT_TAG.readProse(body);
++  const red = NEXT_ON_RED_TAG.readProse(body);
++  const ranRed = red !== undefined && red === (newer === undefined ? from : newer.from);
++  const to = ranRed ? red : green;
+   return from !== undefined && to !== undefined ? { from, to } : undefined;
+ }
+ 
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index c2d19aee76..99ca9a6c14 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
+ import { dirname, join } from "node:path";
+ import { tmpdir } from "node:os";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
+-import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_ON_RED_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+ import {
+   hermeticEnv,
+   makeConfigDir,
+@@ -19,6 +19,7 @@ import {
+   runWithFakeGh,
+   scriptPath,
+   type FakeGhRule,
++  postedBody,
+ } from "./testing/harness.ts";
+ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
+@@ -765,6 +766,145 @@ describe("notifyCiWaiting, through the whole script", () => {
+     expect(v.out.auto_merge, "an unmarked pull request is not the auto-merge job's").toBe("false");
+   });
+ 
++  /** The same request, naming who starts when the checks are red. */
++  const splitRequest = () =>
++    requestWaiting().map((comment) => ({ ...comment, body: `${NEXT_ON_RED_TAG.write("engineer")}\n${comment.body}` }));
++
++  // The sender chose what follows red, so a red that finished before the request was
++  // written answers it: CI is not run a second time to ask again.
++  test("red that finished before the request starts the red agent without running CI again", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "failure"),
++      agents: ["reviewer", "engineer"],
++      thread: splitRequest(),
++    });
++    expect(v.out.next_agent).toBe("engineer");
++    expect(v.out.conclusion).toBe("failure");
++    expect(v.ghCalls.filter((call) => call.join(" ").includes("/dispatches") || call[0] === "workflow")).toEqual([]);
++  });
++
++  test("green that finished before the request starts the green agent", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer", "engineer"],
++      thread: splitRequest(),
++    });
++    expect(v.out.next_agent).toBe("reviewer");
++  });
++
++  describe("a pull request run that ends with hand_off_after_ci", () => {
++    /** The real tool run in a scratch repository; `prHead` is what GitHub says the pull request's head is. */
++    function callTool(args: Record<string, string>, prHead?: string) {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-hand-off-"));
++      try {
++        const git = (...args: string[]) =>
++          Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir })
++            .stdout.toString()
++            .trim();
++        git("init", "-q");
++        git("commit", "-q", "--allow-empty", "-m", "work");
++        const sha = git("rev-parse", "HEAD");
++        const tool = join(import.meta.dir, "../tools/mcp/lib/github/hand-off.ts");
++        const script = join(dir, ".git", "call.ts");
++        writeFileSync(
++          script,
++          `import { handOffAfterCi } from ${JSON.stringify(tool)};\n` +
++            `handOffAfterCi(${JSON.stringify(args)});\n`,
++        );
++        const machinery = join(dir, ".git", "machinery");
++        const definitions = join(machinery, ".github/atomaton/agent-definitions");
++        mkdirSync(definitions, { recursive: true });
++        for (const name of ["engineer", "reviewer"]) writeFileSync(join(definitions, `${name}.md`), "---\n---\n");
++        const r = runWithFakeGh(script, [], {
++          cwd: dir,
++          env: {
++            ATOMATON_MACHINERY_ROOT: machinery,
++            ATOMATON_OPS_LOG: join(dir, ".git", "ops.log"),
++            GITHUB_REPOSITORY: "o/r",
++            TYPE: "pr",
++            NUMBER: "7",
++            AGENT: "engineer",
++            GITHUB_RUN_ID: "77",
++          },
++          rules: [
++            { match: ["pr", "view"], stdout: JSON.stringify({ headRefOid: prHead ?? sha, state: "OPEN" }) },
++            { match: ["issue", "comment"], stdout: "https://github.com/o/r/pull/7#issuecomment-10" },
++          ],
++        });
++        const posted = r.ghCalls.find((call) => call[1] === "comment" || call.includes("repos/o/r/issues/7/comments"));
++        return { sha, posted, stderr: r.stderr };
++      } finally {
++        removeTemp(dir);
++      }
++    }
++
++    const ARGS = { on_green: "reviewer", on_red: "engineer", report: "Pushed the fix." };
++
++    /** The comment the tool posts, with its scratch repository's commit read as `HEAD`. */
++    function handedOff(): { id: number; body: string; user: { type: string } } {
++      const { sha, posted, stderr } = callTool(ARGS);
++      expect(posted, stderr).toBeDefined();
++      return { id: 10, body: postedBody(posted).replaceAll(sha, HEAD), user: { type: "Bot" } };
++    }
++
++    test("posts nothing for an agent nothing defines, or a head that is not the pull request's", () => {
++      for (const [args, prHead, why] of [
++        [{ ...ARGS, on_green: "nobody-here" }, undefined, "nobody-here"],
++        [{ ...ARGS, on_red: "" }, undefined, "on_red"],
++        [ARGS, HEAD, "is not the head of #7"],
++      ] as const) {
++        const { posted, stderr } = callTool(args, prHead);
++        expect(posted, why).toBeUndefined();
++        expect(stderr).toContain(why);
++      }
++    }, WAIT);
++
++    const agents = ["reviewer", "engineer"];
++
++    // The link between the tool and the validation: the run's close arms the wait and
++    // starts nobody itself.
++    test("closes the run by arming the wait for checks, dispatching nobody", () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-closing-"));
++      try {
++        const out = join(dir, "out");
++        writeFileSync(out, "");
++        const r = runWithFakeGh(
++          join(import.meta.dir, "decide-turn-ending.ts"),
++          ["--outcome", "success", "--number", "7", "--type", "pr", "--run-id", "77", "--reported", "true"],
++          {
++            env: { GITHUB_OUTPUT: out, GITHUB_REPOSITORY: "o/r" },
++            rules: [{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify([handedOff()]) }],
++          },
++        );
++        const published = parseGithubOutput(readFileSync(out, "utf8"));
++        expect(published.arm_checks, r.stderr).toBe("true");
++        expect(published.dispatch_to).toBe("");
++      } finally {
++        removeTemp(dir);
++      }
++    }, WAIT);
++
++    test("starts the one agent CI's answer names, once", () => {
++      const thread = [handedOff()];
++      for (const [conclusion, agent] of [["success", "reviewer"], ["failure", "engineer"]] as const) {
++        const v = runValidation({
++          existing: ciActionRun("in_progress", null),
++          poll: ciActionRun("completed", conclusion),
++          agents,
++          thread,
++        });
++        expect(v.out.next_agent, conclusion).toBe(agent);
++        expect(v.out.next_claim_id, conclusion).toBe("10");
++      }
++    }, WAIT);
++
++    test("starts nobody once !stop has withdrawn it", () => {
++      const stop = { id: 11, body: ENDED_TAG.write({ verb: "stopped", answers: 10, run: 0 }), user: { type: "Bot" } };
++      const v = runValidation({ existing: ciActionRun("completed", "success"), agents, thread: [handedOff(), stop] });
++      expect(v.out.next_agent).toBe("");
++    }, WAIT);
++  });
++
+   test("green for a commit the request was not waiting on starts nobody", () => {
+     const v = runValidation({
+       existing: ciActionRun("completed", "success"),
+@@ -1756,7 +1896,7 @@ jobs:
+     expect(v.comments[0]).toContain("CI never reported a conclusion");
+   }, WAIT);
+ 
+-  test("a run that never reported still starts the agent the request names", () => {
++  test("a run that never reported starts nobody, whatever the request names", () => {
+     const v = runValidation({
+       asked: false,
+       existing: ciActionRun("in_progress", null),
+@@ -1764,8 +1904,7 @@ jobs:
+       thread: requestWaiting(),
+       agents: ["engineer", "reviewer"],
+     });
+-    expect(v.out.next_agent).toBe("reviewer");
+-    expect(v.out.next_claim_id).toBe("10");
++    expect(v.out.next_agent).toBe("");
+   }, WAIT);
+ 
+   // The empty conclusion still has facts attached: the run it dispatched is real and
+@@ -2501,10 +2640,10 @@ jobs:
+       const v = runValidation({
+         ...redVerdict,
+         thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+-        // The fifth read of the thread, and the one this test is about: the two requests', the
++        // The sixth read of the thread, and the one this test is about: the three requests', the
+         // hold's release, the failure brief's own judgment (#1041) — then the report's, which
+         // is the one that decides to post afresh.
+-        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 5 }],
++        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 6 }],
+       });
+       expect(v.comments.length).toBe(1);
+       expect(v.comments[0]).toContain("CI concluded failure");
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index ce5f1dc8ed..8550e3d5bd 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -1023,6 +1023,7 @@ function runCiAndWait(
+   askedByPerson: boolean,
+   ask: string,
+   ciRunId: number,
++  adoptFailure: boolean,
+ ): CiWait {
+   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
+   // The run's OWN status word, `completed` included. It is the only field that can tell a
+@@ -1128,7 +1129,7 @@ function runCiAndWait(
+   // by the default branch rather than by this tree, and reusing it is what kept such a
+   // commit red forever (#811). That leaves GitHub's own `pull_request` run too, which is
+   // what keeps a pull request already showing green from being run a second time (#471).
+-  const existing = findReusableCiRun(listRuns(), workflow, headSha);
++  const existing = findReusableCiRun(listRuns(), workflow, headSha, adoptFailure);
+   if (existing?.status === "completed") {
+     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
+     return found(existing, existing.conclusion);
+@@ -1382,9 +1383,24 @@ function validationRequestOf(request: Request, resolve: AddresseeResolver): Vali
+     claim: { kind: "comment", id: request.ask },
+     to: request.to,
+     ...(addressee === undefined ? {} : { addressee }),
++    ...(request.onRed === undefined ? {} : { onRed: addresseeOf(resolve(request.onRed)) }),
+   };
+ }
+ 
++/**
++ * Whether the request waiting for this commit names who starts on red. A red run that
++ * finished before the request was written then answers it, and CI is not run again: the
++ * sender chose what follows that red, not a second reading of it.
++ */
++function namesRedAgent(repo: string, number: string, headSha: string): boolean {
++  try {
++    return waitingForChecks(readRequest(repo, number), headSha)?.onRed !== undefined;
++  } catch (e) {
++    log(`could not read the thread for the request, so a failed CI run is not reused: ${(e as Error).message}`);
++    return false;
++  }
++}
++
+ /** Why this run fails; `main` reports it on the pull request. */
+ class ValidationFailed extends Error {
+   constructor(
+@@ -1723,6 +1739,7 @@ function validate(values: Record<string, string | undefined>): void {
+           isTrue(values["asked-by-person"]),
+           (values.ask ?? "").trim(),
+           Number((values["ci-run"] ?? "").trim()) || 0,
++          namesRedAgent(repo, values.number ?? "", headSha),
+         );
+   if (ci.parked) {
+     // No verdict: nothing is mirrored, taken down, labelled or dispatched.
+@@ -1779,7 +1796,13 @@ function validate(values: Record<string, string | undefined>): void {
+   // must not start the agent a second time while the first run works (#1872).
+   const inBody =
+     asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
+-  const request = requestToStart(
++  // A request still waiting for an older commit's checks: nothing will answer it now, so the
++  // person is told why, unless something newer is waiting to be started.
++  const stale: ValidationRequest | undefined =
++    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent"
++      ? { claim: { kind: "comment", id: asked.ask }, to: "agent", staleSha: asked.when.sha }
++      : undefined;
++  const current = requestToStart(
+     waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
+     command !== undefined
+       ? validationRequestOf(command, resolver)
+@@ -1788,6 +1811,7 @@ function validate(values: Record<string, string | undefined>): void {
+         : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
+     latest?.hold ?? { kind: "unreadable" },
+   );
++  const request = current ?? stale;
+   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
+   // verdict is mostly decided, and an empty read only means the origin agent is unknown and
+   // the pull request is not taken for the auto-merge job's.
+@@ -1917,8 +1941,12 @@ function validate(values: Record<string, string | undefined>): void {
+   // the turn a person's.
+   if (outcome.next === undefined && !queued) {
+     const standing = threadStandingOn({ repo, number: values.number ?? "" });
+-    if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
+-      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
++    // A stale request is closed here by name, or every later push would report it again.
++    const answers = request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
++    const holding =
++      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
++    if (holding || answers !== undefined) {
++      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord(answers));
+       if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+       // Named like a lifted park's record: on green the labels move to a person, and
+       // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+@@ -2017,6 +2045,16 @@ function validate(values: Record<string, string | undefined>): void {
+       runLabel,
+       owner,
+     );
++  } else if (request !== undefined && request === stale && outcome.next === undefined) {
++    // Green, and the request it would have answered was for an older commit: without a
++    // comment nothing on the thread says why the agent it named did not start.
++    let owner = "";
++    try {
++      owner = resolveNotify(repo, Number(values.number));
++    } catch (error) {
++      log(`WARN could not resolve who to notify: ${(error as Error).message}`);
++    }
++    reportFailure(repo, values.number ?? "", headSha, "", outcome.summary, [], "", owner);
+   }
+ 
+   // The last thing this run does with the ask it was started for (#822).
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 27c0a1d577..886f348251 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -36,6 +36,7 @@ import { getIssueFamily } from "./lib/github/family.ts";
+ import {
+   COMMIT_AND_PUSH_SCHEMA,
+   CREATE_PR_SCHEMA,
++  HAND_OFF_AFTER_CI_SCHEMA,
+   GET_BRANCH_SCHEMA,
+   GET_CHECK_RUNS_SCHEMA,
+   GET_JOB_LOG_SCHEMA,
+@@ -57,6 +58,7 @@ import {
+ } from "./lib/github/plumbing.ts";
+ import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
+ import { REQUEST_CLOSE_ISSUE_SCHEMA, requestCloseIssue } from "./lib/github/conclude.ts";
++import { handOffAfterCi } from "./lib/github/hand-off.ts";
+ import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
+ import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
+ import {
+@@ -175,7 +177,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. `total_comments` is GitHub's own count of the whole conversation, and `total_comments_unavailable` says why instead when the count could not be read. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
+   defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
+   defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and `showing` always names which of how many against GitHub's count of the whole conversation, so a read that is not the whole of it says how to read the rest rather than looking like the end. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
+-  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the agent you named in `reviewer`, on green and on red alike (red is not routed back to the engineer; the named agent reads the failure comment). Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
++  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the one named in `reviewer` when CI passes and the one named in `on_red` when it does not. CI cancelled or never concluding starts nobody and leaves it to a person. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
+     schema: CREATE_PR_SCHEMA,
+     handler: createPr,
+     // `reviewer` is required (#1107). Zod's own message for a missing key is
+@@ -190,6 +192,12 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+           "passes, or \"\" to hand the pull request to a person. There is no default and no way to " +
+           "leave it unnamed; call it again with one of those.",
+   }),
++  defineMcpTool({
++    name: "hand_off_after_ci",
++    description: "End this pull request run by handing the pull request on once CI has judged its head: `on_green` is dispatched when CI passes and `on_red` when it does not. Call commit_and_push first: local HEAD must be the pull request's head, with a clean worktree. CI that already finished is used as it stands. CI cancelled or never concluding, or a newer commit arriving first, starts nobody and tells a person. Use a `/<agent>` line in your closing message instead when the next agent should start at once. THE SESSION ENDS: pass `report`, your closing report.",
++    schema: HAND_OFF_AFTER_CI_SCHEMA,
++    handler: handOffAfterCi,
++  }),
+   defineMcpTool({
+     name: "update_pr",
+     description:
+diff --git a/src/entrypoints/tools/mcp/lib/github/hand-off.ts b/src/entrypoints/tools/mcp/lib/github/hand-off.ts
+new file mode 100644
+index 0000000000..32022a7970
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/github/hand-off.ts
+@@ -0,0 +1,78 @@
++/**
++ * hand-off.ts — `hand_off_after_ci`: ending a pull request run with a request that waits
++ * for the head's checks and names a different agent for each answer.
++ *
++ * The tool starts nobody. The run's ending reads the comment written here and arms the
++ * wait (`armChecksWaitStep`), so Validate PR stays the only thing that starts an agent on
++ * a verdict, whether CI is still running or had already finished.
++ */
++import { gitRun } from "../../../../../adapters/github/gh.ts";
++import { postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
++import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
++import {
++  AGENT_TAG,
++  CHANGED_TAG,
++  ENDED_TAG,
++  NEXT_ON_RED_TAG,
++  NEXT_TAG,
++  withLLMContext,
++  withoutTags,
++} from "../../../../../adapters/github/tags.ts";
++import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
++import { OPS_LOG_PATH, logOp } from "../../../../../adapters/runner/ops-log.ts";
++import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
++import { changedSoFar } from "../../../../machinery/lib/agent-env.ts";
++import { endingIdentity } from "../../../lib/turn-identity.ts";
++import { HAND_OFF_AFTER_CI_SCHEMA, REPO, mcpFail } from "./plumbing.ts";
++import { agentArgument } from "./pr-write.ts";
++
++export function handOffAfterCi(a: z.infer<typeof HAND_OFF_AFTER_CI_SCHEMA>): McpToolResult {
++  const number = nodeNumber();
++  if (!isPrRun() || number === undefined) {
++    mcpFail("hand_off_after_ci works on a pull request run. To open a pull request, call create_pr with `reviewer` and `on_red`.");
++  }
++  const onGreen = agentArgument("on_green", a.on_green);
++  const onRed = agentArgument("on_red", a.on_red);
++  const report = withoutTags(a.report).trim();
++  if (!report) mcpFail("`report` must be a non-empty string.");
++
++  const worktree = gitRun("status", "--porcelain");
++  if (worktree.code) mcpFail(worktree.stderr || worktree.stdout);
++  if (worktree.stdout.trim()) mcpFail("The worktree has uncommitted changes, which CI would not judge. Call commit_and_push first.");
++  const local = gitRun("rev-parse", "HEAD");
++  if (local.code) mcpFail(`Cannot resolve local HEAD: ${local.stderr || local.stdout}`);
++  const head = local.stdout.trim();
++  const pull = readPullRequestOrThrow<{ headRefOid: string; state: string }>(REPO, number, ["headRefOid", "state"]);
++  if (pull.state !== "OPEN") mcpFail(`Pull request #${number} is not open, so there is nothing to hand on.`);
++  if (pull.headRefOid !== head) {
++    mcpFail(
++      `Local HEAD ${head.slice(0, 7)} is not the head of #${number} (${pull.headRefOid.slice(0, 7)}). ` +
++        "Call sync_branch and inspect its status; if it reports 'ahead', call commit_and_push first.",
++    );
++  }
++
++  // The tags come first: a report that leaves a code block open would hide any after it.
++  const agent = (process.env.AGENT ?? "").trim();
++  const { answers = 0, run = 0 } = endingIdentity();
++  const body = withLLMContext(
++    "include",
++    [
++      ...(agent === "" ? [] : [AGENT_TAG.write(agent)]),
++      CHANGED_TAG.write(changedSoFar(OPS_LOG_PATH) ? "yes" : "no"),
++      ENDED_TAG.write({ verb: "waiting", answers, run, to: "agent", checksSha: head }),
++      NEXT_TAG.write(onGreen),
++      NEXT_ON_RED_TAG.write(onRed),
++      report,
++      "",
++      `Atomaton: waiting for CI on ${head.slice(0, 7)}. \`${onGreen}\` follows if it passes, \`${onRed}\` if it does not.`,
++    ].join("\n"),
++  );
++  const posted = postTurnCommentDetailed({ number: String(number), repo: REPO, body, sessionEnds: true });
++  if (!posted.ok) mcpFail(`The comment could not be posted, so nothing waits on CI: ${posted.error}. Call this again.`);
++  logOp("hand_off_after_ci", { number, onGreen, onRed });
++
++  return {
++    text: `#${number} waits for CI on ${head.slice(0, 7)}: this session ends here.`,
++    meta: { session_ends: true },
++  };
++}
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index 46846d99b7..4794ed5f76 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -363,6 +363,21 @@ export const CREATE_PR_SCHEMA = z.object({
+         "waiting for a person once CI is green. A name with no agent definition under " +
+         "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
+     ),
++  on_red: z
++    .string()
++    .optional()
++    .describe(
++      "The agent dispatched when CI does not pass, required when `reviewer` names an agent and refused when " +
++        "it is \"\". Name `reviewer`'s own value when the red is intended (tests committed before the " +
++        "implementation), and the agent that fixes it otherwise.",
++    ),
++});
++
++/** Schema for `hand_off_after_ci`. */
++export const HAND_OFF_AFTER_CI_SCHEMA = z.object({
++  on_green: z.string().describe("The agent dispatched when CI passes: an existing agent's name."),
++  on_red: z.string().describe("The agent dispatched when CI does not pass: an existing agent's name."),
++  report: z.string().describe("Your closing report. Posted as the run's comment, which ends the session."),
+ });
+ 
+ /**
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 19b8d892c4..850e7facb8 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -12,7 +12,7 @@ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
+ import { resolveNotify } from "../../../../../adapters/github/notify.ts";
+ import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { report } from "../../../../../adapters/mcp/mcp-report.ts";
+-import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
++import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+ import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
+ import { partOfLine } from "../../../../../domain/work/issue-links.ts";
+ import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+@@ -252,6 +252,17 @@ function dispatchValidation(
+   return dispatchPrValidation(REPO, num, branch, options);
+ }
+ 
++/** The agent `value` names, for an argument that has to name one: refused with the roster otherwise. */
++export function agentArgument(name: string, value: string): string {
++  const resolution = agentResolver()(value);
++  const refusal = unresolvedAddresseeRefusal(resolution);
++  const written = writtenName(resolution);
++  if (refusal || written === "") {
++    mcpFail(`${refusal ?? `\`${name}\` must name an existing agent.`} Pass an existing agent's name as \`${name}\`.`);
++  }
++  return written;
++}
++
+ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+   const title = a.title;
+   let body = a.body ?? "";
+@@ -297,6 +308,11 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+   // What a WRITER may use: the resolved destination, or the name it accepted because
+   // the roster could not be read (#823).
+   const reviewerAgent = acceptedAddressee(resolution);
++  const redGiven = (a.on_red ?? "").trim();
++  if (reviewer === "" && redGiven !== "") {
++    mcpFail(`\`on_red\` names an agent to start after CI, and \`reviewer: ""\` hands the pull request to a person. Drop one of them.`);
++  }
++  const onRed = reviewer === "" ? "" : agentArgument("on_red", redGiven);
+ 
+   body = injectParentIssue(body, reviewer);
+   log(`createPr: title=${JSON.stringify(title)}, REPO=${JSON.stringify(REPO)}`);
+@@ -418,7 +434,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+     // by `unattendedNotice` on the pull request itself, and the waiting comment is
+     // the park record, not a second declaration of it.
+     const next = reviewer
+-      ? `Running CI; \`${reviewer}\` follows if it passes.`
++      ? `Running CI; \`${reviewer}\` follows if it passes, \`${onRed}\` if it does not.`
+       : "Running CI.";
+     const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;
+     // Posted but NOT recorded yet: whether the session ends is known only once the
+@@ -476,6 +492,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+         : [
+             ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
+             NEXT_TAG.write(reviewer),
++            NEXT_ON_RED_TAG.write(onRed),
+             ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+           ];
+     const holdBody = withLLMContext(
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index e6bae47a55..4ea9d9cd0a 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -970,7 +970,7 @@ describe("mcp/github.ts", () => {
+         "github.ts",
+         {
+           jsonrpc: "2.0", id: 25, method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
+         },
+         {
+           BRANCH: "atomaton/issue-1",
+@@ -1047,7 +1047,7 @@ describe("mcp/github.ts", () => {
+         "github.ts",
+         {
+           jsonrpc: "2.0", id: 24, method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
+         },
+         {
+           BRANCH: "atomaton/issue-1",
+@@ -1143,7 +1143,7 @@ describe("mcp/github.ts", () => {
+         "github.ts",
+         {
+           jsonrpc: "2.0", id: 27, method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
+         },
+         {
+           BRANCH: "atomaton/issue-1",
+@@ -1269,7 +1269,7 @@ describe("mcp/github.ts", () => {
+         "github.ts",
+         {
+           jsonrpc: "2.0", id: 25, method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
+         },
+         {
+           BRANCH: "atomaton/issue-1",
+@@ -1332,7 +1332,7 @@ describe("mcp/github.ts", () => {
+         "github.ts",
+         {
+           jsonrpc: "2.0", id: 26, method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
+         },
+         {
+           BRANCH: "atomaton/issue-1",
+@@ -1648,7 +1648,7 @@ describe("mcp/github.ts", () => {
+           jsonrpc: "2.0",
+           id: 47,
+           method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "yuma-seno" } },
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "yuma-seno", on_red: "engineer" } },
+         },
+         { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam(), FAKE_GH_LOG: log },
+         machinery,
+@@ -1678,7 +1678,7 @@ describe("mcp/github.ts", () => {
+           jsonrpc: "2.0",
+           id: 48,
+           method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
+         },
+         { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam() },
+         machinery,
+diff --git a/tests/contract/agent-definitions.test.ts b/tests/contract/agent-definitions.test.ts
+index 7dbafd508c..11f5c5333e 100644
+--- a/tests/contract/agent-definitions.test.ts
++++ b/tests/contract/agent-definitions.test.ts
+@@ -364,19 +364,20 @@ describe("a run ending on a pull request names who goes next", () => {
+   test("the shared prompt says to end with a call, and that only create_pr names one itself", () => {
+     expect(template).toContain("name who goes next");
+     expect(template).toContain("create_pr(reviewer=...)");
+-    expect(template).toContain("held until CI is green");
++    expect(template).toContain("starts the agent at once, without waiting for CI");
++    expect(template).toContain("`hand_off_after_ci`");
+   });
+ 
+-  test("the engineer is told a push schedules nobody and to end with /reviewer", () => {
++  test("the engineer is told a push schedules nobody and to call hand_off_after_ci", () => {
+     expect(engineer).toMatch(/A push to an existing pull request schedules\s+nobody/);
+-    expect(engineer).toContain("`/reviewer`");
+-    expect(engineer).toContain("held until CI finishes");
++    expect(engineer).toContain('hand_off_after_ci(on_green="reviewer", on_red="engineer"');
++    expect(engineer).toContain("does not wait for CI");
+   });
+ 
+   // Buried in a list further down, the rule was skipped by runs that pushed to an open pull request.
+   test("the engineer meets that rule first, with the ending that calls nobody named as wrong", () => {
+     const firstSection = engineer.split(/^## /m)[1];
+     expect(firstSection).toContain("A push to an existing pull request schedules\nnobody");
+-    expect(firstSection).toContain("no `/reviewer` line is\nwrong");
++    expect(firstSection).toContain("neither call is\nwrong");
+   });
+ });
+diff --git a/tests/contract/awaiting-checks.test.ts b/tests/contract/awaiting-checks.test.ts
+index fa4a5baf3e..88ba161a38 100644
+--- a/tests/contract/awaiting-checks.test.ts
++++ b/tests/contract/awaiting-checks.test.ts
+@@ -331,8 +331,8 @@ describe("the recovery, from the thread the ending left (#937)", () => {
+     expect(askSuperseded(withVerdict, readers, 412, "reviewer", true)).toBe("own-verdict");
+   });
+ 
+-  /** Red and no-conclusion are the paths they already were. */
+-  test("red and a missing conclusion start the agent the request names", () => {
++  /** Red answers the request; no conclusion answers nothing. */
++  test("red starts the agent the request names, and a missing conclusion starts nobody", () => {
+     const red = decideValidationOutcome({
+       conclusion: "failure",
+       request: REVIEW_REQUEST,
+@@ -347,7 +347,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
+       engineerAgent: ENGINEER,
+     });
+     expect(silent.verdict).toBe("no-conclusion");
+-    expect(silent.next && addresseeName(silent.next.agent)).toBe("reviewer");
++    expect(silent.next).toBeUndefined();
+   });
+ 
+   /** Criterion 5, the run watch: this run reported, so nothing is settled beside it. */
+@@ -551,10 +551,10 @@ describe("the wiring in the generated workflows (#937)", () => {
+       expect(outcome.verdict, verdict).toBe(verdict);
+       expect(outcome.next, verdict).toBeDefined();
+     }
+-    // No conclusion starts the agent a request names; only without one is nobody dispatched.
++    // No conclusion is no answer to a request, so nobody is started, named or not.
+     const requested = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
+     expect(requested.verdict).toBe("no-conclusion");
+-    expect(requested.next).toBeDefined();
++    expect(requested.next).toBeUndefined();
+     const unrequested = decideValidationOutcome({ conclusion: "", engineerAgent: ENGINEER });
+     expect(unrequested.verdict).toBe("no-conclusion");
+     expect(unrequested.next).toBeUndefined();
