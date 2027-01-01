@@ -1,0 +1,207 @@
+12-
+13-
+14-# Where work branches from and merges back to. Empty = the default branch.
+15-base_branch: ""
+16-
+17-
+18-# Run before checks, before deployments, and before an agent starts.
+19-#
+20-# Each entry is one `bash -c`, so a shell variable set in one entry is gone by the
+21-# next: what has to outlive an entry goes through `$GITHUB_ENV`, which the runner
+22-# turns into the environment of every later step in the job -- the agent's own step
+23-# among them.
+24:environment:
+25-  setup_commands:
+26-    - "bun install --frozen-lockfile"
+27-  # What only an agent's rendering needs. An agent asks with `extras: [media]` in its
+28-  # definition; checks and deployments name none, so a stalled download cannot
+29-  # cancel them (issue #2322).
+30-  extras:
+31-    media:
+32-      commands:
+33-        # edge-tts: the narration an explainer video is made of, and a Python package
+34-        # with no bun equivalent. Installed into the system site-packages so every OS
+35-        # user (both parent agents and `delegate` sub-runs) imports it cleanly without
+36-        # a custom `--target` or `PYTHONPATH`. `--break-system-packages` is safe in an
+37-        # ephemeral GitHub Actions container.
+38-        - "sudo python3 -m pip install --quiet --upgrade --break-system-packages edge-tts"
+--
+51-checks:
+52-  # Nothing here needs a credential: an entry that named one would run in the
+53-  # default branch's tree instead, where its relative paths are the released
+54-  # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.
+55-  jobs:
+56-    # The suite is eight jobs beside `verify`, because it is most of a pull request's
+57-    # wait and each job rebuilds what it reads (`pretest` runs `synth`). The rest
+58-    # stays one job: these run in order and each needs what the one before built.
+59-    # `verify` keeps its name, which the update pull request's check counts as a
+60-    # check of its own.
+61-    - name: verify
+62-      commands:
+63:        # A script a check runs comes from `$ATOMATON_MACHINERY_ROOT`, the default
+64-        # branch: a relative path is the pull request's file, which an older branch does
+65-        # not have and any branch can rewrite. The bun flags stop bun reading the pull
+66-        # request's `bunfig.toml` and `.env` into that script.
+67-        #
+68-        # The SOURCE, not the deployed copy: `.github/` here is the last release and lags
+69-        # every change by a deploy. An adopter has no such gap, so the default in
+70-        # src/content/config.yaml names the deployed path and this one does not.
+71:        - 'bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:-.}/src/entrypoints/machinery/scan-secrets.ts"'
+72-        - "bun run typecheck"
+73-        - "bun run synth"
+74-        # What `synth` wrote is what ships; a workflow GitHub rejects must fail here,
+75-        # not after release.
+76:        - '"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh"'
+77-
+78-    # `--shard` with `--timings` deals the files out by recorded time, so the slow ones
+79-    # do not land together; a file with no record still lands in one shard. To
+80-    # re-measure, run the suite with `--timings=tests/test-timings.json
+81-    # --update-timings` and neither `--shard` nor `--parallel`, a directory at a time
+82-    # (the whole suite in one shell call has hung: #2125, #2133).
+83-    - name: test-1
+84-      commands:
+85-        - "bun run test --timings=tests/test-timings.json --shard=1/8"
+86-    - name: test-2
+87-      commands:
+88-        - "bun run test --timings=tests/test-timings.json --shard=2/8"
+89-    - name: test-3
+90-      commands:
+--
+339-  # Repository secrets the servers may reach. Separate from the ones a check or a
+340-  # deployment names on its own entry: only these enter an agent's own environment.
+341-  secrets: []
+342-
+343-  # Your own tool servers, and overrides of the ones Atomaton ships.
+344-  #
+345-  # A name Atomaton does not ship is added. A name it does ship is overridden field by
+346-  # field, so raising one timeout does not mean copying an argv. The shipped set is
+347-  # listed in .github/atomaton/README.md and in docs/tools/reference.md; it is not here
+348-  # because deleting one breaks a run, and an agent only starts the servers its own
+349-  # `mcp_servers` names.
+350-  #
+351:  # ## svg
+352-  #
+353-  # A server of this repository's own for `designer`: it lives in
+354:  # `.github/atomaton/scripts/mcp/svg.ts`, and paints `.svg` files to PNG inline.
+355-  servers:
+356:    svg:
+357-      unprefixed: true
+358-      command: bun
+359-      args:
+360-        - run
+361:        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/scripts/mcp/svg.ts"
+362-      env: {}
+363-      # A local rasterisation, not a network call: a second or so at the largest
+364-      # width. The default 60 is already enough; 120 leaves room for a cold native
+365-      # module load without letting a hung call sit there.
+366-      request_timeout_secs: 120
+367-      hooks:
+368-        {}
+369-
+370-  # What a server of this repository's own imports, as opposed to something the
+371-  # runner already has. Installed beside the machinery checkout rather than in the
+372-  # work tree, so the version here cannot be displaced by `environment.setup_commands`.
+373-  #
+374-  # A skill's script resolves out of the same `node_modules`, because a skill lives
+375-  # under `.github/atomaton/skills/` in the machinery checkout and module resolution
+376-  # walks up from it to `$RUNNER_TEMP/node_modules` (measured: a script under a
+377-  # skill's `scripts/` imported a package from this list). So a library a skill
+378-  # spawns through `bun` belongs on this list too, and is not a second mechanism.
+379-  packages:
+380-    bun:
+381:      # The renderer `svg` paints with.
+382:      - "@resvg/resvg-js"
+383-      # Chromium for the screenshot skill (#1404): a driver library, not a browser --
+384-      # the browser binary is the skill's own install.
+385-      - "playwright-core"
+386-      # The encoder behind every video this repository produces: MP4 for the
+387-      # explainer-video skill, and the frame `publish_draft` pulls out of one for its
+388-      # thumbnail. Neither package has an importable entry point -- each is a static
+389-      # binary beside its own `package.json` -- so a caller reaches `ffmpeg`/`ffprobe`
+390-      # through `dirname(require.resolve(".../package.json"))`. Measured: the binary
+391-      # carries libx264 and aac, which is what an MP4 with sound needs.
+392-      - "@ffmpeg-installer/linux-x64"
+393-      - "@ffprobe-installer/linux-x64"
+394-
+395-  # Your own hooks, run after Atomaton's on every call to every server.
+396-  # Added to what Atomaton watches, never replacing it.
+#!/usr/bin/env bash
+#
+# check-live-tools.sh — start every tool server this release would ship, and hold
+# what they advertise against the guards and the names its configuration declares.
+#
+# ## What it asks, and why a file cannot answer it
+#
+# `atoma validate --with-live-tools` starts the servers an agent definition names
+# and asks each one for `tools/list`. Three things come out of that, and nothing
+# else in this repository asks the first two:
+#
+#   - a `tool_allowlist` / `tool_denylist` pattern matching none of the tools its
+#     server actually offers -- a guard that has stopped guarding. A run reports
+#     that as a warning in a log nobody reads, and the allowlist in
+#     `defaults.yaml` is the one this repository narrowed for `files_readonly`.
+#   - two `unprefixed: true` servers offering the same tool name
+#   - a server that will not start, or will not answer `tools/list` in time
+#
+# `probe-tool-servers.ts` starts every server too, and reads the tool list out of
+# the model's request -- which proves a server came up and registered something.
+# It does not ask whether a pattern in the tools file still names one of those
+# tools, which is the half that needs the names as the server spells them.
+#
+# ## Why it runs on the default branch, and not on the pull request
+#
+# It runs nowhere on a pull request, and the history is the reason. `validate-deliverable.ts` reads a
+# pull request's `.github/atomaton/` as DATA and runs nothing under `--root`, and that
+# is not a preference to be traded away: `tools.servers` lets a project -- or an
+# agent -- name any `command`, so a check that started a pull request's declared
+# servers would execute the pull request inside the job that decides whether it may
+# merge. So the live half went to the other end of the pipeline: the deployment job,
+# on the default branch, after the artifact is built and before it is published.
+#
+# What that cost was the whole of it. A defect this script catches -- two
+# `unprefixed` servers offering one tool name -- was found after the merge that
+# caused it rather than as a red check on its pull request, and the release that
+# would have shipped it could not be published. The distinction the original
+# argument missed: what can make a check execute a pull request is not where the
+# processes run -- the `checks` job and `atomaton-tools` work in the pull request's
+# own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was
+# written -- but whose command text runs: the pull request's own config, where
+# `tools.servers` lets it name any `command`, or the repository's own files. A
+# check's commands do not come from the pull request; they are read from the
+# default branch's `checks.jobs`, which only the default branch can change, and an
+# entry that named no secret reaches none -- its job has nowhere to put one.
+#
+# This script runs in the deploy job alone: on the default branch, against the
+# `dist/` built there -- that is the tree about to be published, and the last place
+# a disagreement can withhold something. On a pull request the question is asked
+# the other way: the `atomaton-tools` job in the shipped `atomaton-check.yml` runs
+# `check-live-tools.ts`, whose paths resolve against the checkout's `.github/` --
+# the last release, not the pull request -- so the tree a pull request would ship
+# is covered after the merge, or not at all. The script that would answer for that
+# tree lives under `.github/atomaton/scripts/`, a directory no release ships,
+# which is why the shipped workflow cannot run it.
+#
+# ## Which tree, and who builds it
+#
+# `dist/` -- the artifact a run is about to be handed, and never `.github/`.
+# `.github/` in this repository is the LAST RELEASE, applied by the update
+# machinery, so a check that read it would be checking something that already
+# passed. This script BUILDS `dist/` from the checkout it is run in -- see the
+# `bun run synth` below -- so "the tree being checked" is unambiguous: it is the
+# one this process is standing in.
+#
+# ## What it does not install, and what that leaves unchecked
+#
+# The runner installs `tools.packages` before an agent starts; this does not. The
+# only entry today is `@huggingface/transformers`, which `search.ts` imports lazily
+# so that the server serves without it -- and installing it here would start a
+# 544MB download inside a release job, for a reranker no check calls.
+#
+# What that leaves: a package a server needs in order to START is still caught,
+# because the server then fails to start and that is fatal here. A package a server
+# needs only in order to answer a CALL is not, and cannot be -- this check calls no
+# tool.
+#
+# ## What it cannot see
+#
+# A duplicate tool name between two servers no single definition names. Each

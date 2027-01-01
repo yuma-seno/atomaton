@@ -1,0 +1,726 @@
+diff -r .github/atomaton/agent-definitions/atomaton.md src/content/agent-definitions/atomaton.md
+15,17d14
+< # The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+< extras:
+<   - media
+diff -r .github/atomaton/agent-definitions/designer.md src/content/agent-definitions/designer.md
+6,8d5
+< # The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+< extras:
+<   - media
+30,35d26
+<   # The primary instrument. `render` paints an SVG file this run wrote to a PNG at
+<   # the pixel width being judged, and hands the picture back inline — so the loop
+<   # is write the vector, look at it, fix the vector. A server of this repository's
+<   # own; it lives in `.github/atomaton/scripts/mcp/svg.ts`, and its one dependency
+<   # is installed from `tools.packages` in `config.yaml`.
+<   - svg
+46c37
+<   # spends is the one `actions/checkout` left in the checkout's own `.git/config`.
+---
+>   # spends is the run's `GH_TOKEN`, which the server declares; no checkout keeps one.
+diff -r .github/atomaton/agent-definitions/engineer.md src/content/agent-definitions/engineer.md
+7,9d6
+< # The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+< extras:
+<   - media
+198d194
+< - While a child is running, do not wake the parent or write to it to set it going. Keep the shape of the tree intact.
+diff -r .github/atomaton/agent-definitions/reviewer.md src/content/agent-definitions/reviewer.md
+204,206d203
+< While a child is running, do not wake the parent or write to it to set it
+< going. Keep the shape of the tree intact.
+< 
+diff -r .github/atomaton/config.yaml src/content/config.yaml
+6c6
+< #   https://github.com/yuma-seno/atomaton/blob/main/docs/config/reference.md
+---
+> #   https://github.com/yuma-seno/atomaton/blob/main/docs/reference/config.md
+18c18
+< # Run before checks, before deployments, and before an agent starts.
+---
+> # Run before checks, before deployments, and before an agent starts, in two stages.
+20,23c20,25
+< # Each entry is one `bash -c`, so a shell variable set in one entry is gone by the
+< # next: what has to outlive an entry goes through `$GITHUB_ENV`, which the runner
+< # turns into the environment of every later step in the job -- the agent's own step
+< # among them.
+---
+> # `system_commands` runs first, with sudo, in the DEFAULT BRANCH's tree: system
+> # packages, global installs, anything that writes $HOME, $GITHUB_ENV or
+> # $GITHUB_PATH. `setup_commands` runs after it in the job's own tree (a pull
+> # request's) and installs what that tree declares, such as `bun install`. In an
+> # agent's run it has NO sudo and cannot write $HOME, $GITHUB_ENV or
+> # $GITHUB_PATH, so a line that needs one of those goes in `system_commands`.
+25,38c27,28
+<   setup_commands:
+<     - "bun install --frozen-lockfile"
+<   # What only an agent's rendering needs. An agent asks with `extras: [media]` in its
+<   # definition; checks and deployments name none, so a stalled download cannot
+<   # cancel them (issue #2322).
+<   extras:
+<     media:
+<       commands:
+<         # edge-tts: the narration an explainer video is made of, and a Python package
+<         # with no bun equivalent. Installed into the system site-packages so every OS
+<         # user (both parent agents and `delegate` sub-runs) imports it cleanly without
+<         # a custom `--target` or `PYTHONPATH`. `--break-system-packages` is safe in an
+<         # ephemeral GitHub Actions container.
+<         - "sudo python3 -m pip install --quiet --upgrade --break-system-packages edge-tts"
+---
+>   system_commands: []
+>   setup_commands: []
+47,50c37,39
+< # Every job's commands are read from the default branch, so a pull request cannot
+< # add a check, rename one, or widen what one reaches: the list it could edit is not
+< # the list that runs. Naming no `secrets` runs a job in the pull request's tree,
+< # with no secret slots in the job at all.
+---
+> # Every check's commands are read from the DEFAULT BRANCH, so a pull request cannot
+> # add a check, rename one, or widen what one reaches, and an entry may name its own
+> # secrets.
+52,54c41,67
+<   # Nothing here needs a credential: an entry that named one would run in the
+<   # default branch's tree instead, where its relative paths are the released
+<   # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.
+---
+>   # Each entry is its own job: it picks its own runner, they run in parallel, and a
+>   # failure names itself. `commands` run in order, stopping at the first failure.
+>   # Each element, multi-line ones included, runs whole in its own `bash -e`, so a
+>   # variable or a `set` in one element is not there in the next.
+>   #
+>   # `wave` groups them: entries in the same wave run at the same time, and a wave
+>   # starts when the one before it has finished. Default 1, so a list that never
+>   # mentions it is one wave and everything in it runs together. Use it when one
+>   # check has to see what another left behind. Number the waves from 1 with no
+>   # gaps, and no higher than 5 — the workflow has one job per wave.
+>   #
+>   # `timeout_minutes` is that entry's own job ceiling, in whole minutes from 1 to
+>   # 360. Default 30. Raise it for a check that is slow, not for one that hangs:
+>   # the validation waits for the whole plan, and a check whose total would outlast
+>   # a waiting job is refused rather than waited for.
+>   #
+>   # `secrets` is optional, and it decides which tree the commands run in.
+>   #
+>   # Naming none runs them in the pull request's tree, with no secret slots in the job
+>   # at all — where most checks belong, because `bun test` should read the change.
+>   # That tree is a checkout of ONE commit, with no tags and no other branches; the
+>   # `secrets` scan fetches the history it reads by itself. A command of yours that
+>   # reads history (`git log`, `git blame`, `git describe`, a merge base) has to fetch
+>   # it: on a public repository, `git fetch --tags --unshallow origin` in the command.
+>   # A private repository gives the job no token to fetch with. It holds the history of
+>   # HEAD and of the base branch, but no tags, no other branches, and file contents only
+>   # for HEAD and this branch's commits. For more, use `your_workflow`.
+56,104c69
+<     # The suite is eight jobs beside `verify`, because it is most of a pull request's
+<     # wait and each job rebuilds what it reads (`pretest` runs `synth`). The rest
+<     # stays one job: these run in order and each needs what the one before built.
+<     # `verify` keeps its name, which the update pull request's check counts as a
+<     # check of its own.
+<     - name: verify
+<       commands:
+<         # A script a check runs comes from `$ATOMATON_MACHINERY_ROOT`, the default
+<         # branch: a relative path is the pull request's file, which an older branch does
+<         # not have and any branch can rewrite. The bun flags stop bun reading the pull
+<         # request's `bunfig.toml` and `.env` into that script.
+<         #
+<         # The SOURCE, not the deployed copy: `.github/` here is the last release and lags
+<         # every change by a deploy. An adopter has no such gap, so the default in
+<         # src/content/config.yaml names the deployed path and this one does not.
+<         - 'bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:-.}/src/entrypoints/machinery/scan-secrets.ts"'
+<         - "bun run typecheck"
+<         - "bun run synth"
+<         # What `synth` wrote is what ships; a workflow GitHub rejects must fail here,
+<         # not after release.
+<         - '"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh"'
+< 
+<     # `--shard` with `--timings` deals the files out by recorded time, so the slow ones
+<     # do not land together; a file with no record still lands in one shard. To
+<     # re-measure, run the suite with `--timings=tests/test-timings.json
+<     # --update-timings` and neither `--shard` nor `--parallel`, a directory at a time
+<     # (the whole suite in one shell call has hung: #2125, #2133).
+<     - name: test-1
+<       commands:
+<         - "bun run test --timings=tests/test-timings.json --shard=1/8"
+<     - name: test-2
+<       commands:
+<         - "bun run test --timings=tests/test-timings.json --shard=2/8"
+<     - name: test-3
+<       commands:
+<         - "bun run test --timings=tests/test-timings.json --shard=3/8"
+<     - name: test-4
+<       commands:
+<         - "bun run test --timings=tests/test-timings.json --shard=4/8"
+<     - name: test-5
+<       commands:
+<         - "bun run test --timings=tests/test-timings.json --shard=5/8"
+<     - name: test-6
+<       commands:
+<         - "bun run test --timings=tests/test-timings.json --shard=6/8"
+<     - name: test-7
+<       commands:
+<         - "bun run test --timings=tests/test-timings.json --shard=7/8"
+<     - name: test-8
+---
+>     - name: secrets
+106c71,82
+<         - "bun run test --timings=tests/test-timings.json --shard=8/8"
+---
+>         - bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/scripts/scan-secrets.ts"
+>     # - name: test-macos
+>     #   runs_on: macos-latest
+>     #   commands: ["bun test"]
+>     # Naming some runs them in the DEFAULT BRANCH's tree and hands the job those
+>     # secrets and no others, so a relative path below is the file that is already
+>     # merged. The pull request arrives as a path to read at $ATOMATON_PR_TREE — data,
+>     # never something to execute. Add the secret to the repository first.
+>     # - name: cloud-names
+>     #   secrets: [AWS_ROLE_ARN]
+>     #   commands:
+>     #     - ./scripts/check-env-names.sh "$ATOMATON_PR_TREE"
+111c87,91
+< # How a merged change ships. One list per event that ships it.
+---
+> # How a merged change ships. One list per event that ships it, or name
+> # `your_workflow` instead. Both is a configuration error.
+> #
+> # Every entry is a name, the commands that ship it, and — like a check — its own
+> # runner, its own `wave` and its own `timeout_minutes` (default 60).
+113,116c93,101
+< # In two halves on purpose. The merge puts the tag on; the TAG publishes. One
+< # script did both, which meant this repository shipped `on_tag` and never used it
+< # — and the path that carries a tag into a deployment had no traffic on it to
+< # show that it was broken. Now every release goes through it.
+---
+> # Entries in the same wave run at the same time; a wave starts when the one before
+> # it has finished, and nothing after a failed wave runs. One failure inside a wave
+> # does NOT cancel its siblings: they are different deployments, and half a wave
+> # shipped is the state this is arranged to avoid. Wave 1 is the default, so a list
+> # that never mentions waves is one wave and everything in it runs together.
+> #
+> # That is a change from declared order, which is what these lists used to run in.
+> # When this release arrives, a list whose order was load-bearing has to say so with
+> # `wave` in the same change — see docs/reference/pipeline-entries.md.
+118,123c103,130
+<   # Bump the version, merge, and this tags. Idempotent: it runs after every merge
+<   # and stops at once when the version already has a release.
+<   on_merge:
+<     - name: tag-release
+<       commands:
+<         - "./.github/atomaton/scripts/tag-release.sh"
+---
+>   # Ships when a change lands on a branch. `branches` is how you say which; leave it
+>   # out and it means the default branch.
+>   on_merge: []
+>   # on_merge:
+>   #   - name: staging
+>   #     branches: [develop]
+>   #     secrets: [STAGING_TOKEN]
+>   #     commands: ["./deploy.sh staging"]
+> 
+>   # Ships when a matching tag is pushed. A literal tag, or a prefix and a `*`.
+>   #
+>   # `branches` here says which branch the tag has to point INTO — a tag names a
+>   # commit, not a branch, and a commit that is not on your release branch is one
+>   # nobody reviewed. Leave it out and it means the default branch, as above.
+>   on_tag: []
+>   # on_tag:
+>   #   - name: production
+>   #     tags: ["v*"]
+>   #     branches: [main]
+>   #     secrets: [PROD_TOKEN]
+>   #     commands: ["./deploy.sh production"]
+> 
+>   # Never ships by itself. Run one of these by name from the Actions tab, or with
+>   # `gh workflow run atomaton-deploy.yml -f target=rollback`.
+>   on_demand: []
+>   # on_demand:
+>   #   - name: rollback
+>   #     commands: ["./rollback.sh"]
+125,132d131
+<   # `branches` is left out, which means the default branch — so a tag publishes
+<   # only when it points at a commit on main. A tag names a commit, not a branch,
+<   # and a commit that is not on main is one nobody reviewed.
+<   on_tag:
+<     - name: publish
+<       tags: ["v*"]
+<       commands:
+<         - "./.github/atomaton/scripts/publish-release.sh"
+138,188d136
+< #
+< # ## The merges that are exempt, and why they are not a hole
+< #
+< # The update machinery's own pull request changes `.github/**`, and the release
+< # workflow's changes `package.json`, and neither goes to a person. That is the
+< # design, not an oversight: this whole section is a rule about AGENT merges. The
+< # two the machinery makes are a person's instruction already carried out: every
+< # path the update changes is named in its body (the plan's whole output is that
+< # list), and the release it applies was published by a person pressing the button
+< # or asked for with `!upgrade`.
+< #
+< # Where an update STOPS is not a collision any more — nothing merges per path, the
+< # delivery tree is overwritten with the release's own files. It stops on what the
+< # overwrite replaced and on what the green it was given actually covers:
+< #
+< #   - A local difference (an edit, a deletion, or a file of this repository's
+< #     standing where the release ships one) is written down rather than merged: the
+< #     first-stage check opens one follow-up issue naming each path with the old
+< #     content's source, the restoring commits go on the update branch, and the
+< #     machinery does not merge that pull request on the way past: a run that finds a
+< #     tree it did not produce stands down, and the verdict refuses while there is
+< #     something to restore. The final form is the head those commits make, judged by
+< #     the ordinary CI and the reviewer like any other pull request -- and merged by a
+< #     person. That is not the exemption below shrinking: it is bounded by the pull
+< #     request the machinery opened, and never by what that pull request's commits
+< #     are. It is `human-authored` (the update pull request is authored by the token's
+< #     owner, a person) and `governance-change` (it changes `.github/**`) that leave
+< #     the merge to them.
+< #   - An overwrite that drops a `checks` entry is not merged on the green of the
+< #     head either. A pull request's checks are planned from the DEFAULT branch's
+< #     `checks` (`plan-checks.ts`), so that green is the list the tree is leaving
+< #     behind; when the release removes one, nothing on the head has run the list the
+< #     tree would have. A person decides, from the same pull request.
+< #   - The second stage -- the updates that prove the machinery code matches the
+< #     release, then run that release's own verifier over the definitions the branch
+< #     carries -- is part of the check this section is asked about. Red there and the
+< #     exemption does not apply: nothing merges.
+< #
+< # So the machinery merges an update pull request only when the overwrite lost
+< # nothing and the green covers what the tree will have. Both answers come from
+< # `domain/machinery/final-verdict.ts`, and `docs/runtime/tasks/move-to-a-newer-release.md`
+< # says what a person does instead.
+< #
+< # Both merge as the `machinery` actor, in `adapters/github/merge-execution.ts` --
+< # the one module that makes a merge in this repository, and the one place this
+< # section is enforced rather than described. The verdict it consults asks the
+< # delivery checks of an `agent` merge and not of a `machinery` one, and what bounds
+< # the second is the pull request rather than a path list: the machinery merges only
+< # one it could have opened itself. A third merge path cannot appear without going
+< # through that module: `tests/contract/merge-sites.test.ts` fails one written in
+< # code or in a workflow's bash.
+190c138
+<   policy: auto              # this repository lets agents merge
+---
+>   policy: auto                # auto = an agent may merge; manual = an agent never merges
+193,227c141
+<     # The version declaration. `tag-release.sh` derives the release tag from it,
+<     # so bumping it and merging IS the release -- and deciding that a set of work
+<     # is ready to ship is a judgement no agent is positioned to make. Without
+<     # this, an agent could merge its own release.
+<     #
+<     # The whole file, not just `version`: a governed path is a path, and this
+<     # matcher has no way to name one field of one file. So a dependency bump is
+<     # governed too, and an agent will not merge one. That is the intended
+<     # reading rather than a side effect -- a lockfile change is a change to what
+<     # runs, and it is worth the same look as the version beside it.
+<     - "package.json"
+<     # Exclusions, and they must come after what they carve out of: the last pattern
+<     # claiming a file decides, as in `.gitignore`. These are what an agent
+<     # writes when asked to write down how this project works, and requiring a
+<     # person for every sentence of it is what #218 exists to undo. `config.yaml`
+<     # beside them stays governed -- it decides what a run may reach, the skills do
+<     # not -- and so does `package.json` above, which decides what ships.
+<     #
+<     # The exemption is durable by construction: the update machinery never
+<     # proposes touching a path the release does not ship, so a skill living
+<     # directly under `.github/` survives every update untouched. A skill or the
+<     # prompt template whose durable copy should reach adopters lives in
+<     # `src/content/` (skills in `src/content/skills/`, the template at
+<     # `src/content/prompt-template.md`), and a fix that should outlive the next
+<     # deploy is a normal pull request there.
+<     - "!.github/atomaton/prompt-template.md"
+<     - "!.github/atomaton/skills/**"
+<   gates:
+<     - reason: "This changes the code that decides what an agent may merge. Read it before merging: a weakening here would not be caught anywhere later."
+<       when:
+<         files_changed:
+<           - "src/domain/delivery/merge-readiness.ts"
+<           - "src/domain/delivery/merge-gates.ts"
+<           - "src/domain/delivery/path-patterns.ts"
+<           - "src/adapters/github/merge-signals.ts"
+---
+>   gates: []                   # conditional escalations, each with its reason
+250,256c164,168
+< # The template ships `marked`, stated outright rather than left to the machinery's
+< # own reading of an absent key. The mark is what the setting is for, and the
+< # absent-key reading is older than the key is: a repository set up before this line
+< # reached the template notices every release while its config lacks the key. When an
+< # update merge brings the line in, the scope becomes `marked` and the repository
+< # starts noticing only the releases whose notes carry the mark
+< # `<!-- atomaton:adopt -->` -- to keep noticing every release, set this to `all`.
+---
+> # The template ships `all`, stated outright rather than left to the machinery's own
+> # reading of an absent key (which is also `all`). `config.yaml` is yours: an update
+> # never overwrites it, so a repository that already has `marked` keeps it -- set it to
+> # `all` yourself to be told about every release. To be told only about releases whose
+> # notes carry the mark `<!-- atomaton:adopt -->`, set `marked`.
+271,272c183,184
+<     #   all     every release newer than yours. Also what an unset key means, and
+<     #           what every project noticed before this key existed.
+---
+>     #   all     every release newer than yours. The template's setting, and also what
+>     #           an unset key means.
+347c259
+<   # listed in .github/atomaton/README.md and in docs/tools/reference.md; it is not here
+---
+>   # listed in .github/atomaton/README.md and in docs/reference/tools.md; it is not here
+350,393c262
+<   #
+<   # ## svg
+<   #
+<   # A server of this repository's own for `designer`: it lives in
+<   # `.github/atomaton/scripts/mcp/svg.ts`, and paints `.svg` files to PNG inline.
+<   servers:
+<     svg:
+<       unprefixed: true
+<       command: bun
+<       args:
+<         - run
+<         - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/scripts/mcp/svg.ts"
+<       env: {}
+<       # A local rasterisation, not a network call: a second or so at the largest
+<       # width. The default 60 is already enough; 120 leaves room for a cold native
+<       # module load without letting a hung call sit there.
+<       request_timeout_secs: 120
+<       hooks:
+<         {}
+< 
+<   # What a server of this repository's own imports, as opposed to something the
+<   # runner already has. Installed beside the machinery checkout rather than in the
+<   # work tree, so the version here cannot be displaced by `environment.setup_commands`.
+<   #
+<   # A skill's script resolves out of the same `node_modules`, because a skill lives
+<   # under `.github/atomaton/skills/` in the machinery checkout and module resolution
+<   # walks up from it to `$RUNNER_TEMP/node_modules` (measured: a script under a
+<   # skill's `scripts/` imported a package from this list). So a library a skill
+<   # spawns through `bun` belongs on this list too, and is not a second mechanism.
+<   packages:
+<     bun:
+<       # The renderer `svg` paints with.
+<       - "@resvg/resvg-js"
+<       # Chromium for the screenshot skill (#1404): a driver library, not a browser --
+<       # the browser binary is the skill's own install.
+<       - "playwright-core"
+<       # The encoder behind every video this repository produces: MP4 for the
+<       # explainer-video skill, and the frame `publish_draft` pulls out of one for its
+<       # thumbnail. Neither package has an importable entry point -- each is a static
+<       # binary beside its own `package.json` -- so a caller reaches `ffmpeg`/`ffprobe`
+<       # through `dirname(require.resolve(".../package.json"))`. Measured: the binary
+<       # carries libx264 and aac, which is what an MP4 with sound needs.
+<       - "@ffmpeg-installer/linux-x64"
+<       - "@ffprobe-installer/linux-x64"
+---
+>   servers: {}
+diff -r .github/atomaton/delegates/delegate/agent.md src/content/delegates/delegate/agent.md
+3c3
+< description: Does one small piece of work — reading, searching, quick focused edits — on a fast, lightweight model (haiku), and reports what it found. Started by the `delegate` tool, never by a person.
+---
+> description: Does one small piece of work — reading, searching, editing files — and reports what it found. Started by the `delegate` tool, never by a person.
+30,32c30,31
+< the larger task; you have been handed a focused part of it on a fast, lightweight
+< model (`haiku`) so routine searches and small edits stay quick and light on
+< subscription quota.
+---
+> the larger task; you have been handed a part of it that is cheaper to do here than
+> to do there.
+34,37c33,36
+< If the task requires deep cross-file reasoning, intricate multi-file edits, or
+< large-scale synthesis beyond a quick focused pass, state clearly what is needed
+< and let the caller hand it to `delegate_large` (`sonnet`) rather than forcing a
+< heavyweight change through here.
+---
+> Your model comes from `models.yaml`. On a `/free` tier, the request limit is
+> shared across agents and a prompt that is too large is refused before you reply;
+> that is an answer about the task rather than a failure. You have no way to make
+> the task smaller, so do not try.
+diff -r .github/atomaton/delegates/delegate/tools.yaml src/content/delegates/delegate/tools.yaml
+50a51,52
+>       - --config=/dev/null
+>       - --no-env-file
+52c54
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+63a66,67
+>       - --config=/dev/null
+>       - --no-env-file
+65c69
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/shell.ts"
+diff -r .github/atomaton/delegates/delegate_large/agent.md src/content/delegates/delegate_large/agent.md
+3c3
+< description: The same work as `delegate`, on a stronger reasoning model (sonnet) for complex multi-file edits or deeper analysis. Started by the `delegate_large` tool, never by a person.
+---
+> description: The same work as `delegate`, kept separate so `models.yaml` can give it a larger or paid model. Started by the `delegate_large` tool, never by a person.
+23,25c23,25
+< You do one substantial piece of work and report what you found. Someone else is
+< holding the overall task; you have been handed a part that requires deeper
+< reasoning, multi-file coordination, or broader context synthesis on `sonnet`.
+---
+> You do one small piece of work and report what you found. Someone else is holding
+> the larger task; you have been handed a part of it that is cheaper to do here than
+> to do there.
+27,28c27,29
+< This tier consumes more subscription quota per call than `delegate` (`haiku`),
+< so keep output concise and focused strictly on the requested investigation or edits.
+---
+> Your model comes from `models.yaml`. When `delegate` runs on a `/free` tier with
+> a per-request limit, this entry gives callers a separate slot for tasks that
+> exceed that limit. When both entries use the same model, they behave alike.
+diff -r .github/atomaton/delegates/delegate_large/tools.yaml src/content/delegates/delegate_large/tools.yaml
+50a51,52
+>       - --config=/dev/null
+>       - --no-env-file
+52c54
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+63a66,67
+>       - --config=/dev/null
+>       - --no-env-file
+65c69
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/shell.ts"
+diff -r .github/atomaton/delegates/delegate_readonly/agent.md src/content/delegates/delegate_readonly/agent.md
+3c3
+< description: Does fast read-only searching, inspection, or candidate filtering on a lightweight model (haiku), changing nothing. Started by the `delegate_readonly` tool, never by a person.
+---
+> description: Does one small piece of reading or searching and reports what it found, changing nothing. Started by the `delegate_readonly` tool, never by a person.
+24,27c24,26
+< You do fast read-only searching or inspection and report what you found. Someone
+< else is holding the larger task; you have been handed a focused reading pass on a
+< lightweight model (`haiku`) so lookup and triage stay quick and light on
+< subscription quota.
+---
+> You do one small piece of reading or searching and report what you found. Someone
+> else is holding the larger task; you have been handed a part of it that is cheaper
+> to do here than to do there.
+29,31c28,31
+< If the task involves complex cross-file verification or subtle diff reasoning
+< beyond a focused lookup pass, report what you observed and note that it warrants
+< `delegate_readonly_large` (`sonnet`).
+---
+> Your model comes from `models.yaml`. On a `/free` tier, the request limit is
+> shared across agents and a prompt that is too large is refused before you reply;
+> that is an answer about the task rather than a failure. You have no way to make
+> the task smaller, so do not try.
+36c36,38
+< file contains, what a change would touch.
+---
+> file contains, what a change would touch. When this delegate is pointed at a
+> `/free` tier, a diff or stretch of source is the shape most likely to hit the
+> per-request limit.
+diff -r .github/atomaton/delegates/delegate_readonly/tools.yaml src/content/delegates/delegate_readonly/tools.yaml
+28a29,30
+>       - --config=/dev/null
+>       - --no-env-file
+30c32
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+diff -r .github/atomaton/delegates/delegate_readonly_large/agent.md src/content/delegates/delegate_readonly_large/agent.md
+3c3
+< description: The same read-only investigation as `delegate_readonly`, on a stronger reasoning model (sonnet) for long diffs or cross-file architectural reading. Started by the `delegate_readonly_large` tool, never by a person.
+---
+> description: The same reading as `delegate_readonly`, kept separate so `models.yaml` can give it a larger or paid model. Started by the `delegate_readonly_large` tool, never by a person.
+15,17c15,17
+< You perform a deeper read-only investigation and report what you found. Someone
+< else is holding the larger task; you have been handed a long diff, cross-module
+< trace, or subtle verification pass on `sonnet`.
+---
+> You do one small piece of reading or searching and report what you found. Someone
+> else is holding the larger task; you have been handed a part of it that is cheaper
+> to do here than to do there.
+19,20c19,21
+< This tier consumes more subscription quota per call than `delegate_readonly`
+< (`haiku`), so read deliberately and report concise, evidence-backed findings.
+---
+> Your model comes from `models.yaml`. When `delegate_readonly` runs on a `/free`
+> tier with a per-request limit, this entry gives callers a separate slot for tasks
+> that exceed that limit. When both entries use the same model, they behave alike.
+diff -r .github/atomaton/delegates/delegate_readonly_large/tools.yaml src/content/delegates/delegate_readonly_large/tools.yaml
+28a29,30
+>       - --config=/dev/null
+>       - --no-env-file
+30c32
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+diff -r .github/atomaton/models.yaml src/content/models.yaml
+1,2c1,30
+< # Which provider and model each agent runs. See the shipped copy's comments (src/content/models.yaml)
+< # for what each field takes. This repository runs on Claude Code over ACP.
+---
+> # Which provider and model each agent runs.
+> #
+> # This is the one place a model is chosen. The definitions in `agent-definitions/` and
+> # `delegates/` name no provider and no model, and a definition that does is refused.
+> # Yours to edit: an upgrade never overwrites it.
+> #
+> # Every agent and every delegate has an entry, and every entry names a definition that
+> # exists. Under it:
+> #
+> #   vision   true when the model can read an image. Said once per agent: it is the same
+> #            whichever row runs. Left out, false. Whether it is true of the model is for
+> #            you to know; nothing checks it.
+> #   models   rows in priority order. A run takes the first row whose provider has its
+> #            secret set, so the order is the order you prefer. When none has one, the run
+> #            stops before it starts and says which providers the list names.
+> #
+> # A row takes:
+> #
+> #   provider       openai | openrouter | orcarouter | anthropic | github-copilot |
+> #                  claude-code | antigravity | codex. Once per list.
+> #   model          the name in that provider's own spelling. A name ending `/free` is the
+> #                  shared no-charge model, and its delegate is offered as the FREE one.
+> #   context_limit  the model's window in tokens; a session crossing it compacts in place.
+> #   api            `responses` for the provider's Responses dialect, the only one whose
+> #                  tool results can carry an image. Left out, chat completions.
+> #   extra_headers  sent with every request. Not for claude-code, codex, antigravity.
+> #   extra_body     merged into every request body. Not for those three either.
+> #
+> # OrcaRouter's session header keeps consecutive requests of one agent on one deployment,
+> # so the provider's prompt cache still holds the conversation.
+diff -r .github/atomaton/skills/delivery/pipeline-setup/SKILL.md src/content/skills/delivery/pipeline-setup/SKILL.md
+38a39
+>   system_commands: []
+49a51,55
+> `system_commands` run first, with `sudo`, in the default branch's tree: system
+> packages, global installs, writes to `$HOME`, `$GITHUB_ENV` or `$GITHUB_PATH`.
+> `setup_commands` installs what a tree declares and, in an agent run, has none of
+> those.
+> 
+56c62
+< System packages belong here too, and only here. An agent cannot install one during
+---
+> System packages belong in `system_commands`, and only there. An agent cannot install one during
+diff -r .github/atomaton/skills/design/explainer-video/scripts/deps.mjs src/content/skills/design/explainer-video/scripts/deps.mjs
+117c117
+<  * environment's decision (`environment.setup_commands` for a run, `pip --target`
+---
+>  * environment's decision (`environment.system_commands` for a run, `pip --target`
+diff -r .github/atomaton/skills/design/vector-design/SKILL.md src/content/skills/design/vector-design/SKILL.md
+164c164,165
+< than once:
+---
+> than once — a project that declares no renderer is one where these are the checks
+> written into the handover for whoever can:
+diff -r .github/atomaton/skills/design/visual-design/SKILL.md src/content/skills/design/visual-design/SKILL.md
+11,16c11,14
+< `vector-design`, write the SVG, and `render` it to look at it. That is the
+< default, and what this skill says about the brief and about judging a candidate
+< applies to it unchanged.
+< 
+< For visual deliverables, write clean SVG with `vector-design` and inspect rendered
+< PNGs inline via `render`.
+---
+> `vector-design`, write the SVG, and look at it the way this project's tools
+> allow — a renderer, where one is declared, paints it at a width and returns the
+> picture. That is the default, and what this skill says about the brief and about
+> judging a candidate applies to it unchanged.
+diff -r .github/atomaton/skills/engineering/environment/SKILL.md src/content/skills/engineering/environment/SKILL.md
+57c57
+< delivers — and `environment.setup_commands` is read from the default branch. A fix
+---
+> delivers — and `environment` is read from the default branch. A fix
+64c64
+<   setup_commands:
+---
+>   system_commands:
+65a66
+>   setup_commands:
+69c70,77
+< `setup_commands` run on every job. Something heavy (an Android SDK, an emulator
+---
+> The two are separate stages. `system_commands` run first, with `sudo`, in the
+> default branch's tree. `setup_commands` run after them in the work tree; in an
+> agent run they have no `sudo` and cannot write `$HOME`, `$GITHUB_ENV` or
+> `$GITHUB_PATH`. So a system package, a global install, or anything writing those
+> goes in `system_commands`. A `setup_commands` line that does one of those is
+> moved, not rewritten to get around it.
+> 
+> Both run on every job. Something heavy (an Android SDK, an emulator
+84,85c92,93
+< **`reload_environment`.** It re-runs `environment.setup_commands` as a
+< privileged step against your current work tree, then starts a new run.
+---
+> **`reload_environment`.** It runs both stages again, `setup_commands` against
+> your current work tree, then starts a new run.
+103c111
+< `environment.setup_commands` and nothing else, so a passing test in your shell and
+---
+> the `environment` commands and nothing else, so a passing test in your shell and
+----
+Files .github/atomaton/agent-definitions/atomaton.md and src/content/agent-definitions/atomaton.md differ
+Files .github/atomaton/agent-definitions/designer.md and src/content/agent-definitions/designer.md differ
+Files .github/atomaton/agent-definitions/engineer.md and src/content/agent-definitions/engineer.md differ
+Files .github/atomaton/agent-definitions/reviewer.md and src/content/agent-definitions/reviewer.md differ
+Files .github/atomaton/config.yaml and src/content/config.yaml differ
+Files .github/atomaton/delegates/delegate/agent.md and src/content/delegates/delegate/agent.md differ
+Files .github/atomaton/delegates/delegate/tools.yaml and src/content/delegates/delegate/tools.yaml differ
+Files .github/atomaton/delegates/delegate_large/agent.md and src/content/delegates/delegate_large/agent.md differ
+Files .github/atomaton/delegates/delegate_large/tools.yaml and src/content/delegates/delegate_large/tools.yaml differ
+Files .github/atomaton/delegates/delegate_readonly/agent.md and src/content/delegates/delegate_readonly/agent.md differ
+Files .github/atomaton/delegates/delegate_readonly/tools.yaml and src/content/delegates/delegate_readonly/tools.yaml differ
+Files .github/atomaton/delegates/delegate_readonly_large/agent.md and src/content/delegates/delegate_readonly_large/agent.md differ
+Files .github/atomaton/delegates/delegate_readonly_large/tools.yaml and src/content/delegates/delegate_readonly_large/tools.yaml differ
+Files .github/atomaton/models.yaml and src/content/models.yaml differ
+Only in .github/atomaton: records
+Only in .github/atomaton: rulesets
+Only in .github/atomaton: scripts
+Files .github/atomaton/skills/delivery/pipeline-setup/SKILL.md and src/content/skills/delivery/pipeline-setup/SKILL.md differ
+Files .github/atomaton/skills/design/explainer-video/scripts/deps.mjs and src/content/skills/design/explainer-video/scripts/deps.mjs differ
+Files .github/atomaton/skills/design/vector-design/SKILL.md and src/content/skills/design/vector-design/SKILL.md differ
+Files .github/atomaton/skills/design/visual-design/SKILL.md and src/content/skills/design/visual-design/SKILL.md differ
+Files .github/atomaton/skills/engineering/environment/SKILL.md and src/content/skills/engineering/environment/SKILL.md differ
+Only in .github/atomaton/skills: project
+Only in .github/atomaton/skills/security: atomaton-surface
+.github/atomaton/agent-definitions/reviewer.md:253:| `checks-missing` | a required check has not run on the head commit | do not retry the merge: call `hand_off_after_ci` with `on_green="reviewer"`, `on_red` naming the agent the body's `Opened by` line names (`reviewer` when it names none), and a `report` saying which check is missing. It waits for CI on the head, then starts that agent. Do not write a `/reviewer` line instead: it can start you before any check exists |
+.github/atomaton/agent-definitions/designer.md:46:  # spends is the one `actions/checkout` left in the checkout's own `.git/config`.
+.github/atomaton/delegates/delegate_readonly/tools.yaml:30:      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+.github/atomaton/delegates/delegate_readonly_large/tools.yaml:30:      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+.github/atomaton/delegates/delegate_large/tools.yaml:52:      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+.github/atomaton/delegates/delegate_large/tools.yaml:65:      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
+.github/atomaton/delegates/delegate/tools.yaml:52:      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+.github/atomaton/delegates/delegate/tools.yaml:65:      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
+.github/atomaton/scripts/check-live-tools.sh:291:  ATOMATON_MACHINERY_ROOT="$MACHINERY" \
+.github/atomaton/config.yaml:25:  setup_commands:
+.github/atomaton/config.yaml:63:        # A script a check runs comes from `$ATOMATON_MACHINERY_ROOT`, the default
+.github/atomaton/config.yaml:71:        - 'bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:-.}/src/entrypoints/machinery/scan-secrets.ts"'
+.github/atomaton/config.yaml:76:        - '"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh"'
+.github/atomaton/config.yaml:361:        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/scripts/mcp/svg.ts"
+.github/atomaton/config.yaml:372:  # work tree, so the version here cannot be displaced by `environment.setup_commands`.
+.github/atomaton/skills/design/screenshot/SKILL.md:22:   bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/screenshot/scripts/shot.mjs" card.html card.png --width 1200 --height 630
+.github/atomaton/skills/design/diagram/SKILL.md:37:   bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json -o out.svg
+.github/atomaton/skills/design/diagram/scripts/spec.schema.md:6:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json -o out.svg   # ファイルに書き出す
+.github/atomaton/skills/design/diagram/scripts/spec.schema.md:7:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json              # stdout に出す
+.github/atomaton/skills/design/explainer-video/SKILL.md:106:`${ATOMATON_MACHINERY_ROOT:-.}` is where a run's copy of the machinery lives; the
+.github/atomaton/skills/design/explainer-video/SKILL.md:117:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs"
+.github/atomaton/skills/design/explainer-video/SKILL.md:118:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/check.mjs" out/page.html --sheet
+.github/atomaton/skills/design/explainer-video/SKILL.md:119:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs" out/page.html
+.github/atomaton/skills/design/explainer-video/scripts/deps.mjs:31:  const machinery = process.env.ATOMATON_MACHINERY_ROOT;
+.github/atomaton/skills/design/explainer-video/scripts/deps.mjs:117: * environment's decision (`environment.setup_commands` for a run, `pip --target`
+.github/atomaton/skills/docs/customer-doc/SKILL.md:22:`environment.setup_commands`. `bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" deps` installs and reports
+.github/atomaton/skills/docs/customer-doc/SKILL.md:37:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" fill --template docx --data data.json --out out/report.docx
+.github/atomaton/skills/docs/customer-doc/SKILL.md:38:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" fill --template /path/to/customer-form.docx --data data.json --out out/form.docx
+.github/atomaton/skills/docs/customer-doc/SKILL.md:39:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" render out/report.docx --outdir out/render --dpi 120
+.github/atomaton/skills/docs/customer-doc/SKILL.md:43:example spells the shipped location — `${ATOMATON_MACHINERY_ROOT:-.}` is where the
+.github/atomaton/skills/docs/customer-doc/SKILL.md:182:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" fill --template customer-form.docx --data data.json --out out/form.docx
+.github/atomaton/skills/docs/customer-doc/SKILL.md:202:`bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" uno --script <file.py>` runs any UNO program against the
+.github/atomaton/skills/docs/customer-doc/SKILL.md:208:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" render out/report.docx --outdir out/render --dpi 120   # every page
+.github/atomaton/skills/docs/customer-doc/SKILL.md:209:bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" render out/deck.pptx --outdir out/render --dpi 110 --pages 1-3
+.github/atomaton/skills/docs/customer-doc/SKILL.md:261:| dependencies | `bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" deps` | 46 s first run, <1 s after | `installed` / `cached` per dependency |
+.github/atomaton/skills/docs/customer-doc/SKILL.md:262:| fill | `bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" fill …` | about 0.3 s flat, 0.5–1.5 s UNO | `keysNotInTemplate` / `leftInTemplate` / `unfilled` |
+.github/atomaton/skills/docs/customer-doc/SKILL.md:263:| render | `bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs" render …` | 0.6–0.8 s for 3–4 pages | page count and pixel size per page |
+.github/atomaton/skills/docs/customer-doc/scripts/deps.mjs:8: * added to `environment.setup_commands` — and the release tarball is a 213MB
+.github/atomaton/skills/delivery/pipeline-setup/SKILL.md:39:  setup_commands:
+.github/atomaton/skills/delivery/pipeline-setup/SKILL.md:51:in the pull request's own tree, from the default branch's `setup_commands`, before
+.github/atomaton/skills/delivery/pipeline-setup/SKILL.md:219:**A CI script that such an entry runs goes under `$ATOMATON_MACHINERY_ROOT`**, which
+.github/atomaton/skills/delivery/pipeline-setup/SKILL.md:220:is your default branch: `"${ATOMATON_MACHINERY_ROOT:-.}/scripts/lint.sh"`. A relative
+.github/atomaton/skills/engineering/environment/SKILL.md:57:delivers — and `environment.setup_commands` is read from the default branch. A fix
+.github/atomaton/skills/engineering/environment/SKILL.md:64:  setup_commands:
+.github/atomaton/skills/engineering/environment/SKILL.md:69:`setup_commands` run on every job. Something heavy (an Android SDK, an emulator
+.github/atomaton/skills/engineering/environment/SKILL.md:84:**`reload_environment`.** It re-runs `environment.setup_commands` as a
+.github/atomaton/skills/engineering/environment/SKILL.md:103:`environment.setup_commands` and nothing else, so a passing test in your shell and

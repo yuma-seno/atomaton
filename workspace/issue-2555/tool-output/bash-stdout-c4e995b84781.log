@@ -1,0 +1,118 @@
+=== agent-definitions/designer.md
+6,8d5
+< # The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+< extras:
+<   - media
+30,35d26
+<   # The primary instrument. `render` paints an SVG file this run wrote to a PNG at
+<   # the pixel width being judged, and hands the picture back inline — so the loop
+<   # is write the vector, look at it, fix the vector. A server of this repository's
+<   # own; it lives in `.github/atomaton/scripts/mcp/svg.ts`, and its one dependency
+<   # is installed from `tools.packages` in `config.yaml`.
+<   - svg
+46c37
+<   # spends is the one `actions/checkout` left in the checkout's own `.git/config`.
+---
+>   # spends is the run's `GH_TOKEN`, which the server declares; no checkout keeps one.
+=== agent-definitions/reviewer.md
+204,206d203
+< While a child is running, do not wake the parent or write to it to set it
+< going. Keep the shape of the tree intact.
+< 
+=== delegates/delegate/tools.yaml
+50a51,52
+>       - --config=/dev/null
+>       - --no-env-file
+52c54
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+63a66,67
+>       - --config=/dev/null
+>       - --no-env-file
+65c69
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/shell.ts"
+=== delegates/delegate_large/tools.yaml
+50a51,52
+>       - --config=/dev/null
+>       - --no-env-file
+52c54
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+63a66,67
+>       - --config=/dev/null
+>       - --no-env-file
+65c69
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/shell.ts"
+=== delegates/delegate_readonly/tools.yaml
+28a29,30
+>       - --config=/dev/null
+>       - --no-env-file
+30c32
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+=== delegates/delegate_readonly_large/tools.yaml
+28a29,30
+>       - --config=/dev/null
+>       - --no-env-file
+30c32
+<       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+---
+>       - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
+=== skills/delivery/pipeline-setup/SKILL.md
+38a39
+>   system_commands: []
+49a51,55
+> `system_commands` run first, with `sudo`, in the default branch's tree: system
+> packages, global installs, writes to `$HOME`, `$GITHUB_ENV` or `$GITHUB_PATH`.
+> `setup_commands` installs what a tree declares and, in an agent run, has none of
+> those.
+> 
+56c62
+< System packages belong here too, and only here. An agent cannot install one during
+---
+> System packages belong in `system_commands`, and only there. An agent cannot install one during
+=== skills/design/explainer-video/scripts/deps.mjs
+117c117
+<  * environment's decision (`environment.setup_commands` for a run, `pip --target`
+---
+>  * environment's decision (`environment.system_commands` for a run, `pip --target`
+=== skills/engineering/environment/SKILL.md
+57c57
+< delivers — and `environment.setup_commands` is read from the default branch. A fix
+---
+> delivers — and `environment` is read from the default branch. A fix
+64c64
+<   setup_commands:
+---
+>   system_commands:
+65a66
+>   setup_commands:
+69c70,77
+< `setup_commands` run on every job. Something heavy (an Android SDK, an emulator
+---
+> The two are separate stages. `system_commands` run first, with `sudo`, in the
+> default branch's tree. `setup_commands` run after them in the work tree; in an
+> agent run they have no `sudo` and cannot write `$HOME`, `$GITHUB_ENV` or
+> `$GITHUB_PATH`. So a system package, a global install, or anything writing those
+> goes in `system_commands`. A `setup_commands` line that does one of those is
+> moved, not rewritten to get around it.
+> 
+> Both run on every job. Something heavy (an Android SDK, an emulator
+84,85c92,93
+< **`reload_environment`.** It re-runs `environment.setup_commands` as a
+< privileged step against your current work tree, then starts a new run.
+---
+> **`reload_environment`.** It runs both stages again, `setup_commands` against
+> your current work tree, then starts a new run.
+103c111
+< `environment.setup_commands` and nothing else, so a passing test in your shell and
+---
+> the `environment` commands and nothing else, so a passing test in your shell and
+5:  "version": "0.46.0",
