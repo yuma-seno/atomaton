@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { makeOriginFlaky } from "./testing/flaky-remote.ts";
-import { parseGithubOutput, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { parseGithubOutput, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
 
 /**
  * The branch a `pr` run may push to.
@@ -37,6 +37,7 @@ describe("resolve-pr-branch.ts", () => {
     const remote = join(root, "remote.git");
     const seed = join(root, "seed");
     git(root, "init", "--bare", "--initial-branch=main", remote);
+    serveAsRepository(root, remote);
     git(root, "init", "--initial-branch=main", seed);
     git(seed, "config", "user.name", "Atomaton Test");
     git(seed, "config", "user.email", "atomaton@example.com");
@@ -68,6 +69,7 @@ describe("resolve-pr-branch.ts", () => {
     rules: FakeGhRule[],
     args = ["--repo", "owner/repo", "--number", "9"],
     cwd = process.cwd(),
+    env: Record<string, string> = {},
   ): { status: number | null; stdout: string; stderr: string; branch: string; failure: string } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-branch-out-"));
     const output = join(dir, "out");
@@ -77,7 +79,7 @@ describe("resolve-pr-branch.ts", () => {
     try {
       const r = runWithFakeGh(scriptPath("resolve-pr-branch.ts"), args, {
         rules,
-        env: { GITHUB_OUTPUT: output, GITHUB_ENV: githubEnv, ATOMATON_PAUSE_CAP_MS: "0" },
+        env: { GITHUB_OUTPUT: output, GITHUB_ENV: githubEnv, ATOMATON_PAUSE_CAP_MS: "0", ...repositoryAt(dirname(cwd)), ...env },
         cwd,
       });
       return {
@@ -223,8 +225,8 @@ describe("resolve-pr-branch.ts", () => {
   test("an origin read that fails transiently twice is retried", () => {
     const { root, work } = makeRemote(["atomaton/issue-9"]);
     try {
-      makeOriginFlaky(root, work, join(root, "remote.git"), 2);
-      const r = run([headRule("atomaton/issue-9")], undefined, work);
+      const flaky = makeOriginFlaky(root, join(root, "remote.git"), 2);
+      const r = run([headRule("atomaton/issue-9")], undefined, work, flaky);
       expect(r.branch).toBe("atomaton/issue-9");
     } finally {
       rmSync(root, { recursive: true, force: true });

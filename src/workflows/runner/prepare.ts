@@ -173,7 +173,7 @@ export const claimTurnStep = new TypedOutputsStep(
   ["claimed", "ask"] as const,
 );
 
-export const toolSecretsStep = secretNamesStep(EXPORTED_MACHINERY);
+export const toolSecretsStep = secretNamesStep();
 
 export const installAtomaCli = installAtomaCliSteps("${{ inputs.atoma_version }}");
 

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DashboardDataIssue } from "../../../../../domain/record/issue-tree-dashboard-data.ts";
-import { hermeticEnv } from "../../../../machinery/testing/harness.ts";
+import { hermeticEnv, repositoryAt, serveAsRepository } from "../../../../machinery/testing/harness.ts";
 import { getIssueFamily } from "./family.ts";
 
 const AS_OF = "2026-12-22T15:36:00.000Z";
@@ -29,7 +29,13 @@ const tree = [
 ];
 
 describe("get_issue_family", () => {
-  const saved = { cwd: process.cwd(), NUMBER: process.env.NUMBER, TYPE: process.env.TYPE };
+  const saved = {
+    cwd: process.cwd(),
+    NUMBER: process.env.NUMBER,
+    TYPE: process.env.TYPE,
+    GITHUB_SERVER_URL: process.env.GITHUB_SERVER_URL,
+    GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY,
+  };
   let root: string;
 
   const git = (cwd: string, ...args: string[]) => {
@@ -57,12 +63,14 @@ describe("get_issue_family", () => {
     git(root, "init", "-b", "atomaton-dashboard", "origin");
     git(root, "init", "-b", "main", "work");
     git(join(root, "work"), "remote", "add", "origin", `file://${join(root, "origin")}`);
+    serveAsRepository(root, join(root, "origin"));
+    Object.assign(process.env, repositoryAt(root));
     process.chdir(join(root, "work"));
   });
 
   afterEach(() => {
     process.chdir(saved.cwd);
-    for (const name of ["NUMBER", "TYPE"] as const) {
+    for (const name of ["NUMBER", "TYPE", "GITHUB_SERVER_URL", "GITHUB_REPOSITORY"] as const) {
       if (saved[name] === undefined) delete process.env[name];
       else process.env[name] = saved[name];
     }

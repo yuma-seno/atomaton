@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain, removeTemp, runWithFakeGh, scriptPath } from "../../../entrypoints/machinery/testing/harness.ts";
+import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain, removeTemp, runWithFakeGh, scriptPath, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
@@ -214,6 +214,7 @@ function makeMergeBaseFixture(): { root: string; seed: string; work: string } {
   const seed = join(root, "seed");
   const work = join(root, "work");
   git(root, "init", "--bare", "--initial-branch=main", remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--initial-branch=main", seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");
@@ -267,6 +268,7 @@ function makeShallowMergeBaseFixture(): { root: string; seed: string; work: stri
   const seed = join(root, "seed");
   const work = join(root, "work");
   git(root, "init", "--bare", "--initial-branch=main", remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--initial-branch=main", seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");
@@ -313,6 +315,7 @@ function makeStackedRunFixture(): { root: string; seed: string; work: string } {
   const seed = join(root, "seed");
   const work = join(root, "work");
   git(root, "init", "--bare", "--initial-branch=main", remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--initial-branch=main", seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");
@@ -2168,7 +2171,7 @@ describe("mcp/github.ts", () => {
   ): Promise<{ frames: any[]; stderr: string }> {
     return new Promise((resolve, reject) => {
       const child = spawn("bun", ["run", `${SCRIPTS_DIR}/github.ts`], {
-        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ...env },
         cwd,
       });
       let out = "";
@@ -7905,6 +7908,7 @@ describe("mcp/atomaton.ts", () => {
         ...fakeGhSeam(),
         NUMBER: "3",
         GITHUB_REPOSITORY: "owner/repo",
+        GITHUB_SERVER_URL: pathToFileURL(dirname(work)).href,
         FAKE_GH_LOG: log,
         FAKE_GH_RESPONSES: JSON.stringify(opts.afterCi ? [...heldRules, ...rules] : rules),
       };

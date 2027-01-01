@@ -28,7 +28,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeOriginFlaky } from "./testing/flaky-remote.ts";
-import { hermeticEnv, parseGithubOutput, scriptPath } from "./testing/harness.ts";
+import { hermeticEnv, parseGithubOutput, scriptPath, repositoryAt, serveAsRepository } from "./testing/harness.ts";
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: hermeticEnv() }).trim();
@@ -56,6 +56,7 @@ function makeFixture(branches: readonly string[]): Fixture {
   const remote = join(root, "remote.git");
   const seed = join(root, "seed");
   git(root, "init", "--bare", "--initial-branch=main", remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--initial-branch=main", seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");
@@ -105,7 +106,7 @@ function run(script: string, fixture: Fixture, env: Record<string, string>): Run
       cwd: fixture.work,
       // Empty for the variables a caller does not set, so a value left in this run's own
       // environment cannot answer for the script.
-      env: { ...hermeticEnv(), ATOMATON_PAUSE_CAP_MS: "0", BRANCH_NAME: "", STACK_BRANCH: "", BASE_BRANCH: "", GITHUB_ENV: githubEnv, ...env },
+      env: { ...hermeticEnv(), ATOMATON_PAUSE_CAP_MS: "0", BRANCH_NAME: "", STACK_BRANCH: "", BASE_BRANCH: "", GITHUB_ENV: githubEnv, ...repositoryAt(fixture.root), ...env },
     });
     return {
       status: result.status,
@@ -187,8 +188,8 @@ describe("the branch a `pr` run pushes to", () => {
   test("a fetch that fails transiently twice is retried", () => {
     const fixture = makeFixture(["main"]);
     try {
-      makeOriginFlaky(fixture.root, fixture.work, join(fixture.root, "remote.git"), 2);
-      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "main" });
+      const flaky = makeOriginFlaky(fixture.root, join(fixture.root, "remote.git"), 2);
+      const result = run("checkout-pr-branch.ts", fixture, { BRANCH_NAME: "main", ...flaky });
 
       expect(result.env.BRANCH).toBe("main");
       expect(head(fixture).commit).toBe(fixture.tip);
@@ -319,8 +320,8 @@ describe("the branch an `issue` run starts from", () => {
   test("a fetch that fails transiently is retried", () => {
     const fixture = makeFixture(["atomaton/issue-9"]);
     try {
-      makeOriginFlaky(fixture.root, fixture.work, join(fixture.root, "remote.git"), 1);
-      const result = run("checkout-issue-branch.ts", fixture, { BRANCH_NAME: "atomaton/issue-9" });
+      const flaky = makeOriginFlaky(fixture.root, join(fixture.root, "remote.git"), 1);
+      const result = run("checkout-issue-branch.ts", fixture, { BRANCH_NAME: "atomaton/issue-9", ...flaky });
 
       expect(result.status).toBe(0);
       expect(head(fixture).branch).toBe("atomaton/issue-9");

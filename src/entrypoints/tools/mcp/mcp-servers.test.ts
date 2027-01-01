@@ -3,7 +3,8 @@ import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
+import { pathToFileURL } from "node:url";
+import { hermeticEnv, makeConfigDir, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
@@ -2222,6 +2223,7 @@ describe("mcp/search.ts", () => {
     const remote = join(root, "remote.git");
     const work = join(root, "work");
     git(root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+    serveAsRepository(root, remote);
     git(root, "clone", "--quiet", `file://${remote}`, work);
     git(work, "config", "user.email", "test@example.com");
     git(work, "config", "user.name", "Test");
@@ -2274,7 +2276,7 @@ describe("mcp/search.ts", () => {
       const child = spawn(
         "bun",
         ["run", `${SCRIPTS_DIR}/search.ts`],
-        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ATOMATON_MACHINERY_ROOT: configDir, ...env }, cwd },
+        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ATOMATON_MACHINERY_ROOT: configDir, ...env }, cwd },
       );
       let stdout = "";
       let stderr = "";

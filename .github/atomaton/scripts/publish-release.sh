@@ -139,15 +139,27 @@ bun "$REPO_ROOT/src/verify-release-archive.ts" \
 # `version` line is that one; the last to touch `package.json` may be a dependency
 # change. The deploy checkout is shallow, so the history is fetched first.
 if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-  git fetch --quiet --unshallow origin
+  git fetch --quiet --unshallow --tags origin
 fi
+BODY=""
 DECLARED=$(git log -1 --format=%H -G'^[[:space:]]*"version"[[:space:]]*:' -- package.json)
-NOTES=()
 if [ "$(git log -1 --format='%(trailers:key=Atomaton-Adopt,valueonly)' "$DECLARED")" = "true" ]; then
-  MARK="$(bun -e 'import { ADOPT_MARK } from "./src/domain/machinery/release-mark.ts"; process.stdout.write(ADOPT_MARK)')"
-  # Beside `--generate-notes`, `--notes` is prepended to the generated ones.
-  NOTES=(--notes "$MARK")
+  BODY="$(bun -e 'import { ADOPT_MARK } from "./src/domain/machinery/release-mark.ts"; process.stdout.write(ADOPT_MARK)')"
   echo "$TAG is marked for prompt adoption."
+fi
+
+# What an adopter has to do by hand, which the generated notes cannot say. Only the
+# first release after the file changed carries it.
+UPGRADE_NOTES=docs/setup/upgrade-notes.md
+PREVIOUS=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+if [ -f "$UPGRADE_NOTES" ] && [ -n "$PREVIOUS" ] && ! git diff --quiet "$PREVIOUS" HEAD -- "$UPGRADE_NOTES"; then
+  BODY="${BODY:+$BODY$'\n\n'}$(cat "$UPGRADE_NOTES")"
+fi
+
+# Beside `--generate-notes`, `--notes` is prepended to the generated ones.
+NOTES=()
+if [ -n "$BODY" ]; then
+  NOTES=(--notes "$BODY")
 fi
 
 # `--verify-tag` rather than `--target`: the tag already exists and is what started

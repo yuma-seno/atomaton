@@ -29,7 +29,8 @@ import { parseArgs } from "node:util";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
+import { ghGraphqlReadLookups } from "../../adapters/github/gh.ts";
+import { dataRepo } from "../../adapters/github/git-network.ts";
 import { runInFlight } from "../../adapters/github/thread.ts";
 import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -138,7 +139,7 @@ function isOver(
 }
 
 function storedPaths(): string[] {
-  const listed = gitRun("ls-tree", "-r", "--name-only", `origin/${BRANCH}`);
+  const listed = dataRepo().git(["ls-tree", "-r", "--name-only", `origin/${BRANCH}`]);
   if (listed.code !== 0) {
     log(`could not list ${BRANCH}: ${listed.stderr || listed.stdout}`);
     return [];
@@ -157,7 +158,7 @@ function main(): void {
     process.exit(2);
   }
 
-  if (gitRun("fetch", "origin", BRANCH).code !== 0) {
+  if (dataRepo().git(["fetch", "origin", BRANCH]).code !== 0) {
     log(`${BRANCH} does not exist; nothing to prune`);
     return;
   }
@@ -199,9 +200,8 @@ function main(): void {
   // and this must not be the thing that disturbs it.
   const worktree = mkdtempSync(join(tmpdir(), "atomaton-data-prune-"));
   try {
-    gitRun("worktree", "add", worktree, `origin/${BRANCH}`);
-    const git = (...args: string[]) =>
-      Bun.spawnSync({ cmd: ["git", ...args], cwd: worktree, stdout: "pipe", stderr: "pipe" });
+    dataRepo().git(["worktree", "add", worktree, `origin/${BRANCH}`]);
+    const git = (...args: string[]) => dataRepo().git(args, { cwd: worktree });
     git("config", "user.email", "action@github.com");
     git("config", "user.name", "GitHub Actions");
 
@@ -240,7 +240,7 @@ function main(): void {
       git("rm", "-q", "--", ...stillDead);
       git("commit", "-m", pruneCommitMessage({ ...decision, paths: stillDead }));
 
-      if ((git("push", "origin", `HEAD:${BRANCH}`).exitCode ?? 1) === 0) {
+      if (git("push", "origin", `HEAD:${BRANCH}`).code === 0) {
         log(`deleted ${stillDead.length} files`);
         return;
       }
@@ -249,7 +249,7 @@ function main(): void {
     }
     log("gave up after three attempts; the next issue to close will try again");
   } finally {
-    gitRun("worktree", "remove", "--force", worktree);
+    dataRepo().git(["worktree", "remove", "--force", worktree]);
     rmSync(worktree, { recursive: true, force: true });
   }
 }

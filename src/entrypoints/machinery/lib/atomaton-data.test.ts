@@ -23,7 +23,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, removeTemp, scriptPath } from "../testing/harness.ts";
+import { hermeticEnv, removeTemp, scriptPath, repositoryAt, serveAsRepository } from "../testing/harness.ts";
 import type { StoredSessionRefs } from "./atomaton-data.ts";
 
 /** Whether a mode can stop this process reading a file. Root is the exception. */
@@ -43,7 +43,7 @@ function save(): { status: number | null; stderr: string } {
   const result = spawnSync(
     "bun",
     ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace],
-    { encoding: "utf8", cwd: repo, env: hermeticEnv() },
+    { encoding: "utf8", cwd: repo, env: { ...hermeticEnv(), ...repositoryAt(root) } },
   );
   return { status: result.status, stderr: result.stderr };
 }
@@ -82,6 +82,7 @@ beforeEach(() => {
   // `saveWorkspace`'s own `git` calls run in.
   mkdirSync(origin);
   git(origin, "init", "--quiet", "--bare");
+  serveAsRepository(root, origin);
   mkdirSync(repo);
   git(repo, "init", "--quiet", "--initial-branch=main");
   git(repo, "config", "user.email", "test@example.com");
@@ -292,7 +293,7 @@ describe("saveWorkspace", () => {
       "bun",
       ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace,
         "--restored-tree", treeAtRestore],
-      { encoding: "utf8", cwd: repo, env: hermeticEnv() },
+      { encoding: "utf8", cwd: repo, env: { ...hermeticEnv(), ...repositoryAt(root) } },
     );
     expect(merged.status, `save-workspace.ts exited ${merged.status}:\n${merged.stderr}`).toBe(0);
     const tree = snapshot();
@@ -310,7 +311,7 @@ describe("saveWorkspace", () => {
       "bun",
       ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace,
         "--restored-tree", quietTree],
-      { encoding: "utf8", cwd: repo, env: hermeticEnv() },
+      { encoding: "utf8", cwd: repo, env: { ...hermeticEnv(), ...repositoryAt(root) } },
     );
     expect(replace.status).toBe(0);
     expect(
@@ -347,7 +348,7 @@ describe("saveWorkspace", () => {
       "bun",
       ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace,
         "--restored-tree", treeAtRestore],
-      { encoding: "utf8", cwd: repo, env: hermeticEnv() },
+      { encoding: "utf8", cwd: repo, env: { ...hermeticEnv(), ...repositoryAt(root) } },
     );
     expect(merged.status, `save-workspace.ts exited ${merged.status}:\n${merged.stderr}`).toBe(0);
     // `snapshot()` reads `ls-tree` WITHOUT `-z`, so git quotes the path here exactly
@@ -368,7 +369,7 @@ function listRefs(dir: string, cwd: string = repo): StoredSessionRefs {
     const { listSessionRefs } = await import(${JSON.stringify(join(import.meta.dir, "atomaton-data.ts"))});
     process.stdout.write(JSON.stringify(listSessionRefs(${JSON.stringify(dir)})));
   `;
-  const proc = spawnSync("bun", ["-e", script], { encoding: "utf8", cwd, env: hermeticEnv() });
+  const proc = spawnSync("bun", ["-e", script], { encoding: "utf8", cwd, env: { ...hermeticEnv(), ...repositoryAt(cwd === repo ? root : cwd) } });
   if (proc.status !== 0) throw new Error(proc.stderr || proc.stdout);
   return JSON.parse(proc.stdout) as StoredSessionRefs;
 }
@@ -384,7 +385,7 @@ function writeSessions(): void {
     ].filter((why) => why !== undefined);
     if (failed.length > 0) { process.stderr.write(failed.join("\\n")); process.exit(1); }
   `;
-  const proc = spawnSync("bun", ["-e", script], { encoding: "utf8", cwd: repo, env: hermeticEnv() });
+  const proc = spawnSync("bun", ["-e", script], { encoding: "utf8", cwd: repo, env: { ...hermeticEnv(), ...repositoryAt(root) } });
   if (proc.status !== 0) throw new Error(proc.stderr || proc.stdout);
 }
 

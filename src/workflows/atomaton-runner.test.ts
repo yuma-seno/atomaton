@@ -330,12 +330,35 @@ describe("the repositories a run clones before the agent starts", () => {
     const at = names.indexOf(STEP);
     expect(at, `no step named "${STEP}"`).toBeGreaterThan(-1);
     expect(at, "the project's environment is set up first").toBeGreaterThan(
-      names.indexOf("Run configured environment setup"),
+      names.indexOf("Run configured system setup"),
     );
     expect(at, "the clone completes before the git identity the turn uses").toBeLessThan(
       names.indexOf("Configure git identity"),
     );
     expect(at, "and before the agent starts").toBeLessThan(names.indexOf("Run agent"));
+  });
+});
+
+/** The project's setup runs the pull request's tree, so where it sits is the boundary. */
+describe("the two stages of environment setup", () => {
+  type Step = { name?: string; run?: string; env?: Record<string, string> };
+  const steps = runnerSteps() as Step[];
+  const index = (matches: (step: Step) => boolean): number => steps.findIndex(matches);
+  const system = index((s) => s.name === "Run configured system setup");
+  const separation = index((s) => (s.run ?? "").includes("chmod go-w"));
+  const project = index((s) => s.name === "Run configured environment setup");
+  const credentials = index((s) => (s.run ?? "").includes("write-credentials"));
+
+  test("system setup, then the user separation, then the tree's setup, then the keys", () => {
+    expect(system).toBeGreaterThan(-1);
+    expect(separation).toBeGreaterThan(system);
+    expect(project).toBeGreaterThan(separation);
+    expect(credentials).toBeGreaterThan(project);
+  });
+
+  test("the tree's setup names the user to drop to, and is given no secret", () => {
+    expect(steps[project]!.env?.ATOMATON_UNTRUSTED_USER).toBe("atomaton-untrusted");
+    expect(JSON.stringify(steps[project]!.env)).not.toMatch(/secrets\.|github\.token/);
   });
 });
 
@@ -441,5 +464,39 @@ describe("starting the next agent", () => {
       step(name);
       expect(report, name).toBeGreaterThan(names.indexOf(name));
     }
+  });
+});
+
+/** The work tree's `.git` can name programs to run, and no token may sit where a tool can read it. */
+describe("the runner's git", () => {
+  test("no checkout leaves its token on disk", () => {
+    const checkouts = (runnerSteps() as { uses?: string; with?: Record<string, unknown> }[]).filter((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkouts.length, "the work tree and the machinery, at least").toBeGreaterThanOrEqual(2);
+    expect(checkouts.map((step) => step.with?.["persist-credentials"])).toEqual(checkouts.map(() => false));
+  });
+
+  test("no step runs a work-tree command of git as the runner user", () => {
+    const bare = runnerSteps().flatMap((step) =>
+      (step.run ?? "")
+        .split("\n")
+        .filter((line) => /(^\s*|\$\(|&& |\|\| |; |\bif )git (status|add|commit|checkout|merge|diff|stash)\b/.test(line))
+        .map((line) => `${step.name}: ${line.trim()}`),
+    );
+    expect(bare).toEqual([]);
+  });
+
+  // The fake sudo of these tests switches no user, so only the order can be pinned.
+  test("the untrusted user can reach the work tree before any step runs git as it", () => {
+    const steps = runnerSteps() as { name?: string; run?: string }[];
+    const names = steps.map((step) => step.name);
+    const setupAt = names.indexOf("Put the tool servers on users without sudo");
+    const setup = steps[setupAt]!.run!;
+    const openedAt = setup.indexOf('open_way "$(dirname "$GITHUB_WORKSPACE")"');
+    expect(setup).toContain('sudo setfacl -m "u:atomaton-untrusted:x" "$1"');
+    expect(openedAt).toBeGreaterThan(-1);
+    expect(openedAt, "before later steps are told to use that user").toBeLessThan(setup.indexOf("ATOMATON_UNTRUSTED_USER="));
+    expect(setupAt).toBeLessThan(names.indexOf("Restore the work an unfinished run left"));
   });
 });

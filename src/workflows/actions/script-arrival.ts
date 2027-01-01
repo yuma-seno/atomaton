@@ -26,6 +26,7 @@
  * keeps reading the default branch alone. See `atomaton-check.wac.ts` on why that
  * boundary is the workflow's.
  */
+import { ISOLATED_BUN } from "../../domain/machinery/bun-isolation.ts";
 import { basename } from "node:path";
 import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
 import { type MachineryTree, machineryRoot } from "./script-call.ts";
@@ -113,7 +114,7 @@ export function scriptArrivalRun<TArgs>(
     `  echo "::error::${missing}, and ${head} does not carry $DEPLOYED either, so ${policy.blocked}. Recover by deploying $DEPLOYED to the default branch ahead of this change."`,
     "  exit 1",
     "fi",
-    `bun run "$SCRIPT"`,
+    `${ISOLATED_BUN} run "$SCRIPT"`,
     "",
   ].join("\n");
 }

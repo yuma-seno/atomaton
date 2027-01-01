@@ -30,7 +30,7 @@
  *
  * ## The store
  *
- * One directory per job, `ATOMATON_GH_ETAG_DIR`, made `0700` by the job's first step. A
+ * One directory per job, `ATOMATON_GH_ETAG_DIR`, made `0700` early in the job. A
  * body kept here is handed to a decision on the next 304, so whoever can write here can
  * choose what a decision reads: the directory must be this uid's, `0700` and not a
  * symlink, or it is not used. A process of the same uid in the same job is trusted, as
@@ -43,7 +43,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The env name of the job's store; set by the job's first step, unset everywhere else. */
+/** The env name of the job's store; set near the start of the job, unset everywhere else. */
 export const GH_ETAG_DIR_ENV = "ATOMATON_GH_ETAG_DIR";
 
 /** What one request was last answered with. */

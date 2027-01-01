@@ -35,7 +35,8 @@
  * `git check-ref-format --branch` and the `origin` read. Here it is an argv element and
  * never shell text, so a name that got past that is still only a string to git.
  */
-import { gitRemoteRead, gitRun } from "../../adapters/github/gh.ts";
+import { gitRun } from "../../adapters/github/gh.ts";
+import { gitFetch } from "../../adapters/github/git-network.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { recordSetupFailure } from "./lib/setup-failure.ts";
 import { writeGitHubEnv } from "./lib/step-output.ts";
@@ -51,7 +52,7 @@ function main(): number {
 
   // The remote-tracking ref as well, so a later `sync_branch` compares against something
   // current rather than against nothing.
-  const fetched = gitRemoteRead("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  const fetched = gitFetch(`refs/heads/${branch}:refs/remotes/origin/${branch}`);
   if (fetched.code !== 0) {
     recordSetupFailure(`could not fetch ${branch} from origin: ${fetched.stderr || fetched.stdout}`);
     return 1;

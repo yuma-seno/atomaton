@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
 /**
  * workspace-guard.ts — tells the agent when its scratch workspace has grown past
  * what will be carried into the next run, while it can still do something about it.

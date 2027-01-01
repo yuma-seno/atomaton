@@ -1,5 +1,5 @@
 /**
- * environment-setup.ts — the one step that makes a project's declared
+ * environment-setup.ts — the steps that make a project's declared
  * environment exist, for every job that then depends on it.
  *
  * There are three jobs that run a project's own commands: the agent's, the
@@ -19,8 +19,16 @@
  * `environment.setup_commands`. Two statements of one fact, either of which can
  * be updated alone.
  *
- * So the step is a function rather than three copies of four lines. A job that
- * runs a project's commands includes it; that is the whole rule.
+ * So the steps are functions rather than three copies of the same lines. A job that
+ * runs a project's commands includes them; that is the whole rule.
+ *
+ * ## Two stages
+ *
+ * `system_commands` and the selected extras need privileges, so they run first, as the
+ * job's own user, in the tree the configuration came from. `setup_commands` installs what
+ * a tree declares, so it runs in the job's working tree. The agent's run puts its user
+ * separation between the two and runs the second as the user without sudo; checks and
+ * deployments run both as the same user, one after the other.
  *
  * ## What each job reads
  *
@@ -65,15 +73,15 @@
  *
  * ## No credentials
  *
- * Setup runs before any secret enters the environment, in every one of them. That
+ * Both stages run before any secret enters the environment, in every one of them. That
  * is deliberate in the agent's case -- see the ordering in
  * `atomaton-runner.wac.ts` -- and it falls out of step order in the others: the
  * slot-renaming shell that exports a check's credentials runs after this step.
  */
 import { Step } from "@github-actions-workflow-ts/lib";
-import { CacheAction, CacheRestoreAction } from "./cache.ts";
-import { TypedOutputsStep } from "./base.ts";
-import { scriptCommand, type MachineryTree } from "./script-call.ts";
+import { CacheRestoreAction, CacheSaveAction } from "./cache.ts";
+import { Condition, TypedOutputsStep } from "./base.ts";
+import { scriptCommand, scriptCommandWithArgs, type MachineryTree } from "./script-call.ts";
 import { ref as planEnvironmentExtrasRef } from "../../entrypoints/machinery/plan-environment-extras.ts";
 import { ref as runEnvironmentSetupRef } from "../../entrypoints/machinery/run-environment-setup.ts";
 
@@ -88,21 +96,20 @@ export interface ExtrasSelection {
 const PLAN_STEP_ID = "environment-extras";
 
 /**
- * The steps that make the declared environment exist: plan the selected extras, restore
- * their cache, run `environment.setup_commands` then the extras' commands.
+ * The first stage: plan the selected extras, restore their cache, run
+ * `environment.system_commands` then the extras' commands.
  *
  * `tree` is the machinery this job reads — decided at the call site, where the
  * checkout is visible, rather than here. A job that selects no extras (deployment, a
- * check entry without `extras`) runs `setup_commands` alone.
+ * check entry without `extras`) runs `system_commands` alone.
  *
  * Fresh instances per call: a step object belongs to the job it is added to, and the plan
  * step's id is fixed, so a job includes this once.
  *
- * `restoreOnly` is for a job that runs a pull request's code: `actions/cache` saves when
- * the job ends, so what that code left at the path would be stored under the key later
- * runs -- ones holding secrets -- restore from.
+ * The cache is saved as soon as the setup has run, before any code of the job's tree.
+ * `restoreOnly` leaves the save out, for a job that may only read the cache.
  */
-export function environmentSetupSteps(
+export function systemSetupSteps(
   tree: MachineryTree,
   selection: ExtrasSelection = {},
   { restoreOnly = false }: { readonly restoreOnly?: boolean } = {},
@@ -120,17 +127,47 @@ export function environmentSetupSteps(
     },
     ["names", "cache-paths", "cache-key"],
   );
-  const Cache = restoreOnly ? CacheRestoreAction : CacheAction;
-  const cache = new Cache({
+  const cached = { path: plan.outputs["cache-paths"], key: plan.outputs["cache-key"] };
+  const cache = new CacheRestoreAction({
     name: "Restore the environment extras' cache",
+    id: "environment-extras-cache",
     if: `${plan.rawOutputs["cache-key"]} != ''`,
-    with: { path: plan.outputs["cache-paths"], key: plan.outputs["cache-key"] },
+    with: cached,
   });
   const setup = new TypedOutputsStep<"names">({
-    name: "Run configured environment setup",
+    name: "Run configured system setup",
     shell: "bash",
     env: { ATOMATON_EXTRAS: plan.outputs.names },
-    run: `${scriptCommand(tree, runEnvironmentSetupRef)}\n`,
+    run: `${scriptCommandWithArgs(tree, runEnvironmentSetupRef, { stage: "system" })}\n`,
   });
-  return [plan, cache, setup];
+  if (restoreOnly) return [plan, cache, setup];
+  // The key is asked too: a skipped restore leaves `cache-hit` empty, which is not 'true'.
+  const save = new CacheSaveAction({
+    name: "Save the environment extras' cache",
+    if: Condition.isNot(plan.rawOutputs["cache-key"], "").and(Condition.isNot(cache.rawOutputs["cache-hit"], "true")),
+    with: cached,
+  });
+  return [plan, cache, setup, save];
+}
+
+/**
+ * The second stage: `environment.setup_commands`, in the job's working tree. `env` is how
+ * the agent's run names the user to drop to.
+ */
+export function projectSetupStep(tree: MachineryTree, env?: Record<string, string>): Step {
+  return new TypedOutputsStep({
+    name: "Run configured environment setup",
+    shell: "bash",
+    ...(env ? { env } : {}),
+    run: `${scriptCommandWithArgs(tree, runEnvironmentSetupRef, { stage: "project" })}\n`,
+  });
+}
+
+/** Both stages back to back, for a job that runs them as one user. */
+export function environmentSetupSteps(
+  tree: MachineryTree,
+  selection: ExtrasSelection = {},
+  options: { readonly restoreOnly?: boolean } = {},
+): Step[] {
+  return [...systemSetupSteps(tree, selection, options), projectSetupStep(tree)];
 }

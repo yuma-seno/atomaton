@@ -31,7 +31,8 @@
  * The two values arrive in `env:` and never as command-line text, which is the shape the
  * step had before this file: a branch name is data, and nothing here is a shell.
  */
-import { gitRemoteRead, gitRun } from "../../adapters/github/gh.ts";
+import { gitRun } from "../../adapters/github/gh.ts";
+import { gitFetch } from "../../adapters/github/git-network.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeGitHubEnv } from "./lib/step-output.ts";
 
@@ -50,7 +51,7 @@ function main(): number {
     return 0;
   }
 
-  const fetched = gitRemoteRead("fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  const fetched = gitFetch(`refs/heads/${branch}:refs/remotes/origin/${branch}`);
   if (fetched.code !== 0) {
     console.error(`::error::could not fetch ${branch} from origin: ${fetched.stderr || fetched.stdout}`);
     return 1;

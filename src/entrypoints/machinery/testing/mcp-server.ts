@@ -5,10 +5,11 @@
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { hermeticEnv } from "./harness.ts";
+import { hermeticEnv, serveAsRepository } from "./harness.ts";
 import { FAKE_GH_IMPL } from "./fake-gh-env.ts";
 
 export const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
@@ -49,7 +50,7 @@ export function sendRequest(
     // the entry that deliberately does NOT harden itself, which no shipped program is.
     const path = isAbsolute(script) ? script : `${SCRIPTS_DIR}/${script}`;
     const child = spawn("bun", ["run", path, ...extraArgs], {
-      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ...env },
       cwd,
     });
     let out = "";
@@ -97,6 +98,7 @@ export function makeRemoteBranchFixture(): { root: string; seed: string; work: s
   const seed = join(root, "seed");
   const work = join(root, "work");
   git(root, "init", "--bare", "--initial-branch=atomaton/issue-1", remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--initial-branch=atomaton/issue-1", seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");

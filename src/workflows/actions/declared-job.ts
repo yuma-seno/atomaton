@@ -130,6 +130,8 @@ export function matrixJob(
     readonly permissions: Readonly<Record<string, string>>;
     /** Where the job's machinery scripts come from; see `DefinedJobProps.machinery`. */
     readonly machinery?: MachineryTree;
+    /** See `DefinedJobProps`. */
+    readonly cacheMode?: "read";
   },
   steps: readonly unknown[],
 ): DefinedJob {
@@ -171,6 +173,7 @@ export function matrixJob(
       "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,
       permissions: options.permissions,
       machinery: options.machinery,
+      ...(options.cacheMode === undefined ? {} : { "cache-mode": options.cacheMode }),
       // Every matrix job runs a declared entry's commands, from the tree it checked out, as
       // this user: no store of kept answers for them to write (`gh-conditional.ts`).
       keptReads: false,

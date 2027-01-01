@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { hermeticEnv, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { dirname, join } from "node:path";
+import { hermeticEnv, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
 
 /**
  * The branch a run checks out, and the one question it answers.
@@ -47,7 +47,7 @@ describe("resolve-issue-branch.ts", () => {
       const r = runWithFakeGh(
         scriptPath("resolve-issue-branch.ts"),
         ["--repo", "owner/repo", "--issue", "7"],
-        { rules, cwd, env: { GITHUB_OUTPUT: output } },
+        { rules, cwd, env: { GITHUB_OUTPUT: output, ...repositoryAt(dirname(cwd ?? process.cwd())) } },
       );
       const out = parseGithubOutput(readFileSync(output, "utf8"));
       return { ...r, branch: out.branch ?? "", stack: out.stack ?? "", base: out.base ?? "" };
@@ -185,6 +185,7 @@ describe("resolve-issue-branch.ts", () => {
         const remote = join(root, "remote.git");
         const seed = join(root, "seed");
         git(root, "init", "--bare", "--initial-branch=main", remote);
+        serveAsRepository(root, remote);
         git(root, "init", "--initial-branch=main", seed);
         git(seed, "config", "user.name", "Atomaton Test");
         git(seed, "config", "user.email", "atomaton@example.com");

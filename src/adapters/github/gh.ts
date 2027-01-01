@@ -15,6 +15,8 @@
  * .../actions/workflows/<file>/dispatches` starts the same run without the words the
  * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
+import { workTreeGit } from "./work-tree-git.ts";
+import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
 import {
@@ -163,7 +165,7 @@ function ghCommand(): string[] {
   // down: a Bun installed through npm is reached by `bun.cmd`, so spawning `bun` hits
   // the same refusal for the same arguments. The absolute path of the runtime already
   // running this cannot be a shim.
-  return fake ? [process.execPath, fake] : ["gh"];
+  return fake ? [process.execPath, ...BUN_ISOLATION_FLAGS, fake] : ["gh"];
 }
 
 const METHOD_FLAGS = ["-X", "--method"];
@@ -405,8 +407,8 @@ function runDispatch(argv: string[]): RunResult {
  * came back 502 may well have been applied, and a second attempt would apply it twice.
  * A token-bearing READ is `ghReadAs`, which retries.
  *
- * The environment is built for one process and dies with it, the same rule
- * `gitRunWith` states: assigning `GH_TOKEN` into `process.env` would leave every
+ * The environment is built for one process and dies with it: assigning `GH_TOKEN`
+ * into `process.env` would leave every
  * later `gh` in this script acting as the token, which is a decision the caller
  * makes per call or not at all.
  */
@@ -458,7 +460,7 @@ const READ_RETRY_DELAY_MS: readonly number[] = [2_000, 6_000];
  * `what` names the call in the warning, and `attempt` is a thunk so a retry re-runs
  * exactly the call that failed. `git`'s remote reads share it, with their own `transient`.
  */
-function retryRead(what: string, attempt: () => RunResult, transient: (result: RunResult) => boolean): RunResult {
+function retryRead<T extends RunResult>(what: string, attempt: () => T, transient: (result: RunResult) => boolean): T {
   let result = attempt();
   for (const delay of READ_RETRY_DELAY_MS) {
     if (result.code === 0 || !transient(result)) return result;
@@ -632,21 +634,23 @@ export function nothingToCommit(result: RunResult): boolean {
   return /nothing to commit|no changes added to commit/i.test(`${result.stdout} ${result.stderr}`);
 }
 
-/** Run a `git` command. */
+/** Run a `git` command on the work tree, as `work-tree-git.ts` says it is run. */
 export function gitRun(...args: string[]): RunResult {
-  return run(["git", ...args]);
+  const { cmd, env } = workTreeGit(args);
+  return run(cmd, env);
 }
 
 /**
- * Run a `git` command that only reads from the remote, retrying the way `ghRead` does.
+ * Run one read of the remote, retrying the way `ghRead` does. `command` names it in the log;
+ * `run` is the git that talks to the remote (`git-network.ts`).
  *
  * `git` words a dropped connection differently from `gh`, hence the second pattern. A
  * branch or a remote that is not there matches neither, and is answered at once.
  */
-export function gitRemoteRead(command: "ls-remote" | "fetch", ...args: string[]): RunResult {
+export function retryGitRemoteRead<T extends RunResult>(command: "ls-remote" | "fetch", run: () => T): T {
   return retryRead(
     `git ${command}`,
-    () => gitRun(command, ...args),
+    run,
     (result) =>
       looksTransient(result) ||
       /(could not resolve host|failed to connect|couldn't connect|connection (refused|timed out)|returned error: (429|5[0-9][0-9])|early EOF|RPC failed|hung up unexpectedly|GnuTLS|SSL_ERROR|HTTP\/2 stream)/i.test(

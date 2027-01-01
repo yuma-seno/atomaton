@@ -95,7 +95,7 @@ describe("the new-release notice", () => {
   test("it writes nothing but an issue", () => {
     const writes = steps
       .map((step) => step.run ?? "")
-      .flatMap((body) => [...body.matchAll(/bun run "[^"]*\/([a-z_-]+\.ts)"/g)].map((m) => m[1] ?? ""));
+      .flatMap((body) => [...body.matchAll(/--no-env-file run "[^"]*\/([a-z_-]+\.ts)"/g)].map((m) => m[1] ?? ""));
     expect(writes, "the step that writes the notice").toContain("notify-new-release.ts");
     // The closing `gh`-call record step is on every job and writes no issue.
     expect(

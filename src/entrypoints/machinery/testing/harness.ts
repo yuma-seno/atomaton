@@ -10,7 +10,7 @@
  * file should define its own way of running a script.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -572,4 +572,18 @@ export function githubWrites(ghCalls: readonly (readonly string[])[]): string[][
         call.some((arg) => verb.test(arg) || arg.startsWith("query=mutation")),
     )
     .map((call) => [...call]);
+}
+
+/**
+ * The address a child is given to reach `<root>/owner/repo`, which is what the git that
+ * talks to the remote uses. Nothing there is an unreachable remote.
+ */
+export function repositoryAt(root: string): Record<string, string> {
+  return { GITHUB_SERVER_URL: pathToFileURL(root).href, GITHUB_REPOSITORY: "owner/repo" };
+}
+
+/** Make `bare` answer at `repositoryAt(root)`. */
+export function serveAsRepository(root: string, bare: string): void {
+  mkdirSync(join(root, "owner"), { recursive: true });
+  symlinkSync(bare, join(root, "owner", "repo"));
 }

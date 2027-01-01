@@ -7,6 +7,7 @@
  * built out of objects (nothing is checked out), the guards holding it away from the
  * default branch and the run's own work branch, and the two URL shapes it reports.
  */
+import { BUN_ISOLATION_FLAGS } from "../../../../../domain/machinery/bun-isolation.ts";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
@@ -15,7 +16,8 @@ import { spawnSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { getDocsBranch } from "../../../../../adapters/runner/config.ts";
-import { gitRun, gitRunWith, mustSucceed } from "../../../../../adapters/github/gh.ts";
+import { gitRun, mustSucceed } from "../../../../../adapters/github/gh.ts";
+import { openBorrowingRepo, type PrivateRepo } from "../../../../../adapters/github/git-network.ts";
 import {
   checkedOutBranch,
   readOriginBranch,
@@ -328,7 +330,8 @@ function normalizeTarget(target: string): string {
 }
 
 /**
- * Build the tree this call pushes, in an index of its own.
+ * Build the tree this call pushes, in an index of its own, on a git directory of the
+ * machinery's own: the push holds the token, and nothing here needs the work tree.
  *
  * `GIT_INDEX_FILE` is set for these commands and never on `process.env`: the run's own
  * checkout has an index, and a tool call that left the variable set would silently
@@ -336,12 +339,12 @@ function normalizeTarget(target: string): string {
  * holding nothing but drafts. Each helper below is one step of the same shape: read a
  * tree into the temporary index, change one thing, write it back out.
  */
-function gitInIndex(indexPath: string, args: string[]): ReturnType<typeof gitRunWith> {
-  return gitRunWith(indexEnv(indexPath), ...args);
+function gitInIndex(repo: PrivateRepo, indexPath: string, args: string[]): ReturnType<PrivateRepo["git"]> {
+  return repo.git(args, indexEnv(indexPath));
 }
 
-function gitInIndexStdin(indexPath: string, args: string[], input: string): ReturnType<typeof gitRunWith> {
-  return gitRunWith({ ...indexEnv(indexPath), stdin: input }, ...args);
+function gitInIndexStdin(repo: PrivateRepo, indexPath: string, args: string[], input: string): ReturnType<PrivateRepo["git"]> {
+  return repo.git(args, { ...indexEnv(indexPath), stdin: input });
 }
 
 /** The branch's current tip on the remote, or `undefined` when it does not exist yet. */
@@ -360,8 +363,8 @@ function remoteTip(branch: string): string | undefined {
 }
 
 /** The commit that a leaf tree names, so its contents can be carried onto the new one. */
-function commitAt(treeish: string): string {
-  const resolved = gitRun("rev-parse", `${treeish}^{commit}`);
+function commitAt(repo: PrivateRepo, treeish: string): string {
+  const resolved = repo.git(["rev-parse", `${treeish}^{commit}`]);
   mustSucceed(resolved, `resolve '${treeish}'`);
   return resolved.stdout.trim();
 }
@@ -418,7 +421,7 @@ const FFMPEG_TIMEOUT_MS = Number(process.env.ATOMATON_FFMPEG_TIMEOUT_MS) || 30_0
  */
 function ffmpegCommand(): string[] {
   const fake = (process.env.ATOMATON_FAKE_FFMPEG ?? "").trim();
-  return fake ? [process.execPath, fake] : [ffmpegBinary()];
+  return fake ? [process.execPath, ...BUN_ISOLATION_FLAGS, fake] : [ffmpegBinary()];
 }
 
 /**
@@ -712,6 +715,7 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
   const drafts = resolveDraftFiles(a.files);
 
   const tmp = mkdtempSync(join(tmpdir(), "atomaton-publish-"));
+  const gitRepo = openBorrowingRepo();
   try {
     const index = join(tmp, "index");
 
@@ -735,7 +739,7 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
     // without this flag, and only one of the two round-trips byte for byte.
     const blobs: { blob: string; target: string }[] = [];
     for (const draft of published) {
-      const hashed = gitRun("hash-object", "-w", "--no-filters", "--", draft.source);
+      const hashed = gitRepo.git(["hash-object", "-w", "--no-filters", "--", draft.source]);
       mustSucceed(hashed, `write ${draft.source} into the object store`);
       blobs.push({ blob: hashed.stdout.trim(), target: draft.target });
     }
@@ -743,19 +747,19 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
     const parent = remoteTip(branch);
     let base: string | undefined;
     if (parent) {
-      const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${branch}`);
+      const fetched = gitRepo.git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${branch}`]);
       mustSucceed(fetched, `fetch '${branch}' from origin`);
-      base = commitAt(parent);
-      const read = gitInIndex(index, ["read-tree", base]);
+      base = commitAt(gitRepo, parent);
+      const read = gitInIndex(gitRepo, index, ["read-tree", base]);
       mustSucceed(read, `read the tip of '${branch}'`);
     } else {
-      const read = gitInIndex(index, ["read-tree", "--empty"]);
+      const read = gitInIndex(gitRepo, index, ["read-tree", "--empty"]);
       mustSucceed(read, "start an empty tree");
     }
 
-    const staged = gitInIndexStdin(index, ["update-index", "-z", "--index-info"], indexInfoFor(blobs));
+    const staged = gitInIndexStdin(gitRepo, index, ["update-index", "-z", "--index-info"], indexInfoFor(blobs));
     mustSucceed(staged, "stage the drafts");
-    const tree = gitInIndex(index, ["write-tree"]);
+    const tree = gitInIndex(gitRepo, index, ["write-tree"]);
     mustSucceed(tree, "write the tree");
 
     // Every target is read back out of the tree that is about to be pushed, because
@@ -767,7 +771,7 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
     // "is this exact path in there", and a NUL-separated listing read back through
     // `gitRun` — which trims its stdout and hands it back as one string — is a
     // re-encoding of the answer rather than the answer.
-    const missing = published.filter((draft) => gitRun("cat-file", "-e", `${tree.stdout}:${draft.target}`).code !== 0);
+    const missing = published.filter((draft) => gitRepo.git(["cat-file", "-e", `${tree.stdout}:${draft.target}`]).code !== 0);
     if (missing.length > 0) {
       throw new Error(
         `git did not accept ${missing.map((draft) => `'${draft.target}'`).join(", ")} into the tree, so nothing ` +
@@ -783,11 +787,11 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
       "-m",
       a.message,
     ];
-    const commit = gitRun(...commitArgs);
+    const commit = gitRepo.git(commitArgs);
     mustSucceed(commit, "create the commit");
     const commitSha = commit.stdout.trim();
 
-    const pushed = gitRun("push", "origin", `${commitSha}:refs/heads/${branch}`);
+    const pushed = gitRepo.git(["push", "origin", `${commitSha}:refs/heads/${branch}`]);
     // Not `mustSucceed`: only the fallback is "could not", and the race has its own
     // sentence — a caller told "could not push" would retry into the same refusal.
     //
@@ -836,6 +840,7 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
       2,
     );
   } finally {
+    gitRepo.dispose();
     rmSync(tmp, { recursive: true, force: true });
   }
 }

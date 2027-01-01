@@ -11,6 +11,7 @@
  * never quietly about a different repository than the caller meant.
  */
 import { gitRun, mustSucceed } from "./gh.ts";
+import { gitFetch } from "./git-network.ts";
 import { createBranch } from "./ops/branch.ts";
 import { MAX_PARENT_HOPS, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
@@ -239,7 +240,7 @@ export function materialize(repo: string, plan: CutPlan, headFallback = true): S
   if (plan.kind === "base") return { known: true, branch: "" };
   if (plan.kind === "unknown") return { known: false, why: plan.why };
   if (plan.kind === "branch") {
-    const fetched = gitRun("fetch", "origin", `refs/heads/${plan.name}:refs/remotes/origin/${plan.name}`);
+    const fetched = gitFetch(`refs/heads/${plan.name}:refs/remotes/origin/${plan.name}`);
     if (fetched.code) return unknownBase(`could not fetch ${plan.name}`);
     return { known: true, branch: plan.name };
   }
@@ -280,7 +281,7 @@ export function materialize(repo: string, plan: CutPlan, headFallback = true): S
   }
   const { code, stderr, stdout } = createBranch(repo, parentBranch, sha);
   if (code) return unknownBase(`could not create ${parentBranch}: ${stderr || stdout}`);
-  const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
+  const fetched = gitFetch(`refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
   if (fetched.code) return unknownBase(`could not fetch the new ${parentBranch}`);
   log(`created parent branch ${parentBranch}`);
   return { known: true, branch: parentBranch };

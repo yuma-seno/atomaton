@@ -200,7 +200,7 @@ describe("generated workflows", () => {
    */
   test("the reranker cache lies inside the cache root the tool servers are given", () => {
     const steps = stepsIn("atomaton-runner.yml", "run");
-    const cachedPath = String(step(steps, "Cache the reranker model").with?.path ?? "");
+    const cachedPath = String(step(steps, "Restore the reranker model").with?.path ?? "");
     expect(cachedPath, "the cached path names the shared directory").toContain(MODEL_CACHE_DIR);
     // An action input is not a shell: `${RUNNER_TEMP}` there is a directory of that
     // literal name, and the cache would keep an empty one.
@@ -964,6 +964,12 @@ describe("generated workflows", () => {
      */
     const NOT_PASSED = new Map([
       [
+        // Set on the machinery's own steps only, so that they can talk to the remote
+        // without `gh` having a token. A tool server's git reads GH_TOKEN.
+        "ATOMATON_GIT_TOKEN",
+        "a credential for steps outside the agent",
+      ],
+      [
         // A credential, and the one name on this list that is deliberate twice over.
         // The agent step keeps credentials out of its own environment on purpose —
         // its bash lives for the whole run, and anything there is readable from
@@ -1114,7 +1120,9 @@ describe("generated workflows", () => {
           index !== closer &&
           ((candidate.uses ?? "").includes("setup-") ||
             writesOntoPath.test(executed(candidate)) ||
-            scriptsOf(candidate).includes("run-environment-setup.ts")),
+            // The system stage only: the project stage runs without sudo, so it
+            // cannot write a closed directory and belongs after the closing.
+            executed(candidate).includes("--stage system")),
       );
     expect(installers.length, "at least one installer should be recognised").toBeGreaterThan(1);
     for (const { candidate, index } of installers) {
@@ -1394,23 +1402,14 @@ describe("generated workflows", () => {
    * workflow list; a check or a deployment gets the same guarantee from the job that
    * PLANS it, which checks the default branch out.
    */
-  test("the credential declaration comes from the default branch, not the checkout", () => {
+  test("the credential declaration comes from the machinery's checkout, with no fetch of its own", () => {
     const steps = Object.values(load("atomaton-runner.yml").jobs ?? {}).flatMap((job) => job.steps ?? []);
     const resolve = steps.find((candidate) => candidate.id === "secret-names");
     expect(resolve, "the step that resolves the declaration").toBeDefined();
-    expect(resolve?.env?.ATOMATON_DEFAULT_BRANCH, "the branch to read it from").toBe(
-      "${{ github.event.repository.default_branch }}",
-    );
 
     const run = executed(resolve);
-    // `actions/checkout` writes a FETCH_HEAD for the pull request's own ref before
-    // this step runs, so a failed fetch would leave the branch under review in place
-    // and the step would succeed over it.
-    expect(run, "never FETCH_HEAD, which the checkout has already written").not.toContain("FETCH_HEAD:");
-    expect(run, "a ref this step fetched itself").toContain("refs/atomaton/trusted-config");
-    expect(run, "and a path outside the workspace, which the checkout controls").toContain(
-      "atomaton-declared-secrets.yaml",
-    );
+    expect(run, "the checkout holds no credential to fetch with").not.toMatch(/\bgit /);
+    expect(run, "the default branch's file").toMatch(/ATOMATON_MACHINERY_ROOT[^\n"]*config\.yaml/);
   });
 
   /**
@@ -3166,7 +3165,7 @@ describe("a person's comment is written on the dashboard", () => {
     expect(condition).not.toContain("comment.body");
   });
 
-  test("from the event alone, with no token", () => {
+  test("from the event alone, with no token for `gh`", () => {
     const written = step(steps(), NAME) as Step & { run?: string };
     expect(Object.values(written.env ?? {})).toEqual(
       expect.arrayContaining([
@@ -3175,7 +3174,8 @@ describe("a person's comment is written on the dashboard", () => {
         "${{ github.event.comment.created_at }}",
       ]),
     );
-    expect(JSON.stringify(written)).not.toContain("github.token");
+    // The token is there to push the dashboard branch, under a name `gh` does not read.
+    expect(Object.keys(written.env ?? {})).not.toContain("GH_TOKEN");
     expect(JSON.stringify(written)).not.toContain("secrets.");
     expect(written.run).toContain("write-issue-tree-dashboard.ts");
     expect(written.run).toContain("--comment-by");

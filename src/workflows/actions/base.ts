@@ -345,6 +345,11 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
 > & {
   outputs?: TOutputsMap;
   /**
+   * The job's access to the cache, enforced by GitHub on its token. `read` for a job that
+   * runs a pull request's code (#2503); the library's type does not know the key yet.
+   */
+  "cache-mode"?: "read";
+  /**
    * The job's condition.
    *
    * A `JobCondition`, and nothing else. It was `string | JobCondition`, and the
@@ -387,7 +392,32 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
 };
 
 /**
- * The first step of every job: it names the one file every process of the job -- the
+ * The first step of every job: it stops a job on a machine that has already run one,
+ * because what the earlier job's code left there -- processes, files, a changed tool --
+ * cannot be cleared by a later job. It finds a runner that was set up wrong; it does not
+ * stop an attacker, who can delete the file.
+ *
+ * The file is under `$HOME` because it has to outlive the job: a runner empties
+ * `RUNNER_TEMP` between jobs, and `/tmp` does not survive a reboot that cleans nothing
+ * else. `/var/tmp` is not there on every runner an entry's `runs_on` may name.
+ */
+export function refuseReusedRunnerStep(): Step {
+  return new TypedOutputsStep({
+    name: "Refuse a runner that has already run a job",
+    shell: "bash",
+    run: `marker="$HOME/.atomaton-runner-used"
+if [ -e "$marker" ]; then
+  echo "::error::This runner has already run an Atomaton job ($marker exists), so what that job left could reach this one."
+  echo "::error::Use runners that are discarded after one job (a fresh container or VM for each). See docs/how-to/run-on-a-self-hosted-runner.md."
+  exit 1
+fi
+: > "$marker"
+`,
+  });
+}
+
+/**
+ * The second step of every job: it names the one file every process of the job -- the
  * steps, and the MCP tool servers an agent starts, which inherit the env file -- appends
  * its `gh` call counts to. It is a step and not a job-level `env:` because GitHub does
  * not offer the `runner` context there, and a workflow that uses it is refused at load
@@ -463,6 +493,8 @@ export function ghCallSteps(tree: MachineryTree, options: { matrix?: boolean; ke
       // A push that hangs must not eat the job's own timeout; the artifact step still runs.
       "timeout-minutes": 2,
       shell: "bash",
+      // Network git takes its token from here, not from what the checkout persisted.
+      ...(options.keep === "data-branch" ? { env: { GH_TOKEN: "${{ github.token }}" } } : {}),
       run: `${scriptCommandWithArgs(tree, recordGhCallsRef, {
         "out-dir": "\${RUNNER_TEMP}",
         index,
@@ -546,7 +578,7 @@ export class DefinedJob<TOutputsMap extends Record<string, string> = Record<neve
     if (dependencies && dependencies.length > 0) this.needs(dependencies);
     // Every job ends by recording its `gh` calls, so a job added later is counted
     // without anyone remembering to; `gh-call-steps.test.ts` holds the exceptions.
-    if (steps.length > 0) this.addSteps([ghCallFileStep(keptReads), ...steps, ...ghCallSteps(machinery, { matrix: rest.strategy !== undefined, keep: ghCalls })]);
+    if (steps.length > 0) this.addSteps([refuseReusedRunnerStep(), ghCallFileStep(keptReads), ...steps, ...ghCallSteps(machinery, { matrix: rest.strategy !== undefined, keep: ghCalls })]);
 
     this.outputs = {} as Record<keyof TOutputsMap & string, string>;
     this.rawOutputs = {} as Record<keyof TOutputsMap & string, JobOutputRef>;

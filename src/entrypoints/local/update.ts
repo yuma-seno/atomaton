@@ -23,7 +23,7 @@
  * this checkout is put back on its own branch when the run ends.
  */
 import { parseArgs } from "node:util";
-import { ghRead, ghReadAs, gitRun } from "../../adapters/github/gh.ts";
+import { ghRead, ghReadAs, gitRun, gitRunWith } from "../../adapters/github/gh.ts";
 import { baseBranch } from "../../adapters/github/branch-reads.ts";
 import { updateTokenFromGhLogin, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { openUpdatePullRequest, requireCleanTree } from "../machinery/update-atomaton.ts";
@@ -77,7 +77,9 @@ function main(): void {
 
   const base = baseBranch();
   if (!base.known) fail(`could not tell this project's base branch: ${base.why}`);
-  const fetched = gitRun("fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
+  // Not `gitRun`, which drops what a person's git needs to reach origin (`SSH_AUTH_SOCK`,
+  // a proxy): this is their own checkout, with no run's token to keep from it.
+  const fetched = gitRunWith({ env: {} }, "fetch", "--quiet", "origin", `+refs/heads/${base.branch}:refs/remotes/origin/${base.branch}`);
   if (fetched.code !== 0) fail(`could not fetch ${base.branch} from origin: ${fetched.stderr}`);
 
   // The update is computed from the tree it stands in, so it stands on the base branch as

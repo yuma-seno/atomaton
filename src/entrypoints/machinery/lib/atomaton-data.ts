@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { gitRun, gitRunWith } from "../../../adapters/github/gh.ts";
+import { dataRepo, type PrivateGitOptions } from "../../../adapters/github/git-network.ts";
 import { ARCHIVE_DIR, sessionDir, workspaceDir } from "../../../domain/machinery/data-layout.ts";
 
 /**
@@ -75,7 +75,7 @@ export type StoredSession =
  * failure erased a real session.
  */
 export function restoreSession(targetPath: string): StoredSession {
-  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+  const head = dataGit("ls-remote", "--exit-code", "origin", DATA_BRANCH);
   if (head.code !== 0) {
     // 2 is git's own word for "--exit-code found no matching ref"; anything else is
     // the remote failing to answer, which is not an answer about this session.
@@ -85,7 +85,7 @@ export function restoreSession(targetPath: string): StoredSession {
       why: `could not reach ${DATA_BRANCH}: ${head.stderr || head.stdout || `git exited ${head.code}`}`,
     };
   }
-  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+  const fetched = dataGit("fetch", "origin", DATA_BRANCH, "--depth=1");
   if (fetched.code !== 0) {
     return {
       kind: "failed",
@@ -93,8 +93,8 @@ export function restoreSession(targetPath: string): StoredSession {
     };
   }
   const ref = `origin/${DATA_BRANCH}:${targetPath}`;
-  if (gitRun("cat-file", "-e", ref).code !== 0) return { kind: "absent" };
-  const shown = gitRun("show", ref);
+  if (dataGit("cat-file", "-e", ref).code !== 0) return { kind: "absent" };
+  const shown = dataGit("show", ref);
   if (shown.code !== 0) {
     return {
       kind: "failed",
@@ -128,7 +128,7 @@ export type StoredSessionRefs =
  * replaced, so a caller reading one as present would answer about nothing being held.
  */
 export function listSessionRefs(dir: string): StoredSessionRefs {
-  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+  const head = dataGit("ls-remote", "--exit-code", "origin", DATA_BRANCH);
   if (head.code !== 0) {
     // 2 is git's own word for "--exit-code found no matching ref", the same reading
     // `restoreSession` makes: no branch yet is no session, anything else is not an answer.
@@ -138,14 +138,14 @@ export function listSessionRefs(dir: string): StoredSessionRefs {
       why: `could not reach ${DATA_BRANCH}: ${head.stderr || head.stdout || `git exited ${head.code}`}`,
     };
   }
-  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+  const fetched = dataGit("fetch", "origin", DATA_BRANCH, "--depth=1");
   if (fetched.code !== 0) {
     return { kind: "failed", why: `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}` };
   }
   // The trailing slash is what makes `ls-tree` list the directory's ENTRIES; without it
   // the answer is the single entry that names the directory itself.
   const prefix = dir.endsWith("/") ? dir : `${dir}/`;
-  const listed = gitRun("ls-tree", "--name-only", `origin/${DATA_BRANCH}`, "--", prefix);
+  const listed = dataGit("ls-tree", "--name-only", `origin/${DATA_BRANCH}`, "--", prefix);
   if (listed.code !== 0) {
     return { kind: "failed", why: `could not list ${prefix}: ${listed.stderr || listed.stdout || "(no output)"}` };
   }
@@ -158,14 +158,18 @@ export function listSessionRefs(dir: string): StoredSessionRefs {
   };
 }
 
-/** `git` with something on its stdin, which `gitRun` has no way to supply. */
-function gitPipe(input: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
-  const proc = Bun.spawnSync({ cmd: ["git", ...args], stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe" });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
-  };
+/** `git` on the data repository. */
+function dataGit(...args: string[]) {
+  return dataRepo().git(args);
+}
+
+function dataGitWith(options: PrivateGitOptions, ...args: string[]) {
+  return dataRepo().git(args, options);
+}
+
+/** `git` with something on its stdin. */
+function gitPipe(input: string, ...args: string[]) {
+  return dataGitWith({ stdin: input }, ...args);
 }
 
 /**
@@ -181,7 +185,7 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
  * rules about history.
  */
 export function restoreFromBranch(branch: string): ((path: string) => string | undefined) | undefined {
-  const fetched = gitRun("fetch", "origin", branch, "--depth=1");
+  const fetched = dataGit("fetch", "origin", branch, "--depth=1");
   if (fetched.code !== 0) {
     // Silence here is what makes a rebuild loop invisible: the first save happens
     // into a branch that is not on origin yet, so a failed fetch is the ordinary
@@ -192,10 +196,10 @@ export function restoreFromBranch(branch: string): ((path: string) => string | u
     console.error(`[atomaton-index] no stored index: git fetch ${branch} failed: ${fetched.stderr || fetched.stdout || "(no output)"}`);
     return undefined;
   }
-  const tip = gitRun("rev-parse", "--verify", `origin/${branch}^{commit}`);
+  const tip = dataGit("rev-parse", "--verify", `origin/${branch}^{commit}`);
   if (tip.code !== 0) return undefined;
   return (path) => {
-    const shown = gitRun("show", `${tip.stdout}:${path}`);
+    const shown = dataGit("show", `${tip.stdout}:${path}`);
     return shown.code === 0 ? shown.stdout : undefined;
   };
 }
@@ -236,8 +240,8 @@ export function saveAsOnlyCommit(
   commitMessage: string,
 ): string | undefined {
   // commit-tree takes the committer from config, which is not set in a fresh checkout.
-  gitRun("config", "user.email", "action@github.com");
-  gitRun("config", "user.name", "GitHub Actions");
+  dataGit("config", "user.email", "action@github.com");
+  dataGit("config", "user.name", "GitHub Actions");
 
   let entries = "";
   for (const [path, content] of files) {
@@ -251,19 +255,14 @@ export function saveAsOnlyCommit(
   const commit = gitPipe(commitMessage, "commit-tree", tree.stdout);
   if (commit.code !== 0) return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
 
-  const pushed = gitRun("push", "--force", "origin", `${commit.stdout}:refs/heads/${branch}`);
+  const pushed = dataGit("push", "--force", "origin", `${commit.stdout}:refs/heads/${branch}`);
   if (pushed.code !== 0) {
     return `could not push ${commit.stdout.slice(0, 12)} to refs/heads/${branch}: ${pushed.stderr || pushed.stdout || "(no output)"}`;
   }
   return undefined;
 }
-function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
-  const proc = Bun.spawnSync({ cmd: ["git", ...args], cwd, stdout: "pipe", stderr: "pipe" });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
-  };
+function gitIn(cwd: string, ...args: string[]) {
+  return dataGitWith({ cwd }, ...args);
 }
 
 /**
@@ -315,12 +314,12 @@ const DATA_REFSPEC = `+refs/heads/${DATA_BRANCH}:refs/remotes/origin/${DATA_BRAN
  * them downloads that one file then.
  */
 function dataFetcher(): () => { code: number; stdout: string; stderr: string } {
-  if (gitRun("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${DATA_BRANCH}`).code === 0) {
-    return () => gitRun("fetch", "origin", DATA_REFSPEC);
+  if (dataGit("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${DATA_BRANCH}`).code === 0) {
+    return () => dataGit("fetch", "origin", DATA_REFSPEC);
   }
   return () => {
-    const fetched = gitRun("fetch", "--depth=1", "--filter=blob:none", "origin", DATA_REFSPEC);
-    gitRun("config", "--unset", "remote.origin.partialclonefilter");
+    const fetched = dataGit("fetch", "--depth=1", "--filter=blob:none", "origin", DATA_REFSPEC);
+    dataGit("config", "--unset", "remote.origin.partialclonefilter");
     return fetched;
   };
 }
@@ -347,10 +346,10 @@ function dataFetcher(): () => { code: number; stdout: string; stderr: string } {
  * own stderr: no file content and no credential travels either way.
  */
 export function commitDataChanges(changes: DataChanges, commitMessage: string): string | undefined {
-  const exists = () => gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 0;
+  const exists = () => dataGit("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 0;
   if (!exists()) {
     // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
-    const commit = gitRunWith(
+    const commit = dataGitWith(
       { env: DATA_IDENTITY },
       "commit-tree",
       "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
@@ -361,7 +360,7 @@ export function commitDataChanges(changes: DataChanges, commitMessage: string): 
     if (commit.code !== 0 || commit.stdout === "") {
       return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
     }
-    const created = gitRun("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
+    const created = dataGit("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
     // Another first writer may have created it in between, which is as good.
     if (created.code !== 0 && !exists()) {
       return `could not create ${DATA_BRANCH}: ${created.stderr || created.stdout || "(no output)"}`;
@@ -385,32 +384,32 @@ export function commitDataChanges(changes: DataChanges, commitMessage: string): 
         pushBackoff(attempt);
         continue;
       }
-      const read = gitRunWith(index, "read-tree", tip);
+      const read = dataGitWith(index, "read-tree", tip);
       if (read.code !== 0) return `could not read ${DATA_BRANCH}: ${read.stderr || read.stdout || "(no output)"}`;
 
       // `--index-info` takes every path from the branch's root wherever the job's cwd is;
       // `--force-remove <path>` would take a delete relative to the cwd. Mode 0 removes.
       const entries: string[] = [];
       for (const { path, content } of changes.writes ?? []) {
-        const blob = gitRunWith({ env: {}, stdin: content }, "hash-object", "-w", "--stdin");
+        const blob = dataGitWith({ env: {}, stdin: content }, "hash-object", "-w", "--stdin");
         if (blob.code !== 0) return `could not hash-object ${path}: ${blob.stderr || blob.stdout || "(no output)"}`;
         entries.push(`100644 ${blob.stdout}\t${path}`);
       }
       for (const path of changes.deletes ?? []) entries.push(`0 ${"0".repeat(40)}\t${path}`);
       if (entries.length > 0) {
-        const staged = gitRunWith({ ...index, stdin: `${entries.join("\n")}\n` }, "update-index", "--index-info");
+        const staged = dataGitWith({ ...index, stdin: `${entries.join("\n")}\n` }, "update-index", "--index-info");
         if (staged.code !== 0) return `could not stage the changes: ${staged.stderr || staged.stdout || "(no output)"}`;
       }
 
-      const tree = gitRunWith(index, "write-tree", "--missing-ok");
+      const tree = dataGitWith(index, "write-tree", "--missing-ok");
       if (tree.code !== 0) return `could not write-tree: ${tree.stderr || tree.stdout || "(no output)"}`;
-      if (tree.stdout === gitRun("rev-parse", `${tip}^{tree}`).stdout) return undefined;
+      if (tree.stdout === dataGit("rev-parse", `${tip}^{tree}`).stdout) return undefined;
 
-      const commit = gitRunWith(index, "commit-tree", tree.stdout, "-p", tip, "-m", commitMessage);
+      const commit = dataGitWith(index, "commit-tree", tree.stdout, "-p", tip, "-m", commitMessage);
       // As above: an empty commit id would make the push a delete of the branch.
       if (commit.code !== 0 || commit.stdout === "") return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
 
-      const pushed = gitRun("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
+      const pushed = dataGit("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
       if (pushed.code === 0) return undefined;
       why = `could not push to ${DATA_BRANCH}: ${pushed.stderr || pushed.stdout || "(no output)"}`;
 
@@ -440,14 +439,14 @@ export function fetchDataTip(): { kind: "fetched" } | { kind: "absent" } | { kin
   const fetched = dataFetcher()();
   if (fetched.code === 0) return { kind: "fetched" };
   // 2 is ls-remote's "no such ref"; anything else is the remote not answering.
-  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 2) return { kind: "absent" };
+  if (dataGit("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 2) return { kind: "absent" };
   return { kind: "failed", why: `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}` };
 }
 
 /** `git` with bytes in and bytes out, for the object batches whose contents are not lines. */
 function gitBytes(args: string[], stdin: string, env: Record<string, string> = {}): { code: number; stdout: Buffer; stderr: string } {
-  const proc = Bun.spawnSync({ cmd: ["git", ...args], stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
-  return { code: proc.exitCode ?? 1, stdout: proc.stdout ?? Buffer.alloc(0), stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "" };
+  const run = dataGitWith({ stdin, env }, ...args);
+  return { code: run.code, stdout: run.bytes, stderr: run.stderr };
 }
 
 /** How many objects one fetch asks for: an argv, so not unbounded. */
@@ -465,7 +464,7 @@ const FETCH_BATCH = 500;
  */
 export function readDataFiles(pathspecs: readonly string[]): { files: { path: string; content: string }[] } | { why: string } {
   const tip = `refs/remotes/origin/${DATA_BRANCH}`;
-  const listed = gitRun("ls-tree", "-r", "-z", tip, "--", ...pathspecs);
+  const listed = dataGit("ls-tree", "-r", "-z", tip, "--", ...pathspecs);
   if (listed.code !== 0) return { why: `could not list ${pathspecs.join(" ")}: ${listed.stderr || listed.stdout || "(no output)"}` };
   const entries = listed.stdout
     .split("\0")
@@ -485,7 +484,7 @@ export function readDataFiles(pathspecs: readonly string[]): { files: { path: st
     .filter((line) => line.endsWith(" missing"))
     .map((line) => line.split(" ")[0]!);
   for (let i = 0; i < missing.length; i += FETCH_BATCH) {
-    const fetched = gitRun(
+    const fetched = dataGit(
       "-c",
       "fetch.negotiationAlgorithm=noop",
       "fetch",
@@ -519,6 +518,14 @@ export function saveSession(targetPath: string, content: string, commitMessage: 
 }
 
 /**
+ * Where the sessions a compaction replaced wait for `save-agent-session`, beside the
+ * session itself: the hook that copies them holds no token to push with.
+ */
+export function compactionArchiveDir(sessionPath: string): string {
+  return join(dirname(sessionPath), "compaction-archive");
+}
+
+/**
  * Preserve a session before recovery as the next numbered archive entry.
  * Number allocation happens inside the retrying atomaton-data worktree so two
  * recoveries racing on the same context cannot select the same archive path.
@@ -529,11 +536,11 @@ export function archiveSession(
   agent: string,
   content: string,
 ): string | undefined {
-  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) return undefined;
+  if (dataGit("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) return undefined;
 
-  gitRun("fetch", "origin", DATA_BRANCH);
+  dataGit("fetch", "origin", DATA_BRANCH);
   const worktreeDir = mkdtempSync(join(tmpdir(), "atomaton-data-archive-wt-"));
-  gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
+  dataGit("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
 
   let archivedPath: string | undefined;
   try {
@@ -563,7 +570,7 @@ export function archiveSession(
       pushBackoff(attempt);
     }
   } finally {
-    gitRun("worktree", "remove", "--force", worktreeDir);
+    dataGit("worktree", "remove", "--force", worktreeDir);
     rmSync(worktreeDir, { recursive: true, force: true });
   }
 
@@ -609,27 +616,23 @@ export function workspaceTargetPrefix(rootIssue: string | number): string {
  * a sibling's save.
  */
 export function restoreWorkspace(prefix: string, destDir: string): { restored: boolean; tree?: string } {
-  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return { restored: false };
+  if (dataGit("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return { restored: false };
   // `cat-file -e` on a tree tells us whether anything was ever saved, and keeps a
   // missing workspace from looking like a failed extraction.
-  if (gitRun("cat-file", "-e", `origin/${DATA_BRANCH}:${prefix}`).code !== 0) return { restored: false };
+  if (dataGit("cat-file", "-e", `origin/${DATA_BRANCH}:${prefix}`).code !== 0) return { restored: false };
 
   // Read after the fetch, before the archive, so it describes the tree restored.
-  const tree = gitRun("rev-parse", `origin/${DATA_BRANCH}:${prefix}`).stdout;
+  const tree = dataGit("rev-parse", `origin/${DATA_BRANCH}:${prefix}`).stdout;
 
   mkdirSync(destDir, { recursive: true });
-  const archive = Bun.spawnSync({
-    cmd: ["git", "archive", "--format=tar", `origin/${DATA_BRANCH}:${prefix}`],
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (archive.exitCode !== 0) {
-    console.error(`[atomaton-data] git archive failed: ${archive.stderr.toString().trim()}`);
+  const archive = dataGit("archive", "--format=tar", `origin/${DATA_BRANCH}:${prefix}`);
+  if (archive.code !== 0) {
+    console.error(`[atomaton-data] git archive failed: ${archive.stderr}`);
     return { restored: false };
   }
   const extract = Bun.spawnSync({
     cmd: ["tar", "-x", "-C", destDir],
-    stdin: archive.stdout,
+    stdin: archive.bytes,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -762,7 +765,7 @@ export function saveWorkspace(
   restoredTree?: string,
 ): boolean {
   if (!existsSync(sourceDir)) return true;
-  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
+  if (dataGit("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
     // No branch yet means no session has ever been saved either. Leave creating it
     // to `saveSession`, which runs in the same job: a workspace with no session is
     // not a state worth bringing into existence.
@@ -770,9 +773,9 @@ export function saveWorkspace(
     return false;
   }
 
-  gitRun("fetch", "origin", DATA_BRANCH);
+  dataGit("fetch", "origin", DATA_BRANCH);
   const worktreeDir = mkdtempSync(join(tmpdir(), "atomaton-data-ws-"));
-  gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
+  dataGit("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
 
   let saved = false;
   try {
@@ -868,7 +871,7 @@ export function saveWorkspace(
       pushBackoff(attempt);
     }
   } finally {
-    gitRun("worktree", "remove", "--force", worktreeDir);
+    dataGit("worktree", "remove", "--force", worktreeDir);
     rmSync(worktreeDir, { recursive: true, force: true });
   }
 
