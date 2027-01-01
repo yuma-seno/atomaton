@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T15:00:37.180Z",
+  "generatedAt": "2027-01-01T15:10:57.963Z",
   "fullReadAt": "2027-01-01T14:37:05.212Z",
   "runNumber": "5081",
   "truncated": [],
@@ -1351,15 +1351,38 @@
         }
       ],
       "lastHumanComment": null,
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T15:00:11Z",
-      "prs": []
+      "updatedAt": "2027-01-01T15:08:13Z",
+      "prs": [
+        {
+          "number": 2561,
+          "title": "Add Opened by footnote to update PRs and allow instruction-backed config migrations",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2561",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T15:08:41Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2559
+          ]
+        }
+      ]
     },
     {
       "number": 2545,
@@ -27387,6 +27410,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2562,
+      "title": "Take Atomaton v0.46.1 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2562",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2027-01-01T15:09:10Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2560,
       "title": "release: v0.46.1",
