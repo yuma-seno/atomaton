@@ -160028,6 +160028,99 @@
       ]
     },
     {
+      "path": "sessions/issue-2566/archive/atomaton-1.json",
+      "agent": "atomaton",
+      "messages": 2,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2566/archive/atomaton-2.json",
+      "agent": "atomaton",
+      "messages": 2,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2566/archive/atomaton-3.json",
+      "agent": "atomaton",
+      "messages": 2,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2566/atomaton.json",
+      "agent": "atomaton",
+      "messages": 158,
+      "calls": 79,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese",
+        "testing"
+      ],
+      "reported": false,
+      "tools": {
+        "load_skill": 3,
+        "read": 35,
+        "edit": 31,
+        "list": 1,
+        "grep": 4,
+        "write": 2,
+        "get_issue_comments": 1,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2027-01-01T20:20:49Z",
+          "ended": "2027-01-01T20:28:34Z",
+          "seconds": 465,
+          "ended_because": "completed",
+          "messages": 158,
+          "compactions": 3,
+          "iterations": 44,
+          "server_calls": {
+            "files": {
+              "edit": 42,
+              "glob": 6,
+              "grep": 21,
+              "list": 3,
+              "read": 143,
+              "write": 2
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue": 2,
+              "get_issue_comments": 2
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-259/atomaton.json",
       "agent": "atomaton",
       "messages": 445,
