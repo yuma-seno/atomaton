@@ -1,0 +1,99 @@
+/**
+ * hand-off.ts — `hand_off_after_ci`: ending a pull request run with a request that waits
+ * for the head's checks and names a different agent for each answer.
+ *
+ * The tool starts nobody. The run's ending reads the comment written here and arms the
+ * wait (`armChecksWaitStep`), so Validate PR stays the only thing that starts an agent on
+ * a verdict, whether CI is still running or had already finished.
+ */
+import { gitRun } from "../../../../../adapters/github/gh.ts";
+import { postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
+import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+import {
+  AGENT_TAG,
+  CHANGED_TAG,
+  ENDED_TAG,
+  NEXT_ON_RED_TAG,
+  NEXT_TAG,
+  withLLMContext,
+  withoutTags,
+} from "../../../../../adapters/github/tags.ts";
+import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+import { OPS_LOG_PATH, logOp } from "../../../../../adapters/runner/ops-log.ts";
+import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
+import { changedSoFar } from "../../../../machinery/lib/agent-env.ts";
+import { endingIdentity } from "../../../lib/turn-identity.ts";
+import { HAND_OFF_AFTER_CI_SCHEMA, REPO, mcpFail } from "./plumbing.ts";
+import { agentArgument } from "./pr-write.ts";
+
+export function handOffAfterCi(a: z.infer<typeof HAND_OFF_AFTER_CI_SCHEMA>): McpToolResult {
+  const number = nodeNumber();
+  if (!isPrRun() || number === undefined) {
+    mcpFail("hand_off_after_ci works on a pull request run. To open a pull request, call create_pr with `reviewer` and `on_red`.");
+  }
+  const onGreen = agentArgument("on_green", a.on_green);
+  const onRed = agentArgument("on_red", a.on_red);
+  const report = withoutTags(a.report).trim();
+  if (!report) mcpFail("`report` must be a non-empty string.");
+
+  const worktree = gitRun("status", "--porcelain");
+  if (worktree.code) mcpFail(worktree.stderr || worktree.stdout);
+  if (worktree.stdout.trim()) mcpFail("The worktree has uncommitted changes, which CI would not judge. Call commit_and_push first.");
+  const local = gitRun("rev-parse", "HEAD");
+  if (local.code) mcpFail(`Cannot resolve local HEAD: ${local.stderr || local.stdout}`);
+  const head = local.stdout.trim();
+  const pull = readPullRequestOrThrow<{ headRefOid: string; state: string }>(REPO, number, ["headRefOid", "state"]);
+  if (pull.state !== "OPEN") mcpFail(`Pull request #${number} is not open, so there is nothing to hand on.`);
+  if (pull.headRefOid !== head) {
+    mcpFail(
+      `Local HEAD ${head.slice(0, 7)} is not the head of #${number} (${pull.headRefOid.slice(0, 7)}). ` +
+        "Call sync_branch and inspect its status; if it reports 'ahead', call commit_and_push first.",
+    );
+  }
+
+  // The tags come first: a report that leaves a code block open would hide any after it.
+  const agent = (process.env.AGENT ?? "").trim();
+  const { answers = 0, run = 0 } = endingIdentity();
+  const body = withLLMContext(
+    "include",
+    [
+      ...(agent === "" ? [] : [AGENT_TAG.write(agent)]),
+      CHANGED_TAG.write(changedSoFar(OPS_LOG_PATH) ? "yes" : "no"),
+      ENDED_TAG.write({ verb: "waiting", answers, run, to: "agent", checksSha: head }),
+      NEXT_TAG.write(onGreen),
+      NEXT_ON_RED_TAG.write(onRed),
+      report,
+      "",
+      `Atomaton: waiting for CI on ${head.slice(0, 7)}. \`${onGreen}\` follows if it passes, \`${onRed}\` if it does not.`,
+    ].join("\n"),
+  );
+  const posted = postTurnCommentDetailed({ number: String(number), repo: REPO, body, sessionEnds: true });
+  if (!posted.ok) mcpFail(`The comment could not be posted, so nothing waits on CI: ${posted.error}. Call this again.`);
+  logOp("hand_off_after_ci", { number, onGreen, onRed });
+
+  return {
+    text: `#${number} waits for CI on ${head.slice(0, 7)}: this session ends here.`,
+    meta: { session_ends: true },
+  };
+}
+180:  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the one named in `reviewer` when CI passes and the one named in `on_red` when it does not. CI cancelled or never concluding starts nobody and leaves it to a person. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
+181-    schema: CREATE_PR_SCHEMA,
+182-    handler: createPr,
+183-    // `reviewer` is required (#1107). Zod's own message for a missing key is
+--
+196:    name: "hand_off_after_ci",
+197:    description: "End this pull request run by handing the pull request on once CI has judged its head: `on_green` is dispatched when CI passes and `on_red` when it does not. Call commit_and_push first: local HEAD must be the pull request's head, with a clean worktree. CI that already finished is used as it stands. CI cancelled or never concluding, or a newer commit arriving first, starts nobody and tells a person. Use a `/<agent>` line in your closing message instead when the next agent should start at once. THE SESSION ENDS: pass `report`, your closing report.",
+198-    schema: HAND_OFF_AFTER_CI_SCHEMA,
+199-    handler: handOffAfterCi,
+200-  }),
+309-  // the roster could not be read (#823).
+310-  const reviewerAgent = acceptedAddressee(resolution);
+311:  const redGiven = (a.on_red ?? "").trim();
+312-  if (reviewer === "" && redGiven !== "") {
+313:    mcpFail(`\`on_red\` names an agent to start after CI, and \`reviewer: ""\` hands the pull request to a person. Drop one of them.`);
+314-  }
+315:  const onRed = reviewer === "" ? "" : agentArgument("on_red", redGiven);
+316-
+317-  body = injectParentIssue(body, reviewer);
+318-  log(`createPr: title=${JSON.stringify(title)}, REPO=${JSON.stringify(REPO)}`);
+319-
