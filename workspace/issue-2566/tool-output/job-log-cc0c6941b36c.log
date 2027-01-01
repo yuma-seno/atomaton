@@ -1,0 +1,458 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261216.650
+Commit: 986ba954cf47196e0e30b8eb79190c7831863610
+Build Date: 2026-12-16T19:58:31Z
+Worker ID: {e81335c7-88b0-4e95-91b9-a64e855dc037}
+Region: westus
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261220.41.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261220.41/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261220.41
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Cache mode: read
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+Download action repository 'oven-sh/setup-bun@v2' (SHA:0c5077e51419868618aeaa5fe8019c62421857d6)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: checks-w1 (verify)
+##[group]Run marker="$HOME/.atomaton-runner-used"
+marker="$HOME/.atomaton-runner-used"
+if [ -e "$marker" ]; then
+  echo "::error::This runner has already run an Atomaton job ($marker exists), so what that job left could reach this one."
+  echo "::error::Use runners that are discarded after one job (a fresh container or VM for each). See docs/how-to/run-on-a-self-hosted-runner.md."
+  exit 1
+fi
+: > "$marker"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+##[endgroup]
+##[group]Run echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+##[endgroup]
+##[group]Run actions/checkout@v4
+with:
+  ref: e32671d955fc282718401830e10feed24ec652c6
+  fetch-depth: 1
+  persist-credentials: false
+  repository: yuma-seno/atomaton
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+##[endgroup]
+Syncing repository: yuma-seno/atomaton
+##[group]Getting Git version info
+Working directory is '/home/runner/work/atomaton/atomaton'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/6fcca4dc-add4-431f-a51f-8d93bf862f1b' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/atomaton/atomaton
+Deleting the contents of '/home/runner/work/atomaton/atomaton'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/atomaton/atomaton
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/atomaton/atomaton/.git/
+[command]/usr/bin/git remote add origin https://github.com/yuma-seno/atomaton
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin e32671d955fc282718401830e10feed24ec652c6
+From https://github.com/yuma-seno/atomaton
+ * branch            e32671d955fc282718401830e10feed24ec652c6 -> FETCH_HEAD
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force e32671d955fc282718401830e10feed24ec652c6
+Note: switching to 'e32671d955fc282718401830e10feed24ec652c6'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at e32671d Shorten MCP tool definitions and guard total size ceiling
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+e32671d955fc282718401830e10feed24ec652c6
+##[group]Removing auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run actions/checkout@v4
+with:
+  ref: main
+  path: atomaton-machinery
+  persist-credentials: false
+  repository: yuma-seno/atomaton
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+##[endgroup]
+Syncing repository: yuma-seno/atomaton
+##[group]Getting Git version info
+Working directory is '/home/runner/work/atomaton/atomaton/atomaton-machinery'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/8add9231-8d6c-4e8a-a63f-0c43d79e4981' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/atomaton/atomaton/atomaton-machinery
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/atomaton/atomaton/atomaton-machinery
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/atomaton/atomaton/atomaton-machinery/.git/
+[command]/usr/bin/git remote add origin https://github.com/yuma-seno/atomaton
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +refs/heads/main*:refs/remotes/origin/main* +refs/tags/main*:refs/tags/main*
+From https://github.com/yuma-seno/atomaton
+ * [new branch]      main       -> origin/main
+##[endgroup]
+##[group]Determining the checkout info
+[command]/usr/bin/git branch --list --remote origin/main
+  origin/main
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+Switched to a new branch 'main'
+branch 'main' set up to track 'origin/main'.
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+69e5047e3c9a59bb1291fc5c009d6b84c34c831a
+##[group]Removing auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run rm -rf "${RUNNER_TEMP}/atomaton-machinery"
+rm -rf "${RUNNER_TEMP}/atomaton-machinery"
+mv "atomaton-machinery" "${RUNNER_TEMP}/atomaton-machinery"
+echo "ATOMATON_MACHINERY_ROOT=${RUNNER_TEMP}/atomaton-machinery" >> "$GITHUB_ENV"
+echo "machinery moved to ${RUNNER_TEMP}/atomaton-machinery; the work tree holds only the repository"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+##[endgroup]
+machinery moved to /home/runner/work/_temp/atomaton-machinery; the work tree holds only the repository
+##[group]Run if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+layout=$(printf '%s\n%s\n' "$HOME" "$GITHUB_WORKSPACE" | $sum | cut -c1-16)
+if grep -qsw avx2 /proc/cpuinfo; then cpu=avx2; else cpu=baseline; fi
+echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+##[group]Run actions/cache/restore@v4
+with:
+  path: ~/.bun/bin/bun
+  key: bun-1.4.2-Linux-X64-avx2-1941cb0a8ec71bdd
+  enableCrossOsArchive: false
+  fail-on-cache-miss: false
+  lookup-only: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+(node:2429) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Cache hit for: bun-1.4.2-Linux-X64-avx2-1941cb0a8ec71bdd
+(node:2429) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 18906915 of 35684131 (53.0%), 18.0 MBs/sec
+Received 35684131 of 35684131 (100.0%), 30.4 MBs/sec
+Cache Size: ~34 MB (35684131 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/52106e28-f2f6-4a18-8247-cd89eaafa0b2/cache.tzst -P -C /home/runner/work/atomaton/atomaton --use-compress-program unzstd
+Cache restored successfully
+Cache restored from key: bun-1.4.2-Linux-X64-avx2-1941cb0a8ec71bdd
+##[group]Run oven-sh/setup-bun@v2
+with:
+  bun-version: 1.4.2
+  no-cache: true
+  token: ***
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+[command]/home/runner/.bun/bin/bun --revision
+1.4.2+744846f84
+Using existing Bun installation: 1.4.2+744846f84
+##[group]Run bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/plan-environment-extras.ts"
+bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/plan-environment-extras.ts"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+  ATOMATON_EXTRAS: []
+  ATOMATON_EXTRAS_AGENT: 
+##[endgroup]
+##[group]Run bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts" --stage "system"
+bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts" --stage "system"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+  ATOMATON_EXTRAS: []
+##[endgroup]
+No environment.system_commands or extras configured; skipping.
+##[group]Run bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts" --stage "project"
+bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts" --stage "project"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+Running environment setup command: bun install --frozen-lockfile
+bun install v1.4.2 (744846f84)
+
++ @github-actions-workflow-ts/actions@2.5.0
++ @github-actions-workflow-ts/cli@2.5.0
++ @github-actions-workflow-ts/lib@2.5.0
++ @modelcontextprotocol/sdk@1.29.0
++ @octokit/webhooks-types@7.6.1
++ @types/bun@1.3.14
++ playwright-core@1.66.1
++ re2js@2.13.0
++ typescript@5.9.3
++ zod@3.25.76
++ zod-to-json-schema@3.25.2
+
+142 packages installed [438.00ms]
+##[group]Run echo "$ATOMATON_COMMANDS" | jq -c ".[]" | while IFS= read -r element; do
+echo "$ATOMATON_COMMANDS" | jq -c ".[]" | while IFS= read -r element; do
+  command=$(echo "$element" | jq -r .)
+  title=${command%%$'\n'*}
+  echo "::group::$title"
+  if ! bash -e -c "$command" </dev/null; then
+    echo "::endgroup::"
+    echo "::error::verify: $title"
+    exit 1
+  fi
+  echo "::endgroup::"
+done
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+  ATOMATON_COMMANDS: [
+  "bun --config=/dev/null --no-env-file run \"${ATOMATON_MACHINERY_ROOT:-.}/src/entrypoints/machinery/scan-secrets.ts\"",
+  "bun run typecheck",
+  "bun run synth",
+  "\"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh\""
+]
+  ATOMATON_DEFAULT_BRANCH: main
+##[endgroup]
+##[group]bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:-.}/src/entrypoints/machinery/scan-secrets.ts"
+Scanning 69e5047e3c9a59bb1291fc5c009d6b84c34c831a..HEAD
+8:30PM INF 1 commits scanned.
+8:30PM INF scanned ~37542 bytes (37.54 KB) in 130ms
+8:30PM INF no leaks found
+##[endgroup]
+##[group]bun run typecheck
+$ tsc --noEmit
+##[endgroup]
+##[group]bun run synth
+$ bun run src/synth-workflows.ts && bun run src/build-dist.ts
+[github-actions-workflow-ts] wac.config.ts config file found in root dir
+[github-actions-workflow-ts] dist/.github/workflows directory not found. Creating it.
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-manual-comment.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-merge-queue.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-new-release.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-patrol.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-run-watch.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-runner.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-sub-issue-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-update.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:
+synth-workflows: generated 15 workflow file(s) from 15 source(s) in src/workflows/
+build-dist: bundled 109 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts
+build-dist: bundled 1 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/local -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/local-scripts
+build-dist: bundled 15 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools
+build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton
+build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.46.2
+build-dist: wrote .github/atomaton-release.json for v0.46.2 (204 files)
+##[endgroup]
+##[group]"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh"
+go: downloading github.com/rhysd/actionlint v1.7.12
+go: downloading github.com/bmatcuk/doublestar/v4 v4.10.0
+go: downloading github.com/fatih/color v1.19.0
+go: downloading github.com/mattn/go-colorable v0.1.14
+go: downloading github.com/mattn/go-runewidth v0.0.21
+go: downloading github.com/mattn/go-shellwords v1.0.12
+go: downloading github.com/robfig/cron/v3 v3.0.1
+go: downloading go.yaml.in/yaml/v4 v4.0.0-rc.3
+go: downloading golang.org/x/sync v0.20.0
+go: downloading golang.org/x/sys v0.42.0
+go: downloading github.com/mattn/go-isatty v0.0.20
+go: downloading github.com/clipperhouse/uax29/v2 v2.7.0
+workflow lint: generated workflows pass; broken fixture is rejected
+##[endgroup]
+##[group]Run bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --index "0"
+bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --index "0"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+[gh-calls] workflow=Atomaton Check job=checks-w1 total=0
+##[group]Run actions/upload-artifact@v4
+with:
+  name: gh-calls-53195351082-1-checks-w1-0
+  path: /home/runner/work/_temp/gh-calls-checks-w1.json
+  if-no-files-found: ignore
+  overwrite: true
+  compression-level: 6
+  include-hidden-files: false
+env:
+  ATOMATON_GH_CALLS_FILE: /home/runner/work/_temp/gh-calls.jsonl
+  ATOMATON_MACHINERY_ROOT: /home/runner/work/_temp/atomaton-machinery
+##[endgroup]
+(node:3500) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:3500) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 275
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is d47904bbe1663f1eb5b13daa562e12070e69e799567321396734787578f57304
+Finalizing artifact upload
+Artifact gh-calls-53195351082-1-checks-w1-0.zip successfully finalized. Artifact ID 18422844592
+Artifact gh-calls-53195351082-1-checks-w1-0 has been successfully uploaded! Final size is 275 bytes. Artifact ID is 18422844592
+Artifact download URL: https://github.com/yuma-seno/atomaton/actions/runs/53195351082/artifacts/18422844592
+Post job cleanup.
+Post job cleanup.
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/3b813548-3d83-45d5-87ce-80454b10b294' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/atomaton/atomaton
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4, actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
