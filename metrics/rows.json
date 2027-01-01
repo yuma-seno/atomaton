@@ -159463,6 +159463,19 @@
       "runs": []
     },
     {
+      "path": "sessions/issue-2559/archive/reviewer-1.json",
+      "agent": "reviewer",
+      "messages": 5,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-2559/atomaton.json",
       "agent": "atomaton",
       "messages": 64,
@@ -159563,6 +159576,66 @@
               "get_issue": 1,
               "get_issue_comments": 1,
               "list_prs": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2559/reviewer.json",
+      "agent": "reviewer",
+      "messages": 134,
+      "calls": 68,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "testing",
+        "object-design",
+        "invariant-shape",
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "load_skill": 5,
+        "read": 41,
+        "grep": 13,
+        "get_issue": 1,
+        "get_pr": 1,
+        "get_pr_reviews": 1,
+        "list_pr_review_comments": 1,
+        "get_issue_comments": 3,
+        "check_merge_readiness": 1,
+        "merge_pr": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2027-01-01T15:22:55Z",
+          "ended": "2027-01-01T15:31:44Z",
+          "seconds": 529,
+          "ended_because": "completed",
+          "messages": 134,
+          "compactions": 1,
+          "iterations": 29,
+          "server_calls": {
+            "files_readonly": {
+              "glob": 2,
+              "grep": 17,
+              "read": 57
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue": 1,
+              "get_issue_comments": 5,
+              "get_pr": 3,
+              "get_pr_reviews": 2,
+              "list_pr_review_comments": 2,
+              "merge_pr": 1
+            },
+            "search": {
+              "search_code": 1
             }
           },
           "loop_recoveries": 0
