@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T15:10:57.963Z",
+  "generatedAt": "2027-01-01T15:22:13.713Z",
   "fullReadAt": "2027-01-01T14:37:05.212Z",
-  "runNumber": "5081",
+  "runNumber": "5082",
   "truncated": [],
   "issues": [
     {
@@ -1367,11 +1367,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-01T15:08:41Z",
+          "updatedAt": "2027-01-01T15:21:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -27414,12 +27414,12 @@
       "number": 2562,
       "title": "Take Atomaton v0.46.1 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2562",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2027-01-01T15:09:10Z",
+      "updatedAt": "2027-01-01T15:17:49Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
