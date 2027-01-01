@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T11:49:57.396Z",
+  "generatedAt": "2027-01-01T12:06:45.580Z",
   "fullReadAt": "2027-01-01T11:36:49.715Z",
   "runNumber": "5072",
   "truncated": [],
@@ -1367,18 +1367,18 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-01T11:49:15Z",
+          "updatedAt": "2027-01-01T12:06:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2552
           ]
@@ -31064,24 +31064,6 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 1695,
-      "title": "release: declare 0.45.6",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1695",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-18T12:04:27Z",
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
       "lastHumanComment": null,
       "issues": []
     }
