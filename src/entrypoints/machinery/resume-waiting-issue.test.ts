@@ -109,6 +109,14 @@ describe("resume-waiting-issue.ts", () => {
     expect(r.calls).not.toContain("atomaton/waiting-for-person");
   });
 
+  test("not planned hands over a waiter another run answered on since it parked", () => {
+    const took = { id: 6, body: "<!-- atomaton:took=5 run=1 -->", user: { type: "Bot" } };
+    const answered = { id: 7, body: "<!-- atomaton:ended=done answers=5 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, took, answered])]);
+    expect(r.calls).toContain("atomaton/waiting-for-person");
+    expect(r.dispatched).toBe(false);
+  });
+
   test("no tag starts nothing", () => {
     const r = run([issue("Environment defect.", "completed"), ...waiter()]);
     expect(r.status).toBe(0);

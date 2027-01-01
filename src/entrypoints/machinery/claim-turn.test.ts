@@ -144,6 +144,71 @@ describe("raceOutcome", () => {
   });
 });
 
+/**
+ * A dispatch marker and the request it records dispatching are one request (#2478): of the
+ * claims on either, the one written first holds it and the others back off.
+ *
+ * A claim on a marker is an edit of it, so comment ids do not say who claimed first:
+ * `updatedAt`, the time the comment carrying the claim was last written, does.
+ */
+describe("raceOutcome across a request and the marker that dispatched it", () => {
+  const REQUEST = 55;
+  const at = (second: number) => `2026-12-31T00:00:0${second}Z`;
+  /** A run's claim on the request itself, as a separate comment. */
+  const onRequest = (id: number) => (run: number, second: number) => ({
+    comment: { ...body(id, REQUEST, run), updatedAt: at(second) },
+    mine: { id, ask: REQUEST },
+  });
+  /** A run's claim on a marker that dispatched the request, edited into it. */
+  const onMarker = (id: number) => (run: number, second: number) => ({
+    comment: {
+      id,
+      body: claimOnMarkerBody(`${DISPATCH_TAG.write("reviewer")}\n<!-- atomaton:dispatches=${REQUEST} -->`, { ask: id, run }),
+      updatedAt: at(second),
+    },
+    mine: { id, ask: id },
+  });
+  const inIdOrder = <T extends { id: number }>(...comments: T[]) => comments.sort((a, b) => a.id - b.id);
+  const ended = (ask: number, run: number) => ({ id: 90, body: ENDED_TAG.write({ verb: "done", answers: ask, run }) });
+
+  describe.each([
+    ["the request, then a marker", onRequest(60), onMarker(70)],
+    ["a marker, then the request", onMarker(60), onRequest(70)],
+    ["the older marker, then the newer", onMarker(60), onMarker(70)],
+    ["the newer marker, then the older", onMarker(70), onMarker(60)],
+  ])("claimed: %s", (_, first, second) => {
+    test.each([
+      [7, 8],
+      [8, 7],
+    ])("run %i first holds it, run %i second backs off", (firstRun, secondRun) => {
+      const a = first(firstRun, 1);
+      const b = second(secondRun, 2);
+      const comments = inIdOrder(a.comment, b.comment);
+      expect(raceOutcome(comments, a.mine)).toBe("held");
+      expect(raceOutcome(comments, b.mine)).toBe("backed-off");
+    });
+  });
+
+  test.each([
+    ["the request after a marker", onMarker(60), onRequest(70)],
+    ["a marker after the request", onRequest(60), onMarker(70)],
+    ["a second marker", onMarker(60), onMarker(70)],
+  ])("a first run that finished without answering does not back off %s", (_, first, second) => {
+    const b = second(8, 2);
+    const comments = inIdOrder(first(7, 1).comment, b.comment);
+    expect(raceOutcome(comments, b.mine, (run) => run === 7)).toBe("held");
+  });
+
+  test.each([
+    ["the request", onRequest(70)],
+    ["another marker", onMarker(70)],
+  ])("a first run that answered its marker backs off %s", (_, second) => {
+    const b = second(8, 2);
+    const comments = inIdOrder(onMarker(60)(7, 1).comment, b.comment, ended(60, 7));
+    expect(raceOutcome(comments, b.mine, (run) => run === 7)).toBe("backed-off");
+  });
+});
+
 describe("claimCommentBody", () => {
   test("the claim is machinery bookkeeping: excluded from the model's context", () => {
     const body = claimCommentBody({ ask: 55, run: 7 });
@@ -252,14 +317,36 @@ describe("claim-turn.ts on a dispatch marker", () => {
   const listing = (body: string) =>
     JSON.stringify([{ id: 55, body, user: { type: "Bot" } }]);
 
+  // The order of two claims on two markers comes from GitHub's `updated_at`, so both
+  // directions are run: with the field dropped on the way in, a run backs off in either.
+  test.each([
+    ["first: this run backs off", "2026-12-31T00:00:01Z", "claimed=false"],
+    ["later: this run holds", "2026-12-31T00:00:03Z", "claimed=true"],
+  ])("a newer marker for the same request, claimed %s", (_, otherAt, expected) => {
+    const mine = `${MARKER}\n<!-- atomaton:dispatches=40 -->`;
+    const comment = (id: number, body: string, updated_at: string) => ({ id, body, updated_at, user: { type: "Bot" } });
+    const other = comment(60, claimOnMarkerBody(mine, { ask: 60, run: 9 }), otherAt);
+    const thread = (own: string, at: string) => JSON.stringify([comment(55, own, at), other]);
+    const r = run([
+      { match: ["api", "actions/runs/9"], stdout: '{"status":"in_progress"}' },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: thread(mine, "2026-12-31T00:00:00Z") },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        stdout: thread(claimOnMarkerBody(mine, { ask: 55, run: 7 }), "2026-12-31T00:00:02Z"),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain(expected);
+  });
+
   test("appends the claim to the marker and posts no second comment", () => {
     const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
     const r = run([
-      // 1. the thread before the claim, 2. the read-back of the edit, 3. the race read.
+      // 1. the thread before the claim, 2. the read-back of the edit, which the race is judged on.
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
     ]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("claimed=true");
@@ -289,7 +376,6 @@ describe("claim-turn.ts on a dispatch marker", () => {
               { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
               { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
               { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
-              { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
             ],
             env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: join(dir, "github_output") },
           },
@@ -324,7 +410,6 @@ describe("claim-turn.ts on a dispatch marker", () => {
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
       {
         match: ["api", "repos/owner/repo/issues/5"],
         notMatch: ["comments", "PATCH"],
@@ -364,7 +449,6 @@ describe("claim-turn.ts on a dispatch marker", () => {
         { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
         { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
         { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
         { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
         { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
@@ -483,11 +567,6 @@ describe("claim-turn.ts on a dispatch marker", () => {
         attempt: 2,
         stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } }]),
       },
-      {
-        match: ["api", "issues/5/comments", "--paginate"],
-        attempt: 3,
-        stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } }]),
-      },
     ]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("claimed=true");
@@ -561,7 +640,6 @@ describe("claim-turn.ts on a dispatch marker", () => {
         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 1, stdout: "" },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, ...failed },
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
         {
           match: ["api", "repos/owner/repo/issues/5"],
           notMatch: ["comments", "PATCH"],
@@ -576,10 +654,8 @@ describe("claim-turn.ts on a dispatch marker", () => {
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
       { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 1, stdout: "" },
       { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, stdout: "", ...restore },
-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
       {
         match: ["api", "issues/5/comments", "--paginate"],
-        attempt: 3,
         stdout: JSON.stringify([
           { id: 50, body: claimCommentBody({ ask: 55, run: 9 }), user: { type: "Bot" } },
           { id: 55, body: claimed, user: { type: "Bot" } },
@@ -792,6 +868,20 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     { match: ["issue", "comment"], stdout: "" },
   ];
 
+  test("leaves the command its marker was dispatched for, without reading it again (#2478)", () => {
+    const served = { id: 40, body: "/engineer go", user: { type: "User", login: "octocat" } };
+    const marker = `${DISPATCH_TAG.write("engineer")}\n<!-- atomaton:dispatches=40 -->`;
+    const claimed = claimOnMarkerBody(marker, { ask: 55, run: 7 });
+    const thread = (body: string) => JSON.stringify([served, { id: 55, body, user: { type: "Bot" } }]);
+    const r = run([
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: thread(marker) },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+      { match: ["api", "issues/5/comments", "--paginate"], stdout: thread(claimed) },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call.join(" ").includes("issues/comments/40"))).toBe(false);
+  });
+
   test("an older command this claim proves nobody will take up is left, with a notice", () => {
     const r = run(base([OLDER, claimedMarker]));
     expect(r.status).toBe(0);
@@ -831,10 +921,9 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
       },
       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing([same, claimedMarker]) },
-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing([same, claimedMarker]) },
       // The take-down's own fresh read of the thread, which a sweep that decided to close
       // the command would make before writing anything. Unused by the code this test wants.
-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing([same, claimedMarker]) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing([same, claimedMarker]) },
       { match: ["issue", "comment"], stdout: "" },
     ]);
     expect(r.status).toBe(0);

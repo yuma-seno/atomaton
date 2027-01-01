@@ -281,7 +281,7 @@ describe("requestStopAcross", () => {
       writeFileSync(
         script,
         `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
-const result = requestStopAcross("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ${holding} });
+const result = requestStopAcross("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ({ repo: "o/r", number: "9", holding: ${holding}, fresh: true }) });
 process.stdout.write(JSON.stringify(result));
 `,
       );
@@ -437,7 +437,7 @@ const result = requestStopAcross("o/r", 9, {
   receipt: () => ${JSON.stringify(RECEIPT)},
   actor: "octocat",
   rootReceiptOnlyRepeats: false,
-  runHoldingRoot: () => "run",
+  runHoldingRoot: () => ({ repo: "o/r", number: "9", holding: "run", fresh: true }),
 });
 process.stdout.write(JSON.stringify(result));
 `,

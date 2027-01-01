@@ -11,7 +11,8 @@
 
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { dispatchMergeQueue } from "../../../../../adapters/actions/dispatch-targets.ts";
-import { postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+import { postTurnCommentFromView, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+import type { Fresh, NodeRef } from "../../../../../adapters/github/fresh.ts";
 import { holdForQueue, queueRecordBody } from "../../../../../adapters/github/merge-queue-thread.ts";
 import type { PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
@@ -71,7 +72,7 @@ export async function mergePr(args: { report?: string } = {}): Promise<string | 
         }
       : {}),
   };
-  if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
+  if (execution.stage === "held") return enqueue(execution.view, execution.refs, args.report ?? "");
   if (execution.stage === "not-ready") {
     // Not the verdict's own list: `behind` hides a red check, and the caller has to hear
     // of it to return the pull request rather than call again.
@@ -104,18 +105,18 @@ export async function mergePr(args: { report?: string } = {}): Promise<string | 
  * Queue the pull request and end the session: the mark on this comment is the record that
  * `merge_pr` was called on this head, and the comment is the run's report.
  */
-function enqueue(num: number, refs: PullRequestRefs, report: string): { text: string; meta: { session_ends: true } } {
+function enqueue(view: Fresh<NodeRef>, refs: PullRequestRefs, report: string): { text: string; meta: { session_ends: true } } {
+  const num = Number(view.number);
   const base = refs.baseRefName;
   const note =
     `Atomaton: PR #${num} is queued to merge into \`${base}\`. The queue merges the base in and waits for CI ` +
     "as needed, then merges; a conflict or a failing check brings it back.";
-  const posted = postTurnCommentDetailed({
-    number: String(num),
-    repo: REPO,
+  const posted = postTurnCommentFromView(view, {
     body: queueRecordBody(
       { kind: "entered", head: refs.headRefOid, base, approvedAt: Math.floor(Date.now() / 1000) },
       turnCommentBody({
-        ended: "waiting",
+        ended: "done",
+        checksSha: refs.headRefOid,
         audience: "model",
         agent: runAgent(),
         body: report.trim() === "" ? note : `${report.trim()}\n\n${note}`,

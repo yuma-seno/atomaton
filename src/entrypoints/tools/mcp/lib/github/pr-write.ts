@@ -21,7 +21,8 @@ import { isAttended, unattendedNotice } from "../../../../../domain/work/unatten
 import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
-import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+import { restandPullRequest } from "../../../../../adapters/github/pull-request.ts";
+import { editPullBodyFromView } from "../../../../../adapters/github/node-writes.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { agentResolver, unresolvedAddresseeRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
 import { acceptedAddressee, writtenName } from "../../../../../domain/work/addressee.ts";
@@ -422,7 +423,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     const posted = postTurnCommentDetailed({
       number: String(node),
       repo: REPO,
-      body: turnCommentBody({ ended: "waiting", audience: "person", body: text, ...endingIdentity() }),
+      body: turnCommentBody({ ended: "launched", audience: "person", body: text, ...endingIdentity() }),
     });
     waitingCommentId = posted.commentId;
     if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
@@ -471,7 +472,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         : [
             ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
             NEXT_TAG.write(reviewer),
-            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
           ];
     const holdBody = withLLMContext(
       "exclude",
@@ -679,10 +680,12 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
       "kept from the body being replaced.",
   );
   refuseFurniture(text);
-  const current = readPullRequestOrThrow<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
+  const view = restandPullRequest<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
+  if (!view.read.known) mcpFail(view.read.why);
+  const current = view.read.value;
   const furniture = prBodyFurniture(typeof current.body === "string" ? current.body : "");
   const body = composePrBody(withCheckedMentions(text), furniture);
-  const { code, stdout, stderr } = gh("pr", "edit", String(number), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editPullBodyFromView(view, body);
   log(`updatePr: gh pr edit rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });

@@ -20,7 +20,7 @@ export function requestReaderOf(stubs: Omit<TurnReaders, "request" | "now">): Tu
       ending === "handed-off"
         ? { verb: "handoff", answers, to: "agent" }
         : ending === "waiting"
-          ? { verb: "waiting", answers, to: "subtree" }
+          ? { verb: "launched", answers }
           : ending === "returned"
             ? { verb: "done", answers }
             : undefined;

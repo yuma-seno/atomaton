@@ -15,7 +15,7 @@
  * carried no ending, so a person who agreed and commented had it removed. So the ending
  * is a parameter here rather than a line each writer remembers:
  *
- *     turnCommentBody({ ended: "waiting", audience: "person", body })
+ *     turnCommentBody({ ended: "done", audience: "person", body })
  *
  * `ended` is required. There is no overload that omits it, because omitting it is the
  * bug. A caller with no ending to write is writing something that is not a turn comment
@@ -49,7 +49,7 @@ import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withoutTags } from "./tags.ts";
  * exhaustive switch, where a new ending is a type error rather than a silent landing on
  * `done`.
  */
-export type TurnCommentEnding = "done" | "stopped" | "limit" | "handoff" | "waiting";
+export type TurnCommentEnding = "done" | "stopped" | "limit" | "handoff" | "launched";
 
 export interface TurnCommentHeader {
   /**
@@ -96,6 +96,10 @@ export interface TurnCommentHeader {
    */
   answers?: number;
   run?: number;
+  /** Who the ending asks for. Absent: nobody. */
+  to?: "agent";
+  /** The commit whose checks the run ended on. */
+  checksSha?: string;
 }
 
 /** The header lines, in the order every comment here has them. */
@@ -108,7 +112,13 @@ export function turnHeader(h: TurnCommentHeader): string[] {
     // keep their places, and a caller with no agent writes exactly what it wrote
     // before (#354).
     ...(agent === "" ? [] : [AGENT_TAG.write(agent)]),
-    ENDED_TAG.write({ verb: h.ended, answers: h.answers ?? 0, run: h.run ?? 0 }),
+    ENDED_TAG.write({
+      verb: h.ended,
+      answers: h.answers ?? 0,
+      run: h.run ?? 0,
+      ...(h.to === undefined ? {} : { to: h.to }),
+      ...(h.checksSha === undefined ? {} : { checksSha: h.checksSha }),
+    }),
   ];
 }
 

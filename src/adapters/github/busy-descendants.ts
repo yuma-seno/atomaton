@@ -7,7 +7,7 @@
  * Not `countOpenSiblings`: that counts work the parent still waits for, and a stopped child
  * is one of those while nothing runs on it. Here such a child holds nothing back.
  */
-import { standNode } from "../../domain/work/node-standing.ts";
+import { handedBelow, standNode } from "../../domain/work/node-standing.ts";
 import { requestOf } from "../../domain/work/request.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import type { IssueLinks } from "../../domain/work/issue-links.ts";
@@ -102,8 +102,8 @@ function working(
   if (turn.holder === "machine" && turn.on === "run") return true;
   // A wait on its own children asks for no agent: the walk judges those children itself,
   // and the aggregation gate calls a node whose pull request merged finished.
-  const request = requestOf(read.node.comments);
-  if (request?.to === "subtree" && request.state === "waiting") return false;
+  const parked = read.node.heldLaunch !== undefined || handedBelow(read.node.comments) >= 0;
+  if (parked && requestOf(read.node.comments)?.state !== "waiting") return false;
 
   // The two facts `standNode` does not see, asked of the same read of the thread.
   const thread = readThreadStanding({

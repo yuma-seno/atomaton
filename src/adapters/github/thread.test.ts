@@ -198,7 +198,7 @@ describe("latestRequestOn", () => {
       comment(
         4,
         "2026-12-14T04:54:00Z",
-        "<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=yes -->\n<!-- atomaton:ended=waiting answers=3 run=21 -->\nFixed the test that was failing.",
+        "<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=yes -->\n<!-- atomaton:ended=done answers=3 run=21 when=checks@abc1234 -->\nFixed the test that was failing.",
       ),
     ]) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
 
@@ -213,7 +213,7 @@ describe("latestRequestOn", () => {
   // collector: the green verdict may start the reviewer the body names.
   test("a parked turn is the park that lets the collection happen", () => {
     const request = latestRequest("/reviewer", [
-      comment(1, "2026-10-19T18:00:00Z", "<!-- atomaton:agent=engineer -->\nPull request opened.\n\n<!-- atomaton:ended=waiting answers=0 run=2 -->"),
+      comment(1, "2026-10-19T18:00:00Z", "<!-- atomaton:agent=engineer -->\nPull request opened.\n\n<!-- atomaton:ended=launched answers=0 run=2 -->"),
     ]) as { hold?: unknown };
 
     expect(request.hold).toEqual({ kind: "parked" });
@@ -442,7 +442,7 @@ describe("a quoted marker is not a turn marker (#972)", () => {
  * `claimed` half `openClaimOn` answers.
  */
 describe("parkedOn", () => {
-  const park = comment(20, "2026-10-24T09:00:00Z", "<!-- atomaton:ended=waiting answers=41 run=9 -->");
+  const park = comment(20, "2026-10-24T09:00:00Z", "<!-- atomaton:ended=launched answers=41 run=9 -->");
 
   /** The park's question, read through the adapter with the fake `gh` answering it. */
   function parkedBody(comments: unknown[]): boolean {
@@ -486,7 +486,7 @@ describe("parkedOn", () => {
       [
         "<!-- atomaton:agent=engineer -->",
         "<!-- atomaton:changed=yes -->",
-        "<!-- atomaton:ended=waiting answers=41 run=9 -->",
+        "<!-- atomaton:ended=done answers=41 run=9 when=checks@abc1234 -->",
         "Waiting for the required checks.",
       ].join("\n"),
     );
@@ -499,7 +499,7 @@ describe("parkedOn", () => {
     const request = comment(
       24,
       "2026-10-24T09:00:00Z",
-      "<!-- atomaton:ended=waiting answers=0 run=0 to=agent when=checks@abc123 -->",
+      "<!-- atomaton:ended=waiting answers=0 run=0 to=agent when=checks@abc1234 -->",
     );
     expect(parkedBody([request])).toBe(false);
   });
@@ -581,7 +581,7 @@ describe("the park a thread leaves, read by position (#1210)", () => {
       "2026-10-24T09:30:00Z",
       [
         "<!-- atomaton:agent=engineer -->",
-        "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+        "<!-- atomaton:ended=launched answers=500 run=4000 -->",
         "Waiting on the children.",
       ].join("\n"),
     ),
@@ -652,7 +652,7 @@ describe("the park a thread leaves, read by position (#1210)", () => {
         [
           "<!-- atomaton:agent=engineer -->",
           "<!-- atomaton:changed=yes -->",
-          "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+          "<!-- atomaton:ended=done answers=500 run=4000 when=checks@abc1234 -->",
           "Waiting for the required checks.",
         ].join("\n"),
       ),

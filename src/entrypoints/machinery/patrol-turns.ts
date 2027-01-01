@@ -152,7 +152,9 @@ import { liveRunForNode } from "../../adapters/github/node-lock.ts";
 import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView, commentOnDetailed, type CommentPost } from "../../adapters/github/comments.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+import { cancelRunFromView } from "../../adapters/github/node-writes.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
   AGGREGATED_TAG,
@@ -176,14 +178,14 @@ import { githubQueuePorts } from "./lib/merge-queue-ports.ts";
 import { returnToAuthor } from "./merge-queue.ts";
 import { aboutHead, listCiRuns } from "../../adapters/actions/ci-run.ts";
 import { readCiWaitOn } from "../../adapters/github/ci-wait-read.ts";
-import { readPullRequest } from "../../adapters/github/pull-request.ts";
+import { readPullRequest, restandPullRequest } from "../../adapters/github/pull-request.ts";
 import { ciWaitExpired } from "../../domain/delivery/ci-wait.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { deferReason } from "../../adapters/github/quota-gate.ts";
 import { checksWaitMinutes, getLabel, getPatrolMode, getWorkflowName } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-import { eventOf, newestEventEntry } from "../../domain/work/thread.ts";
+import { dispatchedFor, eventOf, newestEventEntry } from "../../domain/work/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { agentNamedInBody } from "./resolve-entry-agent.ts";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision } from "../../domain/work/patrol-restart.ts";
@@ -195,14 +197,15 @@ import { patrolLostWake } from "./lib/lost-wake.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { standingBeside } from "./lib/thread-standing.ts";
 import {
-  readNodeSnapshot,
-  readThreads,
+  restandFound,
+  restandSnapshot,
   rememberingRuns,
   runsFromListing,
   type LiveRun,
+  restandWear,
   type NodeRead,
 } from "../../adapters/github/node-snapshot.ts";
-import { standNode, type Standing } from "../../domain/work/node-standing.ts";
+import { handedBelow, standNode, type Standing } from "../../domain/work/node-standing.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { runComing } from "../../domain/work/thread.ts";
 import { requestOf } from "../../domain/work/request.ts";
@@ -262,7 +265,7 @@ function closedNodesWearingTurnLabels(repo: string): OpenNode[] {
 /** Strips the turn labels off a closed node. A refused write is left for the next pass. */
 function stripClosedNode(node: OpenNode, repo: string): void {
   try {
-    applyTurnLabels("closed", repo, String(node.number));
+    applyTurnLabels("closed", restandWear(repo, node.number));
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: closed node's labels not stripped, left for the next pass: ${(error as Error).message}`);
   }
@@ -464,8 +467,7 @@ export function escalationBody(args: {
  * either happened or did not, and the record is bookkeeping about a run that is already
  * under way.
  */
-function postBody(repo: string, number: number, body: string): boolean {
-  const posted = commentOnDetailed(repo, number, body);
+function recorded(number: number, posted: CommentPost): boolean {
   if (!posted.ok) {
     console.error(
       `[patrol-turns] could not record on #${number}, so the patrol cannot count this attempt: ` +
@@ -510,7 +512,8 @@ function escalate(args: {
   // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
   // notice's words on a node nobody can work, with both labels stripped off it (#352), which
   // is the one state a reader cannot tell from a person holding the turn.
-  const read = readThreads(repo, [number]).get(number)!;
+  const view = restandFound(repo, number);
+  const { read } = view;
   if ("why" in read) {
     log(`#${number}: the escalation stands down — ${read.why}`);
     return false;
@@ -529,10 +532,9 @@ function escalate(args: {
     log(`#${number}: the escalation stands down — ${verdict.why}`);
     return false;
   }
-  const posted = postBody(
-    repo,
+  const posted = recorded(
     number,
-    escalationBody({
+    commentFromView(view, escalationBody({
       agent,
       type,
       attempts,
@@ -545,7 +547,7 @@ function escalate(args: {
       strandedHold: args.strandedHold,
       reason: args.reason,
       runnerFailure: args.runnerFailure,
-    }),
+    })),
   );
   // Nothing is written as a fallback when the notice does not land, and the label is not moved
   // either: `atomaton:patrol=escalated` IS the record telling the next pass that a person has
@@ -557,7 +559,7 @@ function escalate(args: {
   // may write a comment to cannot be told anything, which is a permission to fix rather than a
   // state to work around here.
   if (!posted) return false;
-  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
+  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, restandWear(repo, number));
   return true;
 }
 
@@ -585,7 +587,9 @@ export function unstoppedRunBody(repo: string, runId: number): string {
  * Only the claim's own run: the node's listing also holds validations and queued requests,
  * which nobody asked to stop here. `undefined` is "not this".
  */
-function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStanding, found: NodeRead): Verdict | undefined {
+function cancelUnstoppedRun(view: Fresh<NodeRef>, standing: ReadableStanding, found: NodeRead): Verdict | undefined {
+  const { repo } = view;
+  const number = Number(view.number);
   const runId = standing.openClaim?.run ?? 0;
   if (runId <= 0 || !standing.comments.some((comment) => STOP_TAG.hasProse(comment.body))) return undefined;
   const run = readRunState(repo, runId);
@@ -598,13 +602,13 @@ function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStan
   const overdue = found.thread.filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
   if (!stopRequested(overdue, startedAt)) return undefined;
 
-  const cancel = gh("run", "cancel", String(runId), "--repo", repo);
+  const cancel = cancelRunFromView(view, runId);
   if (cancel.code !== 0) {
     console.error(`::warning::could not cancel run ${runId} for #${number}: ${cancel.stderr || cancel.stdout}`);
     return "skipped";
   }
   log(`#${number}: \`!stop\` did not take effect, so run ${runId} was cancelled`);
-  const posted = commentOnDetailed(repo, number, unstoppedRunBody(repo, runId));
+  const posted = commentFromView(view, unstoppedRunBody(repo, runId));
   if (!posted.ok) console.error(`::warning::cancelled run ${runId} but could not write it on #${number}: ${posted.stderr || posted.stdout}`);
   return "cancelled";
 }
@@ -775,11 +779,12 @@ function patrolQueuedPull(repo: string, node: OpenNode, { found, thread: folded 
 
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read || live.live) return "skipped";
-  const read = readPullRequest<{ state: string; body: string; headRefOid: string; headRefName: string; baseRefName: string }>(
+  const view = restandPullRequest<{ state: string; body: string; headRefOid: string; headRefName: string; baseRefName: string }>(
     repo,
     number,
     ["state", "body", "headRefOid", "headRefName", "baseRefName"],
   );
+  const { read } = view;
   if (!read.known) return "skipped";
   const { state, body, headRefOid: head, headRefName: branch, baseRefName: base } = read.value;
   if (state !== "OPEN") return undefined;
@@ -794,6 +799,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, { found, thread: folded 
   if (commit.code || !validationHoldStale(pushedAt, Date.now())) return "skipped";
   returnToAuthor(
     githubQueuePorts(repo),
+    view,
     { number, body },
     "its head or base changed after it was queued",
   );
@@ -999,10 +1005,14 @@ function patrolUntakenIssue(repo: string, node: OpenNode, runs: () => LiveRunLis
 
 /** One node as the pass read it: its thread, and whose turn `standNode` says it is. */
 interface Patrolled {
+  /** The read the rest was judged from, as the view a write may be decided from. */
+  readonly view: Fresh<NodeRef>;
   readonly standing: Standing;
   readonly found: NodeRead;
   /** The thread folded for what is not a turn judgement: claims, holds, stops and records. */
   readonly thread: ReadableStanding;
+  /** Work under the node was recorded, and nothing has taken the node back since. */
+  readonly handed: boolean;
 }
 
 function foldOf(repo: string, found: NodeRead): ReadableStanding {
@@ -1016,13 +1026,14 @@ function foldOf(repo: string, found: NodeRead): ReadableStanding {
 }
 
 function readPatrolled(repo: string, number: number, runs: () => LiveRunListing, remembered: LiveRun): Patrolled | undefined {
-  const read = readNodeSnapshot(repo, number, runsFromListing(repo, number, runs, remembered));
+  const view = restandSnapshot(repo, number, runsFromListing(repo, number, runs, remembered));
+  const { read } = view;
   if (!read.read) {
     log(`#${number}: ${read.why}`);
     return undefined;
   }
   const standing = standNode(read, Date.now());
-  return { standing, found: read.found, thread: foldOf(repo, read.found) };
+  return { view, standing, found: read.found, thread: foldOf(repo, read.found), handed: handedBelow(read.node.comments) >= 0 };
 }
 
 /** A person holds the turn and nothing is owed to the machinery. */
@@ -1033,13 +1044,13 @@ function personsTurn(standing: Standing): boolean {
 function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
-  const { standing, found, thread } = patrolled;
+  const { standing, found, thread, handed } = patrolled;
   if (standing.kind === "unreadable") {
     log(`#${number}: ${standing.why}, so nothing is done`);
     return "skipped";
   }
 
-  const cancelled = cancelUnstoppedRun(repo, number, thread, found);
+  const cancelled = cancelUnstoppedRun(patrolled.view, thread, found);
   if (cancelled !== undefined) return cancelled;
 
   const untaken = patrolUntakenIssue(repo, node, runs);
@@ -1062,7 +1073,7 @@ function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: ()
   // Asked of a person's turn too, not only of a child's or a due resume: `standNode` answers
   // person for a park whose agent it cannot name, and the wake is still owed (#2299).
   if (type === "issue" && turn.holder !== "machine") {
-    const woken = patrolLostWake(repo, number, thread);
+    const woken = patrolLostWake(repo, number, thread, handed);
     if (woken !== undefined && woken !== "nothing") return woken;
     if (woken === "nothing" && due.kind === "resume" && !records.escalated) {
       const ask = thread.newestTurnEvent?.id ?? number;
@@ -1123,7 +1134,13 @@ function redispatch(
       return "waiting-on-children";
     }
   }
-  const checks = request?.when.kind === "checks" ? request.when.sha : undefined;
+  // A marker for this request means the checks were already judged and the run died before
+  // taking it, and a validation would read it as handed over and start nobody (#2478).
+  const judged = found.thread.some((candidate) => {
+    const marker = shapeComment(candidate);
+    return !marker.quoted && dispatchedFor(marker, readers) === ask && readers.requestedAgent(marker.body) === agent;
+  });
+  const checks = request?.when.kind === "checks" && !judged ? request.when.sha : undefined;
   const claimedRun = thread.openClaim?.ask === ask && thread.openClaim.run > 0 ? { claimedRun: thread.openClaim.run } : {};
 
   const decision = restartDecision(restartFacts(found.thread, !found.open, number, ask, records, runs));
@@ -1187,7 +1204,12 @@ function redispatch(
     fulfils: ask,
     // The marker is also the record of this attempt and the request line a person would
     // have written, so one comment per restart is what the next pass counts.
-    restart: { ask, attempt: records.attempts + 1, limit: PATROL_ATTEMPT_LIMIT },
+    restart: {
+      ask,
+      attempt: records.attempts + 1,
+      limit: PATROL_ATTEMPT_LIMIT,
+      judgedThrough: Math.max(...found.thread.map((candidate) => candidate.id)),
+    },
   });
 
   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
@@ -1269,7 +1291,8 @@ function recordAttempt(args: {
   // thread's next clock and the run that claims it is what the node waits on, so "nothing is
   // running here" would be the false hand-over `handbackStands` exists to catch (#998). What
   // is lost there is the count, which the log says.
-  if (!postBody(repo, number, args.body)) {
+  // No view: the record says what this pass just did, whatever the node reads now.
+  if (!recorded(number, commentOnDetailed(repo, number, args.body))) {
     if (args.started) {
       log(
         `#${number}: ${agent} was re-dispatched and the attempt could not be recorded — the marker it posted is ` +
@@ -1313,7 +1336,7 @@ function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, ver
     }
     // Only a difference is written. A write refused (a rate limit among them) is left for
     // the next pass, which computes the same phase again: nothing is recorded.
-    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, repo, String(node.number));
+    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, restandWear(repo, node.number));
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
   }

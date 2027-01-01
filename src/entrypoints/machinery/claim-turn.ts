@@ -125,11 +125,14 @@ import { listComments, readers } from "../../adapters/github/thread.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
-import { readStartChain } from "../../adapters/github/start-chain.ts";
+import { restandStartChain } from "../../adapters/github/start-chain.ts";
 import { startBlocker } from "../../domain/work/start-blocker.ts";
 import { dispatchBusyNotice } from "../../domain/work/closed-target.ts";
 import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
+import { commentFromViewWithId, deleteCommentFromView, updateCommentFromView } from "../../adapters/github/comments.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+import { restandThread } from "../../adapters/github/node-snapshot.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -204,12 +207,17 @@ function answeredOn(comments: readonly { body: string }[], ask: number, run: num
  * turn's identity, and a run that could not see the older claims must not decide
  * it holds the turn.
  */
-function readComments(repo: string, number: number): { id: number; body: string; human: boolean }[] {
-  return listComments(repo, number).map((comment) => ({
-    id: comment.id,
-    body: comment.body ?? "",
-    human: actorOfUserType(comment.user?.type) === "person",
-  }));
+function readComments(repo: string, number: number) {
+  const view = restandThread(repo, number);
+  return {
+    ...view,
+    comments: view.comments.map((comment) => ({
+      id: comment.id,
+      body: comment.body ?? "",
+      human: actorOfUserType(comment.user?.type) === "person",
+      updatedAt: comment.updated_at ?? "",
+    })),
+  };
 }
 
 /**
@@ -258,8 +266,11 @@ function closeOlderCommands(
   comments: readonly { id: number; body: string; human: boolean }[],
   log: (message: string) => void,
 ): void {
+  // The request the claimed marker was dispatched for is the one this run executes.
+  const served = requestOfAsk(comments, ask);
   for (const comment of comments) {
     if (comment.id >= ask) break;
+    if (comment.id === served) continue;
     // The cheap half of the take-down's own checks, from the listing this run already
     // has: a comment carrying no command is never a candidate. The take-down repeats
     // them on a fresh read, because this listing is already seconds old.
@@ -320,11 +331,6 @@ function headOf(repo: string, number: number, type: string): string | undefined 
   return /^[0-9a-f]{7,64}$/.test(sha) ? sha : undefined;
 }
 
-/** Write a comment's body in place, as the footer append does. */
-function patchCommentBody(repo: string, commentId: number, body: string): { code: number; stdout: string; stderr: string } {
-  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
-}
-
 /**
  * The marker an ask-less run mints for itself (#636), and its comment id.
  *
@@ -370,6 +376,18 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
 }
 
 /**
+ * The request a claimed ask stands for: the comment a dispatch marker records dispatching
+ * (#2478), else the ask itself. A marker dispatched for the body is left alone: an ask-less
+ * run mints the same record when a person starts it by hand, and that run must not back off.
+ */
+function requestOfAsk(comments: readonly { id: number; body: string; human?: boolean }[], ask: number): number {
+  const marker = comments.find((comment) => comment.id === ask);
+  if (marker === undefined || marker.human === true || !DISPATCH_TAG.hasProse(marker.body)) return ask;
+  const link = DISPATCHES_TAG.readProse(marker.body);
+  return link?.kind === "comment" ? link.id : ask;
+}
+
+/**
  * Whether this run holds the turn for its ask: the claim is posted, visible, and
  * no older claim on the same ask exists.
  *
@@ -385,22 +403,27 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
  * names no run, or a run that could not be read, stays the conservative answer: it blocks.
  */
 export function raceOutcome(
-  comments: readonly { id: number; body: string }[],
+  comments: readonly { id: number; body: string; human?: boolean; updatedAt?: string }[],
   mine: { id: number; ask: number },
   runFinished?: (run: number) => boolean,
 ): "held" | "backed-off" {
+  const myClaimAt = comments.find((comment) => comment.id === mine.id)?.updatedAt ?? "";
   for (const comment of comments) {
-    if (comment.id >= mine.id) break; // oldest first; nothing newer can have claimed first
     // Prose only: a comment quoting a took tag in a fenced sample has not claimed
     // anything (#304).
     const claim = TOOK_TAG.readProse(comment.body);
-    if (claim === undefined || claim.ask !== mine.ask) continue;
-    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {
-      // Dead only when the run wrote no ending: an ending answering this ask under that
-      // run is the work already done, and taking the claim over would do it again
-      // (#1194). It is looked for anywhere on the thread — an answer's record does not
-      // depend on how many comments sit between it and this claim.
-      if (!answeredOn(comments, claim.ask, claim.run)) continue;
+    if (claim === undefined || comment.id === mine.id) continue;
+    // Claims on one ask are separate comments, ordered by id. A claim on another comment
+    // of the same request may be an edit of an older marker, so it is ordered by when it
+    // was written.
+    const sameAsk = claim.ask === mine.ask;
+    if (sameAsk ? comment.id > mine.id : requestOfAsk(comments, claim.ask) !== requestOfAsk(comments, mine.ask)) continue;
+    // An ending answering this ask under that run is the work already done, whichever
+    // claim came first, and taking it over would do it again (#1194). It is looked for
+    // anywhere on the thread.
+    if (!answeredOn(comments, claim.ask, claim.run)) {
+      if (!sameAsk && (comment.updatedAt ?? "") > myClaimAt) continue;
+      if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) continue;
     }
     return "backed-off";
   }
@@ -443,7 +466,7 @@ async function main(): Promise<void> {
    * just read: a second read of the same thread would be one round trip spent on the
    * same question, on the path a run takes before it does any work.
    */
-  const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[], release: () => void): void => {
+  const claimHeld = (thread: ReturnType<typeof readComments>, release: (seen: Fresh<NodeRef>) => void): void => {
     // The node, or any node above it, may have closed or been stopped between the
     // dispatch (which checked) and this claim (#1688). Read AFTER the claim is on the
     // thread: an event before it shows here, one after it is found by `stop-on-close`,
@@ -451,12 +474,13 @@ async function main(): Promise<void> {
     // `since` is the ask's own time, so a stop the person withdrew by asking again is
     // not held against this run. An unreadable node is not a stopped one, the same as
     // `dispatchRunner`. Nothing is posted: a notice on a merged pull request is the defect.
-    const verdict = startBlocker(readStartChain(repo, number, runId), askTime(repo, ask));
+    const started = restandStartChain(repo, number, runId);
+    const verdict = startBlocker(started.chain, askTime(repo, ask));
     if (verdict.kind === "blocked") {
       console.error(
         `claim-turn: #${verdict.node} is ${verdict.reason}; releasing the claim on #${number} without starting the agent`,
       );
-      release();
+      release(started);
       record(false, ask);
       return;
     }
@@ -467,7 +491,7 @@ async function main(): Promise<void> {
     const under = values.type === "issue" ? busyDescendants(repo, number, runId) : undefined;
     if (under !== undefined && under.kind !== "idle") {
       console.error(`claim-turn: work under #${number} is not idle; releasing the claim without starting the agent`);
-      release();
+      release(started);
       record(false, ask);
       const notice = dispatchBusyNotice({
         agent: (values.agent ?? "").trim(),
@@ -477,7 +501,7 @@ async function main(): Promise<void> {
         notify: "",
       });
       mustSucceed(
-        gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${withLLMContext("exclude", notice)}`),
+        commentFromViewWithId(started, withLLMContext("exclude", notice)),
         `post the refusal on #${number}`,
       );
       closeAsk({
@@ -491,7 +515,7 @@ async function main(): Promise<void> {
       });
       return;
     }
-    closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
+    closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread.comments, (message) =>
       console.error(`claim-turn: ${message}`),
     );
     record(true, ask);
@@ -518,7 +542,7 @@ async function main(): Promise<void> {
     // claim does; one that never becomes visible is a read the race check cannot
     // be trusted on.
     for (let attempt = 0; attempt <= READ_DELAYS_MS.length; attempt += 1) {
-      if (readComments(repo, number).some((comment) => comment.id === ask)) break;
+      if (readComments(repo, number).comments.some((comment) => comment.id === ask)) break;
       const delay = READ_DELAYS_MS[attempt];
       if (delay === undefined) {
         throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
@@ -529,7 +553,7 @@ async function main(): Promise<void> {
 
   const head = headOf(repo, number, values.type ?? "");
   const comments = readComments(repo, number);
-  const askComment = comments.find((comment) => comment.id === ask);
+  const askComment = comments.comments.find((comment) => comment.id === ask);
   // The machinery's own dispatch marker: it is not a person's comment, and its
   // body carries the dispatch tag that makes it the ask. Edited in place rather
   // than answered with a second comment — see the module comment.
@@ -561,7 +585,7 @@ async function main(): Promise<void> {
       // An answered ask is the other side of it (#1194): the run took this ask and
       // wrote its ending, so the work a duplicate dispatch would do here is the work
       // already reported. Neither the line nor the ask is this run's to take.
-      if (answeredOn(comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {
+      if (answeredOn(comments.comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {
         record(false, ask);
         return;
       }
@@ -571,26 +595,26 @@ async function main(): Promise<void> {
         .split("\n")
         .filter((line) => !TOOK_TAG.hasProse(line))
         .join("\n");
-      const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId, head }));
+      const takenOver = updateCommentFromView(comments, ask, claimOnMarkerBody(stripped, { ask, run: runId, head }));
       mustSucceed(takenOver, `claim the dispatch marker on #${number}`);
-      const readBack = readComments(repo, number).find((comment) => comment.id === ask);
+      const readBack = readComments(repo, number).comments.find((comment) => comment.id === ask);
       const nowOurs = readBack === undefined ? undefined : TOOK_TAG.readProse(readBack.body);
       if (nowOurs === undefined || nowOurs.run !== runId) {
         throw new Error(`the takeover of the claim on #${number} did not read back as this run's`);
       }
       const thread = readComments(repo, number);
-      const outcome = raceOutcome(thread, { id: ask, ask }, (run) => runFinishedOn(repo, run));
+      const outcome = raceOutcome(thread.comments, { id: ask, ask }, (run) => runFinishedOn(repo, run));
       if (outcome === "held") {
-        claimHeld(thread, () => mustSucceed(patchCommentBody(repo, ask, original), `release the claim on #${number}`));
+        claimHeld(thread, (seen) => mustSucceed(updateCommentFromView(seen, ask, original), `release the claim on #${number}`));
         return;
       }
-      const restored = patchCommentBody(repo, ask, original);
+      const restored = updateCommentFromView(thread, ask, original);
       mustSucceed(restored, `take back the claim on #${number}`);
       record(false, ask);
       return;
     }
 
-    const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId, head }));
+    const edited = updateCommentFromView(comments, ask, claimOnMarkerBody(original, { ask, run: runId, head }));
     mustSucceed(edited, `claim the dispatch marker on #${number}`);
 
     // GitHub does not guarantee read-after-write, and that now applies to the
@@ -598,8 +622,11 @@ async function main(): Promise<void> {
     // it. A claim that never appeared is the same untrustworthy read the posted
     // claim refuses to judge a race on.
     let held: boolean | undefined;
+    // The listing that shows the claim is also the one the race is judged on.
+    let thread: ReturnType<typeof readComments> | undefined;
     for (let attempt = 0; attempt <= READ_DELAYS_MS.length; attempt += 1) {
-      const current = readComments(repo, number).find((comment) => comment.id === ask);
+      thread = readComments(repo, number);
+      const current = thread.comments.find((comment) => comment.id === ask);
       const claim = current === undefined ? undefined : TOOK_TAG.readProse(current.body);
       if (claim !== undefined) {
         // Somebody else's claim overwrote this run's between the PATCH and this
@@ -611,7 +638,7 @@ async function main(): Promise<void> {
       if (delay === undefined) break;
       await Bun.sleep(delay);
     }
-    if (held === undefined) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
+    if (held === undefined || thread === undefined) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
     if (!held) {
       record(false, ask);
       return;
@@ -622,13 +649,12 @@ async function main(): Promise<void> {
     // somebody wrote) is older and holds, and this run takes its line back —
     // unless that older claim's run is finished and never answered, which the
     // heal inside `raceOutcome` ignores.
-    const thread = readComments(repo, number);
-    const outcome = raceOutcome(thread, { id: ask, ask }, (run) => runFinishedOn(repo, run));
+    const outcome = raceOutcome(thread.comments, { id: ask, ask }, (run) => runFinishedOn(repo, run));
     if (outcome === "held") {
-      claimHeld(thread, () => mustSucceed(patchCommentBody(repo, ask, original), `release the claim on #${number}`));
+      claimHeld(thread, (seen) => mustSucceed(updateCommentFromView(seen, ask, original), `release the claim on #${number}`));
       return;
     }
-    const restored = patchCommentBody(repo, ask, original);
+    const restored = updateCommentFromView(thread, ask, original);
     // Leaving the line would name a run that never worked the ask — the
     // open-claim state the watch reads as an unanswered request. A failed
     // restore is the one back-off that cannot stay quiet: red, so it is
@@ -639,7 +665,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId, head })}`, "--jq", ".id");
+  const posted = commentFromViewWithId(comments, claimCommentBody({ ask, run: runId, head }));
   mustSucceed(posted, `post the claim on #${number}`);
   const claimId = Number(posted.stdout.trim());
   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);
@@ -650,7 +676,7 @@ async function main(): Promise<void> {
   // marker runs before its ordering check is trusted.
   let visible = false;
   for (let attempt = 0; attempt <= READ_DELAYS_MS.length; attempt += 1) {
-    if (readComments(repo, number).some((comment) => comment.id === claimId)) {
+    if (readComments(repo, number).comments.some((comment) => comment.id === claimId)) {
       visible = true;
       break;
     }
@@ -661,14 +687,14 @@ async function main(): Promise<void> {
   if (!visible) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
 
   const thread = readComments(repo, number);
-  const outcome = raceOutcome(thread, { id: claimId, ask }, (run) => runFinishedOn(repo, run));
+  const outcome = raceOutcome(thread.comments, { id: claimId, ask }, (run) => runFinishedOn(repo, run));
   if (outcome === "held") {
-    claimHeld(thread, () => mustSucceed(gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE"), `release the claim on #${number}`));
+    claimHeld(thread, (seen) => mustSucceed(deleteCommentFromView(seen, claimId), `release the claim on #${number}`));
     return;
   }
 
   // Another run's claim is older: it holds the turn. Take this one back.
-  const removed = gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE");
+  const removed = deleteCommentFromView(thread, claimId);
   // The claim staying up would name a run that never worked the ask — the
   // open-claim state the watch reads as an unanswered request. A failed delete
   // is the one back-off that cannot stay quiet: red, so it is re-run, and the

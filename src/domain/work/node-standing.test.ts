@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   standNode,
-  twoRunsOf,
   type ChildNode,
   type Due,
   type NodeComment,
@@ -21,10 +20,10 @@ const claim = (id: number, ask: number, run = 9) => c(id, { tookAsk: ask, tookRu
 const ending = (id: number, verb: string, answers = 0, run = 0, fields: Partial<NodeComment> = {}) =>
   c(id, { agent: "engineer", ended: { verb, answers }, ...(run === 0 ? {} : { endedRun: run }), ...fields });
 /** The record `launch_sub_agent` hands a node to its children with. */
-const handedOver = (id: number, fields: Partial<NodeComment> = {}) => ending(id, "waiting", 0, 0, { launched: true, ...fields });
+const handedOver = (id: number, fields: Partial<NodeComment> = {}) => ending(id, "launched", 0, 0, { launched: true, ...fields });
 /** A pull request's wait for CI before `agent` is started (`create_pr`, a push). */
 const hold = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
-  c(id, { next: agent, ended: { verb: "waiting", answers: 0, to: "agent", checksSha: "abc1234" }, ...fields });
+  c(id, { next: agent, ended: { verb: "done", answers: 0, to: "agent", checksSha: "abc1234" }, ...fields });
 const marker = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
   c(id, { dispatches: true, dispatchedAgent: agent, ...fields });
 const agentRun = (fields: Partial<RunRecord> = {}): RunRecord => ({
@@ -93,6 +92,43 @@ const child = (...open: number[]): Turn => ({ holder: "child", open });
 const nothing: Due = { kind: "nothing" };
 
 const due = (ask: number) => ({ kind: "redispatch" as const, ask });
+
+const launchedChildren = (id: number) => handedOver(id, { launchedChildren: true });
+/** The aggregation gate's marker, with the parent's run claimed on it and ended. */
+const collected = (id: number) => [
+  marker(id, "engineer", { aggregated: true, tookAsk: id, tookRun: 9 }),
+  ending(id + 1, "done", id, 9),
+];
+
+describe("children that were collected are not waited for again", () => {
+  test("launched, aggregated, claimed, done: a person's turn, and the children are not read", () => {
+    const { standing, reads } = stand({ comments: [launchedChildren(1), ...collected(2)] });
+    expect(standing).toMatchObject({ turn: { holder: "person" }, due: { kind: "nothing" } });
+    expect(reads).not.toContain("children");
+  });
+
+  test("a launch after the aggregation is waited for", () => {
+    const { standing } = stand({ comments: [launchedChildren(1), ...collected(2), launchedChildren(4)], children: [{ number: 7, open: true }] });
+    expect(standing).toMatchObject({ turn: { holder: "child", open: [7] } });
+  });
+
+  test("a pull request's record is not collected with the children", () => {
+    const { reads } = stand({ comments: [handedOver(1), ...collected(2)] });
+    expect(reads).toContain("children");
+  });
+
+  test("a merged pull request's record is not waited for again, and the children's is", () => {
+    const merged = marker(2, "engineer", { mergeCollected: true, tookAsk: 2, tookRun: 9 });
+    const ended = ending(3, "done", 2, 9);
+    expect(stand({ comments: [handedOver(1), merged, ended] }).reads).not.toContain("children");
+    expect(stand({ comments: [launchedChildren(1), merged, ended] }).reads).toContain("children");
+  });
+
+  test("a run that claimed nothing does not take the wait back", () => {
+    const { standing } = stand({ comments: [launchedChildren(1), ending(2, "done", 0, 9)], children: [{ number: 7, open: true }] });
+    expect(standing).toMatchObject({ turn: { holder: "child", open: [7] } });
+  });
+});
 
 const cases: [string, Facts, Turn, Due?][] = [
   ["nothing on the thread", {}, person],
@@ -184,6 +220,14 @@ const cases: [string, Facts, Turn, Due?][] = [
 
   // machine, on checks
   [
+    "an old thread's hold, written `waiting`, still waits for CI",
+    {
+      isPullRequest: true,
+      comments: [c(1, { next: "reviewer", ended: { verb: "waiting", answers: 0, to: "agent", checksSha: "abc1234" } })],
+    },
+    onChecks,
+  ],
+  [
     "a pull request's request waits for CI until the start mark (#2227)",
     { isPullRequest: true, comments: [hold(1, "reviewer")] },
     onChecks,
@@ -219,12 +263,60 @@ const cases: [string, Facts, Turn, Due?][] = [
     { comments: [ending(1, "waiting")], heldLaunch: { sha: "abc1234" } },
     onChecks,
   ],
+  [
+    "a launch held for CI, written `done` with the run's claim answered",
+    {
+      comments: [command(1, "atomaton"), claim(2, 1), ending(3, "done", 1, 9)],
+      heldLaunch: { sha: "abc1234" },
+    },
+    onChecks,
+  ],
+  [
+    "a wait for an environment issue, written `done` with `awaits=`",
+    {
+      comments: [command(1, "engineer"), claim(2, 1), ending(3, "done", 1, 9, { awaits: true })],
+      children: [{ number: 40, open: true }],
+    },
+    child(40),
+  ],
 
   // child
   [
     "open children hold the node, however old they are",
     { comments: [handedOver(1, { at: ago(10_000) })], children: [{ number: 5, open: true }] },
     child(5),
+  ],
+
+
+  [
+    "an old park written `to=subtree` after the launch takes nothing back",
+    {
+      comments: [
+        handedOver(1, { at: ago(300) }),
+        ending(2, "waiting", 0, 0, { ended: { verb: "waiting", answers: 0, to: "subtree" as "agent" } }),
+        ending(3, "done", 1),
+      ],
+      children: [{ number: 5, open: true }],
+    },
+    child(5),
+  ],
+  [
+    "an old `waiting` followed by a later run's ending is not read as a wait",
+    { comments: [ending(1, "waiting"), claim(2, 1), ending(3, "done", 1, 9)], children: [{ number: 5, open: true }] },
+    person,
+  ],
+  [
+    "a later run that ended with a child still open leaves the node waiting on it",
+    { comments: [handedOver(1, { at: ago(300) }), claim(2, 1), ending(3, "done", 1, 9)], children: [{ number: 5, open: true }] },
+    child(5),
+  ],
+  [
+    "a child that closed before the newest run claimed the node is not waited for again",
+    {
+      comments: [handedOver(1, { at: ago(300) }), { ...claim(2, 1), at: ago(50) }, ending(3, "done", 1, 9)],
+      children: [{ number: 5, open: false, closedAt: ago(100) }],
+    },
+    person,
   ],
 
   // a handover with no child (#1946)
@@ -286,15 +378,5 @@ describe("standNode", () => {
     ],
   ])("%s reads only what it needs", (_name, facts, reads) => {
     expect(stand(facts)).toMatchObject({ reads, standing: { kind: "settled" } });
-  });
-});
-
-describe("twoRunsOf", () => {
-  test("two agent runs executing at once", () => {
-    expect(twoRunsOf([agentRun(), agentRun({ id: 10 })])).toEqual([9, 10]);
-  });
-
-  test("a queued or finished run is not a second one", () => {
-    expect(twoRunsOf([agentRun(), agentRun({ id: 10, running: false }), agentRun({ id: 11, live: false })])).toBeUndefined();
   });
 });

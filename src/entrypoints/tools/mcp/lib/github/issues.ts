@@ -18,12 +18,14 @@ import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner
 import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
 import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
 import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
-import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
+import { restandLaunched } from "../../../../../adapters/github/thread.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
-import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
-import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+import { commentFromView, commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+import type { Fresh, NodeRef } from "../../../../../adapters/github/fresh.ts";
+import { closeNotPlannedWithCommentFromView, editIssueBodyFromView } from "../../../../../adapters/github/node-writes.ts";
+import { restandOpenIssueWithDefect, restandOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
@@ -32,6 +34,7 @@ import { posix } from "node:path";
 import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
 import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
 import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
+import { restandWear } from "../../../../../adapters/github/node-snapshot.ts";
 import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
@@ -161,9 +164,9 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   // `null` is a search that could not be read, and the issue is filed anyway: losing the
   // child an agent was decomposing is worse than filing it twice, and a refusal here
   // would be a tool failure wearing the duplicate's clothes.
-  const duplicate = findOpenIssueWithTitle(REPO, title);
-  if (duplicate !== null && duplicate > 0) {
-    refuseTakeover(duplicate, parentNum);
+  const duplicate = restandOpenIssueWithTitle(REPO, title);
+  if (duplicate) {
+    refuseTakeover(Number(duplicate.number), parentNum);
     return linkToExisting(duplicate, title, body, { filedBy: "create_sub_issue", start: false });
   }
 
@@ -285,7 +288,7 @@ export const SUB_ISSUE_CLOSE_SCHEMA = z.object({
  * Nothing is checked-then-changed atomically: a person can launch the child between this
  * read and the `gh` call that follows, and the window is one `gh` call wide.
  */
-function guardUnlaunchedChild(issue: number, doing: string): void {
+function guardUnlaunchedChild(issue: number, doing: string): Fresh<NodeRef> {
   const parentNum = nodeNumber();
   if (isPrRun() || parentNum === undefined) {
     mcpFail(
@@ -304,21 +307,22 @@ function guardUnlaunchedChild(issue: number, doing: string): void {
   const state = readTargetState(issue, REPO);
   if (!state.known) mcpFail(`Could not read the state of #${issue} (${state.why}), so ${doing} did nothing. Try again.`);
   if (state.state !== "open") mcpFail(`#${issue} is already closed, so ${doing} did nothing to it.`);
-  let launched: boolean;
+  let thread: ReturnType<typeof restandLaunched>;
   try {
-    launched = wasLaunchedOn(REPO, issue);
+    thread = restandLaunched(REPO, issue);
   } catch (e) {
     mcpFail(
       `Could not read the thread of #${issue} (${e}), so it is not known whether an agent was started on it, ` +
         `and ${doing} did nothing. Try again.`,
     );
   }
-  if (launched) {
+  if (thread.launched) {
     mcpFail(
       `#${issue} is already launched (its thread holds a dispatch record), so ${doing} did nothing to it. ` +
         `If the plan changed, write it on #${issue}'s thread.`,
     );
   }
+  return thread;
 }
 
 /**
@@ -329,13 +333,13 @@ function guardUnlaunchedChild(issue: number, doing: string): void {
  * No comment records the edit; GitHub keeps the body's edit history.
  */
 export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>): Promise<string> {
-  guardUnlaunchedChild(a.issue, "edit_sub_issue_body");
+  const child = guardUnlaunchedChild(a.issue, "edit_sub_issue_body");
   const body = checkedIssueBody(
     a.body,
     "Use `launch_sub_agent` to start an agent on a sub-issue.",
     "A sub-issue's body is the work order the agent started on it is given.",
   );
-  const { code, stdout, stderr } = gh("issue", "edit", String(a.issue), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editIssueBodyFromView(child, body);
   if (code) mcpFail(stderr || stdout);
   logOp("edit_sub_issue_body", { number: a.issue });
   return JSON.stringify({ number: a.issue, edited: true });
@@ -343,14 +347,12 @@ export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>)
 
 /** Close a sub-issue no agent has been started on, as not planned, with the reason as its last comment. */
 export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
-  guardUnlaunchedChild(a.issue, "close_sub_issue");
+  const child = guardUnlaunchedChild(a.issue, "close_sub_issue");
   if (a.reason.trim() === "") {
     mcpFail(`#${a.issue} was not closed: \`reason\` is empty, and the comment it becomes is the only record of why.`);
   }
   refuseCommandLines(a.reason, "close reason", "Say why in plain prose.");
-  const { code, stdout, stderr } = gh(
-    "issue", "close", String(a.issue), "--repo", REPO, "--reason", "not planned", "--comment", withCheckedMentions(a.reason),
-  );
+  const { code, stdout, stderr } = closeNotPlannedWithCommentFromView(child, withCheckedMentions(a.reason));
   if (code) mcpFail(stderr || stdout);
   logOp("close_sub_issue", { number: a.issue });
   return JSON.stringify({ number: a.issue, closed: true, reason: "not planned" });
@@ -421,9 +423,9 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // defect and one run. `null` is a search that could not be read, and the report is
   // filed anyway: losing a defect an agent found is worse than filing it twice, and a
   // refusal here would be a tool failure wearing the second one's clothes.
-  const sameDefect = defectKey === undefined ? 0 : findOpenIssueWithDefect(REPO, defectKey);
-  if (sameDefect !== null && sameDefect > 0) {
-    if (sameDefect === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
+  const sameDefect = defectKey === undefined ? 0 : restandOpenIssueWithDefect(REPO, defectKey);
+  if (sameDefect) {
+    if (Number(sameDefect.number) === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
     // No run: the issue that carries this key has had its own.
     return linkToExisting(sameDefect, title, body, {
       filedBy: "create_root_issue",
@@ -433,9 +435,9 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     });
   }
 
-  const duplicate = findOpenIssueWithTitle(REPO, title);
-  if (duplicate !== null && duplicate > 0) {
-    if (duplicate === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
+  const duplicate = restandOpenIssueWithTitle(REPO, title);
+  if (duplicate) {
+    if (Number(duplicate.number) === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
     return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
   }
   const unchecked = duplicate === null || sameDefect === null;
@@ -498,8 +500,8 @@ function refuseForeignWaiter(waiting: number): void {
 }
 
 /**
- * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
- * `waiting` ending on the thread, the in-progress label kept, and the run over.
+ * Park `waiting` on `on`: a `done` ending that names what it awaits, the in-progress label
+ * kept, and the run over.
  */
 function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
   const text =
@@ -510,7 +512,7 @@ function enterWait(waiting: number, on: number): { entered: boolean; error?: str
     number: String(waiting),
     repo: REPO,
     body: `${turnCommentBody({
-      ended: "waiting",
+      ended: "done",
       audience: "model",
       agent: runAgent(),
       // A pull request run holds no claim on the issue it delivers.
@@ -534,7 +536,7 @@ function enterWait(waiting: number, on: number): { entered: boolean; error?: str
       }),
       sessionEnds: true,
     });
-    applyTurnLabels("running", REPO, String(waiting));
+    applyTurnLabels("running", restandWear(REPO, waiting));
   }
   return { entered: true };
 }
@@ -608,7 +610,7 @@ function refuseDeliveredCopy(given: string, title: string, body: string): void {
   if (node !== undefined) {
     try {
       // No hand-off check: the run is still going, and its own ending makes that one.
-      applyTurnLabels("with-person", REPO, String(node), { handoffCheck: false });
+      applyTurnLabels("with-person", restandWear(REPO, node), { handoffCheck: false });
       unmarked = "";
     } catch (error) {
       unmarked = (error as Error).message;
@@ -703,11 +705,12 @@ function reportingRun(): ReportingRun {
  * had no reason to try again, and the report reached nobody.
  */
 function linkToExisting(
-  number: number,
+  existing: Fresh<NodeRef>,
   title: string,
   body: string,
   found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
 ): McpToolResult {
+  const number = Number(existing.number);
   const same = found.defectKey === undefined ? "this title" : `the defect key \`${found.defectKey}\``;
   const waiting = found.waiting === number ? undefined : found.waiting;
   const origin = reportedFromLine(reportingRun());
@@ -725,7 +728,7 @@ function linkToExisting(
     `**${withoutTags(title)}**`,
     ...(body ? ["", withoutTags(body)] : []),
   ].join("\n");
-  const posted = commentOnDetailed(REPO, number, comment);
+  const posted = commentFromView(existing, comment);
   if (!posted.ok) {
     logOp(`${found.filedBy}_duplicate_link_failed`, { number, title });
   }

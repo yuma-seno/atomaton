@@ -32,11 +32,8 @@ describe("requestOf", () => {
     expect(r?.when).toEqual({ kind: "checks", sha: SHA });
   });
 
-  test("a request can be for the subtree or for a person", () => {
-    const sub = requestOf([{ id: 3, ended: { verb: "waiting", answers: 1, to: "subtree" } }]);
+  test("a request can be for a person", () => {
     const person = requestOf([{ id: 4, ended: { verb: "done", answers: 1, to: "person" } }]);
-    expect(sub).toMatchObject({ to: "subtree", state: "waiting" });
-    expect(sub?.addressee).toBeUndefined();
     expect(person).toMatchObject({ to: "person", state: "waiting" });
   });
 
@@ -60,26 +57,17 @@ describe("requestOf", () => {
   });
 
   test("the newest request is the one read", () => {
-    const r = requestOf([handoff(), { id: 20, agent: "reviewer", ended: { verb: "waiting", answers: 10, to: "subtree" } }]);
-    expect(r).toMatchObject({ ask: 20, to: "subtree", sender: "reviewer" });
+    const r = requestOf([handoff(), { id: 20, agent: "reviewer", next: "engineer", ended: { verb: "done", answers: 10, to: "agent" } }]);
+    expect(r).toMatchObject({ ask: 20, addressee: "engineer", sender: "reviewer" });
   });
 
-  test("an old handoff without to= names the agent, with no condition", () => {
-    expect(requestOf([{ id: 5, agent: "engineer", next: "reviewer", ended: { verb: "handoff", answers: 1 } }])).toMatchObject({
-      to: "agent",
-      addressee: "reviewer",
-      when: { kind: "none" },
-    });
+  test("a handoff without to= makes no request", () => {
+    expect(requestOf([{ id: 5, agent: "engineer", next: "reviewer", ended: { verb: "handoff", answers: 1 } }])).toBeUndefined();
   });
 
-  test("a dispatch on the node ends a wait on the subtree, and no other wait", () => {
-    const wait = (to: "subtree" | "person") => requestOf([{ id: 2, ended: { verb: "waiting", answers: 1, to } }, { id: 3, dispatches: true }]);
-    expect(wait("subtree")?.state).toBe("handed-over");
-    expect(wait("person")?.state).toBe("waiting");
-  });
-
-  test("an old waiting without to= is the subtree's", () => {
-    expect(requestOf([{ id: 5, ended: { verb: "waiting", answers: 1 } }])).toMatchObject({ to: "subtree", when: { kind: "none" } });
+  test("an old waiting ending is only a run that ended: it asks for nothing and gives back the ask it answered", () => {
+    expect(requestOf([{ id: 5, ended: { verb: "waiting", answers: 1 } }])).toBeUndefined();
+    expect(requestOf([handoff(), { id: 20, ended: { verb: "waiting", answers: 10 } }])).toMatchObject({ ask: 10, state: "returned" });
   });
 });
 

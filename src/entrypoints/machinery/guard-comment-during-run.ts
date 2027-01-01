@@ -56,7 +56,8 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView, commentOnDetailed, deleteCommentFromView } from "../../adapters/github/comments.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { restand, type SnapshotOptions } from "../../adapters/github/node-snapshot.ts";
 import type { Turn } from "../../domain/work/node-standing.ts";
@@ -80,10 +81,10 @@ export interface GuardCommentDuringRunArgs {
 
 export const ref = defineScript<GuardCommentDuringRunArgs>(import.meta.url);
 
-function turnOn(repo: string, number: string | number, options: SnapshotOptions): Turn {
+function turnOn(repo: string, number: string | number, options: SnapshotOptions): Fresh<NodeRef & { readonly turn: Turn }> {
   const standing = restand(repo, Number(number), options);
   if (standing.kind === "unreadable") throw new Error(standing.why);
-  return standing.turn;
+  return { repo, number: String(number), turn: standing.turn, fresh: standing.fresh };
 }
 
 /** The one rule: whether a person's comment arriving on this turn is taken down. */
@@ -268,7 +269,7 @@ function main(): void {
   // The second rule is the turn's, judged on the thread before this comment. Asked even
   // when the commands rule already decides, because a person about to split the comment in
   // two needs to know a run holds the turn as well.
-  let arrived: Turn | undefined;
+  let arrived: Fresh<NodeRef & { readonly turn: Turn }> | undefined;
   try {
     arrived = turnOn(repo, values.number, { before: Number(values["comment-id"]) });
   } catch (e) {
@@ -281,7 +282,7 @@ function main(): void {
     }
     console.error(`Could not tell whose turn #${values.number} is (${(e as Error).message}); removing the comment for its commands`);
   }
-  const removed = arrived !== undefined && removes(arrived);
+  const removed = arrived !== undefined && removes(arrived.turn);
 
   if (!removed && !several) {
     writeStepOutput({ blocked: false });
@@ -296,9 +297,10 @@ function main(): void {
   const original = couldNotRead ? "" : readBack.stdout ?? "";
   const commands = commandsIn(proseOnly(original)).map(commandLabel);
 
-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
-  );
+  // With no turn read, the command count alone decided the removal, so there is no view.
+  const { code: delCode, stdout: delOut, stderr: delErr } = arrived
+    ? deleteCommentFromView(arrived, values["comment-id"])
+    : gh("api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`);
   const deleted = delCode === 0;
   if (!deleted) {
     console.error(`Warning: could not delete comment #${values["comment-id"]} on #${values.number} (${delErr || delOut || "no output"}). The comment stays and its notifications continue.`);
@@ -310,8 +312,11 @@ function main(): void {
   // finish while the comment is being deleted, so the notice's present tense is read here,
   // over the whole thread but for the comment itself. A failed read is said as one.
   let now: AtPosting;
+  let view: Fresh<NodeRef> | undefined;
   try {
-    now = { known: true, turn: turnOn(repo, values.number, { without: Number(values["comment-id"]) }) };
+    const read = turnOn(repo, values.number, { without: Number(values["comment-id"]) });
+    view = read;
+    now = { known: true, turn: read.turn };
   } catch (e) {
     console.error(`Could not read the thread on #${values.number} again before writing the notice: ${e}`);
     now = { known: false, why: (e as Error).message };
@@ -333,10 +338,7 @@ function main(): void {
   // it is the machinery saying there is nothing to look at. The comment is not restored
   // here -- it cannot be -- so the red step is the whole signal, and it is what brings
   // somebody to the log that says which comment went.
-  const notice = commentOnDetailed(
-    repo,
-    values.number,
-    noticeBody({
+  const body = noticeBody({
       mention,
       several,
       commands,
@@ -346,8 +348,9 @@ function main(): void {
       couldNotRead,
       original,
       commentId: values["comment-id"],
-    }),
-  );
+  });
+  // A notice that says the thread could not be read is decided from no view.
+  const notice = view ? commentFromView(view, body) : commentOnDetailed(repo, values.number, body);
 
   // Written either way: `blocked=true` is what keeps the deleted command from being
   // dispatched, and the comment is gone whether or not the notice landed.

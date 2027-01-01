@@ -26,35 +26,37 @@
  * the number it was dispatching onto, and a guard that each of them has to remember is
  * one the fifth will not have. See #827.
  */
-import { dispatchWorkflowRetrying, gh } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, gh, type RunResult } from "../../adapters/github/gh.ts";
 import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
-import { readStartChain } from "../../adapters/github/start-chain.ts";
+import { restandStartChain } from "../../adapters/github/start-chain.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+import { commentFromViewWithId, deleteCommentFromView, updateCommentFromView } from "../../adapters/github/comments.ts";
 import { workingChildren } from "../github/sibling-check.ts";
 import { issueLinksOnce } from "../github/issue-links.ts";
 import { startBlocker, type ChainNode, type StartBlock } from "../../domain/work/start-blocker.ts";
 import { busyDescendants, type Descendants } from "../github/busy-descendants.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import {
-  checkDispatchMarker,
   endingWalkReaders,
-  isAskSuperseded,
   listComments,
   readers as threadReaders,
   shapeComment,
   readRunWatchThread,
-  readThreadRequest,
+  restandAskState,
+  restandDispatchMarker,
+  restandThreadRequest,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
-import { rememberingRuns, restand, type LiveRun } from "../../adapters/github/node-snapshot.ts";
+import { rememberingRuns, restand, restandThread, type LiveRun } from "../../adapters/github/node-snapshot.ts";
 import { askingRunId } from "../../adapters/github/run-status.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import type { RequestClaim } from "../../domain/work/thread.ts";
+import type { DispatchedRequest, RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
 import { closeAsk, type Closing } from "../github/removed-comment.ts";
 
@@ -238,7 +240,13 @@ export interface RunnerDispatch {
    * being a bot is what keeps `isHuman` false, so the line is not read as a person's
    * request and does not reset the attempt count.
    */
-  restart?: { ask: number; attempt: number; limit: number };
+  restart?: {
+    ask: number;
+    attempt: number;
+    limit: number;
+    /** The newest comment id in the thread the patrol judged: no run is coming for a marker up to it (#2478). */
+    judgedThrough: number;
+  };
   /**
    * A person's comment started this dispatch, though no comment it names says so:
    * `/resume` restarting the nodes below the one it was typed on. Such a start is the
@@ -542,6 +550,7 @@ export type DispatchOutcome =
  */
 function refuseClosedTarget(
   d: RunnerDispatch,
+  seen: Fresh<NodeRef>,
   state: TargetState,
   blocker: Extract<StartBlock, { kind: "blocked" }> | undefined,
   commandedByPerson: boolean,
@@ -565,7 +574,7 @@ function refuseClosedTarget(
       state,
       notify: d.notify ?? "",
     });
-    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+    rewriteRefusedDirective(seen, d, d.markerCommentId, d.directive, notice);
     log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)})`);
     return outcome;
   }
@@ -598,9 +607,7 @@ function refuseClosedTarget(
         notify: d.notify ?? "",
       }),
     ].join("\n");
-    const { code, stdout, stderr } = gh(
-      "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-    );
+    const { code, stdout, stderr } = postRefusal(seen, d, body);
     // A warning rather than a throw: the refusal stands either way, and the caller has
     // its own way of reporting. What is lost is the person being told, which is worth a
     // line in the log that says so rather than an exception that hides the refusal.
@@ -629,12 +636,22 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
   return state.known ? "not open" : `state not readable: ${state.why}`;
 }
 
+/** A refusal a read of the node decided, on that node. Without `--repo` where the caller named none. */
+function postRefusal(seen: Fresh<NodeRef>, d: RunnerDispatch, body: string): RunResult {
+  return gh("issue", "comment", seen.number, ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+}
+
 /** Turn a directive's marker into the notice of its refusal, keeping what was asked. */
-function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
+function rewriteRefusedDirective(
+  seen: Fresh<NodeRef>,
+  d: RunnerDispatch,
+  markerId: string | number,
+  directive: string,
+  notice: string,
+): void {
   const log = d.log ?? ((message: string) => console.error(message));
   const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
-  const path = `repos/${repoOf(d)}/issues/comments/${markerId}`;
-  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+  const patched = updateCommentFromView(seen, markerId, body);
   if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
 }
 
@@ -646,6 +663,7 @@ function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, d
  */
 function refuseBusyTarget(
   d: RunnerDispatch,
+  seen: Fresh<NodeRef>,
   under: Exclude<Descendants, { kind: "idle" }>,
   commandedByPerson: boolean,
 ): "refused-busy" {
@@ -663,10 +681,10 @@ function refuseBusyTarget(
   if (d.directive !== undefined && d.markerCommentId !== undefined) {
     // Left as written, the comment is a request for a run that nothing will start, and it
     // reads as work asked for to every check above this node.
-    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+    rewriteRefusedDirective(seen, d, d.markerCommentId, d.directive, notice);
   } else if (commandedByPerson || d.refusalEnding !== undefined) {
     const body = [...refusalEndingLines(d), notice].join("\n");
-    const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+    const posted = postRefusal(seen, d, body);
     if (posted.code !== 0) log(`${d.context}: could not post the notice on #${d.number}: ${posted.stderr || posted.stdout}`);
   }
   const askId = askIdOf(d) ?? d.fulfils;
@@ -775,6 +793,12 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
   });
 }
 
+/** The request a dispatch serves, for its marker to record; undefined when the caller named none. */
+function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
+  if (d.claim !== undefined) return d.claim.kind === "comment" ? { kind: "comment", id: d.claim.id } : { kind: "body" };
+  return d.fulfils === undefined ? undefined : { kind: "comment", id: d.fulfils };
+}
+
 /**
  * Post the marker that says this node has been handed to an agent, and return its id.
  *
@@ -795,8 +819,9 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
  * `DISPATCHED_BY_TAG`. Only a run another agent started gets the tag, which in practice
  * is every child a parent launched.
  */
-function postDispatchMarker(d: RunnerDispatch): string | undefined {
+function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): string | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
+  const served = servedBy(d);
   const startedBy = (d.dispatchedBy ?? "").trim();
   const body = withLLMContext(
     "exclude",
@@ -809,23 +834,14 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
       // The request this dispatch went out for (#1299), so the thread can say it was
       // served. Absent when the caller named none, which spends nothing.
-      ...(d.fulfils === undefined ? [] : [DISPATCHES_TAG.write({ kind: "comment", id: d.fulfils })]),
+      ...(served === undefined ? [] : [DISPATCHES_TAG.write(served)]),
       d.restart === undefined
         ? `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`
         : `Atomaton: nothing was going to start \`${d.agent}\` from [the request above](#issuecomment-${d.restart.ask}), ` +
           `so the patrol started it (attempt ${d.restart.attempt} of ${d.restart.limit}).`,
     ].join("\n"),
   );
-  const { code, stdout, stderr } = gh(
-    "api",
-    `repos/${repoOf(d)}/issues/${d.number}/comments`,
-    "--method",
-    "POST",
-    "-f",
-    `body=${body}`,
-    "--jq",
-    ".id",
-  );
+  const { code, stdout, stderr } = commentFromViewWithId(seen, body);
   if (code !== 0) {
     log(`${d.context}: could not post the dispatch marker on #${d.number}: ${stderr || stdout}`);
     return undefined;
@@ -943,18 +959,24 @@ function takeDownDeadCommand(d: RunnerDispatch, ask: number): void {
  * for, and the next reader would see a node with an agent working on it and nothing
  * that asked for one. So it stands down, `unconfirmed`, and the target is told.
  *
- * Returns the refusal, or `undefined` when the dispatch may proceed.
+ * Returns the refusal, or the view the dispatch goes by when it may proceed.
  */
 function refuseOutstandingRequest(
   d: RunnerDispatch,
   markerId: string | undefined,
   ownMarker: boolean,
-): "refused-outstanding" | "refused-peer" | "unconfirmed" | undefined {
+  /** The read the dispatch is going by where the check cannot run. */
+  started: Fresh<NodeRef>,
+): "refused-outstanding" | "refused-peer" | "unconfirmed" | Fresh<NodeRef> {
   const log = d.log ?? ((message: string) => console.error(message));
   const repoPath = repoOf(d);
-  const removeMarker = (): void => {
+  // Taking this dispatch's own marker back after a read or a post failed: no view decides it.
+  const takeBackMarker = (): void => {
     if (markerId === undefined) return;
     gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${markerId}`);
+  };
+  const removeMarker = (seen: Fresh<NodeRef>): void => {
+    if (markerId !== undefined) deleteCommentFromView(seen, markerId);
   };
 
   // No marker means the ordering check has nothing to be ordered against, so it cannot
@@ -970,18 +992,18 @@ function refuseOutstandingRequest(
         `the dispatch marker on #${d.number} could not be posted, so nothing on the thread would record this dispatch`,
       );
     }
-    return undefined;
+    return started;
   }
 
   // Widening, like `ghRead`: the point is to outlast a lag, not to sit out an outage.
   // A run holds a runner while this sleeps, so the total is bounded.
   const delays = [1_000, 2_000, 4_000];
-  let check: MarkerCheck | undefined;
+  let check: ReturnType<typeof restandDispatchMarker> | undefined;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils);
+      check = restandDispatchMarker(repoPath, d.number, markerId, d.peerMark, d.fulfils, d.restart?.judgedThrough);
     } catch (e) {
-      removeMarker();
+      takeBackMarker();
       log(`${d.context}: could not read the thread on #${d.number}, so ${d.agent} was not started: ${e}`);
       return "refused-outstanding";
     }
@@ -998,15 +1020,20 @@ function refuseOutstandingRequest(
     // for a marker this module posted: a caller-supplied marker already IS the caller's
     // write, and re-posting would put a second comment where the caller wrote one.
     if (ownMarker) {
-      const reposted = postDispatchMarker(d);
+      const reposted = postDispatchMarker(check ?? started, d);
       if (reposted !== undefined) {
         try {
-          if (checkDispatchMarker(repoPath, d.number, reposted).markerVisible) {
+          const again = restandDispatchMarker(repoPath, d.number, reposted, undefined, d.fulfils, d.restart?.judgedThrough);
+          if (again.markerVisible) {
             // The repost is visible, so the thread has caught up. The first marker, if it
             // exists at all, is a duplicate of this one -- remove it so the thread does not
             // say two agents were asked for.
-            removeMarker();
-            return undefined;
+            removeMarker(again);
+            // The first marker carrying the request is this dispatch's own word.
+            if (again.carried === undefined || String(again.carried) === markerId) return again;
+            deleteCommentFromView(again, reposted);
+            log(`${d.context}: the marker #${again.carried} already dispatched ${d.agent} for this request, so it was not started again`);
+            return "refused-peer";
           }
         } catch (e) {
           log(`${d.context}: could not read the thread on #${d.number} after reposting the marker: ${e}`);
@@ -1018,11 +1045,20 @@ function refuseOutstandingRequest(
     // comment that appears after the refusal would sit in the thread as a request
     // nobody claimed -- the exact residue this module's refusals exist not to leave
     // (#194). The repost was already deleted above.
-    removeMarker();
+    takeBackMarker();
     return refuseUnconfirmed(
       d,
       `the dispatch marker on #${d.number} never became visible, so the ordering check could not be trusted`,
     );
+  }
+
+  if (check.carried !== undefined) {
+    removeMarker(check);
+    log(
+      `${d.context}: the marker #${check.carried} already dispatched ${d.agent} for this request, ` +
+        "so it was not started again and this dispatch's marker was removed",
+    );
+    return "refused-peer";
   }
 
   // A peer's marker standing at the end of the thread is a TIE, not an ask to defer to
@@ -1042,9 +1078,9 @@ function refuseOutstandingRequest(
         `${d.context}: the peer marker #${check.peer.other} standing on #${d.number} was written after this ` +
           `dispatch's own, so it is the same completion being aggregated twice and this one — the older — goes ahead`,
       );
-      return undefined;
+      return check;
     }
-    removeMarker();
+    removeMarker(check);
     log(
       `${d.context}: the peer marker #${check.peer.other} standing on #${d.number} was written first, so it is ` +
         `the one carrying this completion; ${d.agent} was not started and this dispatch's marker was removed`,
@@ -1055,7 +1091,7 @@ function refuseOutstandingRequest(
   // Only a request `requestOf` still returns as waiting holds a dispatch. The peer tie
   // above is decided first: a peer's marker is a race to settle, not a request to wait on.
   const { outstanding } = check;
-  if (outstanding === undefined) return undefined;
+  if (outstanding === undefined) return check;
 
   // The outstanding ask may be one nothing is coming for — see this function's doc. The
   // marker is left out of the read, or it would be judged as the run that is coming (#986).
@@ -1069,7 +1105,7 @@ function refuseOutstandingRequest(
       liveRun: othersLive(repoPath),
     });
     if (standing.kind === "unreadable") {
-      removeMarker();
+      takeBackMarker();
       log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${standing.why}`);
       return "refused-outstanding";
     }
@@ -1087,18 +1123,18 @@ function refuseOutstandingRequest(
           `${d.context}: the request #${outstanding.ask} standing on #${d.number} asks for ${d.agent}, ` +
             `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
         );
-        return undefined;
+        return check;
       }
       takeDownDeadCommand(d, outstanding.ask);
       log(
         `${d.context}: the request #${outstanding.ask} standing on #${d.number} has no run coming for it, ` +
           `so it does not hold the node and ${d.agent} was started`,
       );
-      return undefined;
+      return check;
     }
   }
 
-  removeMarker();
+  removeMarker(check);
   log(
     `${d.context}: #${d.number} already has an agent asked for on it, so ${d.agent} was not started; ` +
       "the dispatch marker was removed",
@@ -1204,26 +1240,24 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
  * becomes visible is a read that cannot be trusted, and the answer is the one this
  * module gives every untrusted read: stand down, quietly.
  *
- * Returns the refusal, or `undefined` when the dispatch may proceed.
+ * Returns the refusal, or the view the dispatch goes by when it may proceed.
  */
-function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "unidentified" | undefined {
+function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "unidentified" | Fresh<NodeRef> {
   return claim.kind === "comment" ? verifyCommentClaim(d, claim.id) : verifyBodyClaim(d, claim);
 }
 
 /** The `comment` arm: the ask's own identity, asked the one question `askSuperseded` answers. */
-function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | undefined {
+function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | Fresh<NodeRef> {
   const log = d.log ?? ((message: string) => console.error(message));
   const repoPath = repoOf(d);
 
   // Widening, like the marker check's: the point is to outlast a lag, not to sit out
   // an outage. A run holds a runner while this sleeps, so the total is bounded.
   const delays = [1_000, 2_000, 4_000];
-  let read:
-    | { superseded: ReturnType<typeof isAskSuperseded>["superseded"]; probeVisible: boolean | undefined }
-    | undefined;
+  let read: ReturnType<typeof restandAskState> | undefined;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      read = isAskSuperseded(repoPath, d.number, {
+      read = restandAskState(repoPath, d.number, {
         askId,
         agent: d.agent,
         verdictPassed: d.verdictPassed,
@@ -1252,7 +1286,7 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
   }
 
   const why = read.superseded;
-  if (why === undefined) return undefined;
+  if (why === undefined) return read;
   log(
     `${d.context}: the ask this dispatch answers on #${d.number} is no longer waiting ` +
       `(${why}), so ${d.agent} was not started`,
@@ -1293,15 +1327,16 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
  * standing asymmetry is that an answer nobody could determine must not be the one that
  * lets work through, and it must not be mistaken for a judgement either.
  */
-function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string }): "superseded" | "unidentified" | undefined {
+function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string }): "superseded" | "unidentified" | Fresh<NodeRef> {
   const log = d.log ?? ((message: string) => console.error(message));
   const repo = repoOf(d);
-  let read: ReturnType<typeof readThreadRequest>;
+  let read: ReturnType<typeof restandThreadRequest>;
   try {
-    read = readThreadRequest(repo, d.number);
+    read = restandThreadRequest(repo, d.number);
   } catch (e) {
     return refuseUnidentified(
       d,
+      undefined,
       `the thread on #${d.number} could not be read, so whether its body still asks for \`${claim.agent}\` could not be established (${(e as Error).message})`,
     );
   }
@@ -1317,15 +1352,17 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string
   if (newest === undefined || newest.agent !== claim.agent) {
     return refuseUnidentified(
       d,
+      read,
       newest === undefined
         ? `#${d.number} stands behind no request for any agent, so the \`/${claim.agent}\` line this dispatch was answering is spent — served by a dispatch before this one — or gone from the body`
         : `#${d.number}'s body asks for \`${newest.agent}\` now, not the \`${claim.agent}\` this dispatch was answering`,
     );
   }
-  if (read.hold.kind === "free" || read.hold.kind === "parked") return undefined;
+  if (read.hold.kind === "free" || read.hold.kind === "parked") return read;
   if (read.hold.kind === "unreadable") {
     return refuseUnidentified(
       d,
+      read,
       `where the turn on #${d.number} sits could not be read, so ${d.agent} was not started`,
     );
   }
@@ -1344,7 +1381,7 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string
  * notice is the only place a person can learn that the reviewer a pull request's body
  * named was never started.
  */
-function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
+function refuseUnidentified(d: RunnerDispatch, seen: Fresh<NodeRef> | undefined, why: string): "unidentified" {
   const log = d.log ?? ((message: string) => console.error(message));
   log(`${d.context}: ${why}; ${d.agent} was not started`);
   const body = [
@@ -1357,9 +1394,11 @@ function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
       why,
     }),
   ].join("\n");
-  const { code, stderr, stdout } = gh(
-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-  );
+  // No view where the thread read itself failed: then this only reports that failure.
+  const { code, stderr, stdout } =
+    seen === undefined
+      ? gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body)
+      : postRefusal(seen, d, body);
   if (code !== 0) {
     log(`${d.context}: could not post the unidentified-request notice on #${d.number}: ${stderr || stdout}`);
   }
@@ -1402,10 +1441,26 @@ type StartRun =
  * `dispatch-elsewhere` entry below for the dispatch as a whole, and one call producing two
  * entries meaning one thing is what that name's exact matching exists to avoid.
  */
-function startRun(d: RunnerDispatch, args: string[]): StartRun {
+function startRun(seen: Fresh<NodeRef>, d: RunnerDispatch, ask: number | string | undefined): StartRun {
   const log = d.log ?? ((message: string) => console.error(message));
   // Every attempt, not the last: a timeout followed by a rate limit has still lost an answer.
   let maybeStarted = false;
+  const args = [
+    ...(d.repo ? ["--repo", d.repo] : []),
+    "--field", `agent=${d.agent}`,
+    "--field", `number=${seen.number}`,
+    "--field", `type=${d.type}`,
+    "--field", `notify=${d.notify ?? ""}`,
+    // The ask this run claims at start (#285). Empty is the honest "no ask comment
+    // yet" — a body-started run, which mints its own at claim time (#636) and
+    // claims that.
+    "--field", `ask=${ask ?? ""}`,
+    // Always sent, so the input has a value on every path rather than defaulting in
+    // one place and being absent in another.
+    "--field", `reload_count=${d.reloadCount ?? 0}`,
+    // Empty when a person or the machinery started the run -- see `dispatchedBy`.
+    "--field", `dispatched_by=${d.dispatchedBy ?? ""}`,
+  ];
   const result = dispatchWorkflowRetrying(d.context, runnerWorkflow(), args, {
     ...(d.log !== undefined ? { log: d.log } : {}),
     onRefused: ({ attempt, rejection, error }) => {
@@ -1447,19 +1502,21 @@ function startRun(d: RunnerDispatch, args: string[]): StartRun {
  * handover dead on a read nobody could make, and a record written on this side of a failed
  * read could settle an ask a run did claim after all.
  */
-function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | undefined {
+function settleHandover(d: RunnerDispatch, ending: RefusalEnding): { seen: Fresh<NodeRef>; wrapUp: WrapUp } | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
   try {
-    return wrapUpHandover({
+    const seen = restandThread(repoOf(d), d.number);
+    const wrapUp = wrapUpHandover({
       // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
       // `ended` line a person typed is prose, and taken for a record it settles nothing
       // (#1192).
-      bodies: listComments(repoOf(d), d.number).map((comment) => shapeComment(comment).body),
+      bodies: seen.comments.map((comment) => shapeComment(comment).body),
       readers: endingWalkReaders,
       ask: ending.answers,
       run: ending.run,
       taker: { read: true, finished: true },
     });
+    return { seen, wrapUp };
   } catch (e) {
     log(`${d.context}: could not read the thread on #${d.number}, so the handover of #${ending.answers} was not recorded: ${e}`);
     return undefined;
@@ -1517,7 +1574,7 @@ function dispatchStandingAt(d: RunnerDispatch, log: (message: string) => void): 
 function refuseRejectedDispatch(
   d: RunnerDispatch,
   markerId: string | undefined,
-  failed: { readonly cause: string; readonly attempts: number },
+  failed: { readonly cause: string; readonly attempts: number; readonly maybeStarted?: boolean },
 ): "failed" {
   const log = d.log ?? ((message: string) => console.error(message));
   const ending = d.refusalEnding;
@@ -1529,15 +1586,20 @@ function refuseRejectedDispatch(
   // than an accident: a hand-off's settlement can come back `taken`/`answered`, meaning a
   // run may be working after all, where "failed" would be false (see that check below). No
   // caller passes both today; this is where the two must not meet.
+  // A claim's marker stands for a request recorded elsewhere, so left behind it would hold
+  // that request as taken for a run that is not coming. Not when a run may have started:
+  // it claims the marker, and only the marker ties that claim to the request (#2478). If
+  // none did, the patrol restarts over it.
+  if (markerId !== undefined && (d.claim === undefined ? ending !== undefined : !failed.maybeStarted)) {
+    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+  }
   if (ending === undefined) {
     d.onRejected?.(failed);
     return "failed";
   }
-  if (markerId !== undefined) {
-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
-  }
 
-  const settlement = settleHandover(d, ending);
+  const settled = settleHandover(d, ending);
+  const settlement = settled?.wrapUp;
   if (settlement !== undefined && !settlement.write && (settlement.why === "taken" || settlement.why === "answered")) {
     log(
       `${d.context}: GitHub reported an error for the dispatch of ${d.agent} on #${d.number}, but the ask ` +
@@ -1565,8 +1627,12 @@ function refuseRejectedDispatch(
   });
   // The record's writer is also the audience tag's, so the notice does not write a second
   // one over it: a comment carrying both would say whose words those are twice.
-  const body = settlement?.write === true ? handoverRecordBody(settlement.record, notice) : withLLMContext("exclude", notice);
-  gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+  if (settled?.wrapUp.write === true) {
+    postRefusal(settled.seen, d, handoverRecordBody(settled.wrapUp.record, notice));
+  } else {
+    // No record to write, so no view decides this one: it reports that the call failed.
+    gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", withLLMContext("exclude", notice));
+  }
   return "failed";
 }
 
@@ -1582,10 +1648,11 @@ function refuseRejectedDispatch(
  */
 function refuseWhileChildrenWork(
   d: RunnerDispatch,
-  chain: readonly ChainNode[],
+  seen: ReturnType<typeof restandStartChain>,
   commandedByPerson: boolean,
   readLinks: ReturnType<typeof issueLinksOnce>,
 ): DispatchOutcome | undefined {
+  const { chain } = seen;
   if (commandedByPerson || d.resumedByPerson === true) return undefined;
   const target = Number(d.number);
   if (d.type === "issue" && target === nodeNumber()) return undefined;
@@ -1603,7 +1670,7 @@ function refuseWhileChildrenWork(
   } catch (error) {
     const why = (error as Error).message;
     if (defers(d, why)) return deferDispatch(d, why);
-    return refuseClosedTarget(d, { known: false, why }, undefined, false);
+    return refuseClosedTarget(d, seen, { known: false, why }, undefined, false);
   }
   if (working.length === 0) return undefined;
 
@@ -1613,7 +1680,7 @@ function refuseWhileChildrenWork(
       `so ${d.agent} was not started on #${target}`,
   );
   if (d.markerCommentId !== undefined && String(d.markerCommentId).trim() !== "") {
-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${d.markerCommentId}`);
+    deleteCommentFromView(seen, d.markerCommentId);
   }
   return "refused-working-children";
 }
@@ -1642,7 +1709,8 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
 
   const target = Number(d.number);
   const commandedAt = personCommandAt(d);
-  const chain = readStartChain(repoOf(d), target);
+  const started = restandStartChain(repoOf(d), target);
+  const { chain } = started;
   const verdict = startBlocker(chain, commandedAt ?? Number.NEGATIVE_INFINITY);
   const commandedByPerson = commandedAt !== undefined;
   if (verdict.kind === "unreadable") {
@@ -1650,66 +1718,55 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     // answer the start call would get, and a refusal would end the turn over it. A
     // caller that cannot be deferred is stopped only by its own node being unreadable.
     if (defers(d, verdict.why)) return deferDispatch(d, verdict.why);
-    if (verdict.of === "state" && verdict.node === target) return refuseClosedTarget(d, { known: false, why: verdict.why }, undefined, commandedByPerson);
+    if (verdict.of === "state" && verdict.node === target) return refuseClosedTarget(d, started, { known: false, why: verdict.why }, undefined, commandedByPerson);
   } else if (verdict.kind === "blocked") {
     const node = chain.find((entry) => entry.number === verdict.node);
     const kind = node?.read ? node.kind : "issue";
     const state: TargetState = { known: true, kind, state: verdict.reason === "merged" ? "done" : "abandoned" };
-    return refuseClosedTarget(d, state, verdict, commandedByPerson);
+    return refuseClosedTarget(d, started, state, verdict, commandedByPerson);
   }
 
   // Both checks below ask about the same issue's links, with no write between them.
   const readLinks = issueLinksOnce();
-  const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson, readLinks);
+  const refusedForChildren = refuseWhileChildrenWork(d, started, commandedByPerson, readLinks);
   if (refusedForChildren !== undefined) return refusedForChildren;
   // A pull request is a leaf, so only an issue has anything under it.
   if (d.type === "issue") {
     const under = busyDescendants(repoOf(d), target, undefined, readLinks);
     if (under.kind === "unreadable" && defers(d, under.why)) return deferDispatch(d, under.why);
-    if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
+    if (under.kind !== "idle") return refuseBusyTarget(d, started, under, commandedByPerson);
   }
 
-  // The marker goes out before the check, so the check has something to be ordered
-  // against. A dispatch that answers a request posts no marker — the request it would
-  // find is its own — so instead of the ordering check its claim is verified the
-  // other way: the request it names must still be waiting (#285, #1230). A dispatch
-  // whose caller already wrote the directive comment (`markerCommentId`) uses that
-  // comment as the marker rather than posting a second one. Either way the run starts
-  // with the MARKER as its `ask`: one comment carries the dispatch, the claim and the
-  // ending that answers it, and the caller's own comment stays a request rather than
-  // becoming a second, half-recorded one (#1299). A request the node's body carries
-  // starts with nothing — that run mints its marker at claim time (#636).
+  // Every dispatch records itself in one shape, a marker the run takes as its `ask`: one
+  // comment carries the dispatch, the claim and the ending that answers it (#1299), and
+  // every other dispatcher can see it. They differ in the order of marker and check.
+  //
+  // Without a claim the marker goes out first, so the ordering check has something to be
+  // ordered against. A dispatch that answers a request verifies first that the request is
+  // still waiting (#285, #1230) — its own marker would read as the request having been
+  // served — and then records which request it served. A dispatch whose caller already
+  // wrote the directive comment (`markerCommentId`) uses that comment as the marker.
   let ask: number | string | undefined;
   let markerId: string | undefined;
+  let seen: Fresh<NodeRef>;
   if (d.claim !== undefined) {
-    const refusal = verifyClaim(d, d.claim);
-    if (refusal !== undefined) return refusal;
-    ask = d.claim.kind === "comment" ? d.claim.id : undefined;
+    const verified = verifyClaim(d, d.claim);
+    if (typeof verified === "string") return verified;
+    seen = verified;
+    markerId = postDispatchMarker(seen, d);
+    // A marker that could not be posted still starts the run: the request it claims is on
+    // record, and refusing would leave it with nobody coming.
+    ask = markerId ?? (d.claim.kind === "comment" ? d.claim.id : undefined);
   } else {
     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
-    markerId = provided === "" ? postDispatchMarker(d) : provided;
-    const refusal = refuseOutstandingRequest(d, markerId, provided === "");
-    if (refusal !== undefined) return refusal;
+    markerId = provided === "" ? postDispatchMarker(started, d) : provided;
+    const checked = refuseOutstandingRequest(d, markerId, provided === "", started);
+    if (typeof checked === "string") return checked;
+    seen = checked;
     ask = markerId;
   }
 
-  const args = [
-    ...(d.repo ? ["--repo", d.repo] : []),
-    "--field", `agent=${d.agent}`,
-    "--field", `number=${d.number}`,
-    "--field", `type=${d.type}`,
-    "--field", `notify=${d.notify ?? ""}`,
-    // The ask this run claims at start (#285). Empty is the honest "no ask comment
-    // yet" — a body-started run, which mints its own at claim time (#636) and
-    // claims that.
-    "--field", `ask=${ask ?? ""}`,
-    // Always sent, so the input has a value on every path rather than defaulting in
-    // one place and being absent in another.
-    "--field", `reload_count=${d.reloadCount ?? 0}`,
-    // Empty when a person or the machinery started the run -- see `dispatchedBy`.
-    "--field", `dispatched_by=${d.dispatchedBy ?? ""}`,
-  ];
-  const start = startRun(d, args);
+  const start = startRun(seen, d, ask);
   if (!start.started) {
     if (!defers(d, start.cause)) return refuseRejectedDispatch(d, markerId, start);
     // Nothing is settled, and the marker stays as the ask the patrol re-dispatches. A

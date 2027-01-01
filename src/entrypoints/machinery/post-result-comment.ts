@@ -491,13 +491,14 @@ async function main(): Promise<void> {
   // other way round, which is why the two reads are chosen by the kind.
   const isPullRequest = values.type === "pr";
   const runId = Number(values["run-id"] ?? 0) || 0;
-  const { standing, turn } = recordAndTurnOn({
+  const view = recordAndTurnOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number,
     // Work open UNDER the node is an issue-tree fact. A pull request has no subtree.
     siblings: !isPullRequest,
     mergeSignals: isPullRequest,
   }, runId);
+  const { standing, turn } = view;
   // The run's own account of itself, and the standing's account of the node, folded
   // where `decide-turn-ending.ts` folds them too — so the tag this comment writes and
   // the label the next step moves are one answer asked twice (#1122).
@@ -687,8 +688,7 @@ async function main(): Promise<void> {
   // leaves the thread claiming a turn nobody can see. See `lib/posted-comment.ts`, and
   // `claim-turn.ts` — the write this machinery already held to that standard.
   const posted = await postCommentVerified({
-    repo: process.env.GITHUB_REPOSITORY ?? "",
-    number: values.number,
+    view,
     body,
     what: `the result comment on #${values.number}`,
   }).catch((e: unknown) => {

@@ -47,7 +47,9 @@ import { lastReopenedAt } from "./github/reopened.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
 import { listComments } from "./github/comment-list.ts";
 import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
-import { commentOn, commentOnWithId } from "./github/comments.ts";
+import { commentFromView, commentFromViewWithId, commentOn } from "./github/comments.ts";
+import type { Fresh, NodeRef } from "./github/fresh.ts";
+import { restandThread } from "./github/node-snapshot.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
 import { readThreadStanding } from "../domain/work/thread-standing.ts";
 import type { IdentifiedComment } from "../domain/work/thread.ts";
@@ -360,12 +362,12 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
       // from when it was the only route — no report on the thread yet (a person merging
       // a pull request is not a run with anything to say), or an edit that did not land.
       // Either way the fallback costs a comment and never information.
-      if (!mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line)) {
-        const posted = commentOn(
-          opts.repo,
-          opts.parent,
-          withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`),
-        );
+      const { merged, parent } = mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line);
+      if (!merged) {
+        const fallback = withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`);
+        // With the thread unread no view decides the line: it says what was counted, and
+        // nothing reads it back.
+        const posted = parent ? commentFromView(parent, fallback).ok : commentOn(opts.repo, opts.parent, fallback);
         // Both routes are checked: an edit that did not land followed by a POST that did
         // not land leaves the thread saying nothing about the siblings still open, and
         // the `waiting` answer below is the only other record of it.
@@ -415,8 +417,9 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // `reask-decision.ts` also act on — a second spelling of it here is how the gate would
   // come to re-invoke a node a person had already stopped.
   // The three readers of this thread below share one read: nothing is written between them.
-  let listed: ReturnType<typeof listComments> | undefined;
-  const parentComments = () => (listed ??= listComments(opts.repo, opts.parent));
+  let listed: ReturnType<typeof restandThread> | undefined;
+  const parentView = () => (listed ??= restandThread(opts.repo, opts.parent));
+  const parentComments = () => parentView().comments;
   const standing = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),
@@ -452,7 +455,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // close answer `already-aggregated` — the trap #7 is made of — so the completion stays
   // unclaimed and a close after the person resumes aggregates it.
   if (standing.standingStop !== undefined) {
-    return stoppedParentNotice(opts, standing.standingStop.id);
+    return stoppedParentNotice(opts, parentView(), standing.standingStop.id);
   }
 
   try {
@@ -507,9 +510,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // both: the aggregation is not made for an older request on the parent — the child's
   // completion is what asks for it, and that lives on the child. Both lines go together,
   // so `takeBackDispatchTag` below takes the record with the tag.
-  const markerId = commentOnWithId(
-    opts.repo,
-    opts.parent,
+  const { id: markerId } = commentFromViewWithId(
+    parentView(),
     [...(agent === "" ? [] : [DISPATCH_TAG.write(agent), DISPATCHES_TAG.write({ kind: "self" })]), ...markerLines].join("\n"),
   );
   if (markerId === null) {
@@ -800,14 +802,14 @@ function markerCovering(opts: DispatchGateOptions, comments: readonly Identified
  * resumes — so there is nothing to deduplicate against, and the cost is a second copy of
  * a sentence rather than a wrong answer.
  */
-function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): DispatchGateResult {
+function stoppedParentNotice(opts: DispatchGateOptions, parent: Fresh<NodeRef>, stopId: number): DispatchGateResult {
   const body = withLLMContext(
     "exclude",
     `Atomaton: all sub-tasks of #${opts.parent} are complete, and no agent was re-invoked to aggregate them — ` +
       `a person stopped this issue (#${stopId}), and nothing has taken the turn since.\n\n` +
       `Nothing will start it on its own. Comment \`!resume\` here when you want the aggregation to run.`,
   );
-  if (!commentOn(opts.repo, opts.parent, body)) {
+  if (!commentFromView(parent, body).ok) {
     console.error(
       `could not post the "this issue is stopped" notice on #${opts.parent}, so the thread does not say why ` +
         `nothing was aggregated — the stop receipt above it is the only record`,

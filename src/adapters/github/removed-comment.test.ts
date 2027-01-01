@@ -317,7 +317,7 @@ describe("takeDownDuringPark", () => {
   }
 
   /** The park the expiry ends: a `waiting` ending, the thread's newest turn event. */
-  const PARK = entry({ id: 5, body: "<!-- atomaton:ended=waiting answers=3 run=1 -->" });
+  const PARK = entry({ id: 5, body: "<!-- atomaton:ended=launched answers=3 run=1 -->" });
 
   /** The guard's notice for a comment taken down during the park, quoting what it removed. */
   function guardNotice(quotedId: number, author: string): WatchComment {

@@ -98,7 +98,7 @@ function thread(comments: { id: number; body: string }[]): FakeGhRule {
  */
 const WAIT_ENDING = {
   id: 900,
-  body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=800 run=42 -->\nthe turn is parked on the required checks",
+  body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=800 run=42 when=checks@abc1234 -->\nthe turn is parked on the required checks",
 };
 
 /**
@@ -132,7 +132,7 @@ const NEWER_DISPATCH = {
 /** A newer turn that also ended `awaiting-checks`: its own `waiting` ending, later. */
 const NEWER_WAITING = {
   id: 901,
-  body: "<!-- atomaton:ended=waiting answers=902 run=43 -->\nthe newer turn parked on its own wait",
+  body: "<!-- atomaton:ended=done answers=902 run=43 when=checks@abc1234 -->\nthe newer turn parked on its own wait",
 };
 
 /**
@@ -643,7 +643,7 @@ describe("expire-checks-wait.ts", () => {
       body:
         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
     };
-    const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+    const secondWait = { id: 960, body: "<!-- atomaton:ended=done answers=961 run=44 when=checks@abc1234 -->\nthe newer turn parked on its own wait" };
     const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
       rules: standingRules(thread([WAIT_ENDING, firstNotice, secondWait])),
     });
@@ -665,7 +665,7 @@ describe("expire-checks-wait.ts", () => {
       id: 950,
       body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
     };
-    const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+    const secondWait = { id: 960, body: "<!-- atomaton:ended=done answers=961 run=44 when=checks@abc1234 -->\nthe newer turn parked on its own wait" };
     const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
       rules: [{ match: ["issue", "comment", "--body"], code: 1, stderr: "boom" }, ...standingRules(thread([WAIT_ENDING, firstNotice, secondWait]))],
     });
@@ -687,7 +687,7 @@ describe("expire-checks-wait.ts", () => {
         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
     };
     const claim = { id: 955, body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=961 run=44 -->\nAtomaton: claimed this turn." };
-    const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+    const secondWait = { id: 960, body: "<!-- atomaton:ended=done answers=961 run=44 when=checks@abc1234 -->\nthe newer turn parked on its own wait" };
     const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
       rules: standingRules(thread([WAIT_ENDING, firstNotice, claim, secondWait])),
     });
@@ -715,7 +715,7 @@ describe("expire-checks-wait.ts", () => {
       body:
         "<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nclosing record",
     };
-    const thirdWait = { id: 970, body: "<!-- atomaton:ended=waiting answers=971 run=45 -->\nthe third turn parked on its own wait" };
+    const thirdWait = { id: 970, body: "<!-- atomaton:ended=done answers=971 run=45 when=checks@abc1234 -->\nthe third turn parked on its own wait" };
     const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "970"], {
       rules: standingRules(thread([WAIT_ENDING, notice, record, thirdWait])),
     });
@@ -807,7 +807,7 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
    */
   test("acknowledges a command the guard took down during the park the expiry ends", () => {
     const comments = [
-      { id: 3, body: "<!-- atomaton:ended=waiting answers=2 run=1 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+      { id: 3, body: "<!-- atomaton:ended=done answers=2 run=1 when=checks@abc1234 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
       {
         id: 4,
         body: [

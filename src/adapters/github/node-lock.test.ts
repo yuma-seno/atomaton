@@ -187,7 +187,7 @@ function thread(comments: unknown[]): Rule {
  */
 const HANDOFF = {
   id: 60,
-  body: "/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=900 -->",
+  body: "/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=900 to=agent -->",
   user: { type: "Bot" },
   created_at: ago(70),
 };
@@ -418,7 +418,7 @@ describe("standingAskOn", () => {
 
   test("an ask a run took and answered is not reopened by a later run's failure (#2141)", () => {
     const bot = (id: number, body: string, minutes: number) => ({ id, body, user: { type: "Bot" }, created_at: ago(minutes) });
-    const served = [HANDOFF, bot(61, "<!-- atomaton:took=60 run=901 -->", 65), bot(62, "<!-- atomaton:ended=waiting answers=60 run=901 -->", 60)];
+    const served = [HANDOFF, bot(61, "<!-- atomaton:took=60 run=901 -->", 65), bot(62, "<!-- atomaton:ended=launched answers=60 run=901 -->", 60)];
     const failed = listing({ title: "#42", status: "completed", conclusion: "failure", createdAt: ago(10) });
     const read = withFakeGh([thread(served), ...runs({ manual: failed })], () => ask(42));
     expect(read.result.standing).toMatchObject({ ask: 60, claimed: true, answered: true });
@@ -430,7 +430,7 @@ describe("standingAskOn", () => {
     const parked = [
       HANDOFF,
       bot(61, "<!-- atomaton:took=60 run=901 -->", 65),
-      bot(62, "<!-- atomaton:ended=waiting answers=60 run=901 -->", 60),
+      bot(62, "<!-- atomaton:ended=launched answers=60 run=901 -->", 60),
       command(63, 20),
     ];
     const read = withFakeGh(

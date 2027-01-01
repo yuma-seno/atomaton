@@ -7,7 +7,7 @@
  */
 import { actorOfUserType } from "./actor.ts";
 import { listComments } from "./comment-list.ts";
-import { AWAITS_TAG, ENDED_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
+import { AWAITS_TAG, ENDED_TAG, RESUMED_BY_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
 import { readTargetState } from "./target-state.ts";
 
 /**
@@ -18,22 +18,33 @@ function readWaits(repo: string, number: number, list = listComments): { awaited
   const awaited = new Set<number>();
   let claimed = false;
   let unfixed = false;
+  // Resumed for, and gone once a run takes the node: that run collects the wait.
+  const resumed = new Set<number>();
   for (const { body = "", user } of list(repo, number)) {
     // A tag is a record only where the machinery wrote it, so no person can park a node.
     if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
+    // Ahead of the claim: a run may claim the very comment that resumed it.
+    const by = RESUMED_BY_TAG.readProse(body);
+    if (by !== undefined) resumed.add(by);
     if (TOOK_TAG.readProse(body) !== undefined) {
       unfixed = false;
       claimed = true;
+      for (const issue of resumed) awaited.delete(issue);
+      resumed.clear();
     }
     if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
     const on = AWAITS_TAG.readProse(body);
-    const verb = ENDED_TAG.readProse(body)?.verb;
-    if (on !== undefined || verb === "waiting") claimed = false;
+    const ended = ENDED_TAG.readProse(body);
+    if (on !== undefined || ended?.verb === "launched") claimed = false;
     if (on !== undefined) awaited.add(on);
-    // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
-    // node a person holds would read as working until the environment issue closed.
     // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
-    else if (!["waiting", "refused"].includes(verb ?? "waiting")) awaited.clear();
+    else if (ended === undefined || ended.verb === "launched" || ended.verb === "refused") continue;
+    // A run that only answered something ends on a `done` of its own, and leaves the wait.
+    // An old `waiting` says the same.
+    else if (ended.verb === "waiting" || (ended.verb === "done" && ended.to === undefined && ended.run)) claimed = false;
+    // Any other ending (a `/stop`, a hand-off, the machinery handing the node back) ends the
+    // wait, or a node a person holds would read as working until the environment issue closed.
+    else awaited.clear();
   }
   return { awaited, claimed, unfixed };
 }

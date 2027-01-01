@@ -13,6 +13,7 @@
  * link, so the tag is what says the two belong together.
  */
 import { awaitedOpenOn } from "./awaited-issues.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { ghGraphqlRead } from "./gh.ts";
 import { replayLinks, type GraphqlRead, type NodeHistory, type Replay } from "./link-history.ts";
 import { PARENT_ISSUE_TAG } from "./tags.ts";
@@ -35,7 +36,7 @@ import {
  *   - `children` — `launch_sub_agent` starts an issue under this node and parks on it;
  *     the aggregation resumes the parent when the last one closes.
  *   - `pullRequests` — `create_pr` parks on the PULL REQUEST it just opened
- *     (`entrypoints/tools/mcp/github.ts` posts `ended=waiting` on the issue and
+ *     (`entrypoints/tools/mcp/github.ts` posts `ended=launched` on the issue and
  *     dispatches validation for the PR). A leaf issue has no sub-issues at all, so
  *     counting only children would read that park as "nothing is open under this node"
  *     while a reviewer was working its pull request — and release it mid-review.
@@ -349,4 +350,9 @@ export function issueLinksOnce(): typeof issueLinks {
     if (links.unavailable === undefined) kept.set(key, links);
     return links;
   };
+}
+
+/** `linkDrift`, as a view a write may be decided from. */
+export function restandLinkDrift(repo: string, number: number, read?: GraphqlRead): Fresh<NodeRef & LinkDrift> {
+  return { ...linkDrift(repo, number, read), repo, number: String(number), fresh: true };
 }

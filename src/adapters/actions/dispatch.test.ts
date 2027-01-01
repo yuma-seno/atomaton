@@ -176,6 +176,8 @@ function runAnswers(opts: {
   ask?: number;
   /** Which carrier the request lives on (#1230): a comment's id, or the node's body. */
   claim?: "comment" | "body";
+  /** What GitHub answers the start call with; accepted when omitted. */
+  start?: Partial<FakeGhRule>;
 }): { outcome: string; stderr: string; ghCalls: string[][] } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-"));
   const opsLog = join(dir, "ops.log");
@@ -197,9 +199,12 @@ console.log(outcome);
 `,
   );
   const rules: FakeGhRule[] = [
+    // The dispatch's marker, ahead of the thread's rules so its id is not answered by one.
+    { match: ["comments", "POST"], stdout: "900" },
     ...opts.thread,
     { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: "open" }) },
-    { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+    { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "", ...opts.start },
+    { match: ["api", "DELETE"], stdout: "" },
   ];
   try {
     const r = runWithFakeGh(shim, [], { rules, env: { TYPE: "pr", NUMBER: "802", ATOMATON_OPS_LOG: opsLog } });
@@ -210,15 +215,36 @@ console.log(outcome);
 }
 
 describe("the answers-request check (#285)", () => {
-  test("a thread still waiting (`waiting`) is dispatched, and posts no marker", () => {
+  test("a thread still waiting (`waiting`) is dispatched, on a marker recording the ask", () => {
     const { outcome, ghCalls } = runAnswers({ target: 300, thread: [threadRule(300, [WAITING])] });
     expect(outcome).toBe("dispatched");
-    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
-    // An answers-request dispatch makes no marker: the request it answers is not one
-    // it is making, and a second marker for one turn is what the marker check exists
-    // to refuse.
-    expect(ghCalls.some((call) => call.includes("POST"))).toBe(false);
+    // The marker is what the run claims, and it names the ask it serves, so any other
+    // dispatcher of that ask reads it as taken (#2478).
+    const marker = ghCalls.find((call) => call.includes("POST")) ?? [];
+    expect(marker.join(" ")).toContain("atomaton:dispatches=1 ");
+    expect((ghCalls.find((call) => call[0] === "workflow") ?? []).join(" ")).toContain("ask=900");
   });
+
+  test("a start GitHub rejects takes its marker back, leaving the request as it was", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      thread: [threadRule(300, [WAITING])],
+      start: { code: 1, stderr: "HTTP 422: Workflow does not have 'workflow_dispatch' trigger" },
+    });
+    expect(outcome).toBe("failed");
+    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/900"))).toBe(true);
+  });
+
+  // The run may be on its way, and the marker is what ties its claim to the request.
+  test("a start whose answer was lost keeps its marker", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      thread: [threadRule(300, [WAITING])],
+      start: { code: 1, stderr: "HTTP 502: Bad Gateway" },
+    });
+    expect(outcome).toBe("failed");
+    expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+  }, 60_000);
 
   test("a reviewer's own verdict on the quoted ask is refused — the #282 repro", () => {
     // The racing validations' thread, in order: the `waiting` ending that opened the
@@ -478,7 +504,7 @@ describe("a request the pull request's body carries (#1230)", () => {
       .map((call) => call[call.indexOf("--body") + 1] ?? "")
       .join("\n");
 
-  test("a body-named reviewer is dispatched, and the run mints its own ask", () => {
+  test("a body-named reviewer is dispatched, on a marker recording the body line", () => {
     const { outcome, ghCalls } = runAnswers({
       target: 300,
       claim: "body",
@@ -486,10 +512,11 @@ describe("a request the pull request's body carries (#1230)", () => {
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
-    // A body is not a comment: there is no id to claim, so the run mints its own marker
-    // at claim time (#636) — the same shape a body-started run has always had.
+    // A body is not a comment: the marker records it as `0`, and the run claims the marker.
+    const marker = ghCalls.find((call) => call.includes("POST")) ?? [];
+    expect(marker.join(" ")).toContain("atomaton:dispatches=0 ");
     const dispatch = ghCalls.find((call) => call[0] === "workflow") ?? [];
-    expect(dispatch.join(" ")).toContain("ask= ");
+    expect(dispatch.join(" ")).toContain("ask=900");
   });
 
   test("a body rewritten while CI ran starts nobody, and says so", () => {

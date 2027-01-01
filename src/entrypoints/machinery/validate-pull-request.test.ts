@@ -345,7 +345,7 @@ describe("notifyCiWaiting, through the whole script", () => {
    * checks of HEAD. Green, red or no-conclusion, it starts
    * the reviewer it names.
    */
-  const requestWaiting = (to: "agent" | "person" | "subtree" = "agent", sha: string = HEAD) => [
+  const requestWaiting = (to: "agent" | "person" = "agent", sha: string = HEAD) => [
     {
       id: 10,
       body: [
@@ -771,7 +771,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   const openedThread = [
     {
       id: 600,
-      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=launched answers=0 run=2 -->\nOpened the pull request.",
       user: { type: "Bot" },
     },
   ];
@@ -819,7 +819,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       id: 601,
       body: queueRecordBody(
         { kind: "entered", head: HEAD, base: "main", approvedAt: 1000 },
-        turnCommentBody({ ended: "waiting", audience: "model", body: "LGTM" }),
+        turnCommentBody({ ended: "done", checksSha: "abc1234", audience: "model", body: "LGTM" }),
       ),
       user: { type: "Bot", login: "github-actions[bot]" },
     },
@@ -966,7 +966,7 @@ describe("notifyCiWaiting, through the whole script", () => {
             `<!-- atomaton:hold=validation head=${HEAD} -->`,
             AGENT_TAG.write("engineer"),
             NEXT_TAG.write("reviewer"),
-            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: HEAD }),
+            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: HEAD }),
           ].join("\n"),
           user: { type: "Bot" },
         },
@@ -2733,7 +2733,7 @@ jobs:
     /** `create_pr`'s end: the turn is the machinery's, waiting on the checks. */
     const waiting = {
       id: 600,
-      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=launched answers=0 run=2 -->\nOpened the pull request.",
       user: { type: "Bot" },
     };
     test("a passing refusal of the rules is waited out, and nothing is reported", () => {

@@ -26,9 +26,9 @@
  * the ask is unclaimed, and an expiry that has just posted its notice reads a thread whose
  * newest word is still the run it is answering.
  *
- * `closing` is the close-event strip: the caller's event IS the closure, and
- * `applyTurnLabels` still reads the node open-or-closed itself at the write (#352),
- * because that read has to be the one made at the write.
+ * `closing` is the close-event strip: the caller's event IS the closure, and the caller
+ * still reads the node open-or-closed just before the write (`restandWear`, #352), because
+ * that read has to be the one made at the write.
  *
  * ## What the projection leaves to the applier
  *
@@ -89,7 +89,7 @@ export function projectTurnLabels(
   switch (act) {
     case "closing":
       // The caller's event is the closure. Whether the node is still open at the write is
-      // `applyTurnLabels`' own read (#352): a strip on a node the read says is open writes
+      // answered by the read handed to `applyTurnLabels` (#352): a strip on a node it says is open writes
       // nothing, and a close event's phase must not be talked out of by an older read.
       return { write: true, phase: "closed", why: "the node closed, so neither turn label belongs on it" };
     case "taking":
@@ -123,7 +123,7 @@ export function labelPhase(args: {
   readonly held?: boolean;
   /**
    * What `restartDecision` is asked about, when a request of this node is stopped. Not
-   * called while a run is alive.
+   * called while the machinery holds the turn.
    */
   readonly retry?: (turn: Turn, due: Due) => RestartFacts | undefined;
 }): TurnLabelMove {
@@ -138,7 +138,9 @@ export function labelPhase(args: {
   }
   const { turn, due } = standing;
   if (turn.holder === "person" && args.held === true) return to("running", "the turn is held, not handed to a person");
-  const facts = turn.holder === "machine" && turn.on === "run" ? undefined : args.retry?.(turn, due);
+  // Not on the machinery's turn: a run is alive, or a newer request stands. The ending a
+  // run wrote to ask for it would read as a hand-back of the request that run answered.
+  const facts = turn.holder === "machine" ? undefined : args.retry?.(turn, due);
   if (facts !== undefined) {
     const decision = restartDecision(facts);
     return decision.action === "restart"
@@ -179,6 +181,9 @@ export function claimOpenLabels(standing: ThreadStanding): TurnLabelMove {
   // leaves the request reading as open, and the turn it gave away is a person's (#1872).
   const newest = standing.newestTurnEvent;
   const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
+  if (newest?.event === "waiting") {
+    return { write: true, phase: "running", why: "the newest ending waits on work the machinery will move" };
+  }
   if (request?.state === "waiting" && !handedBackSince) {
     return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
   }

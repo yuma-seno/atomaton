@@ -233,18 +233,19 @@ export const ENDED_TAG = makeCompoundTag<{
   answers: number;
   run: number;
   /** Who the request this ending makes is addressed to. Absent on endings written before `to=` existed. */
-  to?: "agent" | "person" | "subtree";
-  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. */
+  to?: "agent" | "person";
+  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. `unread` when the head could not be read. */
   checksSha?: string;
 }>(
   "ended",
-  String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}))?`,
+  String.raw`(stopped|limit|done|handoff|launched|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}|unread))?`,
   (match) => {
     const verb = match[1];
     const answers = match[2];
     const run = match[3];
     if (verb === undefined || answers === undefined || run === undefined) return undefined;
-    const to = match[4] as "agent" | "person" | "subtree" | undefined;
+    // `subtree`, and the verb `waiting`, are read off old threads only: nothing writes them.
+    const to = match[4] === "subtree" ? undefined : (match[4] as "agent" | "person" | undefined);
     const checksSha = match[5];
     return {
       verb,
@@ -976,7 +977,7 @@ export function isQuotation(body: string): boolean {
  *
  *   - a RESULT comment — the run ended and reported, which `post-result-comment` writes
  *     with `atomaton:changed` beside the tag, and which the tallies count
- *   - a `waiting` ending — the run ended inside a child-starting tool, so the node's
+ *   - a `launched` ending — the run ended inside a child-starting tool, so the node's
  *     turn is PARKED and its work is under it, not handed to the next agent on it
  *     (`domain/work/thread.ts`)
  *
@@ -986,26 +987,35 @@ export function isQuotation(body: string): boolean {
  *
  * A quotation is not a result comment either, for the reason `isQuotation` gives.
  *
- * ## The one `waiting` ending that is a result (#937)
- *
- * A turn that ends `awaiting-checks` holds the node for the checks its merge needed,
- * and its own result comment says `waiting` — the same word a park uses, because it is
- * the same fact for every other reader. Excluded here, it is a run the hand-off count never sees: a
- * wait that keeps re-arming itself would spin past the chain's limits. What tells the two apart is the writer, not a
- * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
- * tag and the park's turn comment does not.
+ * A `launched` ending (and an old `waiting` one) is a run handing the node to the work under
+ * it. An old `waiting` one with `atomaton:changed` beside it is the exception:
+ * `post-result-comment` wrote it, as the report of a turn waiting for checks.
+ * `create_pr`'s request for a reviewer is no run's report either, and names a successor, so
+ * counting it would read as a hand-off.
  */
 export function isResultComment(body: string): boolean {
   if (isQuotation(body)) return false;
-  if (!AGENT_TAG.hasProse(body)) return false;
+  if (!AGENT_TAG.hasProse(body) || HOLD_TAG.hasProse(body)) return false;
   const verb = ENDED_TAG.readProse(body)?.verb;
-  // A `waiting` ending is a park on work under the node — unless `post-result-comment`
-  // wrote it, which is the one writer that also writes `atomaton:changed` beside the
-  // agent tag. That is the shape of a turn that ended holding the node for a check it
-  // armed a wait for (#937), and it IS a result: the run reported, and the tallies that
-  // bound a chain have to see it, or a wait nothing ends never reaches their ceiling.
-  // The park's own comment carries no `changed` tag, so nothing #354 excluded changes.
-  return verb !== "waiting" || CHANGED_TAG.hasProse(body);
+  return (verb !== "launched" && verb !== "waiting") || CHANGED_TAG.hasProse(body);
+}
+
+/**
+ * How the post-merge directive opens. Named because the thread is read for it: it is what
+ * says the pull request `create_pr` recorded has been collected.
+ */
+export const MERGED_DIRECTIVE_OPENING = "Atomaton: the pull request for this issue merged.";
+
+/**
+ * Whether this ending leaves the node waiting on something that will move it: children it
+ * launched, a commit's checks, or an awaited issue. An old `waiting` alone says only that
+ * the run ended.
+ */
+export function parksTurn(body: string): boolean {
+  const ended = ENDED_TAG.readProse(body);
+  if (ended === undefined) return false;
+  if (ended.verb === "launched") return true;
+  return (ended.verb === "done" || ended.verb === "waiting") && (ended.checksSha !== undefined || AWAITS_TAG.hasProse(body));
 }
 
 /**

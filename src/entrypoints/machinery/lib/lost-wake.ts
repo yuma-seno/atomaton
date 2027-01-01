@@ -100,9 +100,10 @@ function fromChildren(repo: string, number: number, links: IssueLinks, parkedAt:
  * Wake `number` when it is parked and the event that should have woken it has happened.
  * A node not parked costs no call.
  */
-export function patrolLostWake(repo: string, number: number, standing: ReadableStanding): LostWake {
+export function patrolLostWake(repo: string, number: number, standing: ReadableStanding, handed: boolean): LostWake {
   const park = standing.newestTurnEvent;
-  if (park?.event !== "waiting" || standing.standingStop !== undefined) return undefined;
+  // A node somebody is asked to run is not asleep.
+  if (!handed || park === undefined || park.event === "asked" || standing.standingStop !== undefined) return undefined;
   try {
     const awaited = fromAwaited(repo, number);
     if (awaited !== "nothing") return awaited === "open" ? undefined : awaited;

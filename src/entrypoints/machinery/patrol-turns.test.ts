@@ -638,6 +638,76 @@ describe("a waiting request that expired", () => {
     // The first pass waits out the marker read-back delays.
   }, 30_000);
 
+  /** The claim path's marker for request 900, whose run died before claiming it (#2478). */
+  const unclaimed = {
+    id: 901,
+    body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:dispatches=900 -->\nAtomaton: `reviewer` starting on this issue.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(2.9),
+  };
+
+  /**
+   * A pass over `thread` where the read-back of the posted marker shows it: the node read
+   * answers `thread` alone, and the comment list answers the pass's own restart marker too.
+   */
+  function restarting(thread: unknown[], attempt: number, extra: FakeGhRule[] = [], late: unknown[] = []) {
+    const configDir = makeConfigDir({ patrol: { mode: "on" } });
+    const posted = { ...markerVisible(), body: restartMarker("reviewer", 900, attempt), created_at: hoursAgo(0) };
+    const readBack: FakeGhRule = { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([...thread, ...late, posted]) };
+    try {
+      return runWithFakeGh(scriptPath("patrol-turns.ts"), PASS, {
+        cwd: configDir,
+        rules: [readBack, ...withNodeThreads(rules(thread, extra))],
+      });
+    } finally {
+      removeTemp(configDir);
+    }
+  }
+
+  test("is restarted when the run its marker started died before claiming it", () => {
+    const r = restarting([request(900, 3), unclaimed], 1);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls)[0]).toContain("atomaton:dispatches=900");
+  });
+
+  test("is not restarted over a marker another dispatcher posted after the pass read the thread", () => {
+    const r = restarting([request(900, 3)], 1, [], [{ ...unclaimed, created_at: hoursAgo(0) }]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("is restarted a second time when the first restart's run died too", () => {
+    const restart = { id: 902, body: restartMarker("reviewer", 900, 1), user: { type: "Bot" }, created_at: hoursAgo(2) };
+    const r = restarting([request(900, 3), unclaimed, restart], 2);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls)[0]).toContain("attempt 2 of 3");
+  });
+
+  test("on a commit's checks is started directly when the run judged for it died before claiming it", () => {
+    const head = "abc1234def";
+    const conditioned = {
+      ...request(900, 3),
+      body: request(900, 3).body.replace("to=agent", "to=agent when=checks@abc1234"),
+    };
+    const r = restarting(
+      [conditioned, unclaimed],
+      1,
+      [
+        // The head carries the verdict the dead run was started on.
+        {
+          match: ["api", `commits/${head}/check-runs`],
+          stdout: JSON.stringify({ check_runs: [{ id: 1, name: "atomaton-check", status: "completed", conclusion: "success", external_id: MIRROR_EXTERNAL_ID }] }),
+        },
+        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {} }]) },
+        {
+          match: ["pr", "view"],
+          stdout: JSON.stringify({ headRefOid: head, headRefName: "atomaton/issue-1", baseRefName: "main", state: "OPEN", body: "", labels: [] }),
+        },
+      ],
+    );
+    expect(dispatched(r.ghCalls)).toContain("atomaton-runner.yml");
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+  });
+
   test("is left waiting inside the grace", () => {
     const r = run(PASS, rules([request(900, 0.1)]));
     expect(r.status).toBe(0);
@@ -650,11 +720,11 @@ describe("a waiting request that expired", () => {
     expect(returnedBodies(r.ghCalls)).toEqual([]);
   });
 
-  /** A park on children: the request `requestOf` returns as waiting on the subtree. */
-  function park(id: number, hours: number, record = "Atomaton: Launched sub-agent(s):\n- #7→engineer") {
+  /** A park on children, or the same ending as an old thread wrote it, with no launch recorded. */
+  function park(id: number, hours: number, verb: "launched" | "waiting" = "launched") {
     return {
       id,
-      body: `<!-- atomaton:ended=waiting answers=1 run=42 to=subtree -->\n\n${record}`,
+      body: `<!-- atomaton:ended=${verb} answers=1 run=42 -->\n\nAtomaton: waiting on the work under this node.`,
       user: { type: "Bot" },
       created_at: hoursAgo(hours),
     };
@@ -672,7 +742,7 @@ describe("a waiting request that expired", () => {
   });
 
   test("that records no launch of children has none to be missing, so nobody is told", () => {
-    const r = run(PASS, rules([markerVisible(), park(900, 3, "Atomaton: waiting on the work under this node.")]));
+    const r = run(PASS, rules([markerVisible(), park(900, 3, "waiting")]));
     expect(r.status).toBe(0);
     expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
   });
@@ -1662,7 +1732,7 @@ describe("patrol-turns.ts", () => {
     function reviewerHandoff() {
       return {
         id: 920,
-        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 -->",
+        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 to=agent -->",
         user: { type: "Bot" },
         created_at: hoursAgo(2),
       };
@@ -2434,7 +2504,7 @@ describe("a pull request queued to merge (#2190)", () => {
     id: 700,
     body: queueRecordBody(
       { kind: "entered", head: QUEUED_HEAD, base: "main", approvedAt: 2_000_000_000 },
-      turnCommentBody({ ended: "waiting", audience: "model", agent: "reviewer", body: "LGTM" }),
+      turnCommentBody({ ended: "launched", audience: "model", agent: "reviewer", body: "LGTM" }),
     ),
     user: { login: "github-actions[bot]", type: "Bot" },
     created_at: hoursAgo(3),
@@ -2646,6 +2716,57 @@ describe("a hand-back to a person after a request for an agent shows the person'
     expect(dispatches(r.ghCalls)).toEqual([]);
     expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual(expected);
   }, 60_000);
+
+  // The turn while the reviewer's call to itself is pending is the machinery's: CI is running,
+  // then the named reviewer is. Both label writers that visit such a node must say so.
+  describe("a reviewer that called itself back wears the machine's turn", () => {
+    const ask = { id: 900, body: "/reviewer", user: { type: "User", login: "alice" }, created_at: hoursAgo(1) };
+    const took = { id: 901, body: TOOK_TAG.write({ ask: 900, run: 42 }), user: bot, created_at: hoursAgo(1) };
+    const asked = () => [
+      ask,
+      took,
+      ...endingWhileChecksRun([ask, took], "reviewer", endings["the reviewer calls itself back"].answer).map((body, index) => ({
+        id: 902 + index,
+        body,
+        user: bot,
+        created_at: hoursAgo(0.3),
+      })),
+    ];
+    const launched = () => [
+      ...asked(),
+      marker(930, "reviewer", 0.2),
+      { id: 931, body: TOOK_TAG.write({ ask: 930, run: 43 }), user: bot, created_at: hoursAgo(0.1) },
+    ];
+    const over = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+    const alive = { match: ["api", "actions/runs/43"], stdout: JSON.stringify({ status: "in_progress", run_started_at: hoursAgo(0.1) }) };
+    const noRunsSince = { match: ["api", "actions/runs?created="], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
+    const writers = {
+      patrol: (ghRules: FakeGhRule[]) => run(PASS, ghRules),
+      "the run's end": (ghRules: FakeGhRule[]) => {
+        const dir = makeConfigDir({});
+        try {
+          return runWithFakeGh(
+            scriptPath("manage-turn-labels.ts"),
+            ["--act", "reconciling", "--number", "5", "--repo", REPO, "--ask", "900", "--run-id", "42"],
+            { cwd: dir, rules: withNodeThreads(ghRules) },
+          );
+        } finally {
+          removeTemp(dir);
+        }
+      },
+    };
+
+    test.each([
+      ["while CI runs", "patrol", asked],
+      ["while CI runs", "the run's end", asked],
+      ["once it is started", "patrol", launched],
+      ["once it is started", "the run's end", launched],
+    ] as const)("%s, written by %s", (_, writer, thread) => {
+      const r = writers[writer]([over, alive, noRunsSince, ...rulesWearing(thread(), [person])]);
+      expect(r.status, r.stderr).toBe(0);
+      expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual({ added: [running], removed: [person] });
+    }, 60_000);
+  });
 });
 
 describe("a request the quota left with no dispatch mark (#2301)", () => {
@@ -2657,7 +2778,7 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
   /** A run's closing comment as the hand-off writes it, with the call spelled `line`. */
   const handoff = (line: string) => ({
     id: 902,
-    body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=900 run=42 -->\n<!-- atomaton:next=reviewer -->\n\nDone.\n\n${line}`,
+    body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=900 run=42 to=agent -->\n<!-- atomaton:next=reviewer -->\n\nDone.\n\n${line}`,
     user: { type: "Bot" },
     created_at: hoursAgo(2),
   });

@@ -1,5 +1,7 @@
-import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+import { mustSucceed } from "../../../adapters/github/gh.ts";
+import { restandAuthor, restandWear } from "../../../adapters/github/node-snapshot.ts";
+import { closeIssueFromView } from "../../../adapters/github/node-writes.ts";
+import { commentFromView } from "../../../adapters/github/comments.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
   describeGateResult,
@@ -16,14 +18,11 @@ import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import type { IssueLinks } from "../../../domain/work/issue-links.ts";
 import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
 import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
-import { actorOfIsBot } from "../../../adapters/github/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
-import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { reportSubIssueToParent } from "../../../adapters/github/sub-issue-report.ts";
 import { endingIdentity } from "./turn-identity.ts";
 import { resumeWaiters } from "../../machinery/resume-waiting-issue.ts";
-import type { GhIssueAuthor } from "../../../adapters/github/wire-types.ts";
 
 export interface ConcludeIssueResult {
   /**
@@ -99,22 +98,21 @@ export async function concludeIssue(
   force = false,
 ): Promise<ConcludeIssueResult> {
   const repo = process.env.GITHUB_REPOSITORY ?? "";
-  // The exit code decides, not just the presence of output. An unread author is
-  // not a human author: closing the issue outright and telling a person "this was
-  // opened directly by a human" are different acts, and picking either one on a
-  // failed lookup asserts something this did not determine. The same question is
-  // asked fail-loud in `mcp/github.ts` via `ghJsonOrThrow`.
-  const { code, stdout } = gh("issue", "view", String(issue), "--repo", repo, "--json", "author");
-  if (code !== 0) {
+  // An unread author is not a human author: closing the issue outright and telling a
+  // person "this was opened directly by a human" are different acts, and picking either
+  // one on a failed lookup asserts something this did not determine.
+  let opened: ReturnType<typeof restandAuthor>;
+  try {
+    opened = restandAuthor(repo, issue);
+  } catch {
     throw new Error(
       `Could not read the author of issue #${issue}, so this cannot tell whether closing it is yours to do.`,
     );
   }
-  const authorInfo = stdout ? (JSON.parse(stdout) as GhIssueAuthor) : {};
   // Absent field still means "treat as a person", which is the cautious half of
   // the pair: it hands the decision to someone rather than taking it. The rule is
   // `domain/work/actor.ts`'s, shared with every other reader of the same fact.
-  const isBot = actorOfIsBot(authorInfo.author?.is_bot) === "machinery";
+  const isBot = opened.actor === "machinery";
 
   // The conclusion is the comment. It carried a one-line `reason` above the `summary`
   // until #15: the two said the same thing, and a reader had to decide which of them
@@ -143,7 +141,7 @@ export async function concludeIssue(
         unreadable: left.unreadable,
         body,
       });
-      const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
+      const posted = commentFromView(opened, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
       mustSucceed(posted, `comment on issue #${issue}`);
       console.error(`close held for a person: issue=#${issue} (branch remains, force asked)`);
       return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
@@ -169,11 +167,13 @@ export async function concludeIssue(
     // comment is written. Reading it is the point of #1054: the request used to be
     // written over an issue that might have been closed by hand an hour earlier, and
     // the reader was asked to close something already closed.
+    const notify = resolveNotify(repo, issue, links.unavailable === undefined ? (links.parent?.number ?? 0) : undefined);
+    // Read now, not taken from `links`: it is what decides whether there is anyone to ask.
+    const wear = restandWear(repo, issue);
     const { comment, ask } = conclusionComment({
-      notify: resolveNotify(repo, issue, links.unavailable === undefined ? (links.parent?.number ?? 0) : undefined),
+      notify,
       body,
-      // Read now, not taken from `links`: it is what decides whether there is anyone to ask.
-      state: readTargetState(issue, repo),
+      state: wear.state,
       madeNothing: madeNothing(links),
     });
     // The request goes above the conclusion, not after it. It is the
@@ -186,7 +186,7 @@ export async function concludeIssue(
     // the person's next comment — which, on this path, is their agreement to close the
     // issue. The failure notice's half is #90's; this is the same defect here, in code
     // written to fix #90. See `turn-comment.ts`.
-    const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: comment, ...endingIdentity() }));
+    const posted = commentFromView(wear, turnCommentBody({ ended: "done", audience: "person", body: comment, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
     commentId = commentIdFromUrl(posted.stdout);
     // stderr, where the tool's own decisions belong. Putting it in the result is
@@ -245,9 +245,9 @@ export async function concludeIssue(
     // session ends on this call. It closes the issue just below, so the thread has an
     // answer either way — but a close is not an event to `domain/work/thread.ts`, and the
     // turn's ending has to be written down rather than inferred from one.
-    const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
+    const posted = commentFromView(opened, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
-    mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
+    mustSucceed(closeIssueFromView(opened), `close issue #${issue}`);
     resumeWaiters(repo, issue);
     commentId = commentIdFromUrl(posted.stdout);
     console.error(`closed: issue=#${issue} (bot-authored)`);

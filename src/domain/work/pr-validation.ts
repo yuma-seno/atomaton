@@ -634,11 +634,11 @@ export function handsToPerson(outcome: ValidationOutcome, request: ValidationReq
  * `handsToPerson`'s wider sibling: every verdict, red included, because a mention only
  * posts a comment and starts nothing, so it cannot feed the loop that keeps red out of
  * the label write. Only a request that was waiting for this commit's checks is owed an
- * answer, and not one that is the aggregation's (`subtree`): with no such request the
+ * answer: with no such request the
  * verdict says nothing about whose turn it is.
  */
 export function owedToPerson(outcome: ValidationOutcome, request: ValidationRequest | undefined): boolean {
-  return outcome.next === undefined && request !== undefined && request.to !== "subtree";
+  return outcome.next === undefined && request !== undefined;
 }
 
 /**
