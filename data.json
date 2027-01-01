@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T14:19:57.737Z",
+  "generatedAt": "2027-01-01T14:31:52.889Z",
   "fullReadAt": "2027-01-01T13:36:55.539Z",
-  "runNumber": "5078",
+  "runNumber": "5079",
   "truncated": [],
   "issues": [
     {
@@ -1365,11 +1365,13 @@
           "title": "ダッシュボードのテストが書き換えた環境変数を、後のテストに残さないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2558",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2027-01-01T14:18:31Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T14:31:22Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -20335,169 +20337,6 @@
           "agent": "reviewer",
           "issues": [
             1703
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1690,
-      "title": "エージェント起動の直前に、自分・親・祖父母が閉じた／止まった場合の競合を全入口で防ぐ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1690",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T14:29:59Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1693,
-          "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを dispatch 時点と claim 直後で見る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1693",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1690,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T14:05:12Z",
-          "prs": [
-            {
-              "number": 1694,
-              "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを見る",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1694",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-18T14:01:36Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-18T13:53:42Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                1693
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T14:30:16Z",
-      "prs": [
-        {
-          "number": 1699,
-          "title": "起動の確かめを startBlocker にまとめ、自分から根までの全ノードを見る (#1690)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1699",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T14:27:23Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1690
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1697,
-      "title": "architect の終わりのメッセージが複数呼び出しと判定され、続きの呼び出しが実行されない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1697",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T14:26:04Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T14:26:19Z",
-      "prs": [
-        {
-          "number": 1698,
-          "title": "警告に拒否の理由と経路を載せ、書き直し指示に数え方を明記する（#1697）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1698",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T14:14:50Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1697
           ]
         }
       ]
