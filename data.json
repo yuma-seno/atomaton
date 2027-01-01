@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T11:23:51.392Z",
+  "generatedAt": "2027-01-01T11:29:59.828Z",
   "fullReadAt": "2027-01-01T10:36:54.445Z",
   "runNumber": "5070",
   "truncated": [],
@@ -1351,15 +1351,36 @@
         }
       ],
       "lastHumanComment": null,
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T11:23:19Z",
-      "prs": []
+      "updatedAt": "2027-01-01T11:29:32Z",
+      "prs": [
+        {
+          "number": 2554,
+          "title": "search: reranker のキャッシュ鍵に版と dtype を入れ、揃ったモデルだけを保存する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2554",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2027-01-01T11:29:29Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2552
+          ]
+        }
+      ]
     },
     {
       "number": 2545,
@@ -27425,6 +27446,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2553,
+      "title": "release: v0.46.0",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2553",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2027-01-01T11:28:25Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2548,
       "title": "Take Atomaton v0.45.56 onto this tree",
