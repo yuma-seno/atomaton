@@ -335,7 +335,10 @@ describe("from a real checkout", () => {
     return at;
   }
 
-  const cutOff = (at: string) => git(at, "remote", "set-url", "origin", join(dir, "gone"));
+  const cutOff = (at: string) => {
+    git(at, "remote", "set-url", "origin", join(dir, "gone"));
+    rmSync(join(dir, "remote"), { recursive: true, force: true });
+  };
 
   /** A checkout of `work` whose origin is then gone. */
   function checkout(...cloneArgs: string[]): { at: string; base: string } {
@@ -354,8 +357,15 @@ describe("from a real checkout", () => {
       onGitleaks?: (cmd: string[], env: NodeJS.ProcessEnv | undefined) => void;
     } = {},
   ) {
-    const { onGitleaks, ...scanOptions } = options;
-    const base = scan({ projectBase: () => ({ known: true, branch: "trunk" }), curl: [RELEASE], ...scanOptions });
+    const { onGitleaks, env: optionEnv, ...scanOptions } = options;
+    const tmp = join(dir, "tmp");
+    mkdirSync(tmp, { recursive: true });
+    const base = scan({
+      projectBase: () => ({ known: true, branch: "trunk" }),
+      curl: [RELEASE],
+      ...scanOptions,
+      env: { TMPDIR: tmp, ...optionEnv },
+    });
     const run: ScanDeps["run"] = (cmd, env) => {
       if (cmd[0] === "/tmp/gitleaks") onGitleaks?.(cmd, env);
       return base.deps.run(cmd, env);
@@ -382,16 +392,22 @@ describe("from a real checkout", () => {
 
     const at = clone(url, "--depth", "1");
     const before = snapshotWorkTree(at);
-    let captured: { cmd: string[]; env: NodeJS.ProcessEnv | undefined } | undefined;
-    const result = scanIn(at, { onGitleaks: (cmd, env) => { captured = { cmd, env }; } });
+    let afterCutOff: WorkTreeState | undefined;
+    let log: RunResult | undefined;
+    const result = scanIn(at, {
+      onGitleaks: (cmd, env) => {
+        expectWorkTreeUntouched(at, before);
+        cutOff(at);
+        afterCutOff = snapshotWorkTree(at);
+        log = readGitleaksLog(at, cmd, env, "%H %s");
+      },
+    });
     expect(result.status).toBe(0);
     expect(result.out).toContain(`Scanning ${merged}..HEAD`);
-    expectWorkTreeUntouched(at, before);
-    expect(captured).toBeDefined();
-    cutOff(at);
-    const log = readGitleaksLog(at, captured!.cmd, captured!.env, "%H %s");
-    expect(log.code, log.stderr).toBe(0);
-    expect(log.stdout).toBe(expected.stdout);
+    expectWorkTreeUntouched(at, afterCutOff ?? before);
+    expect(log).toBeDefined();
+    expect(log!.code, log!.stderr).toBe(0);
+    expect(log!.stdout).toBe(expected.stdout);
   });
 
   test("what was fetched beforehand is enough once origin is out of reach", () => {
@@ -407,15 +423,18 @@ describe("from a real checkout", () => {
 
     cutOff(at);
     const beforeSecondScan = snapshotWorkTree(at);
-    let captured: { cmd: string[]; env: NodeJS.ProcessEnv | undefined } | undefined;
-    const result = scanIn(at, { onGitleaks: (cmd, env) => { captured = { cmd, env }; } });
+    let log: RunResult | undefined;
+    const result = scanIn(at, {
+      onGitleaks: (cmd, env) => {
+        log = readGitleaksLog(at, cmd, env, "%H %s");
+      },
+    });
     expect(result.status).toBe(0);
     expect(result.out).toContain(`Scanning ${base}..HEAD`);
     expectWorkTreeUntouched(at, beforeSecondScan);
-    expect(captured).toBeDefined();
-    const log = readGitleaksLog(at, captured!.cmd, captured!.env, "%H %s");
-    expect(log.code, log.stderr).toBe(0);
-    expect(log.stdout).toBe(expected.stdout);
+    expect(log).toBeDefined();
+    expect(log!.code, log!.stderr).toBe(0);
+    expect(log!.stdout).toBe(expected.stdout);
   });
 
   test("a complete checkout is scanned against its own copy of the base", () => {
@@ -566,7 +585,7 @@ describe("--fetch-only against an origin that requires the token", () => {
 
     const prevTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = scanTmp;
-    let captured: { cmd: string[]; env: NodeJS.ProcessEnv | undefined } | undefined;
+    let log: RunResult | undefined;
     let status: number;
     let err: string[];
     try {
@@ -576,7 +595,7 @@ describe("--fetch-only against an origin that requires the token", () => {
         curl: [RELEASE],
       });
       const run: ScanDeps["run"] = (cmd, env) => {
-        if (cmd[0] === "/tmp/gitleaks") captured = { cmd, env };
+        if (cmd[0] === "/tmp/gitleaks") log = readGitleaksLog(at, cmd, env, "%s");
         return s.deps.run(cmd, env);
       };
       const localGit = (...args: string[]): RunResult => {
@@ -591,11 +610,10 @@ describe("--fetch-only against an origin that requires the token", () => {
     }
     expect(status, err.join("\n")).toBe(0);
     expectWorkTreeUntouched(at, before);
-    expect(captured).toBeDefined();
-    const log = readGitleaksLog(at, captured!.cmd, captured!.env, "%s");
-    expect(log.code, log.stderr).toBe(0);
-    expect(log.stdout).toContain("-one\n+two");
-    expect(log.stdout).toContain("-two\n+three");
+    expect(log).toBeDefined();
+    expect(log!.code, log!.stderr).toBe(0);
+    expect(log!.stdout).toContain("-one\n+two");
+    expect(log!.stdout).toContain("-two\n+three");
     expectNoTokenStored(dir, TOKEN);
   });
 
