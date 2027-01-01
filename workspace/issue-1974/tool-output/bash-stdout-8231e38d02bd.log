@@ -1,0 +1,142 @@
+
+/**
+ * Resume one waiter of the closed issue, or hand it to a person.
+ *
+ * `fromPatrol`: the caller comes back, so a waiter the dispatch would refuse as busy is left
+ * without asking. The refusal writes a notice that drops `RESUMED_BY_TAG`, so every pass
+ * would add another. Working sub-issues still go to the dispatch: they end in a tagged note.
+ */
+export function settleWaiter(
+  repo: string,
+  closed: number,
+  reason: string,
+  waiting: number,
+  { fromPatrol = false } = {},
+): Settled {
+  const state = readTargetState(waiting, repo);
+  if (!state.known) {
+    console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
+    return "failed";
+  }
+  if (state.state !== "open") {
+    console.error(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
+    return "nothing";
+  }
+  // Before the other work is looked at: a child or another environment issue finishing
+  // later would otherwise wake the waiter into the same wall, and nobody would be told.
+  if (reason !== "completed") {
+    if (!parkedAwaiting(repo, waiting, closed)) {
+      console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
+      return "nothing";
+    }
+    const notify = resolveNotify(repo, waiting);
+    const text =
+      `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +
+      `as ${reason}, not completed. Nothing will resume this issue: it is yours to decide what happens next.`;
+    const view = restandThread(repo, waiting);
+    const answers = openClaimOn(repo, waiting, () => view.comments)?.ask ?? 0;
+    // Not through `turnCommentBody`, which strips every tag from the body it is given.
+    const header = turnHeader({ ended: "done", audience: "person", answers });
+    if (!commentFromView(view, [...header, UNFIXED_TAG.write(closed), text].join("\n")).ok) return "failed";
+    applyTurnLabels("with-person", restandWear(repo, waiting));
+    console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
+    return "handed-over";
+  }
+
+  // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
+  if (heldFromAutoWake(repo, waiting)) {
+    console.error(`#${waiting} is held by another environment issue or by a person. Left alone.`);
+    return "nothing";
+  }
+
+  if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
+    console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
+    return "nothing";
+  }
+
+  const { agent } = getAgentIssueLauncher();
+  if (agent === "") {
+    console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
+    return "nothing";
+  }
+  if (fromPatrol && workingChildren(repo, waiting).length === 0 && busyDescendants(repo, waiting).kind !== "idle") {
+    console.error(`Work under #${waiting} is running. Left for a later pass.`);
+    return "nothing";
+  }
+  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
+  console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
+  // The directive is taken down with the refusal (#2073), and the close would then be on
+  // no thread the waiting issue's next agent reads.
+  if (outcome === "refused-working-children") {
+    const noted = commentOn(
+      repo,
+      waiting,
+      withLLMContext(
+        "include",
+        `${RESUMED_BY_TAG.write(closed)}\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,
+      ),
+    );
+    return noted ? "nothing" : "failed";
+  }
+  if (outcome === "failed" || outcome === "unconfirmed") return "failed";
+  return outcome === "dispatched" ? "resumed" : "nothing";
+}
+
+/**
+ * Settle everyone waiting for `closed`. `false` when one of them could not be.
+ *
+ * Also called by the tools that close an issue: a `GITHUB_TOKEN` close raises no
+ * `issues: closed`, so the workflow running this never starts for them. Dispatching that
+ * workflow instead would run its other jobs too, one of which stops the run on the issue.
+ */
+export function resumeWaiters(repo: string, closed: number): boolean {
+  // Read from the API rather than the event payload, so a re-run decides on what the
+  // issue is now.
+  const read = ghRead("api", `repos/${repo}/issues/${closed}`);
+  if (read.code !== 0) {
+    console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
+    return false;
+  }
+  const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
+
+  // A comment counts only from the machinery and only on its first line: a person's
+  // comment, or one that quotes the wire form, must not start an agent.
+  let fromComments;
+  try {
+    fromComments = listComments(repo, closed)
+      .filter((c) => actorOfUserType(c.user?.type) !== "person")
+      .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
+  } catch (error) {
+    // Not thrown: a tool calling this has already closed the issue and has its own work left.
+    console.error(`::error::Could not read who waits for #${closed}: ${(error as Error).message}`);
+    return false;
+  }
+  const waiters = new Set(
+    [WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined),
+  );
+  if (waiters.size === 0) {
+    console.error(`#${closed} names no waiting issue. Nothing to do.`);
+    return true;
+  }
+  let failed = false;
+  for (const waiting of waiters) {
+    // One waiter's failed read must not strand the rest.
+    try {
+      if (settleWaiter(repo, closed, issue.state_reason ?? "no reason", waiting) === "failed") failed = true;
+    } catch (error) {
+src/adapters/aggregation.ts:40:import { heldFromAutoWake } from "./github/awaited-issues.ts";
+src/adapters/aggregation.ts:462:    if (heldFromAutoWake(opts.repo, opts.parent, parentComments)) return { kind: "parent-held" };
+src/adapters/actions/dispatch-targets.ts:81:import { heldFromAutoWake } from "../github/awaited-issues.ts";
+src/adapters/actions/dispatch-targets.ts:390:    if (heldFromAutoWake(repo, subIssueNum)) return "refused-busy";
+src/adapters/github/issue-links.ts:15:import { awaitedOpenOn } from "./awaited-issues.ts";
+src/adapters/github/issue-links.ts:58:    return open(links.children) + open(links.pullRequests) + awaitedOpenOn(repo, Number(number)).length;
+src/adapters/github/node-snapshot.ts:26:import { awaitedOn } from "./awaited-issues.ts";
+src/adapters/github/node-snapshot.ts:544:  const awaited = awaitedOn(repo, number, () => listed).map((issue): ChildNode => {
+src/entrypoints/machinery/resume-waiting-issue.ts:31:import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
+src/entrypoints/machinery/resume-waiting-issue.ts:82:    if (!parkedAwaiting(repo, waiting, closed)) {
+src/entrypoints/machinery/resume-waiting-issue.ts:100:  // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
+src/entrypoints/machinery/resume-waiting-issue.ts:101:  if (heldFromAutoWake(repo, waiting)) {
+src/entrypoints/machinery/lib/thread-standing.ts:35:import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
+src/entrypoints/machinery/lib/thread-standing.ts:270:    awaited: awaitedOpenOn(repo, parent),
+src/entrypoints/machinery/lib/lost-wake.ts:16:import { awaitedOn } from "../../../adapters/github/awaited-issues.ts";
+src/entrypoints/machinery/lib/lost-wake.ts:48:  for (const awaited of awaitedOn(repo, number)) {

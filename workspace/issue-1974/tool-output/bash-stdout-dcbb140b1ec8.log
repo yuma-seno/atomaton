@@ -1,0 +1,238 @@
+import { describe, expect, test } from "bun:test";
+import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+
+const issue = (body: string, reason: string | null): FakeGhRule => ({
+  match: ["api", "issues/40"],
+  notMatch: ["comments"],
+  stdout: JSON.stringify({ state: "closed", state_reason: reason, body }),
+});
+const WAITING = "Environment defect.\n\n<!-- atomaton:waiting-issue=9 -->";
+
+function run(rules: FakeGhRule[]) {
+  const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+  try {
+    const r = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "40"], { cwd: configDir, rules });
+    const posts = r.ghCalls.filter((c) => c.includes("--method") && c.some((a) => a.includes("issues/9/comments")));
+    const dispatched = r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run");
+    const calls = r.ghCalls.map((c) => c.join(" ")).join("\n");
+    return { status: r.status, posts, dispatched, calls, ghCalls: r.ghCalls };
+  } finally {
+    removeTemp(configDir);
+  }
+}
+
+const waiter = (comments: unknown[] = []): FakeGhRule[] => [
+  { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
+  { match: ["api", "issues/9/comments"], stdout: JSON.stringify([...comments, { id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+  // Wearing the label a parked waiter wears, so a handover is a label write the calls show.
+  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }) },
+  { match: ["workflow", "run"] },
+  // #9 has no children, so nothing of its own is still working.
+  { match: ["api", "graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
+  { match: ["issue", "comment"], stdout: "" },
+  { match: ["api", "labels"], stdout: "" },
+  { match: ["label", "create"], stdout: "" },
+];
+
+describe("resume-waiting-issue.ts", () => {
+  test("completed: one resume comment on the waiting issue, and an agent is started", () => {
+    const r = run([issue(WAITING, "completed"), ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(1);
+    expect(r.posts[0]!.join(" ")).toContain("atomaton:resumed-by=40");
+    expect(r.dispatched).toBe(true);
+  });
+
+  test("a waiter already resumed for this issue is not resumed again", () => {
+    const r = run([issue(WAITING, "completed"), ...waiter([{ id: 5, body: "<!-- atomaton:resumed-by=40 -->" }])]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  const PARKED = { id: 5, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
+
+  for (const reason of ["not_planned", "duplicate"]) {
+    test(`closed as ${reason}: the parked waiter is handed to a person, and nothing is started`, () => {
+      const r = run([issue(WAITING, reason), ...waiter([PARKED])]);
+      expect(r.status).toBe(0);
+      expect(r.calls).toContain("atomaton:ended=done");
+      expect(r.calls).toContain("atomaton/waiting-for-person");
+      expect(r.dispatched).toBe(false);
+    });
+  }
+
+  const comments = (...list: unknown[]) => waiter(list);
+  const OPEN_OTHER: FakeGhRule = { match: ["api", "issues/41"], stdout: JSON.stringify({ state: "open" }) };
+
+  test("not planned hands the waiter over even while it waits for other work", () => {
+    const both = { id: 6, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=41 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), OPEN_OTHER, ...comments(PARKED, both)]);
+    expect(r.status).toBe(0);
+    expect(r.calls).toContain("atomaton:unfixed=40");
+    expect(r.calls).toContain("atomaton/waiting-for-person");
+    expect(r.dispatched).toBe(false);
+  });
+
+  const UNFIXED = { id: 6, body: "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=41 -->", user: { type: "Bot" } };
+
+  test("completed does not resume a waiter held because another issue closed unfixed", () => {
+    const r = run([issue(WAITING, "completed"), ...comments(PARKED, UNFIXED)]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("a run that took the node since the handover releases the hold", () => {
+    const took = { id: 8, body: "<!-- atomaton:took=8 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "completed"), ...comments(UNFIXED, took)]);
+    expect(r.status).toBe(0);
+    expect(r.dispatched).toBe(true);
+  });
+
+  test("not planned leaves a waiter that is no longer parked alone", () => {
+    const r = run([issue(WAITING, "not_planned"), ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("a refused command does not end the wait", () => {
+    const refused = { id: 6, body: "Refused.\n\n<!-- atomaton:ended=refused answers=5 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, refused])]);
+    expect(r.calls).toContain("atomaton/waiting-for-person");
+  });
+
+  test("not planned leaves a waiter a run has claimed since it parked", () => {
+    const took = { id: 6, body: "<!-- atomaton:took=5 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, took])]);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
+  });
+
+  test("no tag starts nothing", () => {
+    const r = run([issue("Environment defect.", "completed"), ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("a closed waiting issue starts nothing", () => {
+    const r = run([
+      issue(WAITING, "completed"),
+      { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("a waiter whose sub-issue is still working starts nothing and gets a note", () => {
+    const links: FakeGhRule = {
+      match: ["graphql", "number=9"],
+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+        __typename: "Issue", subIssues: { nodes: [{ number: 10 }] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },
+      } } } }),
+    };
+    const launched = { id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" };
+    const r = run([
+      issue(WAITING, "completed"),
+      links,
+      linkHistoryRule(10, 9),
+  }
+}
+
+export function endedTag(ending: TurnEnding): string {
+  switch (ending.ended) {
+    case "stopped":
+      return "stopped";
+    case "spent":
+    case "looped":
+      return "limit";
+    // The one ending whose destination is an agent: the node keeps a run.
+    // `domain/work/thread.ts` reads it to tell a comment arriving mid-turn from one
+    // arriving after the work came back, which the three older values could not answer.
+    case "handed-off":
+      return "handoff";
+    // The chain's own limit refused the hand-off, so the turn ends with nothing coming:
+    // `refused` is the tag's word for exactly that (#194), and `done` said instead that
+    // the node handed back cleanly while a successor the limit had just cancelled was
+    // still being promised by the comment above. Nothing names a next agent here — the
+    // refusal is what a person reads, and the notice that carries it is built from this
+    // answer rather than spelling the verb a second time.
+    case "chain-over":
+      return "refused";
+    // A run parked on work below, or on a commit's checks, ran and ended: what it waits
+    // for is in the links and the `when=checks` condition, not in the verb.
+    case "parked":
+    case "awaiting-checks":
+    case "failed":
+    case "no-report":
+    case "finished":
+      return "done";
+  }
+}
+
+/**
+ * Whether the run ended before it was done, either way round.
+ *
+ * `failed` belongs here and the three places that read this agree on why: each asks
+ * "did the run reach its own closing judgement?". A failed run did not — it died
+ * mid-work — so its salvaged text is a fragment rather than a conclusion
+ * (`buildCommentBody`'s warning), its mentions are names in a sentence rather than
+ * calls (`notACall` in `main`), and the footer says the run did not finish. Leaving
+ * it out made a failed run read as one that finished, which is how a failure filed
+ * itself with the runs that reported.
+ *
+ * `context_limit` is here for the same "did it reach its closing judgement?" question,
+ * and it is also in `reachedLimit`: the window filling is a ceiling, not a failure.
+ *
+ * It is deliberately NOT in `reachedLimit`: a failure is not a ceiling, and the tool
+ * tally that explains a limit decision would be an explanation of the wrong thing.
+ */
+  // still somebody's and the thread must say so.
+  //
+  // It outranks a park (#1118). A park's premise is that the children are already
+  // running and nothing on this node is going to speak for it; a directive is the
+  // run's last word on this node, written after those children were started, and it
+  // says somebody is coming here next. The successor collects what the children
+  // report, so the node is that successor's and not the machinery's — which is what
+  // makes the dispatch below it the right thing to send rather than a second run
+  // stacked on a held node.
+  //
+  // A named agent is started by this ending and nowhere else, whatever the head's checks
+  // say: it reads them itself (#1872). Holding the hand-off for a verdict made a second
+  // starter, and CI had often concluded before the ending was written.
+  // The one call this ending does not start: a run calling itself back while the checks it
+  // needs are still running. Validate PR starts it once they are in.
+  if (next && signals.heldForChecks === true && !signals.merged) return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
+  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
+  // A park is read from the thread, not from this run's path (#1118): work is open
+  // under this node. It beats every ordinary ending below, because that work is
+  // running under the node and the aggregation re-invocation is what collects the
+  // turn. An unreadable read is parked too, deliberately: releasing a node whose
+  // subtree may be working is the one error nothing recovers from, while a park
+  // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).
+  if (workOpenUnder(signals)) return { ended: "parked" };
+  // A dispatch somewhere else is not a hand-off either (#449). The two were one
+  // branch: a merged pull request re-invokes the issue it delivers, a run there is on
+  // its way, and filing it as `handed-off` wrote "the next agent runs here" onto a
+  // thread where nothing ever would. `finished` is what happened to THIS node — it
+  // handed back — and `continues` carries the other fact to the two readers of it.
+  const continues = stillComing ? ({ continues: true } as const) : {};
+  // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn
+  // that named somebody has answered and is not waiting on a check. Below the chain
+  // limit too — that refusal is a sentence a person reads, and the check it might also
+  // have been waiting for is no longer what holds the node.
+  //
+  // `checksUnread` is the same sentence from the other side (#947): the head's checks
+  // could not be read, so there is no standing to compare, and `false` there would read
+  // as "the merge is ready" — the opposite of what happened. The ball goes to the
+  // validation the machinery arms, which reads it again.
+  if (!signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
+    return { ended: "awaiting-checks", ...continues };
+26:import { awaitedOn } from "./awaited-issues.ts";
+536:/** The sub-issues, linked pull requests and awaited issues. A pull request has only the last. */
+544:  const awaited = awaitedOn(repo, number, () => listed).map((issue): ChildNode => {
+546:    if (!state.known) throw new Error(`awaited issue #${issue} could not be read: ${state.why}`);
+549:  if (isPullRequest) return awaited;
+557:  return [...linked, ...awaited];
