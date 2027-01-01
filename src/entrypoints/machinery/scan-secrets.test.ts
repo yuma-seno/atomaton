@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RunResult } from "../../adapters/github/gh.ts";
@@ -219,6 +219,22 @@ describe("the scan", () => {
   });
 });
 
+const gitConfig = (at: string): string => readFileSync(join(at, ".git", "config"), "utf8");
+
+function promisorFiles(at: string): string[] {
+  const packDir = join(at, ".git", "objects", "pack");
+  if (!existsSync(packDir)) return [];
+  return readdirSync(packDir).filter((name) => name.endsWith(".promisor"));
+}
+
+function expectWorkTreeUntouched(at: string, configBefore: string): void {
+  const configAfter = gitConfig(at);
+  expect(configAfter).toBe(configBefore);
+  expect(configAfter).not.toContain("promisor");
+  expect(configAfter).not.toContain("partialclonefilter");
+  expect(promisorFiles(at)).toEqual([]);
+}
+
 // The check job checks out one commit, and on a private repository the scan has no
 // token: what it reads has to be fetched before origin goes out of reach. Real
 // repositories, because what matters is what git itself holds after each step.
@@ -301,9 +317,11 @@ describe("from a real checkout", () => {
     expect(merged).not.toBe(base);
 
     const at = clone(url, "--depth", "1");
+    const configBefore = gitConfig(at);
     const result = scanIn(at);
     expect(result.status).toBe(0);
     expect(result.out).toContain(`Scanning ${merged}..HEAD`);
+    expectWorkTreeUntouched(at, configBefore);
     cutOff(at);
     expect(changes(at, `${merged}..HEAD`).stdout).toBe(expected.stdout);
   });
@@ -312,15 +330,19 @@ describe("from a real checkout", () => {
     const { url, remote, base } = origin();
     const expected = changes(remote, `${base}..work`);
     const at = clone(url, "--depth", "1");
+    const configBefore = gitConfig(at);
 
     const fetched = scanIn(at, { fetchOnly: true });
     expect(fetched.status).toBe(0);
     expect(fetched.commands).toEqual([]);
+    expectWorkTreeUntouched(at, configBefore);
 
     cutOff(at);
+    const configAfterCutOff = gitConfig(at);
     const result = scanIn(at);
     expect(result.status).toBe(0);
     expect(result.out).toContain(`Scanning ${base}..HEAD`);
+    expectWorkTreeUntouched(at, configAfterCutOff);
     expect(changes(at, `${base}..HEAD`).stdout).toBe(expected.stdout);
   });
 
@@ -343,9 +365,11 @@ describe("from a real checkout", () => {
 
   test("a shallow checkout nothing could deepen is a scan that did not run", () => {
     const { at } = checkout("--depth", "1", "--no-single-branch");
+    const configBefore = gitConfig(at);
     const result = scanIn(at);
     expect(result.status).toBe(1);
     expect(result.err).toContain("did not run");
+    expectWorkTreeUntouched(at, configBefore);
   });
 
   test("so is a range whose contents cannot be fetched", () => {
@@ -459,7 +483,9 @@ describe("--fetch-only against an origin that requires the token", () => {
 
   test("the range is readable afterwards, with origin gone and no token left behind", async () => {
     const at = checkout();
+    const configBefore = gitConfig(at);
     expect(await fetchOnly(at, { ATOMATON_FETCH_TOKEN: TOKEN })).toBe(0);
+    expectWorkTreeUntouched(at, configBefore);
     server.stop(true);
 
     const range = git(at, "log", "--format=%s", "-p", "refs/remotes/origin/trunk..HEAD");
