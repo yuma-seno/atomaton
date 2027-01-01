@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T11:29:59.828Z",
-  "fullReadAt": "2027-01-01T10:36:54.445Z",
-  "runNumber": "5070",
+  "generatedAt": "2027-01-01T11:36:49.715Z",
+  "fullReadAt": "2027-01-01T11:36:49.715Z",
   "truncated": [],
   "issues": [
     {
@@ -1365,11 +1364,13 @@
           "title": "search: reranker のキャッシュ鍵に版と dtype を入れ、揃ったモデルだけを保存する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2554",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2027-01-01T11:29:29Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T11:36:29Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -27450,12 +27451,12 @@
       "number": 2553,
       "title": "release: v0.46.0",
       "url": "https://github.com/yuma-seno/atomaton/pull/2553",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2027-01-01T11:28:25Z",
+      "updatedAt": "2027-01-01T11:34:40Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
