@@ -9,6 +9,7 @@
  * per script is what moved them here, and what they need to stay is: no test
  * file should define its own way of running a script.
  */
+import { afterEach, beforeEach } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -586,4 +587,21 @@ export function repositoryAt(root: string): Record<string, string> {
 export function serveAsRepository(root: string, bare: string): void {
   mkdirSync(join(root, "owner"), { recursive: true });
   symlinkSync(bare, join(root, "owner", "repo"));
+}
+
+/**
+ * For a `describe` whose code under test runs `git` in this process. In an agent run
+ * `ATOMATON_UNTRUSTED_USER` makes that git start through `sudo`, which a process that
+ * already is that user is refused; a test of the other path sets the variable and a
+ * stand-in `sudo` itself (`planted-repo.ts`).
+ */
+export function withoutSecondUser(): void {
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env.ATOMATON_UNTRUSTED_USER;
+    delete process.env.ATOMATON_UNTRUSTED_USER;
+  });
+  afterEach(() => {
+    if (saved !== undefined) process.env.ATOMATON_UNTRUSTED_USER = saved;
+  });
 }

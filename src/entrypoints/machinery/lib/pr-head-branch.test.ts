@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { withoutSecondUser } from "../testing/harness.ts";
 import { isBranchName, prHead } from "./pr-head-branch.ts";
 
 /**
@@ -13,6 +14,8 @@ import { isBranchName, prHead } from "./pr-head-branch.ts";
  * `dispatch-pr-validation.test.ts`.
  */
 describe("lib/pr-head-branch.ts", () => {
+  withoutSecondUser();
+
   test("prHead reads the head branch and the fork flag", () => {
     expect(prHead({ headRefName: "atomaton/issue-9", isCrossRepository: false })).toEqual({
       branch: "atomaton/issue-9",

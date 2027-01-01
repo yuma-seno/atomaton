@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { hermeticEnv } from "../../entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, withoutSecondUser } from "../../entrypoints/machinery/testing/harness.ts";
 import { branchForCommit } from "./branch-placement.ts";
 
 /**
@@ -13,6 +13,7 @@ import { branchForCommit } from "./branch-placement.ts";
 describe("branchForCommit on an update branch", () => {
   const original = process.cwd();
   let dir = "";
+  withoutSecondUser();
   afterEach(() => {
     process.chdir(original);
     if (dir) rmSync(dir, { recursive: true, force: true });
