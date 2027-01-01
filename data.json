@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T12:31:39.014Z",
+  "generatedAt": "2027-01-01T12:36:29.140Z",
   "fullReadAt": "2027-01-01T11:36:49.715Z",
+  "runNumber": "515",
   "truncated": [],
   "issues": [
     {
@@ -1328,6 +1329,35 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
+      "prs": []
+    },
+    {
+      "number": 2556,
+      "title": "ATOMATON_UNTRUSTED_USER が設定された環境で branch-for-commit.test.ts と pr-head-branch.test.ts が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2556",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T12:36:01Z",
       "prs": []
     },
     {
@@ -27455,7 +27485,7 @@
       "state": "OPEN",
       "turnState": "running",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [
         "atomaton/in-progress"
       ],
