@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T21:21:22.451Z",
+  "generatedAt": "2027-01-01T21:24:05.626Z",
   "fullReadAt": "2027-01-01T20:36:51.911Z",
   "runNumber": "5091",
   "truncated": [],
@@ -10,10 +10,10 @@
       "number": 2566,
       "title": "MCP ツールの定義を短くし、合計サイズを Antigravity の予算に十分収める（上限をテストで見張る）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2566",
-      "state": "running",
-      "subtreeState": "running",
+      "state": "needs",
+      "subtreeState": "needs",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
       "author": {
         "login": "yuma-seno",
@@ -33,7 +33,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T21:20:56Z",
+      "updatedAt": "2027-01-01T21:23:42Z",
       "prs": [
         {
           "number": 2567,
@@ -26866,12 +26866,17 @@
       "draft": false,
       "checks": "PENDING",
       "labels": [],
-      "updatedAt": "2027-01-01T21:21:19Z",
+      "updatedAt": "2027-01-01T21:23:26Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
       "lastHumanComment": null,
       "issues": []
     },
