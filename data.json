@@ -1,18 +1,81 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T23:46:52.558Z",
+  "generatedAt": "2027-01-01T23:54:32.483Z",
   "fullReadAt": "2027-01-01T23:36:06.696Z",
+  "runNumber": "2364",
   "truncated": [],
   "issues": [
+    {
+      "number": 2568,
+      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T21:06:46Z",
+      "prs": [
+        {
+          "number": 2569,
+          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2027-01-01T23:52:49Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2027-01-01T23:45:44Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2568
+          ]
+        }
+      ]
+    },
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "needs",
-      "subtreeState": "needs",
+      "state": "running",
+      "subtreeState": "running",
       "labels": [
-        "atomaton/waiting-for-person"
+        "atomaton/in-progress"
       ],
       "author": {
         "login": "yuma-seno",
@@ -1326,65 +1389,8 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-01T22:35:21Z",
+      "updatedAt": "2027-01-01T23:54:15Z",
       "prs": []
-    },
-    {
-      "number": 2568,
-      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-01T21:06:46Z",
-      "prs": [
-        {
-          "number": 2569,
-          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "FAILURE",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2027-01-01T22:34:46Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2027-01-01T23:45:44Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2568
-          ]
-        }
-      ]
     },
     {
       "number": 2565,
