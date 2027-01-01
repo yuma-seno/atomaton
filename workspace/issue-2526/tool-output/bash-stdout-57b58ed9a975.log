@@ -1,0 +1,366 @@
+  // checks of THIS commit. A thread that cannot be read advances nothing -- by this point CI
+  // has run and the checks must be written either way.
+  //
+  // The ask this validation was started for (#822): the person's command, the push comment,
+  // the run's own `awaiting-checks` result. The failure brief's sentence and the take-down of
+  // a command no run is coming for are judged against it.
+  const askId = Number((values.ask ?? "").trim());
+  let asked: Request | undefined;
+  try {
+    asked = readRequest(repo, values.number ?? "");
+  } catch (e) {
+    log(`could not read the thread for the request this verdict would advance: ${(e as Error).message}`);
+  }
+  // A person's command is on the same record. The pull request's body is not a comment, so
+  // its `/<agent>` line is read apart.
+  let latest: ThreadRequest | undefined;
+  try {
+    latest = latestRequestOn(repo, values.number ?? "", resolver, true);
+  } catch (e) {
+    log(`could not read the thread for whose turn a written command would be starting in: ${(e as Error).message}`);
+  }
+  const waiting = waitingForChecks(asked, headSha);
+  const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
+  // A request for an agent on the record is newer than the body (the body is the pull
+  // request's opening word) and is the one the agent is started for: `create_pr` writes
+  // the same request into its hold. Once that request is taken, the body line it repeats
+  // must not start the agent a second time while the first run works (#1872).
+  const inBody =
+    asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
+  // A request still waiting for an older commit's checks: nothing will answer it now, so the
+  // person is told why, unless something newer is waiting to be started.
+  const stale: ValidationRequest | undefined =
+    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent"
+      ? { claim: { kind: "comment", id: asked.ask }, to: "agent", staleSha: asked.when.sha }
+      : undefined;
+  const current = requestToStart(
+    waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
+    command !== undefined
+      ? validationRequestOf(command, resolver)
+      : inBody === undefined
+        ? undefined
+        : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
+    latest?.hold ?? { kind: "unreadable" },
+  );
+  const request = current ?? stale;
+  // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
+  // verdict is mostly decided, and an empty read only means the origin agent is unknown and
+  // the pull request is not taken for the auto-merge job's.
+  const bodyRead = readPullRequest<{ body?: string; author?: { is_bot?: boolean } }>(repo, Number(values.number), [
+    "body",
+    "author",
+  ]);
+  const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
+  // An agent must not work from part of a release's definitions diff, so a body that says so,
+  // or cannot be read, starts none.
+  const diffUnread = !bodyRead.known || DEFINITION_DIFF_TAG.readProse(prBody) === "incomplete";
+  // A tag naming an agent with no definition is the same answer as no tag: a person
+  // cannot ask for it, and the summary must not offer a name nothing can start.
+  const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
+
+  // A refused dispatch form rides as its own field rather than joining the deliverable
+  // problems: both mean "CI was not run", and the verdict they produce differs only in
+  // what it says about why. The other kind of refusal never reaches here -- it ends the
+  // run in `runCiAndWait`, because a read that failed must not become a verdict. See
+  // `CiDispatchForm` for which is which.
+  const decisionInput = {
+    conclusion,
+    ...(request === undefined ? {} : { request }),
+    engineerAgent,
+    deliverableProblems,
+    machineryProblems,
+    // What the update check said when the deliverable check was skipped for it. The green
+    // verdict is the only place this can be said on the thread, and it is what a person
+    // approving a governed-path merge, or the agent dispatched next, reads.
+    deliverableExempt: updateExempt,
+    cannotCheck,
+    unfinished,
+    dispatchRefused: ci.refused,
+    // Only the no-conclusion verdict reads this, and it reads it for the one thing the
+    // empty conclusion cannot say: whether CI never started, was still going, or was not
+    // there at all.
+    ciRunStatus: runStatus,
+    // The one red an update pull request answers with an agent (#1749). The mark is read
+    // only where the verdict could use it.
+    updatePull: updateExempt !== "",
+    repairAgent: diffUnread ? undefined : addresseeOf(resolver("engineer")),
+    hold: latest?.hold ?? { kind: "unreadable" as const },
+    repairCalled: updateExempt !== "" && alreadyCalled(repo, values.number ?? "", UPDATE_REPAIR_TAG),
+    instructionsChanged,
+    adoptCalled: instructionsChanged && alreadyCalled(repo, values.number ?? "", UPDATE_ADOPT_TAG),
+  };
+  // A head the merge queue holds (#2190): the queue decides what follows, on green and on
+  // red, so this run starts nobody and lifts no wait. A person's command still gets its own
+  // answer, and a verdict with no conclusion is nothing the queue can act on.
+  const nothingJudged = unfinished !== "";
+  const approved =
+    (nothingJudged || (conclusion !== "" && !isTrue(values["asked-by-person"]))) &&
+    queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
+  const queued = approved && !nothingJudged;
+  // The queue sends a head with failing checks back to its author, whoever asked for this
+  // run, so one that nothing judged is taken out before the queue can read it.
+  if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
+  let outcome = decideValidationOutcome(decisionInput);
+  let adoptUnstartedWhy = !outcome.adoptUnstarted
+    ? ""
+    : diffUnread
+      ? "the definitions' diff is not all on the pull request, or its body could not be read"
+      : "there is no `engineer` definition";
+  const starting = outcome.adopt ?? outcome.repair;
+  if (starting !== undefined && !queued) {
+    const asks = { adopt: outcome.adopt !== undefined, repair: outcome.repair !== undefined };
+    const id = postUpdateRequest(repo, values.number ?? "", addresseeName(starting), asks, runId, outcome.summary);
+    // A request that did not land is not a call: the mention a person gets is the same
+    // verdict the pull request would have had without this exception.
+    if (id === null) {
+      if (asks.adopt) adoptUnstartedWhy = "the request could not be posted";
+      outcome = decideValidationOutcome({ ...decisionInput, repairCalled: true, adoptCalled: true });
+    } else {
+      outcome = { ...outcome, next: { agent: starting, claim: { kind: "comment", id } } };
+    }
+  }
+  if (adoptUnstartedWhy !== "" && !queued) reportAdoptUnstarted(repo, values.number ?? "", adoptUnstartedWhy);
+  // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
+  // job, which merges it or hands it to a person with the reason. So this run starts
+  // nobody and moves no label: a reviewer dispatched here would race the merge, and a
+  // label written here would be the opposite of what the job then writes. Red is not
+  // the job's — the failure brief and its dispatch are unchanged.
+  //
+  // A read that fails here, the statuses' included, reads as "not merged by the machinery",
+  // unlike the job, which refuses and hands to a person. The two errors are not equal: a
+  // merge not made is one a person can still make, while a person's `/<agent>` comment taken
+  // down below for a merge that never comes is lost.
+  let autoMerge = false;
+  // A queued head is merged by the queue, so the job must not race it.
+  if (contextsPassed(outcome.verdict) && !queued) {
+    const eligibility = autoMergeEligibilityOn(repo, {
+      body: prBody,
+      authoredByBot: bodyRead.known && actorOfIsBot(bodyRead.value.author?.is_bot) === "machinery",
+      headSha,
+    });
+    autoMerge = eligibility.ok;
+    if (!eligibility.ok) log(eligibility.detail);
+  }
+  if (autoMerge || queued) {
+    const { next: _dropped, ...unhanded } = outcome;
+    outcome = unhanded;
+  }
+
+  // One check run per required context, all carrying the same conclusion. The list
+  // is this script's — it read the ruleset — and the conclusion is the domain's, in
+  // one direction: a context passes when the verdict is `passed` and on no other.
+  //
+  // It used to arrive as a list on the outcome, one entry per context each holding
+  // that same answer, and this script then had two places to read it from. It read
+  // the wrong one; see `contextsPassed`.
+  //
+  // And the list is never empty: `mirrorNames` adds `CHECK_JOB_NAME` beside whatever
+  // the ruleset requires, so the head commit carries the verdict on every base branch —
+  // a stacked pull request's included, where the required list is empty and nothing
+  // would otherwise be written anywhere readable from the head (#910).
+  const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
+  // Every name is attempted; a refusal fails the run at the end.
+  const mirrorRefusal = mirrorNames(requiredContexts)
+    .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
+    .find(Boolean);
+
+  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+  // still the newest turn event: a run that has claimed the turn since is the thread's next
+  // word, and an ending written over it would be a new word about a node it is working.
+  let parkRecord: string | undefined;
+  // Not on a queued head: the merge queue says what happens next, and the record would call
+  // the turn a person's.
+  if (outcome.next === undefined && !queued) {
+    const standing = threadStandingOn({ repo, number: values.number ?? "" });
+    // A stale request is closed here by name, or every later push would report it again.
+    const answers = request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
+    const holding =
+      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
+    if (holding || answers !== undefined) {
+      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord(answers));
+      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+      // Named like a lifted park's record: on green the labels move to a person, and
+      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+      parkRecord = released.id ?? undefined;
+    } else if (conclusion !== "") {
+      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
+      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
+    }
+  }
+
+  // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
+  //
+  // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
+  // this brief is written seconds later, behind the check-run writes and the hold
+  // markers' take-down, and a parallel validation can have dispatched a run — and
+  // claimed the turn — in between. The shared handover judgment is asked on a read
+  // taken here, with the ask as this validation's own identity; a verdict that started
+  // somebody carries no such clause to judge, and one that names no ask has no identity
+  // to judge against.
+  // Dispatched ahead of the brief, which has to say whether the queue is coming, and after
+  // the check runs and hold take-down the queue reads.
+  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef, Number(values.number));
+  const brief = queued
+    ? queueNotStarted
+      ? "CI did not pass on a queued head, and the merge queue could not be started."
+      : "CI did not pass on a queued head. The merge queue decides what happens next."
+    : outcome.handOver === undefined
+      ? outcome.summary
+      : failureBrief(
+          outcome.handOver,
+          // `nodeClosed: false`: this brief is the record of what the verdict concluded, not
+          // a handover whose words a closure replaces. A pull request closed while CI ran
+          // still needs its failure written down, and the judgment's closure rule would
+          // report the closure as "a newer turn" instead of the reason CI failed.
+          threadStandingOn({ repo, number: values.number ?? "", nodeClosed: false }),
+          Number.isInteger(askId) && askId > 0 ? { newest: askId, ask: askId } : {},
+        );
+
+  // Posted whenever CI did not pass: the failing-run URL and the problem list are
+  // what whoever acts next needs, whether that is the run this verdict dispatches or
+  // the person its mention reaches.
+  //
+  // Read from the verdict, not re-derived from `checks`. It used to be
+  // `checks.every((c) => c.conclusion === "success")`, which is `true` for the
+  // empty list a base branch with no required checks produces -- so a failing
+  // run posted no comment and the engineer was dispatched with no brief.
+  //
+  // A tree carrying conflict markers says its own thing instead. The brief would
+  // report the markers as the conclusion (`Multiline implicit key`, a compile error
+  // inside a half-merged file) and name an agent to fix work that is not what is
+  // missing, which is the confusion the marker comment exists to end. The verdict,
+  // the check runs and the dispatch are untouched — only which comment is posted.
+  //
+  // The marker notice is built from a scan taken at the START of the run, and the head
+  // can move during the CI wait (#1042): a person resolving the markers and pushing is
+  // exactly the change that makes the old file list a lie. So the head is read again
+  // here, and where it moved nothing is posted — the new head's own validation is the
+  // one that can say whether IT is waiting.
+  if (conflictMarkers.length > 0) {
+    if (scannedHeadIsStillTheHead(repo, values.number ?? "", headSha)) {
+      reportConflictMarkers(
+        repo,
+        values.number ?? "",
+        headSha,
+        conflictMarkers,
+        outcome.verdict !== "passed" ? runUrl : "",
+        outcome.verdict !== "passed" ? runLabel : "",
+      );
+    }
+  } else if (outcome.verdict !== "passed") {
+    // The person this verdict leaves the turn to, told in the brief itself. Nothing was
+    // dispatched and a person is the only one who can move it, so a brief that mentions
+    // nobody is a stall nobody sees. Only where the brief still says what the verdict
+    // decided: a changed sentence means the thread moved and a run holds the turn (#1041).
+    // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
+    // red out of the label write (`handsToPerson`).
+    let owner = "";
+    if (owedToPerson(outcome, decisionInput.request) && brief === outcome.summary) {
+      try {
+        owner = resolveNotify(repo, Number(values.number));
+      } catch (error) {
+        log(`WARN could not resolve who to notify, so the brief is posted without a mention: ${(error as Error).message}`);
+      }
+    }
+    // Both lists: a verdict carries one of them, and whichever it is, the paths are what
+    // its reader acts on.
+    reportFailure(
+      repo,
+      values.number ?? "",
+      headSha,
+      // The sentence for an unjudged run links it itself; the brief's own lines would
+      // call it a failing run and say re-running it is not the way.
+      nothingJudged ? "" : runUrl,
+      brief,
+      [...machineryProblems, ...deliverableProblems],
+      runLabel,
+      owner,
+    );
+  } else if (request !== undefined && request === stale && outcome.next === undefined) {
+    // Green, and the request it would have answered was for an older commit: without a
+    // comment nothing on the thread says why the agent it named did not start.
+    let owner = "";
+    try {
+      owner = resolveNotify(repo, Number(values.number));
+    } catch (error) {
+      log(`WARN could not resolve who to notify: ${(error as Error).message}`);
+    }
+    reportFailure(repo, values.number ?? "", headSha, "", outcome.summary, [], "", owner);
+  }
+
+  // The last thing this run does with the ask it was started for (#822).
+  //
+  // An ask is a person's command comment, and this validation was the only thing that
+  // would ever have turned it into a run: the dispatch step below is gated on
+  // `next_agent`, and nothing else listens for that comment. Where the verdict
+  // dispatches nobody, the comment is therefore left on the thread as a request
+  // nobody is answering — the residue the reporter of #822 found on a pull request
+  // where a `/reviewer` and an `/engineer` arrived fifteen seconds apart, the newer
+  // one having taken the turn.
+  //
+  // After the brief, not before: what CI concluded is the record whoever reads the
+  // pull request next needs, and a take-down notice above it would bury it. Red,
+  // no-conclusion, deliverable-invalid and deliverable-unchecked all reach here; a green
+  // verdict that dispatches nobody is the same residue with a nicer verdict. The unchecked
+  // one is #1185's: the run that could not judge the tree used to die before any of this,
+  // leaving the command above exactly as it found it.
+  //
+  // Only a person's ask, and only the narrow reading that can delete: the take-down
+  // checks the author and the body itself, and keeps anything claimed or answered in
+  // the meantime. An agent-asked validation names a machinery comment as its ask, and
+  // does not get here at all.
+  //
+  // For the auto-merge job's the comment is kept and only answered: the job can still refuse
+  // the pull request (behind its base, say), and nothing here knows that yet.
+  if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
+    const closing = autoMerge ? ({ kind: "auto-merge" } as const) : ({ kind: "never-run", reason: outcome.summary } as const);
+    closeAsk({ repo, number: values.number ?? "", askId, closing, log });
+  }
+
+  if (queueNotStarted) leaveUnstartedQueueToPerson(repo, values.number ?? "");
+
+  writeStepOutput({
+    next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
+    // How the thread carries the request this verdict hands the turn to (#1230). The
+    // dispatch step passes both on, and `dispatchRunner` verifies THAT request at the
+    // moment it starts the run: a comment by id (#283/#285 — unchanged), or the pull
+    // request's own body, whose `/<agent>` line has no comment to name it and used to
+    // reach the dispatcher as an empty ask and be skipped in silence.
+    next_claim_kind: outcome.next?.claim.kind ?? "",
+    next_claim_id: outcome.next?.claim.kind === "comment" ? String(outcome.next.claim.id) : "",
+    conclusion,
+    // The run this wait was on, so the expiry that follows a no-conclusion verdict can
+    // read that run AT ITS OWN MOMENT and say what it is doing — the one fact this
+    // comment's read is too old to carry (#1158). Empty when no run was found.
+    ci_run: runId > 0 ? String(runId) : "",
+    // Whether the verdict this run judged the work `passed`, passed to the dispatch as
+    // `--verdict-passed`. The answers-request check reads it when the thread's last
+    // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —
+    // the same reviewer, the same head, again), red refutes it (the "done" the opener
+    // left on its own push was wrong about the work). The thread cannot carry
+    // this — a verdict comment does not name the commit it judged — so the caller that
+    // judged it supplies it.
+    verdict_passed: contextsPassed(outcome.verdict),
+    // Whether this verdict leaves the pull request in a person's hands with nobody to
+    // start (#821): green, no agent named, and a thread whose ball is free or parked.
+    // The workflow reads it to move the turn labels, so a pull request opened with
+    // `reviewer: ""` stops looking unattended the moment CI says it is ready. It is a
+    // step output rather than something the label step re-derives, because the hold is
+    // read here and re-reading it after the dispatch step could see a thread this
+    // validation just changed.
+    hand_to_person:
+      !autoMerge &&
+      !queued &&
+      (handsToPerson(outcome, decisionInput.request) ||
+        ((parkRecord !== undefined || adoptUnstartedWhy !== "") && contextsPassed(outcome.verdict))),
+    park_record: parkRecord ?? "",
+    // Whether the `auto-merge` job takes this pull request: marked, and green.
+    auto_merge: autoMerge,
+    summary: outcome.summary,
+    // Whether the deliverable check could be performed at all (#1185). The workflow reads
+    // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict
+    // too, and that step's sentence — the checks this wait was for never concluded — is
+    // about a run that never finished rather than a check that was never asked for.
+    cannot_check: cannotCheck !== "" || unfinished !== "",
+    parked: false,
+  });

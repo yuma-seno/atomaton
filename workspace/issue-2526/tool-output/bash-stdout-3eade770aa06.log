@@ -1,0 +1,136 @@
+  //
+  // A tree carrying conflict markers says its own thing instead. The brief would
+  // report the markers as the conclusion (`Multiline implicit key`, a compile error
+  // inside a half-merged file) and name an agent to fix work that is not what is
+  // missing, which is the confusion the marker comment exists to end. The verdict,
+  // the check runs and the dispatch are untouched — only which comment is posted.
+  //
+  // The marker notice is built from a scan taken at the START of the run, and the head
+  // can move during the CI wait (#1042): a person resolving the markers and pushing is
+  // exactly the change that makes the old file list a lie. So the head is read again
+  // here, and where it moved nothing is posted — the new head's own validation is the
+  // one that can say whether IT is waiting.
+  if (conflictMarkers.length > 0) {
+    if (scannedHeadIsStillTheHead(repo, values.number ?? "", headSha)) {
+      reportConflictMarkers(
+        repo,
+        values.number ?? "",
+        headSha,
+        conflictMarkers,
+        outcome.verdict !== "passed" ? runUrl : "",
+        outcome.verdict !== "passed" ? runLabel : "",
+      );
+    }
+  } else if (outcome.verdict !== "passed") {
+    // The person this verdict leaves the turn to, told in the brief itself. Nothing was
+    // dispatched and a person is the only one who can move it, so a brief that mentions
+    // nobody is a stall nobody sees. Only where the brief still says what the verdict
+    // decided: a changed sentence means the thread moved and a run holds the turn (#1041).
+    // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
+    // red out of the label write (`handsToPerson`).
+    let owner = "";
+    if (owedToPerson(outcome, decisionInput.request) && brief === outcome.summary) {
+      try {
+        owner = resolveNotify(repo, Number(values.number));
+      } catch (error) {
+        log(`WARN could not resolve who to notify, so the brief is posted without a mention: ${(error as Error).message}`);
+      }
+    }
+    // Both lists: a verdict carries one of them, and whichever it is, the paths are what
+    // its reader acts on.
+    reportFailure(
+      repo,
+      values.number ?? "",
+      headSha,
+      // The sentence for an unjudged run links it itself; the brief's own lines would
+      // call it a failing run and say re-running it is not the way.
+      nothingJudged ? "" : runUrl,
+      brief,
+      [...machineryProblems, ...deliverableProblems],
+      runLabel,
+      owner,
+    );
+  } else if (request !== undefined && request === stale && outcome.next === undefined) {
+    // Green, and the request it would have answered was for an older commit: without a
+    // comment nothing on the thread says why the agent it named did not start.
+    let owner = "";
+    try {
+      owner = resolveNotify(repo, Number(values.number));
+    } catch (error) {
+      log(`WARN could not resolve who to notify: ${(error as Error).message}`);
+    }
+    reportFailure(repo, values.number ?? "", headSha, "", outcome.summary, [], "", owner);
+  }
+
+  // The last thing this run does with the ask it was started for (#822).
+      return waitFor(named);
+    }
+    log(`run ${ciRunId} is not ${workflow} on ${headSha.slice(0, 7)}, so it is not adopted`);
+  }
+
+  // Adopt a run already answering for this head only where it passed. `findReusableCiRun`
+  // has excluded the runs that concluded anything else -- a failure may have been decided
+  // by the default branch rather than by this tree, and reusing it is what kept such a
+  // commit red forever (#811). That leaves GitHub's own `pull_request` run too, which is
+  // what keeps a pull request already showing green from being run a second time (#471).
+  const existing = findReusableCiRun(listRuns(), workflow, headSha, adoptFailure);
+ * request whose reviewer was `""`, a request that names nobody, a request for another commit --
+ * leaves no run to answer it, so this `ended=done` is the answer: the turn is a person's.
+ * `run=0` is the honest zero `turnHeader` gives an ending no run wrote.
+ */
+export function holdReleasedRecord(answers?: number): string {
+  return [
+    ...turnHeader({ ended: "done", audience: "person", ...(answers === undefined ? {} : { answers }) }),
+    "The validation of this commit is over and no agent was dispatched: the turn is a person's. `/<agent>` asks for the next run once you have decided what it should be.",
+  ].join("\n");
+}
+
+/**
+ * The merge queue did not start, so a person takes the pull request: told by name, with an
+ * ending on the thread. The labels move without the hand-off check, which would find the
+221- *      handover's OWN turn wrote are not such events: the dispatch marker that started
+222- *      its run (`ownStartMarker`) and the machinery holds its tools posted
+223- *      (`isOwnHold`, #1318).
+224- *   7. A newer claim stands down, in each of the three shapes it is written in.
+225- */
+226:export function handbackStands(state: HandbackState): Handback {
+227-  const { standing, anchor } = state;
+228-  if (!standing.readable) {
+229-    return {
+230-      stands: false,
+231-      why: "the thread could not be read, so whether this handover is still the newest word could not be judged",
+232-    };
+233-  }
+234-  if (standing.nodeClosed) {
+235-    return { stands: false, why: "the node is closed, and a closed node is nobody's turn to hand to a person" };
+236-  }
+237-  if (state.checksScope === "passing" && standing.checks !== undefined && standing.checks.length > 0) {
+238-    if (standing.checks.every((verdict) => verdict.standing === "passing")) {
+239-      return {
+240-        stands: false,
+241-        why: "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off",
+242-      };
+243-    }
+244-  }
+245-  if (anchor.newest === undefined) {
+246-    return {
+247-      stands: false,
+248-      why: "the handover names no anchor on the thread, so it cannot be identified as the thread's newest word",
+249-    };
+250-  }
+251-  const { comments, readers } = standing;
+252-  const anchorIndex = comments.findIndex((entry) => entry.id === anchor.newest);
+253-  if (anchorIndex < 0) {
+254-    // The anchor is named but not in the listing — the read is behind a write made
+255-    // seconds ago, not the thread having moved.
+256-    return { stands: true };
+257-  }
+258-  // Position, not identity: a turn event AFTER this handover's own word is the thread
+259-  // having moved. Asking instead whether the anchor IS the newest turn event reads an ask
+260-  // that is no event at all as movement — `open_base_edit_pr`'s ask is a plain comment
+261-  // (`withLLMContext("exclude", …)`, no machinery hold, no `/agent` line), so `eventOf`
+262-  // never sees it as one, and a thread with nothing newer stood the handover down while
+263-  // saying it had. The decided words then went missing for a reason the thread does not
+264-  // carry.
+265-  const newest = standing.newestTurnEvent;
+266-  const newestAt = newest === undefined ? -1 : comments.findIndex((entry) => entry.id === newest.id);

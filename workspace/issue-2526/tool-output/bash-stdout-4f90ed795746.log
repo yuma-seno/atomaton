@@ -1,0 +1,114 @@
+    // reached by resuming, as CI's last job does, with the run named.
+    const resumed = !options.ownWorkflow && options.poll !== undefined && options.poll.status === "completed";
+    const waitRecord = ciWaitSummary({
+      pr: 7,
+      branch: "atomaton/issue-7",
+      ask: "",
+      askedByPerson: false,
+      since: "2000-01-01T00:00:00Z",
+    });
+    const runs = (list: Record<string, unknown>[]) => JSON.stringify({ total_count: list.length, workflow_runs: list });
+    const rules = [
+      // A test's own answers come first: first-match-wins, so an override of one of the
+      // fixtures below has to be in front of it.
+      ...jobRules(OWN_RUN_ID, options.ownJobs),
+      ...jobRules(RUN_ID, options.ciJobs),
+      ...(resumed
+        ? [
+            {
+              match: [`actions/runs/${RUN_ID}/jobs`],
+              stdout: JSON.stringify({ status: "completed", conclusion: poll.conclusion }),
+            },
+            {
+              match: [`repos/o/r/actions/runs/${RUN_ID}`],
+              stdout: JSON.stringify({ ...poll, path: `.github/workflows/${CI}` }),
+            },
+          ]
+        : []),
+      ...extraRules,
+      ...(options.overdue
+        ? [
+            {
+              match: [`commits/${HEAD}/check-runs`],
+              stdout: JSON.stringify({
+                check_runs: [
+                  {
+                    id: 1,
+                    name: CHECK_JOB_NAME,
+                    status: "in_progress",
+                    external_id: MIRROR_EXTERNAL_ID,
+                    output: { title: "CI: waiting", summary: waitRecord },
+                  },
+                ],
+              }),
+            },
+          ]
+        : []),
+      // First-match-wins in the fake, so the more specific rules come first: the
+      // comments URL contains `issues/7` as a substring, and the runs URL contains
+      // both `workflow` and `run`.
+      { ...runsRule, stdout: runs(existing ? [existing] : []), attempt: 1 },
+      { ...runsRule, stdout: runs([poll]), attempt: 2 },
+      // The read past the wait: the sweep that adopts a verdict the last poll slept
+      // through. A run still going is the truthful default — the run this validation
+      // dispatched is real but not finished — and a test that wants the sweep to find
+      // a conclusion overrides this rule ahead of it.
+      { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
+      { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
+      { match: ["repos/o/r/issues/7"], stdout: "just a body" },
+      // Two projections of one pull request, so two rules: the commit and base branch
+      // this validation works against, and the body the origin agent is read out of.
+      {
+        match: ["pr", "view", "7", "headRefOid"],
+        stdout: JSON.stringify({ headRefOid: HEAD, baseRefName: "main" }),
+      },
+      { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: "" }) },
+      { match: ["repos/o/r/rules/branches/main"], stdout: "[]" },
+      { match: ["repos/o/r/commits/"], stdout: "2099-01-01T00:00:00Z" },
+      // The declaration read that decides WHICH dispatch form is valid: the workflow
+      // GitHub would run, at the default branch. `--yaml` is what keeps this rule off
+      // the dispatch below, which names the same file without asking for the file.
+      {
+        match: ["workflow", "view", CI, "--yaml"],
+        stdout: "on:\n  workflow_dispatch:\n    inputs:\n      pr_head:\n        required: true\n",
+      },
+      // The dispatch itself, in either form the declaration above licenses: the head
+      // commit as an input, or -- where the input is not declared yet -- the branch.
+      { match: ["-f", "pr_head="], stdout: "" },
+      { match: ["workflow", "run", workflow], stdout: "" },
+      // The mirrored check's writes land by default, because an unanswered write now ends
+      // the script red (#1987). Only `the mirrored check` tests override this, in front.
+      { match: ["POST", "check-runs"], stdout: "{}" },
+        // `--allow-empty` because a fixture about history rather than files has no tree to
+        // commit.
+        git(["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "the pull request's tree"]);
+      }
+      const outputFile = join(dir, "out");
+      writeFileSync(outputFile, "");
+      const result = runWithFakeGh(
+        scriptPath("validate-pull-request.ts"),
+        [
+          "--repo", "o/r",
+          "--number", "7",
+          "--branch", options.branch ?? "atomaton/issue-7",
+          "--def-dir", defDir,
+          "--deliverable-report", report,
+          "--cannot-check", cannotCheck,
+          "--head-tree", history ?? headTreeDir,
+          "--definitions-report", definitionsReport,
+          ...(options.results?.machinery === undefined ? [] : ["--machinery-result", options.results.machinery]),
+          ...(options.results?.definitions === undefined ? [] : ["--definitions-result", options.results.definitions]),
+          "--update-report", updateReport,
+          "--update-exempt", updateExempt,
+          "--update-unfetched", updateUnfetched,
+          "--asked-by-person", asked ? "true" : "false",
+          ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
+          "--timeout-seconds", options.timeoutSeconds ?? "1",
+          ...(resumed ? ["--ci-run", String(RUN_ID)] : []),
+        ],
+        {
+          rules,
+          // Three retries of a failed check write, none of them waited for.
+          env: { GITHUB_RUN_ID: String(OWN_RUN_ID), GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0", ATOMATON_CI_POLL_SECONDS: "1" },
+        },
+      );

@@ -1,0 +1,151 @@
+  describe("a pull request run that ends with hand_off_after_ci", () => {
+    /** The real tool run in a scratch repository; `prHead` is what GitHub says the pull request's head is. */
+    function callTool(args: Record<string, string>, prHead?: string) {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-hand-off-"));
+      try {
+        const git = (...args: string[]) =>
+          Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir })
+            .stdout.toString()
+            .trim();
+        git("init", "-q");
+        git("commit", "-q", "--allow-empty", "-m", "work");
+        const sha = git("rev-parse", "HEAD");
+        const tool = join(import.meta.dir, "../tools/mcp/lib/github/hand-off.ts");
+        const script = join(dir, ".git", "call.ts");
+        writeFileSync(
+          script,
+          `import { handOffAfterCi } from ${JSON.stringify(tool)};\n` +
+            `handOffAfterCi(${JSON.stringify(args)});\n`,
+        );
+        const machinery = join(dir, ".git", "machinery");
+        const definitions = join(machinery, ".github/atomaton/agent-definitions");
+        mkdirSync(definitions, { recursive: true });
+        for (const name of ["engineer", "reviewer"]) writeFileSync(join(definitions, `${name}.md`), "---\n---\n");
+        const r = runWithFakeGh(script, [], {
+          cwd: dir,
+          env: {
+            ATOMATON_MACHINERY_ROOT: machinery,
+            ATOMATON_OPS_LOG: join(dir, ".git", "ops.log"),
+            GITHUB_REPOSITORY: "o/r",
+            TYPE: "pr",
+            NUMBER: "7",
+            AGENT: "engineer",
+            GITHUB_RUN_ID: "77",
+          },
+          rules: [
+            { match: ["pr", "view"], stdout: JSON.stringify({ headRefOid: prHead ?? sha, state: "OPEN" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/o/r/pull/7#issuecomment-10" },
+          ],
+        });
+        const posted = r.ghCalls.find((call) => call[1] === "comment" || call.includes("repos/o/r/issues/7/comments"));
+        return { sha, posted, stderr: r.stderr };
+      } finally {
+        removeTemp(dir);
+      }
+    }
+
+    const ARGS = { on_green: "reviewer", on_red: "engineer", report: "Pushed the fix." };
+
+    /** The comment the tool posts, with its scratch repository's commit read as `HEAD`. */
+    function handedOff(): { id: number; body: string; user: { type: string } } {
+      const { sha, posted, stderr } = callTool(ARGS);
+      expect(posted, stderr).toBeDefined();
+      return { id: 10, body: postedBody(posted).replaceAll(sha, HEAD), user: { type: "Bot" } };
+    }
+
+    test("posts nothing for an agent nothing defines, or a head that is not the pull request's", () => {
+      for (const [args, prHead, why] of [
+        [{ ...ARGS, on_green: "nobody-here" }, undefined, "nobody-here"],
+        [{ ...ARGS, on_red: "" }, undefined, "on_red"],
+        [ARGS, HEAD, "is not the head of #7"],
+      ] as const) {
+        const { posted, stderr } = callTool(args, prHead);
+        expect(posted, why).toBeUndefined();
+        expect(stderr).toContain(why);
+      }
+    }, WAIT);
+
+    const agents = ["reviewer", "engineer"];
+
+    // The link between the tool and the validation: the run's close arms the wait and
+    // starts nobody itself.
+    test("closes the run by arming the wait for checks, dispatching nobody", () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-closing-"));
+      try {
+        const out = join(dir, "out");
+        writeFileSync(out, "");
+        const r = runWithFakeGh(
+          join(import.meta.dir, "decide-turn-ending.ts"),
+          ["--outcome", "success", "--number", "7", "--type", "pr", "--run-id", "77", "--reported", "true"],
+          {
+            env: { GITHUB_OUTPUT: out, GITHUB_REPOSITORY: "o/r" },
+            rules: [{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify([handedOff()]) }],
+          },
+        );
+        const published = parseGithubOutput(readFileSync(out, "utf8"));
+        expect(published.arm_checks, r.stderr).toBe("true");
+        expect(published.dispatch_to).toBe("");
+      } finally {
+        removeTemp(dir);
+      }
+    }, WAIT);
+
+    test("starts the one agent CI's answer names, once", () => {
+      const thread = [handedOff()];
+      for (const [conclusion, agent] of [["success", "reviewer"], ["failure", "engineer"]] as const) {
+        const v = runValidation({
+          existing: ciActionRun("in_progress", null),
+          poll: ciActionRun("completed", conclusion),
+          agents,
+          thread,
+        });
+        expect(v.out.next_agent, conclusion).toBe(agent);
+        expect(v.out.next_claim_id, conclusion).toBe("10");
+      }
+    }, WAIT);
+
+    test("starts nobody once !stop has withdrawn it", () => {
+      const stop = { id: 11, body: ENDED_TAG.write({ verb: "stopped", answers: 10, run: 0 }), user: { type: "Bot" } };
+      const v = runValidation({ existing: ciActionRun("completed", "success"), agents, thread: [handedOff(), stop] });
+      expect(v.out.next_agent).toBe("");
+    }, WAIT);
+  });
+
+  test("green for a commit the request was not waiting on starts nobody", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer", "engineer"],
+      thread: requestWaiting("agent", "def4567890abcdef1234567890abcdef12345678"),
+    });
+    expect(v.out.next_agent).toBe("");
+  });
+
+  test("green does not start a request that was already handed over", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer", "engineer"],
+      thread: [...requestWaiting(), { id: 11, body: "<!-- atomaton:dispatches=10 -->", user: { type: "Bot" } }],
+    });
+    expect(v.out.next_agent).toBe("");
+  });
+
+  /**
+   * A pull request marked for auto-merge, green: the `auto-merge` job owns the outcome. The
+   * body even names a reviewer here, and still nobody is dispatched and no label is
+   * written — a reviewer started beside the merge would race it.
+   */
+  const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
+  const VOUCHED = [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }];
+  const pullRules = ({ body = MARKED, bot = true, statuses = VOUCHED as object[] } = {}): FakeGhRule[] => [
+    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body, author: { is_bot: bot } }) },
+    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: body },
+    { match: [`commits/${HEAD}/statuses`], stdout: JSON.stringify(statuses) },
+  ];
+  const markedRules = pullRules();
+  const openedThread = [
+    {
+      id: 600,
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+      user: { type: "Bot" },
+    },
+  ];

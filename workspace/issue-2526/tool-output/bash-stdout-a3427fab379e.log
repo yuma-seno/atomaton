@@ -1,0 +1,153 @@
+export function handbackStands(state: HandbackState): Handback {
+  const { standing, anchor } = state;
+  if (!standing.readable) {
+    return {
+      stands: false,
+      why: "the thread could not be read, so whether this handover is still the newest word could not be judged",
+    };
+  }
+  if (standing.nodeClosed) {
+    return { stands: false, why: "the node is closed, and a closed node is nobody's turn to hand to a person" };
+  }
+  if (state.checksScope === "passing" && standing.checks !== undefined && standing.checks.length > 0) {
+    if (standing.checks.every((verdict) => verdict.standing === "passing")) {
+      return {
+        stands: false,
+        why: "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off",
+      };
+    }
+  }
+  if (anchor.newest === undefined) {
+    return {
+      stands: false,
+      why: "the handover names no anchor on the thread, so it cannot be identified as the thread's newest word",
+    };
+  }
+  const { comments, readers } = standing;
+  const anchorIndex = comments.findIndex((entry) => entry.id === anchor.newest);
+  if (anchorIndex < 0) {
+    // The anchor is named but not in the listing — the read is behind a write made
+    // seconds ago, not the thread having moved.
+    return { stands: true };
+  }
+  // Position, not identity: a turn event AFTER this handover's own word is the thread
+  // having moved. Asking instead whether the anchor IS the newest turn event reads an ask
+  // that is no event at all as movement — `open_base_edit_pr`'s ask is a plain comment
+  // (`withLLMContext("exclude", …)`, no machinery hold, no `/agent` line), so `eventOf`
+  // never sees it as one, and a thread with nothing newer stood the handover down while
+  // saying it had. The decided words then went missing for a reason the thread does not
+  // carry.
+  const newest = standing.newestTurnEvent;
+  const newestAt = newest === undefined ? -1 : comments.findIndex((entry) => entry.id === newest.id);
+  // The dispatch marker that started this run is the run's own beginning, not the thread
+  // having moved past it (#1139) — see `ownStartMarker`. The hold this run's own tools
+  // posted is the same kind of word about itself (#1318) — see `isOwnHold`.
+  const moved =
+    newest !== undefined &&
+    newestAt > anchorIndex &&
+    ownStartMarker(comments, readers, anchor, anchorIndex) !== newest.id &&
+    !isOwnHold(comments[newestAt]?.body ?? "", anchor, readers);
+  if (moved) {
+    return { stands: false, why: "the thread's newest turn event is newer than this handover's own word" };
+  }
+  if (anchor.ask !== undefined) {
+    // In place on the marker: a marker holds one took line, so the ask comment's body
+    // names whichever run holds the turn now.
+    if (anchor.run !== undefined) {
+      const askEntry = comments.find((entry) => entry.id === anchor.ask);
+      if (askEntry !== undefined && !askEntry.quoted) {
+        const claim = readers.claim(askEntry.body);
+        if (claim !== undefined && claim.run !== anchor.run) return { stands: false, why: NEWER_CLAIM };
+      }
+    }
+    // Beside a person's ask: the sweep's supersede record (#827) names the ask the
+    // newer claim replaced. Read before any quotation skip, like `askStanding` — the
+    // record rides on a body that is also a quotation.
+    if (comments.some((entry) => readers.supersededAsk(entry.body) === anchor.ask)) {
+      return { stands: false, why: NEWER_CLAIM };
+    }
+  }
+  // A separate claim comment after the handover's word: a claim is not an event, so
+  // the newest-event rule cannot see it, and position is what orders it.
+  for (const entry of comments.slice(anchorIndex + 1)) {
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined && claim.run !== anchor.run) return { stands: false, why: NEWER_CLAIM };
+  }
+  return { stands: true };
+}
+
+/**
+ * Whether a body is a hold this handover's own turn wrote (#1318).
+ *
+ * A tool that starts a validation posts the hold from inside the run that called it, so
+ * the marker lands after that run's claim and is a turn event newer than the run's own
+ * last word. Read as the thread having moved, it stood the run's own ending down: nothing
+ * posted the result comment, the wait that comment arms was never armed, and the
+ * `not-armed` expiry told a person nothing was running while the validation was running
+ * (#1316). The tie is the identity the marker carries — the ask this handover answers and
+ * the run that answered it (#285) — and it is the same asymmetry `ownStartMarker` applies
+ * to the dispatch that started the run: only a word the thread ties to this turn is
+ * stepped over, never an absence and never a guess.
+ *
+ * A hold naming another turn, and one naming nobody (every marker written before the
+ * identity existed, and one written outside a run), is somebody else's word.
+ */
+function isOwnHold(body: string, anchor: HandoverAnchor, readers: TurnReaders): boolean {
+  if (anchor.ask === undefined || anchor.run === undefined || anchor.run <= 0) return false;
+  const hold = readers.machineryHold(body);
+  return hold !== undefined && hold.ask === anchor.ask && hold.run === anchor.run;
+}
+
+/**
+ * The dispatch marker this handover's run started from, when the thread carries proof of
+ * it (#1139). See "The marker that started this run" in the module comment.
+ *
+ * The proof is the run's own claim: it names `anchor.ask` and `anchor.run` and it sits
+ * after the marker, so the marker was posted before this run took the turn it is now
+ * giving back. Nothing before the marker but the anchor's own word, and nothing after it
+ * but that claim, may be another turn's word — a second marker, a request, an ending, a
+ * hold, or a claim naming another ask or run all answer `undefined`, which is rule 6
+ * standing the handover down exactly as it did: a marker the thread cannot tie to this
+ * run is a run on its way, and silence over it is the honest answer.
+ */
+function ownStartMarker(
+  comments: readonly IdentifiedComment[],
+  readers: TurnReaders,
+  anchor: HandoverAnchor,
+  from: number,
+): number | undefined {
+  // `0` is the sentinel `request-stop.ts` passes for an ask no run took up, and an ask
+  // without a run names no identity at all — neither is a run whose start can be tied.
+  if (anchor.ask === undefined || anchor.run === undefined || anchor.run <= 0) return undefined;
+  let marker: number | undefined;
+  let claimed = 0;
+  for (let index = from + 1; index < comments.length; index += 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined && (claim.ask !== anchor.ask || claim.run !== anchor.run)) return undefined;
+    // A hold is another turn's word, read the way `ownHold` reads one between the ask and
+    // the hold it adopts: the machinery holding the node for a verdict it dispatched —
+    // EXCEPT one this handover's own run wrote (#1318). That one is posted from inside the
+    // run, after its claim, so it is this run's own machinery and not the thread having
+    // moved; refusing on it stood the run's own ending down and left the wait it arms
+    // unarmed. A hold the thread cannot tie to this turn still answers `undefined` below.
+    if (readers.isMachineryHold(entry.body)) {
+      if (!isOwnHold(entry.body, anchor, readers)) return undefined;
+      continue;
+    }
+    if (eventOf(entry, readers) === undefined) {
+      if (claim !== undefined && marker !== undefined) claimed += 1;
+      continue;
+    }
+    // One marker, and the first event after the anchor's word: a second dispatch is a
+    // newer run coming, and an ask or an ending is a turn that already moved.
+    if (marker !== undefined || !readers.isDispatchMarker(entry.body)) return undefined;
+    marker = entry.id;
+    // A claim on the marker itself is the same evidence as one beside it.
+    if (claim !== undefined) claimed += 1;
+  }
+  return marker !== undefined && claimed > 0 ? marker : undefined;
+}
+src/domain/work/pr-validation.ts:672:export function failureBrief(

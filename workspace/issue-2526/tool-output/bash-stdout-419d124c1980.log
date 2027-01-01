@@ -1,0 +1,255 @@
+ * flight, a chain already carrying the call, a turn handed back to a person, a thread
+ * that could not be read, or a call that names nobody -- nothing is dispatched.
+ *
+ * Red meets that gate like green, and did not always. It dispatched nobody on the
+ * theory that the failure was a person's to route, and told them so through a notice
+ * of its own; a person who had already asked for the fix got the notice instead of
+ * the fix. What a red verdict owes a person is what broke, which is the failure
+ * comment this domain's caller posts, and what it owes the work is the call the
+ * thread is holding.
+ *
+ * An empty `conclusion` — the run timed out, was cancelled, or could not be
+ * found — is not a failure: there is no defect to repair, so it asks for no repair.
+ * It writes a failing check, which blocks the merge — `contextsPassed` is what makes
+ * that check a failing one. It starts nobody, and neither does
+ * a cancelled run: a human reads the pull request and decides.
+ */
+  const HEAD = "abc123def4567890abcdef1234567890abcdef12";
+
+  /** One run as the Actions API lists it. */
+  function ciActionRun(status: string, conclusion: string | null, event = "workflow_dispatch"): Record<string, unknown> {
+    return {
+      id: RUN_ID,
+      status,
+      conclusion,
+      head_sha: HEAD,
+      // The title of a run dispatched for this head; empty when the run is GitHub's own
+      // `pull_request` run, which records the head in `head_sha` and nothing else.
+      display_title: "Atomaton Check on " + HEAD,
+      path: `.github/workflows/${CI}`,
+      // Far past any test's clock: `pickDispatchedRun` filters `created_at >= since`,
+      // and `since` is the script's own start time.
+      created_at: "2099-01-01T00:00:00Z",
+      event,
+    };
+  }
+
+  /**
+   * The red-verdict fixture: a commit whose CI already concluded failure, and whose
+   * re-dispatch concludes failure again.
+   *
+   * Both halves matter since #811. A failure is no longer adopted, so a red conclusion
+   * can only arrive from a run the validation itself dispatched -- and the failed run
+   * already on the commit is the shape the reported incident had.
+   */
+  const redVerdict = { existing: ciActionRun("completed", "failure"), poll: ciActionRun("completed", "failure") };
+
+  /**
+   * The request a validation advances: the engineer's ending, addressed to `to`, waiting for the
+   * checks of HEAD. Green, red or no-conclusion, it starts
+   * the reviewer it names.
+   */
+  const requestWaiting = (to: "agent" | "person" | "subtree" = "agent", sha: string = HEAD) => [
+    {
+      id: 10,
+      body: [
+        AGENT_TAG.write("engineer"),
+        ...(to === "agent" ? [NEXT_TAG.write("reviewer")] : []),
+        ENDED_TAG.write({ verb: "handoff", answers: 1, run: 2, to, checksSha: sha }),
+      ].join("\n"),
+      user: { type: "Bot" },
+    },
+  ];
+
+  /** The run listing and the pull request's state: what has to be readable for the turn to be handed back. */
+  const readable: FakeGhRule[] = [
+    { match: ["run", "list"], stdout: "[]" },
+    // Read back by the label move that goes with the hand-over.
+    {
+      match: ["repos/o/r/issues/7"],
+      notMatch: ["comments", "/labels"],
+      stdout: JSON.stringify({ state: "open", body: "", labels: [], user: { login: "o", type: "User" } }),
+    },
+    { match: ["issue", "comment"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" },
+  ];
+
+  interface Validation {
+    status: number | null;
+    /** Every comment posted, as the `--body` each `gh issue comment` carried. */
+    comments: string[];
+    /** Every argv `gh` was invoked with, so a missing dispatch is assertable. */
+    ghCalls: string[][];
+    /** The script's own log, where its warnings and error annotations land. */
+    stderr: string;
+    /** Where the GitHub annotations a shared module prints land. */
+    stdout: string;
+    out: Record<string, string>;
+  }
+
+  /**
+   * Run the whole script once.
+   *
+   * `existing` is what the reuse check (the first runs-list read) sees: a run this
+   * validation may adopt or wait for, or nothing when CI must be dispatched.
+   *
+   * `poll` is what the read inside the wait sees. It is a run still going by default,
+   * because `--timeout-seconds 1` ends the wait after one iteration and that is the one
+   * shape reached here. A test about a red verdict passes it completed: since #811 a
+   * failure is re-asked rather than adopted, so a red conclusion only ever arrives from
+   * a run this call dispatched.
+   */
+  function runValidation(options: {
+    existing?: Record<string, unknown>;
+    poll?: Record<string, unknown>;
+    asked?: boolean;
+    /** The ask comment id the workflow passes as `--ask`: what comes down when nobody is dispatched. */
+    ask?: number;
+    /** The exit code the run is expected to end with. 2 is "the check did not happen" (see the script). */
+    exit?: number;
+    thread?: unknown[];
+    agents?: string[];
+    extraRules?: FakeGhRule[];
+    headTree?: Record<string, string>;
+    /**
+     * For an exempted update given no `headTree`: whether its overwrite replaced something
+     * this repository had written. `false` leaves nothing to follow up.
+     */
+    overwrote?: boolean;
+    /** What `validate-deliverable.ts` would have said when it could not check the tree. */
+    cannotCheck?: string;
+    /**
+     * The two files a real `validate-deliverable.ts` run wrote, used as they are.
+     *
+     * The fixture below writes both unconditionally, which is what the producer does on
+     * every path — and that is exactly the kind of agreement a fixture can fake (#1185).
+     * A test about the two halves composing runs the producer instead.
+     */
+    produced?: { report: string; cannotCheck: string };
+    /**
+     * What the second stage said about the definitions (#1375), one problem per line.
+     *
+     * Empty for every test that is not about it: the stage only runs for an update pull
+     * request, so on every other tree its report is a file that is there and empty.
+     */
+    definitionsProblems?: string;
+    /** What the two jobs ahead of the validation came to, as `needs.<job>.result`. */
+    results?: { machinery?: string; definitions?: string };
+    /** The jobs of the validation's own run, with their steps. */
+    ownJobs?: RunJob[];
+    /** The jobs of the CI run the validation reads, with their steps. */
+    ciJobs?: RunJob[];
+    /**
+     * What `verify-update-overwrite.ts` wrote, in place of the ordinary pull request's two
+     * empty files: a refusal naming the paths that differ, or an exemption saying why the
+     * deliverable check does not apply.
+     *
+     * Both mean the deliverable step was SKIPPED, so its two files are absent here whether
+     * or not `produced` is set — which is the state the script has to read as a decision
+     * rather than as a step that died.
+     */
+    update?: { report?: string; exempt?: string; unfetched?: string };
+    /**
+     * The CI wait's own ceiling, in seconds. The default is 1 — "there is no wait" — so
+     * every test here reaches the read past the wait; a test about the wait's loop itself
+     * gives it room for the poll it is about.
+     */
+    timeoutSeconds?: string;
+    /**
+     * Whether the pull request's checkout carries a git history, as `fetch-depth: 0` gives
+     * it. A test about what the update follow-up reads needs the commits, not the files.
+     */
+    headTreeGit?: boolean;
+    /**
+     * The pull request's head branch, as `--branch` carries it. A sub-issue's by default;
+     * a test about an update pull request gives the update branch, because that is the
+     * fact that says the pull request carries a release.
+     */
+    branch?: string;
+    /**
+     * The project's own CI workflow (`checks.your_workflow`), which is still waited for by
+     * polling. Without it the shipped one is used, where a dispatch ends the run parked.
+     */
+    ownWorkflow?: boolean;
+    /** A wait recorded on the head long enough ago to have used up its time. */
+    overdue?: boolean;
+    /** Files an exempted update's new release ships on top of the fixture's. */
+    releaseAdds?: Record<string, string>;
+  } = {}): Validation {
+    const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
+    const thread = options.thread ?? [];
+    const agents = options.agents ?? [];
+    const extraRules = options.extraRules ?? [];
+    const headTreeFiles = options.headTree ?? {};
+    // An exempted pull request is an update, so its tree has to carry an overwrite to read.
+    const history =
+      (options.update?.exempt ?? "") !== "" && options.headTree === undefined
+        ? overwriteHistory({ adopter: options.overwrote === true })
+        : undefined;
+    // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the
+    // run this script dispatches is on the default branch, and the commit under test is
+    // in its title.
+    const workflow = options.ownWorkflow ? "ci.yml" : CI;
+    const runsRule = { match: [`actions/workflows/${workflow}/runs`] };
+    // A test whose `poll` is a finished run wants that verdict: with the shipped CI it is
+    // reached by resuming, as CI's last job does, with the run named.
+      );
+      if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
+      const comments = result.ghCalls
+        .filter((call) => call[0] === "issue" && call[1] === "comment")
+        .map((call) => call[call.indexOf("--body") + 1] ?? "");
+      return {
+        status: result.status,
+        comments,
+        ghCalls: result.ghCalls,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        out: parseGithubOutput(readFileSync(outputFile, "utf8")),
+      };
+    } finally {
+      if (history !== undefined) removeTemp(history);
+      removeTemp(dir);
+      removeTemp(configDir);
+    }
+  }
+
+  /** The fields of every check-run write this validation made. */
+  const mirrored = (calls: string[][]): string[] => calls.filter((call) => call.some((arg) => arg.includes("check-runs"))).flat();
+
+  const waiting = (bodies: string[]): string | undefined =>
+    bodies.find((body) => body.includes("CI is running on this pull request"));
+
+  const dispatchedCi = (calls: string[][]): boolean =>
+    calls.some((call) => call[0] === "workflow" && call[1] === "run");
+
+  /** The argv of the one `gh workflow run` this validation issued. */
+  const dispatchArgs = (calls: string[][]): string[] | undefined =>
+    calls.find((call) => call[0] === "workflow" && call[1] === "run");
+
+  // The whole point of moving the comment off the workflow side: the most common
+  // case for a person's `/agent` on a pull request was a CI run that had already
+  // finished, and the old comment promised a wait that did not exist. A reused run
+  // says nothing -- the person's command is the record, and the verdict is seconds
+  // old.
+  test("a reused run posts nothing", () => {
+    const v = runValidation({ existing: ciActionRun("completed", "success") });
+    expect(v.comments).toEqual([]);
+    expect(v.out.conclusion).toBe("success");
+  });
+
+  /**
+   * The pull request `create_pr` opens with `reviewer: ""` (#821): green CI, no agent
+   * named, a thread nothing else holds. The verdict says so as a step output, and the
+   * workflow moves the turn labels on it — `atomaton/waiting-for-person` on,
+   * `atomaton/in-progress` off — which is the half a board or a filter can read.
+   */
+  test("green with a request addressed to a person reports the hand-over to a person", () => {
+    const v = runValidation({ existing: ciActionRun("completed", "success"), thread: requestWaiting("person") });
+    expect(v.out.next_agent).toBe("");
+    expect(v.out.hand_to_person).toBe("true");
+  });
+
+  test("green hands the request waiting for this commit's checks to the agent it names, claiming its comment", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer", "engineer"],
+      thread: requestWaiting(),

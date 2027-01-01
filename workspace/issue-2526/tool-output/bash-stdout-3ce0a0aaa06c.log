@@ -1,0 +1,46 @@
+error: {"c":["<!-- atomaton:llm-context=include -->\n<!-- atomaton:report-head=abc123def4567890abcdef1234567890abcdef12 -->\n@o Atomaton: CI concluded failure. Nobody was dispatched to fix it. Why: the request on the thread waited for the checks of def4567, and a newer commit has arrived since.\nFailing run: https://github.com/o/r/actions/runs/4242\nTo re-check, re-run this validation, not the run above (re-running that alone does not update the pull request's `atomaton-check`): https://github.com/o/r/actions/runs/999"],"calls":["api repos/o/r/issues/7/comments --paginate","api repos/o/r/issues/7/comments --paginate","api repos/o/r/issues/7/comments --paginate","run list --repo o/r","api repos/o/r/issues/7/comments --paginate","api repos/o/r/issues/7/comments --paginate","api repos/o/r/issues/7/comments --method POST","api graphql -f query=\nquery($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {\n  repository(owner:$owner, name:$name) {\n    n7: issueOrPullRequest(number: 7) { ...History }\n  }\n}\nfragment History on IssueOrPullRequest {\n  __typename\n  ... on Issue {\n    number title state stateReason closedAt\n    labels(first: $labelLimit) { nodes { name } }\n    linkEvents: timelineItems(first: $limit, itemTypes: [PARENT_ISSUE_ADDED_EVENT, PARENT_ISSUE_REMOVED_EVENT, SUB_ISSUE_ADDED_EVENT, SUB_ISSUE_REMOVED_EVENT]) { pageInfo { hasNextPage endCursor } nodes {\n  __typename\n  ... on ParentIssueAddedEvent { id createdAt actor { __typename login } parent {
+
+Expected length: 1
+Received length: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/validate-pull-request.test.ts:832:171)
+(fail) notifyCiWaiting, through the whole script > a request waiting for another commit's checks > for an older commit is explained and mentions a person on red, when it is the ask [341.65ms]
+839 |       const [record, ...more] = closing(first.comments);
+840 |       expect(more).toEqual([]);
+841 | 
+842 |       const again = validate([...requestWaiting("agent", OTHER), { id: 11, body: record, user: { type: "Bot" } }], green);
+843 |       expect(closing(again.comments), again.stderr).toEqual([]);
+844 |       expect(again.comments.join("\n"), again.stderr + JSON.stringify(record)).not.toContain("a newer commit has arrived");
+                                                                                         ^
+error: ::warning::/tmp/atomaton-config-llCI3k/.github/atomaton/config.yaml: No agent definitions were found. `.github/atomaton/agent-definitions/*.md` is empty or missing.
+::warning::/tmp/atomaton-config-llCI3k/.github/atomaton/config.yaml: `agents.on_config_finding` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to.
+::warning::/tmp/atomaton-config-llCI3k/.github/atomaton/config.yaml: `agents.on_agent_issue` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to. Set it to `off` to start nobody.
+[atomaton-validate-pr] required contexts on main: (none)
+[atomaton-validate-pr] ::warning::main requires no status checks, so CI results gate nothing here. Import .github/atomaton/rulesets/main.json if that was not intended.
+[atomaton-validate-pr] WARN the check runs named "atomaton-check" on abc123d were not JSON
+[atomaton-validate-pr] reusing CI run 4242 for abc123d: success
+[atomaton-validate-pr] the machinery merges only a pull request marked for auto-merge and proven by its own job: the body carries no `atomaton:auto-merge=<kind>` marker
+[atomaton-validate-pr] WARN the check runs named "atomaton-check" on abc123d were not JSON
+[atomaton-validate-pr] wrote check "atomaton-check" as success
+[atomaton-parent] WARN could not read the parent of #7: JSON Parse error: Unexpected identifier "https"
+[atomaton-notify] no requester found for #7; falling back to the repository owner @o
+[gh-calls] total=23 api repos/:repo/issues/:n/comments=6 run list=4 api repos/:repo/issues/:n=3 pr view=3 api repos/:repo/commits/abc123def4567890abcdef1234567890abcdef12/check-runs=2 api graphql=1 api repos/:repo/actions/workflows/atomaton-check.yml/runs=1 api repos/:repo/check-runs=1 api repos/:repo/rules/branches/main=1 issue comment=1
+undefined
+
+Expected to not contain: "a newer commit has arrived"
+Received: "<!-- atomaton:llm-context=include -->\n<!-- atomaton:report-head=abc123def4567890abcdef1234567890abcdef12 -->\n@o Atomaton: CI concluded success, and nothing was dispatched: the request on the thread waited for the checks of def4567, and a newer commit has arrived since."
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/validate-pull-request.test.ts:844:84)
+(fail) notifyCiWaiting, through the whole script > a request waiting for another commit's checks > for an older commit is explained on green, and closed only once [594.30ms]
+
+ 1 pass
+ 152 filtered out
+ 2 fail
+ 14 expect() calls
+Ran 3 tests across 1 file. [1477.00ms]
+src/adapters/github/thread.test.ts:41:    const { latestRequestOn } = await import(${JSON.stringify(SRC)});
+src/adapters/github/thread.test.ts:43:    const answered = latestRequestOn("o/r", 7, resolver(() => ["engineer", "reviewer"]));
+src/adapters/github/thread.test.ts:217:describe("latestRequestOn", () => {
+131:function stateAfter(entry: RequestEntry, ask: number, answered: number): RequestState | undefined {
+135:  // is the ask the waiting ending answered, not the ending itself.
+136:  if (entry.ended?.verb === "done" && (entry.ended.answers === ask || (answered > 0 && entry.ended.answers === answered))) {

@@ -1,0 +1,109 @@
+export interface FakeGhRule {
+  /** Every one of these substrings must appear in at least one argv element for this rule to match. */
+  match: string[];
+  /**
+   * None of these substrings may appear anywhere in the argv.
+   *
+   * `match` is a substring test, so a rule naming a path also matches every call whose
+   * path extends it: `repos/o/r/issues/42` is a prefix of `repos/o/r/issues/42/labels/...`
+   * (#1154), and a fixture for the state read would answer the label writes too — as a
+   * JSON body with exit 0, sometimes taking the `attempt` an `attempt` rule was counting.
+   * This is how a state-read fixture says what it means.
+   */
+  notMatch?: string[];
+  stdout?: string;
+  /**
+   * What the fake writes to stderr before exiting — the far end's complaint.
+   *
+   * `code` alone says a call failed, which is all a test of the failure path needs.
+   * A caller that reads the failure to decide what it means (`gh api`'s `HTTP 404` is
+   * the state reached, not a failure, in `lib/turn-labels.ts`) needs the words too.
+   */
+  stderr?: string;
+  code?: number;
+  /**
+   * Match only the Nth invocation of this rule, counting from 1.
+   *
+   * Implemented by `testing/bin/gh` from `FAKE_GH_LOG` -- each invocation is its
+   * own process and the log is the only state they share, so that header comment
+   * carries the full semantics. A rule without it matches every time; a test that
+   * needs the first read and the first poll of one endpoint to answer differently
+   * writes one rule per attempt.
+   */
+  attempt?: number;
+  /**
+   * Match only once an earlier call has matched these substrings — how a read answers
+   * differently after a write. Needs `FAKE_GH_LOG`, as `attempt` does.
+   * With `attempt`, only the calls after that first match are counted.
+   */
+  after?: string[];
+  /**
+   * Answer with the body of the most recent write that carried one.
+   *
+   * For a script that reads its own write back: `commentOnVerified` posts a comment and
+   * then fetches it to check the body arrived as written, and the body is composed per
+   * run, so no fixture can name it in advance. The fake reads it out of the shared call
+   * log. See `testing/bin/gh`.
+   */
+  echoLastBody?: boolean;
+
+  /**
+   * `stdout` is the comment listing of this issue: what the run has posted on it is
+   * answered after it, for a script that reads its own write back.
+   */
+  appendPosted?: number;
+        ? [
+            {
+              match: [`actions/runs/${RUN_ID}/jobs`],
+              stdout: JSON.stringify({ status: "completed", conclusion: poll.conclusion }),
+            },
+            {
+              match: [`repos/o/r/actions/runs/${RUN_ID}`],
+              stdout: JSON.stringify({ ...poll, path: `.github/workflows/${CI}` }),
+            },
+          ]
+        : []),
+      ...extraRules,
+      ...(options.overdue
+        ? [
+            {
+              match: [`commits/${HEAD}/check-runs`],
+              stdout: JSON.stringify({
+                check_runs: [
+                  {
+                    id: 1,
+                    name: CHECK_JOB_NAME,
+                    status: "in_progress",
+                    external_id: MIRROR_EXTERNAL_ID,
+                    output: { title: "CI: waiting", summary: waitRecord },
+                  },
+                ],
+              }),
+            },
+          ]
+        : []),
+      // First-match-wins in the fake, so the more specific rules come first: the
+      // comments URL contains `issues/7` as a substring, and the runs URL contains
+      // both `workflow` and `run`.
+      { ...runsRule, stdout: runs(existing ? [existing] : []), attempt: 1 },
+      { ...runsRule, stdout: runs([poll]), attempt: 2 },
+      // The read past the wait: the sweep that adopts a verdict the last poll slept
+      // through. A run still going is the truthful default — the run this validation
+      // dispatched is real but not finished — and a test that wants the sweep to find
+      // a conclusion overrides this rule ahead of it.
+      { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
+      { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
+      { match: ["repos/o/r/issues/7"], stdout: "just a body" },
+      // Two projections of one pull request, so two rules: the commit and base branch
+      // this validation works against, and the body the origin agent is read out of.
+      {
+        match: ["pr", "view", "7", "headRefOid"],
+        stdout: JSON.stringify({ headRefOid: HEAD, baseRefName: "main" }),
+      },
+      { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: "" }) },
+      { match: ["repos/o/r/rules/branches/main"], stdout: "[]" },
+      { match: ["repos/o/r/commits/"], stdout: "2099-01-01T00:00:00Z" },
+      // The declaration read that decides WHICH dispatch form is valid: the workflow
+      // GitHub would run, at the default branch. `--yaml` is what keeps this rule off
+      // the dispatch below, which names the same file without asking for the file.
+      {
