@@ -1860,6 +1860,17 @@ jobs:
       expect(requests(v)[0]).not.toContain("atomaton:update-repair");
     }, WAIT);
 
+    test("the brief allows instruction-backed config migrations and forbids unrelated changes", () => {
+      const brief = requests(judged())[0] ?? "";
+      expect(brief).toContain("definition validation");
+      expect(brief).toContain("## config.yaml の警告");
+      expect(brief).toContain("## `setup_commands` から移す行");
+      expect(brief).toContain("https://github.com/yuma-seno/atomaton/releases");
+      expect(brief).toContain("docs/setup/upgrade-notes.md");
+      expect(brief).toContain("Do not make any change to `config.yaml` or `models.yaml` that is not backed by one of those instructions.");
+      expect(brief).toContain("cite the validation error, pull request body section, or release note version and step that backs it");
+    }, WAIT);
+
     test("a red one is asked for both in one comment", () => {
       const v = judged(redVerdict);
       expect(v.out.next_agent).toBe("engineer");

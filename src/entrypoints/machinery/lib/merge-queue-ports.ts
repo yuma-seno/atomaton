@@ -16,12 +16,11 @@ import { agentResolver } from "../../../adapters/runner/agent-definitions.ts";
 import { autoMergeEligibility, provenanceCarries } from "../../../domain/delivery/auto-merge.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
 import { mentionPrefix } from "../../../domain/work/mention.ts";
+import { openedByAgent } from "../../../domain/work/opened-by.ts";
 import { endingIdentity } from "../../tools/lib/turn-identity.ts";
 import type { QueuePorts } from "../merge-queue.ts";
 import { resumeWaiters } from "../resume-waiting-issue.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
-
-const OPENED_BY = /_Opened by \[?`([^`\n]+)`/;
 
 /** GitHub's compare lists this many files at most, so a list this long may be cut short. */
 const COMPARE_FILES_MAX = 300;
@@ -148,7 +147,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       }
     },
     startAuthor: (pull, why) => {
-      const agent = acceptedAddressee(agentResolver()(OPENED_BY.exec(pull.body)?.[1] ?? ""));
+      const agent = acceptedAddressee(agentResolver()(openedByAgent(pull.body)));
       if (agent === undefined) return "no-author";
       return dispatchReturnedPullRequest(repo, pull.number, addresseeName(agent), why);
     },

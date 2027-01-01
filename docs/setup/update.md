@@ -31,8 +31,10 @@ Skills you wrote under the old flat layout, `skills/<category>/<name>.md`, are n
 loaded: the runtime loads a directory holding a `SKILL.md`. They stay in your tree until
 you rename them.
 
-A release that needs steps by hand carries them at the top of its release notes. The latest
-such steps are in [upgrade-notes.md](upgrade-notes.md).
+A release that needs steps by hand carries them at the top of its release notes on
+[GitHub](https://github.com/yuma-seno/atomaton/releases). The latest such steps are in
+[upgrade-notes.md](upgrade-notes.md) in this upstream repository (not copied into adopter
+trees).
 
 ## How an update starts
 
@@ -119,10 +121,19 @@ A release that changes what your agents are instructed by (`agent-definitions/`,
 `skills/` or `prompt-template.md`) is never merged by the machinery. The `engineer` agent is
 started on the update branch, once, to take the change into your definitions: it keeps what you
 added and changed, fixes calls to tools the release removed, and reports what it left out. It
-hands a change to `reviewer`, and a person merges, also when nothing needed changing. A change to
-`config.yaml`, `models.yaml`, `rulesets/` or `README.md` alone does not count. With no
-`engineer` definition, or when the request cannot be posted, the pull request says so and a
-person takes the change in. There is no setting for this.
+may change `config.yaml` or `models.yaml` only where required by definition validation, by the
+pull request body's `## config.yaml の警告` or ``## `setup_commands` から移す行`` sections, or
+by the setup/migration steps at the top of the release notes after the old version through the
+target version (read at `https://github.com/yuma-seno/atomaton/releases`, since adopter trees
+do not contain upstream `docs/setup/upgrade-notes.md`), citing the backing instruction for
+each changed setting in its report. It hands a change to `reviewer`, and a person merges, also
+when nothing needed changing. A change to `config.yaml`, `models.yaml`, `rulesets/` or
+`README.md` alone does not count. When the project has an `engineer` definition and the
+definitions' diff is complete on the pull request, the pull request body ends with
+`_Opened by \`engineer\`_` (without `atomaton:origin-agent`), so `reviewer` returns findings
+and the merge queue returns failures to `engineer`. With no `engineer` definition, or when the
+request cannot be posted, the pull request says so and a person takes the change in. There is
+no setting for this.
 
 While the body says the definitions' diff is not all there (`definition-diff=incomplete`), or the
 body cannot be read, `engineer` is not started for either reason here or below, and the machinery
