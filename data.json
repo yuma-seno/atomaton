@@ -1,11 +1,65 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T22:33:22.796Z",
+  "generatedAt": "2027-01-01T22:35:16.403Z",
   "fullReadAt": "2027-01-01T21:36:14.145Z",
   "runNumber": "5098",
   "truncated": [],
   "issues": [
+    {
+      "number": 2568,
+      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T21:06:46Z",
+      "prs": [
+        {
+          "number": 2569,
+          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2027-01-01T22:34:46Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2568
+          ]
+        }
+      ]
+    },
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
@@ -29,7 +83,7 @@
         "login": "yuma-seno",
         "at": "2027-01-01T22:05:00Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [
         {
@@ -1327,62 +1381,8 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-01T22:27:17Z",
+      "updatedAt": "2027-01-01T22:33:54Z",
       "prs": []
-    },
-    {
-      "number": 2568,
-      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-01T21:06:46Z",
-      "prs": [
-        {
-          "number": 2569,
-          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "FAILURE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T22:32:48Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "issues": [
-            2568
-          ]
-        }
-      ]
     },
     {
       "number": 2565,
