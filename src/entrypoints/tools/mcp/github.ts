@@ -36,6 +36,7 @@ import { getIssueFamily } from "./lib/github/family.ts";
 import {
   COMMIT_AND_PUSH_SCHEMA,
   CREATE_PR_SCHEMA,
+  HAND_OFF_AFTER_CI_SCHEMA,
   GET_BRANCH_SCHEMA,
   GET_CHECK_RUNS_SCHEMA,
   GET_JOB_LOG_SCHEMA,
@@ -57,6 +58,7 @@ import {
 } from "./lib/github/plumbing.ts";
 import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
 import { REQUEST_CLOSE_ISSUE_SCHEMA, requestCloseIssue } from "./lib/github/conclude.ts";
+import { handOffAfterCi } from "./lib/github/hand-off.ts";
 import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
 import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
 import {
@@ -175,7 +177,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. `total_comments` is GitHub's own count of the whole conversation, and `total_comments_unavailable` says why instead when the count could not be read. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
   defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
   defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and `showing` always names which of how many against GitHub's count of the whole conversation, so a read that is not the whole of it says how to read the rest rather than looking like the end. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
-  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the agent you named in `reviewer`, on green and on red alike (red is not routed back to the engineer; the named agent reads the failure comment). Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
+  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the one named in `reviewer` when CI passes and the one named in `on_red` when it does not. CI cancelled or never concluding starts nobody and leaves it to a person. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
     schema: CREATE_PR_SCHEMA,
     handler: createPr,
     // `reviewer` is required (#1107). Zod's own message for a missing key is
@@ -189,6 +191,12 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
           "existing agent's name (for example \"reviewer\") to have that agent dispatched once CI " +
           "passes, or \"\" to hand the pull request to a person. There is no default and no way to " +
           "leave it unnamed; call it again with one of those.",
+  }),
+  defineMcpTool({
+    name: "hand_off_after_ci",
+    description: "End this pull request run by handing the pull request on once CI has judged its head: `on_green` is dispatched when CI passes and `on_red` when it does not. Call commit_and_push first: local HEAD must be the pull request's head, with a clean worktree. CI that already finished is used as it stands. CI cancelled or never concluding, or a newer commit arriving first, starts nobody and tells a person. Use a `/<agent>` line in your closing message instead when the next agent should start at once. THE SESSION ENDS: pass `report`, your closing report.",
+    schema: HAND_OFF_AFTER_CI_SCHEMA,
+    handler: handOffAfterCi,
   }),
   defineMcpTool({
     name: "update_pr",

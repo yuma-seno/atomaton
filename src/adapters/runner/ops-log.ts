@@ -17,7 +17,7 @@
  */
 import { appendFileSync } from "node:fs";
 
-const OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
+export const OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
 
 export function logOp(op: string, payload: Record<string, unknown> = {}): void {
   const entry = { ts: new Date().toISOString(), op, ...payload };

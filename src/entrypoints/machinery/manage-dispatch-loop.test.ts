@@ -190,3 +190,25 @@ describe("manage-dispatch-loop.ts when the comments cannot be read", () => {
     // The read retries with backoff before giving up, which outlasts the default timeout.
   }, 30_000);
 });
+
+/** A wait for checks naming who follows green and who follows red, as `hand_off_after_ci` writes it. */
+function split(id: number, agent: string, onGreen: string, onRed: string): ApiComment {
+  const comment = handoff(id, onGreen, "no", "waiting", agent);
+  return { ...comment, body: `<!-- atomaton:next-on-red=${onRed} -->\n${comment.body}` };
+}
+
+// Which of the two names ran is known only from the hand-off that followed, so a red that
+// keeps coming back has to reach the same ceiling as a ping-pong by closing lines.
+describe("manage-dispatch-loop.ts and a red check going back and forth", () => {
+  test("is refused at the fourth hand-off between the two", () => {
+    const round = (id: number): ApiComment[] => [
+      split(id, "engineer", "atomaton", "reviewer"),
+      CLAIM,
+      handoff(id + 1, "engineer", "no", "handoff", "reviewer"),
+      CLAIMED_MARKER,
+    ];
+    const answer = run([...round(100), ...round(200)]);
+    expect(answer.get("loop_limit_reached")).toBe("true");
+    expect(answer.get("stop_reason")).toContain("back and forth 4 times");
+  });
+});

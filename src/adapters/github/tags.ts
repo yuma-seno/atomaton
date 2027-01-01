@@ -600,6 +600,11 @@ export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
  * would take this comment for one. This says only what the ending said.
  */
 export const NEXT_TAG = stringTag("next", AGENT_NAME_PATTERN);
+/**
+ * The agent a request starts when its commit's checks are red, beside `next` for green.
+ * A request without it starts `next` on either.
+ */
+export const NEXT_ON_RED_TAG = stringTag("next-on-red", AGENT_NAME_PATTERN);
 /** Tags a posted result comment with which agent generated it (used by reconcile-github-session.ts to exclude an agent's own past comments from its future shared context). */
 export const AGENT_TAG = stringTag("agent", AGENT_NAME_PATTERN);
 /**

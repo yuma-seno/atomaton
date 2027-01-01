@@ -19,7 +19,7 @@
 import { parseArgs } from "node:util";
 import { stopReason, trailingHandoffs, type ChainComment, type Handoff } from "../../domain/work/progress.ts";
 import { listComments, shapeComment } from "../../adapters/github/thread.ts";
-import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_ON_RED_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -34,11 +34,18 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
  * The hand-off a comment records, if it is a result comment naming a successor that did
  * not push. `isResultComment` sorts out a quotation, a fenced sample and a park on child
  * work, all of which look like one from the outside.
+ *
+ * Where the comment names a second agent for red checks, which of the two ran is read from
+ * `newer`, the hand-off that followed. With none yet, a sender naming itself for red counts
+ * as calling itself, or a run that hands on and changes nothing would never reach a limit.
  */
-function handoffOf(body: string): Handoff | undefined {
+function handoffOf(body: string, newer?: Handoff): Handoff | undefined {
   if (!isResultComment(body) || CHANGED_TAG.readProse(body) === "yes") return undefined;
   const from = AGENT_TAG.readProse(body);
-  const to = NEXT_TAG.readProse(body);
+  const green = NEXT_TAG.readProse(body);
+  const red = NEXT_ON_RED_TAG.readProse(body);
+  const ranRed = red !== undefined && red === (newer === undefined ? from : newer.from);
+  const to = ranRed ? red : green;
   return from !== undefined && to !== undefined ? { from, to } : undefined;
 }
 

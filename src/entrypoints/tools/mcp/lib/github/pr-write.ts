@@ -12,7 +12,7 @@ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
-import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
 import { partOfLine } from "../../../../../domain/work/issue-links.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
@@ -252,6 +252,17 @@ function dispatchValidation(
   return dispatchPrValidation(REPO, num, branch, options);
 }
 
+/** The agent `value` names, for an argument that has to name one: refused with the roster otherwise. */
+export function agentArgument(name: string, value: string): string {
+  const resolution = agentResolver()(value);
+  const refusal = unresolvedAddresseeRefusal(resolution);
+  const written = writtenName(resolution);
+  if (refusal || written === "") {
+    mcpFail(`${refusal ?? `\`${name}\` must name an existing agent.`} Pass an existing agent's name as \`${name}\`.`);
+  }
+  return written;
+}
+
 export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   const title = a.title;
   let body = a.body ?? "";
@@ -297,6 +308,11 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // What a WRITER may use: the resolved destination, or the name it accepted because
   // the roster could not be read (#823).
   const reviewerAgent = acceptedAddressee(resolution);
+  const redGiven = (a.on_red ?? "").trim();
+  if (reviewer === "" && redGiven !== "") {
+    mcpFail(`\`on_red\` names an agent to start after CI, and \`reviewer: ""\` hands the pull request to a person. Drop one of them.`);
+  }
+  const onRed = reviewer === "" ? "" : agentArgument("on_red", redGiven);
 
   body = injectParentIssue(body, reviewer);
   log(`createPr: title=${JSON.stringify(title)}, REPO=${JSON.stringify(REPO)}`);
@@ -418,7 +434,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     // by `unattendedNotice` on the pull request itself, and the waiting comment is
     // the park record, not a second declaration of it.
     const next = reviewer
-      ? `Running CI; \`${reviewer}\` follows if it passes.`
+      ? `Running CI; \`${reviewer}\` follows if it passes, \`${onRed}\` if it does not.`
       : "Running CI.";
     const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;
     // Posted but NOT recorded yet: whether the session ends is known only once the
@@ -476,6 +492,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         : [
             ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
             NEXT_TAG.write(reviewer),
+            NEXT_ON_RED_TAG.write(onRed),
             ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: headSha }),
           ];
     const holdBody = withLLMContext(

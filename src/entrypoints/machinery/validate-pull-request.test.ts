@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
-import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_ON_RED_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
 import {
   hermeticEnv,
   makeConfigDir,
@@ -19,6 +19,7 @@ import {
   runWithFakeGh,
   scriptPath,
   type FakeGhRule,
+  postedBody,
 } from "./testing/harness.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
@@ -763,6 +764,200 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.next_claim_id).toBe("10");
     expect(v.out.hand_to_person).toBe("false");
     expect(v.out.auto_merge, "an unmarked pull request is not the auto-merge job's").toBe("false");
+  });
+
+  /** The same request, naming who starts when the checks are red. */
+  const splitRequest = () =>
+    requestWaiting().map((comment) => ({ ...comment, body: `${NEXT_ON_RED_TAG.write("engineer")}\n${comment.body}` }));
+
+  // The sender chose what follows red, so a red that finished before the request was
+  // written answers it: CI is not run a second time to ask again.
+  test("red that finished before the request starts the red agent without running CI again", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "failure"),
+      agents: ["reviewer", "engineer"],
+      thread: splitRequest(),
+    });
+    expect(v.out.next_agent).toBe("engineer");
+    expect(v.out.conclusion).toBe("failure");
+    expect(v.ghCalls.filter((call) => call.join(" ").includes("/dispatches") || call[0] === "workflow")).toEqual([]);
+  });
+
+  test("green that finished before the request starts the green agent", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer", "engineer"],
+      thread: splitRequest(),
+    });
+    expect(v.out.next_agent).toBe("reviewer");
+  });
+
+  describe("a request waiting for another commit's checks", () => {
+    const OTHER = "def4567890abcdef1234567890abcdef12345678";
+    // The posted comments are part of the thread the script reads back, as on GitHub.
+    const appending = (thread: unknown[]): FakeGhRule[] => [
+      { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread), appendPosted: 7 },
+      ...readable,
+    ];
+    /** The records closing the request, which are posted through the API rather than `gh issue comment`. */
+    const closing = (v: Validation) => v.ghCalls.map(postedBody).filter((body) => /ended=done answers=10\b/.test(body));
+
+    function validate(thread: unknown[], options: Parameters<typeof runValidation>[0], headNow?: string) {
+      const head = (sha: string, attempt?: number): FakeGhRule => ({
+        match: ["pr", "view", "7", "headRefOid"],
+        stdout: JSON.stringify({ headRefOid: sha, baseRefName: "main" }),
+        ...(attempt === undefined ? {} : { attempt }),
+      });
+      return runValidation({
+        agents: ["reviewer", "engineer"],
+        ...options,
+        thread,
+        extraRules: [...(headNow === undefined ? [] : [head(HEAD, 1), head(headNow)]), ...appending(thread)],
+      });
+    }
+
+    test("is left open by the validation of an older head", () => {
+      for (const verdict of [{ existing: ciActionRun("completed", "success") }, redVerdict]) {
+        const v = validate(requestWaiting("agent", OTHER), verdict, OTHER);
+        expect(closing(v), v.stderr).toEqual([]);
+        expect(v.comments.join("\n")).not.toContain("a newer commit has arrived");
+        expect(v.out.next_agent).toBe("");
+        expect(v.out.hand_to_person).toBe("false");
+      }
+    }, WAIT);
+
+    test("for an older commit is explained and mentions a person on red, when it is the ask", () => {
+      const v = validate(requestWaiting("agent", OTHER), { ...redVerdict, ask: 10, asked: false });
+      const brief = v.comments.find((body) => body.includes("a newer commit has arrived"));
+      expect(brief, v.stderr).toContain("@o");
+      expect(closing(v), v.stderr).toHaveLength(1);
+    }, WAIT);
+
+    test("for an older commit is explained on green, and closed only once", () => {
+      const green = { existing: ciActionRun("completed", "success") };
+      const first = validate(requestWaiting("agent", OTHER), green);
+      expect(first.comments.join("\n"), first.stderr).toContain("a newer commit has arrived");
+      const [record, ...more] = closing(first);
+      expect(record, first.stderr).toBeDefined();
+      expect(more).toEqual([]);
+
+      const again = validate([...requestWaiting("agent", OTHER), { id: 11, body: record, user: { type: "Bot" } }], green);
+      expect(closing(again), again.stderr).toEqual([]);
+      expect(again.comments.join("\n")).not.toContain("a newer commit has arrived");
+    }, WAIT);
+  });
+
+  describe("a pull request run that ends with hand_off_after_ci", () => {
+    /** The real tool run in a scratch repository; `prHead` is what GitHub says the pull request's head is. */
+    function callTool(args: Record<string, string>, prHead?: string) {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-hand-off-"));
+      try {
+        const git = (...args: string[]) =>
+          Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir })
+            .stdout.toString()
+            .trim();
+        git("init", "-q");
+        git("commit", "-q", "--allow-empty", "-m", "work");
+        const sha = git("rev-parse", "HEAD");
+        const tool = join(import.meta.dir, "../tools/mcp/lib/github/hand-off.ts");
+        const script = join(dir, ".git", "call.ts");
+        writeFileSync(
+          script,
+          `import { handOffAfterCi } from ${JSON.stringify(tool)};\n` +
+            `handOffAfterCi(${JSON.stringify(args)});\n`,
+        );
+        const machinery = join(dir, ".git", "machinery");
+        const definitions = join(machinery, ".github/atomaton/agent-definitions");
+        mkdirSync(definitions, { recursive: true });
+        for (const name of ["engineer", "reviewer"]) writeFileSync(join(definitions, `${name}.md`), "---\n---\n");
+        const r = runWithFakeGh(script, [], {
+          cwd: dir,
+          env: {
+            ATOMATON_MACHINERY_ROOT: machinery,
+            ATOMATON_OPS_LOG: join(dir, ".git", "ops.log"),
+            GITHUB_REPOSITORY: "o/r",
+            TYPE: "pr",
+            NUMBER: "7",
+            AGENT: "engineer",
+            GITHUB_RUN_ID: "77",
+          },
+          rules: [
+            { match: ["pr", "view"], stdout: JSON.stringify({ headRefOid: prHead ?? sha, state: "OPEN" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/o/r/pull/7#issuecomment-10" },
+          ],
+        });
+        const posted = r.ghCalls.find((call) => call[1] === "comment" || call.includes("repos/o/r/issues/7/comments"));
+        return { sha, posted, stderr: r.stderr };
+      } finally {
+        removeTemp(dir);
+      }
+    }
+
+    const ARGS = { on_green: "reviewer", on_red: "engineer", report: "Pushed the fix." };
+
+    /** The comment the tool posts, with its scratch repository's commit read as `HEAD`. */
+    function handedOff(): { id: number; body: string; user: { type: string } } {
+      const { sha, posted, stderr } = callTool(ARGS);
+      expect(posted, stderr).toBeDefined();
+      return { id: 10, body: postedBody(posted).replaceAll(sha, HEAD), user: { type: "Bot" } };
+    }
+
+    test("posts nothing for an agent nothing defines, or a head that is not the pull request's", () => {
+      for (const [args, prHead, why] of [
+        [{ ...ARGS, on_green: "nobody-here" }, undefined, "nobody-here"],
+        [{ ...ARGS, on_red: "" }, undefined, "on_red"],
+        [ARGS, HEAD, "is not the head of #7"],
+      ] as const) {
+        const { posted, stderr } = callTool(args, prHead);
+        expect(posted, why).toBeUndefined();
+        expect(stderr).toContain(why);
+      }
+    }, WAIT);
+
+    const agents = ["reviewer", "engineer"];
+
+    // The link between the tool and the validation: the run's close arms the wait and
+    // starts nobody itself.
+    test("closes the run by arming the wait for checks, dispatching nobody", () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-closing-"));
+      try {
+        const out = join(dir, "out");
+        writeFileSync(out, "");
+        const r = runWithFakeGh(
+          join(import.meta.dir, "decide-turn-ending.ts"),
+          ["--outcome", "success", "--number", "7", "--type", "pr", "--run-id", "77", "--reported", "true"],
+          {
+            env: { GITHUB_OUTPUT: out, GITHUB_REPOSITORY: "o/r" },
+            rules: [{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify([handedOff()]) }],
+          },
+        );
+        const published = parseGithubOutput(readFileSync(out, "utf8"));
+        expect(published.arm_checks, r.stderr).toBe("true");
+        expect(published.dispatch_to).toBe("");
+      } finally {
+        removeTemp(dir);
+      }
+    }, WAIT);
+
+    test("starts the one agent CI's answer names, once", () => {
+      const thread = [handedOff()];
+      for (const [conclusion, agent] of [["success", "reviewer"], ["failure", "engineer"]] as const) {
+        const v = runValidation({
+          existing: ciActionRun("in_progress", null),
+          poll: ciActionRun("completed", conclusion),
+          agents,
+          thread,
+        });
+        expect(v.out.next_agent, conclusion).toBe(agent);
+        expect(v.out.next_claim_id, conclusion).toBe("10");
+      }
+    }, WAIT);
+
+    test("starts nobody once !stop has withdrawn it", () => {
+      const stop = { id: 11, body: ENDED_TAG.write({ verb: "stopped", answers: 10, run: 0 }), user: { type: "Bot" } };
+      const v = runValidation({ existing: ciActionRun("completed", "success"), agents, thread: [handedOff(), stop] });
+      expect(v.out.next_agent).toBe("");
+    }, WAIT);
   });
 
   test("green for a commit the request was not waiting on starts nobody", () => {
@@ -1756,7 +1951,7 @@ jobs:
     expect(v.comments[0]).toContain("CI never reported a conclusion");
   }, WAIT);
 
-  test("a run that never reported still starts the agent the request names", () => {
+  test("a run that never reported starts nobody, whatever the request names", () => {
     const v = runValidation({
       asked: false,
       existing: ciActionRun("in_progress", null),
@@ -1764,8 +1959,7 @@ jobs:
       thread: requestWaiting(),
       agents: ["engineer", "reviewer"],
     });
-    expect(v.out.next_agent).toBe("reviewer");
-    expect(v.out.next_claim_id).toBe("10");
+    expect(v.out.next_agent).toBe("");
   }, WAIT);
 
   // The empty conclusion still has facts attached: the run it dispatched is real and
@@ -2501,10 +2695,10 @@ jobs:
       const v = runValidation({
         ...redVerdict,
         thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
-        // The fifth read of the thread, and the one this test is about: the two requests', the
+        // The sixth read of the thread, and the one this test is about: the three requests', the
         // hold's release, the failure brief's own judgment (#1041) — then the report's, which
         // is the one that decides to post afresh.
-        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 5 }],
+        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 6 }],
       });
       expect(v.comments.length).toBe(1);
       expect(v.comments[0]).toContain("CI concluded failure");

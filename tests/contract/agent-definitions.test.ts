@@ -364,19 +364,20 @@ describe("a run ending on a pull request names who goes next", () => {
   test("the shared prompt says to end with a call, and that only create_pr names one itself", () => {
     expect(template).toContain("name who goes next");
     expect(template).toContain("create_pr(reviewer=...)");
-    expect(template).toContain("held until CI is green");
+    expect(template).toContain("starts the agent at once, without waiting for CI");
+    expect(template).toContain("`hand_off_after_ci`");
   });
 
-  test("the engineer is told a push schedules nobody and to end with /reviewer", () => {
+  test("the engineer is told a push schedules nobody and to call hand_off_after_ci", () => {
     expect(engineer).toMatch(/A push to an existing pull request schedules\s+nobody/);
-    expect(engineer).toContain("`/reviewer`");
-    expect(engineer).toContain("held until CI finishes");
+    expect(engineer).toContain('hand_off_after_ci(on_green="reviewer", on_red="engineer"');
+    expect(engineer).toContain("does not wait for CI");
   });
 
   // Buried in a list further down, the rule was skipped by runs that pushed to an open pull request.
   test("the engineer meets that rule first, with the ending that calls nobody named as wrong", () => {
     const firstSection = engineer.split(/^## /m)[1];
     expect(firstSection).toContain("A push to an existing pull request schedules\nnobody");
-    expect(firstSection).toContain("no `/reviewer` line is\nwrong");
+    expect(firstSection).toContain("neither call is\nwrong");
   });
 });
