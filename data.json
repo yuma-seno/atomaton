@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T19:48:28.672Z",
+  "generatedAt": "2027-01-01T19:54:02.476Z",
   "fullReadAt": "2027-01-01T19:36:21.335Z",
   "runNumber": "2361",
   "truncated": [],
@@ -29,6 +29,7 @@
         "login": "yuma-seno",
         "at": "2027-01-01T19:37:09Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -1326,7 +1327,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-01T19:47:58Z",
+      "updatedAt": "2027-01-01T19:52:05Z",
       "prs": []
     },
     {
