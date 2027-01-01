@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T05:36:45.520Z",
+  "generatedAt": "2027-01-01T05:40:34.312Z",
   "fullReadAt": "2027-01-01T05:36:45.520Z",
+  "runNumber": "5061",
   "truncated": [],
   "issues": [
     {
@@ -1686,9 +1687,11 @@
       "number": 2549,
       "title": "reviewer の checks-missing の手順が、CI を待たずに自分を起動し直す `/reviewer` の行を指示している",
       "url": "https://github.com/yuma-seno/atomaton/issues/2549",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1701,7 +1704,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T05:36:26Z",
+      "updatedAt": "2027-01-01T05:40:05Z",
       "prs": []
     },
     {
@@ -28279,11 +28282,11 @@
       "state": "OPEN",
       "turnState": "running",
       "draft": false,
-      "checks": "NONE",
+      "checks": "PENDING",
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2027-01-01T05:36:48Z",
+      "updatedAt": "2027-01-01T05:37:28Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
