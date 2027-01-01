@@ -158863,7 +158863,7 @@
     {
       "path": "sessions/issue-2549/reviewer.json",
       "agent": "reviewer",
-      "messages": 83,
+      "messages": 85,
       "calls": 35,
       "failed": 0,
       "refused": 0,
@@ -158937,6 +158937,17 @@
               "search_code": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2027-01-01T06:38:45Z",
+          "ended": "2027-01-01T06:38:52Z",
+          "seconds": 7,
+          "ended_because": "completed",
+          "messages": 85,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
