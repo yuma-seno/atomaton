@@ -30,11 +30,11 @@ const BYTES_PER_TOKEN = 3;
 
 /**
  * Guard ceilings against silent regrowth toward the 60,000-byte (20,000-token) budget.
- * - Prose (all `description` strings, tool + schema): 30,000 bytes (~10,000 tokens, 50% of budget).
- * - Full serialized JSON (`JSON.stringify(tools)`): 45,000 bytes (~15,000 tokens, 75% of budget).
+ * - Prose (all `description` strings, tool + schema): 24,000 bytes (~8,000 tokens, 40% of budget).
+ * - Full serialized JSON (`JSON.stringify(tools)`): 36,000 bytes (~12,000 tokens, 60% of budget).
  */
-const MAX_PROSE_BYTES = 30_000;
-const MAX_JSON_BYTES = 45_000;
+const MAX_PROSE_BYTES = 24_000;
+const MAX_JSON_BYTES = 36_000;
 
 interface AdvertisedTool {
   name: string;

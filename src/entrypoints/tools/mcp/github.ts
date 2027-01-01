@@ -83,26 +83,25 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "create_sub_issue",
     description:
-      "Create a child sub-issue under this run's issue (always gets sub-issue label; refused on PR runs). " +
-      "Use `create_root_issue` for root issues/defects/decisions. Requires non-empty Markdown `body`. " +
-      "Never pass turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`). Audit-logged.",
+      "Create a child sub-issue under this run's issue (sub-issue label added; refused on PR runs). " +
+      "Use `create_root_issue` for defects/decisions. Needs non-empty `body`; never pass turn labels " +
+      "(`atomaton/in-progress`, `atomaton/waiting-for-person`). Audit-logged.",
     schema: ISSUE_ARGS_SCHEMA,
     handler: createSubIssue,
   }),
   defineMcpTool({
     name: "edit_sub_issue_body",
     description:
-      "Replace the body (not title) of an open, unlaunched child sub-issue of this run's issue. " +
-      "Refused on PR runs, non-children, closed or launched children (check reads thread dispatch records; " +
-      "unreadable thread also refuses). For a new title, close and recreate; for a launched child, comment on its thread. Audit-logged.",
+      "Replace body (not title) of an open, unlaunched child sub-issue. Refused on PR runs, non-children, " +
+      "closed/launched children, or unreadable threads. New title: close & recreate; launched: comment on its thread. Audit-logged.",
     schema: SUB_ISSUE_EDIT_SCHEMA,
     handler: editSubIssueBody,
   }),
   defineMcpTool({
     name: "close_sub_issue",
     description:
-      "Close an open, unlaunched child sub-issue (or one returned via `return_to_parent`) as not planned, posting `reason`. " +
-      "Same refusals as `edit_sub_issue_body` (PR run, non-child, closed, launched, unreadable thread). Audit-logged.",
+      "Close an unlaunched (or `return_to_parent`) child sub-issue as not planned, posting `reason`. " +
+      "Same refusals as `edit_sub_issue_body`. Audit-logged.",
     schema: SUB_ISSUE_CLOSE_SCHEMA,
     handler: closeSubIssue,
   }),
@@ -135,31 +134,28 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "return_to_parent",
     description:
-      "Return this sub-issue to its parent unfinished when another root issue (`needs`) must finish first (use instead of waiting for default-branch fixes), ending this session. " +
-      "Closes as not planned (branch kept), closes its open PR, and blocks the parent until resolved. `commit_and_push` first. " +
-      "Refused on root issues, unlaunched sub-issues, dirty/unpushed trees, open launched children, or invalid `needs` (PR, sub-issue, tree root, or closed-not-completed). Works on PR runs.",
+      "Return this sub-issue unfinished when root issue `needs` must finish first (ends session; branch kept, open PR closed, parent blocked). " +
+      "`commit_and_push` first. Refused on root issues, unlaunched sub-issues, dirty/unpushed trees, open launched children, or invalid `needs`. Works on PR runs.",
     schema: RETURN_TO_PARENT_SCHEMA,
     handler: returnToParentTool,
   }),
   defineMcpTool({
     name: "wait_for_issue",
     description:
-      "Park this issue until an existing issue (`issue`) closes, ending this session (resumes when closed with completion status). " +
-      "Use instead of `create_root_issue` when already filed; `commit_and_push` first. " +
-      "Refused if `issue` is self, a PR, or already closed (use `merge_base_into_branch` if completed). " +
-      "Sub-issues needing default-branch fixes use `return_to_parent` instead. Never wait on an ancestor or mutual waiter. Works on PR runs.",
+      "Park this issue until existing `issue` closes (ends session; resumes on close). " +
+      "Use over `create_root_issue` if already filed; `commit_and_push` first. " +
+      "Refused on self, PR, or closed issue (`merge_base_into_branch` if completed). " +
+      "Sub-issues needing default-branch fixes use `return_to_parent`. No ancestor/mutual waits. Works on PR runs.",
     schema: WAIT_FOR_ISSUE_SCHEMA,
     handler: waitForIssueTool,
   }),
   defineMcpTool({
     name: "create_root_issue",
     description:
-      "Create a root issue (no parent, no sub-issue label) for tool/env defects or pre-work decisions; allowed on PR runs. " +
-      "NOT for defects in this run's work tree (`atomaton/issue-*` or sub-issue): report that on your own issue or pull request for a person. " +
-      "Dedups by open `defect` key or title (comments instead: `created: false, duplicate_of`; check `linked`). " +
-      "Never pass turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`). " +
-      "Auto-starts an agent unless `agents.on_agent_issue: off` (or defect-key dedup / active sub-issues). " +
-      "Returns `{number, url, parent: null, root: true}` or `{number, url, created: false, duplicate_of}`.",
+      "Create a root issue (no parent/sub-issue label) for tool/env defects or decisions; OK on PR runs. " +
+      "NOT for work-tree defects (`atomaton/issue-*`/sub-issue): report that on your own issue or pull request. " +
+      "Dedup by open `defect` or title (`created: false, duplicate_of`). No turn labels. " +
+      "Auto-starts unless `on_agent_issue: off`. Returns `{number, url, parent: null, root: true}`.",
     schema: ROOT_ISSUE_ARGS_SCHEMA,
     handler: createRootIssue,
     // Zod's `defect: Required` does not say that `null` is an answer.
@@ -169,10 +165,10 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
         : "create_root_issue needs `defect`: `{source, kind}` for a defect report, so that a second " +
           "report of it lands on the same issue, or `null` for anything else. Call it again with one of those.",
   }),
-  defineMcpTool({ name: "get_issue", description: "Read one issue or PR (`kind` tells which; no comments—use `get_issue_comments`), including title, body, state, labels, parent, sub-issues, closing PRs, and `total_comments`.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
-  defineMcpTool({ name: "list_issues", description: "List issue summaries (read-only). Returns `{state, labels, limit, returned, total, issues}`; `total > returned` means paginated (`total_unavailable` if unreadable).", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
-  defineMcpTool({ name: "get_issue_comments", description: "Read 1-based comments on an issue/PR (read-only). Omitting `from`/`to` returns the latest few (`showing` reports the range). Truncated comments name a `body_offset` (requires `from` selecting one comment). Also returns issue metadata.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
-  defineMcpTool({ name: "create_pr", description: "Open a PR from the checked-out branch (`commit_and_push` first: clean tree and local/remote HEAD match required). Base is automatic (parent branch for sub-issues, else configured base). Dispatches CI validation, which then dispatches `reviewer` on green or `on_red` on red. If `validation_dispatched` is true, this session ends; if false, it stays open.",
+  defineMcpTool({ name: "get_issue", description: "Read one issue/PR metadata (`kind` tells which; no comments—use `get_issue_comments`), links, and `total_comments`.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
+  defineMcpTool({ name: "list_issues", description: "List issue summaries (read-only): `{state, labels, limit, returned, total, issues}`.", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
+  defineMcpTool({ name: "get_issue_comments", description: "Read 1-based issue/PR comments (read-only; defaults to latest few; `showing` reports range). Truncated comments name `body_offset` (single `from` only).", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
+  defineMcpTool({ name: "create_pr", description: "Open a PR from the checked-out branch (`commit_and_push` first; clean tree, HEAD synced). Base is automatic (parent branch or configured base). Dispatches CI, then `reviewer` on green or `on_red` on red. Ends session if `validation_dispatched` is true.",
     schema: CREATE_PR_SCHEMA,
     handler: createPr,
     // `reviewer` is required (#1107). Zod's own message for a missing key is
@@ -189,98 +185,94 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   }),
   defineMcpTool({
     name: "hand_off_after_ci",
-    description: "End this PR run and dispatch `on_green`/`on_red` once CI finishes on HEAD (`commit_and_push` first; uses existing CI result if done; cancelled/timed-out/superseded notifies a person). Use `/<agent>` in your closing message to start immediately. Pass `report`.",
+    description: "End PR run; dispatch `on_green`/`on_red` after CI on HEAD (`commit_and_push` first; notifies a person if cancelled/timeout/superseded). Use `/<agent>` to start immediately.",
     schema: HAND_OFF_AFTER_CI_SCHEMA,
     handler: handOffAfterCi,
   }),
   defineMcpTool({
     name: "update_pr",
     description:
-      "Replace a PR's prose body (`pull_number` required; title unchanged). Preserves `/<agent>`, tags, `Part of #N`, and `Opened by`—do not include those, closing keywords (`Closes #N`), or standalone `/command` lines in `body`. Returns `{number, url}`.",
+      "Replace PR prose body (`pull_number` required; title unchanged). Omit `/<agent>`, tags, `Part of #N`, `Opened by`, closing keywords, or standalone `/command` lines (preserved automatically).",
     schema: UPDATE_PR_SCHEMA,
     handler: updatePr,
   }),
   defineMcpTool({
     name: "get_issue_family",
     description:
-      "Snapshot of this issue's parent, siblings, children, and linked PRs with turn states (`needs`/`running`/`open`/`done`). " +
-      "Reads dashboard `data.json` (no API call; may lag live state—timestamps included; missing ≠ nonexistent). Use `get_issue`/`get_pr*` for live detail.",
+      "Cached snapshot of parent, siblings, children, linked PRs, and turn states (`needs`/`running`/`open`/`done`). " +
+      "Reads dashboard `data.json` (no API call; may lag—use `get_issue`/`get_pr*` for live state).",
     schema: z.object({}),
     handler: getIssueFamily,
   }),
-  defineMcpTool({ name: "get_pr", description: "Read one PR's metadata (state, base/head branches; read-only). Use `get_pr_diff` or review tools for diff/reviews.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPr }),
-  defineMcpTool({ name: "get_pr_diff", description: "Save a PR's unified diff to a file (overwrites previous; read-only). Returns `{saved_to, files_changed, insertions, deletions, truncated, dropped}`. Use `read` on `saved_to` (`grep -n '^diff --git'`).", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrDiff }),
-  defineMcpTool({ name: "list_prs", description: "List PR summaries (read-only). Returns `{state, limit, returned, total, pull_requests}`; `total > returned` means paginated.", schema: LIST_PRS_SCHEMA, handler: listPrs }),
-  defineMcpTool({ name: "search_remote_code", description: "Search committed code in this repo via GitHub (read-only; excludes uncommitted changes; long results truncate).", schema: SEARCH_CODE_SCHEMA, handler: searchCode }),
-  defineMcpTool({ name: "get_branch", description: "Read remote branch metadata (read-only): `{branch, exists: false}` if absent, else `{branch, exists, sha, protected}` (SHA only—not commit content).", schema: GET_BRANCH_SCHEMA, handler: getBranch }),
+  defineMcpTool({ name: "get_pr", description: "Read PR metadata (state, base/head; read-only).", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPr }),
+  defineMcpTool({ name: "get_pr_diff", description: "Save PR unified diff to a file (overwrites previous; read-only). Returns `{saved_to, files_changed, insertions, deletions, truncated, dropped}`.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrDiff }),
+  defineMcpTool({ name: "list_prs", description: "List PR summaries (read-only): `{state, limit, returned, total, pull_requests}`.", schema: LIST_PRS_SCHEMA, handler: listPrs }),
+  defineMcpTool({ name: "search_remote_code", description: "Search committed repo code via GitHub (read-only; excludes uncommitted).", schema: SEARCH_CODE_SCHEMA, handler: searchCode }),
+  defineMcpTool({ name: "get_branch", description: "Read remote branch metadata (read-only): `{branch, exists, sha?, protected?}`.", schema: GET_BRANCH_SCHEMA, handler: getBranch }),
   defineMcpTool({
     name: "sync_branch",
-    description: "Fast-forward checked-out branch with remote and report ahead/behind (no rebase/force-push; `remote_missing` returns null counts). Does NOT merge base—use `merge_base_into_branch` for that.",
+    description: "Fast-forward branch with remote (no rebase/force-push; `remote_missing` = null counts). Does NOT merge base.",
     schema: SYNC_BRANCH_SCHEMA,
     handler: syncBranch,
   }),
   defineMcpTool({
     name: "merge_base_into_branch",
     description:
-      "Merge this run's base branch into the checked-out branch and push (no rebase/force-push; no other branches touched). " +
-      "Sub-issues without a branch yet detach at parent's HEAD (`up_to_date`, `branch: null`). " +
-      "Returns `{status: 'up_to_date' | 'merged' | 'conflicts'}`. On conflicts, resolve files (use `git show :2:<path>` / `:3:<path>` for binaries) and call `commit_and_push` with `resolved_paths`. " +
-      "Permanent push refusals roll back the merge commit. Not needed just for being behind before `merge_pr`.",
+      "Merge base branch into current branch and push (no rebase/force-push). Empty sub-issue detaches at parent HEAD. " +
+      "Returns `{status: 'up_to_date'|'merged'|'conflicts'}`; resolve conflicts (binaries: `git show :2:`/`:3:`) and `commit_and_push` with `resolved_paths`. Push refusals roll back.",
     schema: z.object({}),
     handler: mergeBaseIntoBranch,
   }),
-  defineMcpTool({ name: "get_check_runs", description: "List check runs for a ref (`name`, `status`, `conclusion`, `html_url`; no logs, no wait; read-only).", schema: GET_CHECK_RUNS_SCHEMA, handler: getCheckRuns }),
+  defineMcpTool({ name: "get_check_runs", description: "List check runs for a ref (no logs, no wait; read-only).", schema: GET_CHECK_RUNS_SCHEMA, handler: getCheckRuns }),
   defineMcpTool({
     name: "list_workflow_runs",
-    description: "List Actions workflow runs newest first (read-only; default limit 10, max 50). Returns `{limit, total, returned, runs}`. Use `get_workflow_run` for jobs.",
+    description: "List workflow runs newest first (read-only; default 10, max 50).",
     schema: LIST_WORKFLOW_RUNS_SCHEMA,
     handler: listWorkflowRuns,
   }),
   defineMcpTool({
     name: "get_workflow_run",
-    description: "Read one workflow run and its jobs (failed/timed-out first, max 40 steps/job; `failed_steps` preserved; use `from` if truncated; read-only). Use `get_job_log` for logs.",
+    description: "Read workflow run and jobs (failed first, max 40 steps/job; `from` if truncated; read-only).",
     schema: GET_WORKFLOW_RUN_SCHEMA,
     handler: getWorkflowRun,
   }),
   defineMcpTool({
     name: "get_job_log",
-    description: "Read the tail of one workflow job's log (timestamps stripped; read-only). Pass `end_line` to read earlier lines. Logs >4,000 chars are saved whole to a file (use `read`/`grep`). Fails if expired.",
+    description: "Read workflow job log tail (read-only; `end_line` for earlier). Logs >4k chars save to a file.",
     schema: GET_JOB_LOG_SCHEMA,
     handler: getJobLog,
   }),
   defineMcpTool({
     name: "check_merge_readiness",
     description:
-      "Check if a PR can merge now and list all `blockers` (open-ended: checks, conflicts, behind base, protection, draft, author, governed paths, `merge.gates`, policy). " +
-      "`validation-not-started` needs a person to start Atomaton Validate PR; `checks-stale` means mirror lags CI; `checks-pending` means run in flight. Read-only.",
+      "Check PR mergeability and list `blockers` (checks, conflicts, behind, protection, draft, author, governed paths, `merge.gates`, policy; read-only). " +
+      "`validation-not-started` needs manual Validate PR; `checks-stale` = lag; `checks-pending` = in flight.",
     schema: PR_CONTEXT_NUMBER_ARG_SCHEMA,
     handler: checkMergeReadiness,
   }),
-  defineMcpTool({ name: "get_pr_reviews", description: "List PR review summaries `{total, omitted, reviews}` (read-only). Use `list_pr_review_comments` for inline comments.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrReviews }),
-  defineMcpTool({ name: "list_pr_review_comments", description: "List inline PR review comments `{total, omitted, comments}` (read-only; no surrounding code—use `read`/`get_pr_diff`).", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: listPrReviewComments }),
+  defineMcpTool({ name: "get_pr_reviews", description: "List PR review summaries `{total, omitted, reviews}` (read-only).", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrReviews }),
+  defineMcpTool({ name: "list_pr_review_comments", description: "List inline PR review comments `{total, omitted, comments}` (read-only; no code context).", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: listPrReviewComments }),
   defineMcpTool({
     name: "commit_and_push",
     description:
-      "Stage all changes, commit, and push the checked-out branch (never rewrites history; clean unreviewed changes first). " +
-      "Sub-issue branches cut from parent; empty first run returns `committed: false, pushed: false`. " +
-      "To resolve merge conflicts, edit files (binaries: `git show :2:<path>` / `:3:<path>`) and pass all unmerged paths in `resolved_paths`. " +
-      "Permanent push refusals roll back the local commit.",
+      "Stage all changes, commit, and push (never rewrites history). Empty first sub-issue run returns `committed: false, pushed: false`. " +
+      "Resolve conflicts (binaries: `git show :2:`/`:3:`) and pass all unmerged paths in `resolved_paths`. Push refusals roll back.",
     schema: COMMIT_AND_PUSH_SCHEMA,
     handler: commitAndPush,
   }),
   defineMcpTool({
     name: "open_base_edit_pr",
     description:
-      "Open a separate PR amending `.github/atomaton/` on the base branch (`config.yaml` refused) without touching this checkout or ending the run. " +
-      "Commits directly on base tree, pushes `atomaton/amend-<id>`, and dispatches CI (`validation_dispatched`). Each file takes unique `old`/`new` or `content`.",
+      "Open a separate PR amending `.github/atomaton/` on base branch (`config.yaml` refused) without touching checkout or ending run. " +
+      "Pushes `atomaton/amend-<id>`; dispatches CI.",
     schema: OPEN_BASE_EDIT_PR_SCHEMA,
     handler: openBaseEditPr,
   }),
   defineMcpTool({
     name: "merge_pr",
     description:
-      "Merge this PR run's own PR (refused on issue runs). If only behind base, CI pending, or queued behind others, queues it and ENDS THE SESSION " +
-      "(pass `report` as closing comment). Returns `merged: false` with open-ended `blockers` if unmergeable/unqueuable (do not retry blindly; inspect via `check_merge_readiness`).",
+      "Merge this PR run's PR (refused on issue runs). Queues & ENDS SESSION if only behind/CI-pending/queued (pass `report`). " +
+      "Returns `merged: false` + `blockers` otherwise—check via `check_merge_readiness`.",
     schema: z.object({
       report: z.string().optional().describe("Closing report posted when the PR is queued (ends session)."),
     }),

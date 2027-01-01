@@ -233,11 +233,9 @@ const { tools, dispatch } = buildMcpTools([
   defineMcpTool({
     name: "fetch",
     description:
-      "Fetch a URL. HTML converts to Markdown unless `raw: true`. Images return as images (SVGs as text). " +
-      "Supports form-encoded POST. Responses past the output budget are saved to the workspace with path " +
-      "and byte/line counts (past the workspace file limit, only the front is kept); use `read` on that " +
-      "file instead of re-fetching. Unreachable hosts and non-2xx return errors. Always inspect 200 " +
-      "responses—login walls, consent pages, and bot checks return 200.",
+      "Fetch a URL (HTML→Markdown unless `raw: true`; images as images, SVGs as text; form-encoded POST). " +
+      "Oversized responses save to the workspace (path + byte/line counts; past file ceiling, front kept)—use `read`, not re-fetch. " +
+      "Unreachable/non-2xx error. A successful call is not an answer: inspect 200s for login walls, consent pages, or bot checks.",
     schema: FETCH_SCHEMA,
     handler: fetchUrl,
   }),

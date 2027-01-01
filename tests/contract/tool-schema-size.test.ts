@@ -1,9 +1,10 @@
 /**
- * Keep the total size of advertised MCP tool definitions within budget.
+ * Keep every individual MCP tool definition small, including the readonly delegate roster.
  *
- * Antigravity drops the largest MCP tools first when the combined definitions exceed
- * its `eagerMcpServers` customization budget (20,000 tokens at ~3 bytes/token), and
- * every provider pays this context cost on every turn.
+ * Antigravity drops the largest tools first when combined definitions exceed its budget,
+ * so one bloated tool (`create_root_issue`, `delegate`, `bash`, `publish_draft`) is the
+ * first casualty. `tool-definition-size.test.ts` guards the total across all servers;
+ * this guards per-tool size and the `delegate_readonly` roster.
  */
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
@@ -13,17 +14,17 @@ import { FAKE_GH_IMPL } from "../../src/entrypoints/machinery/testing/fake-gh-en
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 const SERVERS_DIR = "src/entrypoints/tools/mcp";
-const SERVERS = readdirSync(SERVERS_DIR).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).sort();
+const SERVERS = readdirSync(SERVERS_DIR)
+  .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+  .sort();
 
 const SERVER_ARGS: Record<string, string[]> = {
   "delegate.ts": ["--roster", "delegate", "--delegates-dir", "src/content/delegates"],
   "files.ts": ["--mode", "readwrite"],
 };
 
-/** 12,000 tokens at 3 bytes/token (60% of Antigravity's 20,000-token budget). */
-const MAX_JSON_BYTES = 36_000;
-/** Tighter guard on description + schema description prose alone. */
-const MAX_STRING_BYTES = 26_000;
+/** Max serialized JSON bytes for any single advertised tool (~800 tokens at 3 bytes/token). */
+const MAX_TOOL_JSON_BYTES = 2_400;
 
 interface AdvertisedTool {
   name: string;
@@ -31,9 +32,9 @@ interface AdvertisedTool {
   inputSchema?: unknown;
 }
 
-function listTools(server: string): Promise<AdvertisedTool[]> {
+function listTools(server: string, args: string[]): Promise<AdvertisedTool[]> {
   return new Promise((resolve, reject) => {
-    const child = spawn("bun", ["run", join(SERVERS_DIR, server), ...(SERVER_ARGS[server] ?? [])], {
+    const child = spawn("bun", ["run", join(SERVERS_DIR, server), ...args], {
       env: {
         ...hermeticEnv(),
         GITHUB_REPOSITORY: "owner/repo",
@@ -63,55 +64,39 @@ function listTools(server: string): Promise<AdvertisedTool[]> {
   });
 }
 
-function schemaDescriptionBytes(node: unknown): number {
-  if (node === null || typeof node !== "object") return 0;
-  let total = 0;
-  for (const [key, value] of Object.entries(node)) {
-    if (key === "description" && typeof value === "string") {
-      total += Buffer.byteLength(value, "utf8");
-    } else {
-      total += schemaDescriptionBytes(value);
-    }
-  }
-  return total;
-}
-
-function toolStringBytes(tool: AdvertisedTool): number {
-  return Buffer.byteLength(tool.description ?? "", "utf8") + schemaDescriptionBytes(tool.inputSchema);
-}
-
-describe("advertised MCP tool definition size", () => {
+describe("individual MCP tool definition size", () => {
   test(
-    "fits within the customization budget ceiling",
+    "no single tool exceeds the per-tool ceiling (including delegate_readonly)",
     async () => {
-      const results = await Promise.all(
-        SERVERS.map(async (server) => ({ server, tools: await listTools(server) })),
-      );
-      let totalTools = 0;
-      let totalStringBytes = 0;
-      const allTools: AdvertisedTool[] = [];
-      const breakdown: string[] = [];
+      const targets: { label: string; server: string; args: string[] }[] = [
+        ...SERVERS.map((server) => ({ label: server, server, args: SERVER_ARGS[server] ?? [] })),
+        {
+          label: "delegate.ts (readonly)",
+          server: "delegate.ts",
+          args: ["--roster", "delegate_readonly", "--delegates-dir", "src/content/delegates"],
+        },
+      ];
 
-      for (const { server, tools } of results) {
-        const stringBytes = tools.reduce((sum, tool) => sum + toolStringBytes(tool), 0);
-        const jsonBytes = Buffer.byteLength(JSON.stringify(tools), "utf8");
-        totalTools += tools.length;
-        totalStringBytes += stringBytes;
-        allTools.push(...tools);
-        breakdown.push(`${server} (${tools.length}): ${stringBytes}B strings / ${jsonBytes}B json`);
+      const oversized: string[] = [];
+      let largest = { label: "", bytes: 0 };
+
+      const results = await Promise.all(
+        targets.map(async ({ label, server, args }) => ({ label, tools: await listTools(server, args) })),
+      );
+
+      for (const { label, tools } of results) {
+        for (const tool of tools) {
+          const bytes = Buffer.byteLength(JSON.stringify(tool), "utf8");
+          if (bytes > largest.bytes) largest = { label: `${label}:${tool.name}`, bytes };
+          if (bytes > MAX_TOOL_JSON_BYTES) oversized.push(`${label}:${tool.name} = ${bytes}B`);
+        }
       }
 
-      const totalJsonBytes = Buffer.byteLength(JSON.stringify(allTools), "utf8");
-      const summary = [
-        `MCP tool definitions: ${totalTools} tools`,
-        `  description+schema strings: ${totalStringBytes}B (~${Math.ceil(totalStringBytes / 3)} tok, max ${MAX_STRING_BYTES}B)`,
-        `  full serialized JSON:       ${totalJsonBytes}B (~${Math.ceil(totalJsonBytes / 3)} tok, max ${MAX_JSON_BYTES}B)`,
-        ...breakdown.map((line) => `  - ${line}`),
-      ].join("\n");
-      console.log(summary);
-
-      expect(totalStringBytes, summary).toBeLessThanOrEqual(MAX_STRING_BYTES);
-      expect(totalJsonBytes, summary).toBeLessThanOrEqual(MAX_JSON_BYTES);
+      console.log(`Largest MCP tool: ${largest.label} (${largest.bytes}B, max ${MAX_TOOL_JSON_BYTES}B)`);
+      expect(
+        oversized,
+        `tools exceeded ${MAX_TOOL_JSON_BYTES}B:\n${oversized.join("\n")}`,
+      ).toEqual([]);
     },
     30_000,
   );
