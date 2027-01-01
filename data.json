@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T04:00:40.090Z",
+  "generatedAt": "2027-01-01T04:03:39.747Z",
   "fullReadAt": "2027-01-01T03:39:53.772Z",
-  "runNumber": "5058",
+  "runNumber": "5059",
   "truncated": [],
   "issues": [
     {
@@ -1713,7 +1713,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T03:59:40Z",
+      "updatedAt": "2027-01-01T04:03:02Z",
       "prs": [
         {
           "number": 2546,
@@ -21232,59 +21232,6 @@
           "agent": "reviewer",
           "issues": [
             1654
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1626,
-      "title": "エージェントの返事コメントが、過去の返事を全部含んだまま長くなっていく（#1395 で 3.5k→21k 文字）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1626",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T04:01:02Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T04:01:15Z",
-      "prs": [
-        {
-          "number": 1632,
-          "title": "Rebuild atomaton_output.txt from the session's last assistant message of this turn",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1632",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T03:07:00Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1626
           ]
         }
       ]
