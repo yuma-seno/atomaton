@@ -363,6 +363,21 @@ export const CREATE_PR_SCHEMA = z.object({
         "waiting for a person once CI is green. A name with no agent definition under " +
         "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
     ),
+  on_red: z
+    .string()
+    .optional()
+    .describe(
+      "The agent dispatched when CI does not pass, required when `reviewer` names an agent and refused when " +
+        "it is \"\". Name `reviewer`'s own value when the red is intended (tests committed before the " +
+        "implementation), and the agent that fixes it otherwise.",
+    ),
+});
+
+/** Schema for `hand_off_after_ci`. */
+export const HAND_OFF_AFTER_CI_SCHEMA = z.object({
+  on_green: z.string().describe("The agent dispatched when CI passes: an existing agent's name."),
+  on_red: z.string().describe("The agent dispatched when CI does not pass: an existing agent's name."),
+  report: z.string().describe("Your closing report. Posted as the run's comment, which ends the session."),
 });
 
 /**

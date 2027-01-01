@@ -70,14 +70,47 @@ describe("decideValidationOutcome", () => {
     }
   });
 
-  // No conclusion means the run never reported -- it timed out here, or could not
-  // be found. It writes a failing check, and a named agent is started all the same.
-  test("no conclusion writes a failing check and starts the agent the request names", () => {
-    const outcome = decide("");
-    expect(outcome.verdict).toBe("no-conclusion");
-    expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
-    expect(outcome.next?.claim).toEqual({ kind: "comment", id: 1 });
+  // Nothing was judged, so neither side of the request applies and a person takes the turn.
+  test("no conclusion writes a failing check, starts nobody and is owed to a person", () => {
+    for (const conclusion of ["", "cancelled"]) {
+      const outcome = decide(conclusion);
+      expect(contextsPassed(outcome.verdict), conclusion).toBe(false);
+      expect(outcome.next, conclusion).toBeUndefined();
+      expect(outcome.handOver, conclusion).toBeDefined();
+      expect(owedToPerson(outcome, request), conclusion).toBe(true);
+    }
+    expect(decide("").verdict).toBe("no-conclusion");
+  });
+
+  describe("a request naming who starts on red", () => {
+    const split: ValidationRequest = { ...request, onRed: addressed("engineer") };
+    const started = (conclusion: string, asked: ValidationRequest) => {
+      const next = decide(conclusion, asked).next;
+      return next && addresseeName(next.agent);
+    };
+
+    test("starts the green agent on green and the red agent on red", () => {
+      expect(started("success", split)).toBe("reviewer");
+      expect(started("failure", split)).toBe("engineer");
+      expect(started("timed_out", split)).toBe("engineer");
+    });
+
+    test("starts nobody on red when nothing defines the red agent, rather than the green one", () => {
+      expect(started("failure", { ...request, onRed: undefined })).toBeUndefined();
+      expect(started("success", { ...request, onRed: undefined })).toBe("reviewer");
+    });
+
+    test("starts nobody when CI was cancelled", () => {
+      expect(started("cancelled", split)).toBeUndefined();
+    });
+  });
+
+  test("a request that waited for an older commit starts nobody and says why", () => {
+    const stale: ValidationRequest = { claim: { kind: "comment", id: 1 }, to: "agent", staleSha: "0123456789abcdef" };
+    const outcome = decide("success", stale);
+    expect(outcome.next).toBeUndefined();
+    expect(outcome.summary).toContain("0123456");
+    expect(handsToPerson(outcome, stale)).toBe(true);
   });
 
   test("no conclusion with nobody to start says so to a person", () => {

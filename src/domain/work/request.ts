@@ -24,6 +24,8 @@ export interface Request {
   readonly to: RequestTarget;
   /** The agent named, when `to` is `agent` and the thread names one (`next=`). */
   readonly addressee?: string;
+  /** The agent to start instead when the checks are red (`next-on-red=`). */
+  readonly onRed?: string;
   readonly when: RequestCondition;
   readonly state: RequestState;
   /** The agent that wrote the ending comment, when it carries an agent tag. */
@@ -43,6 +45,8 @@ export interface RequestEntry {
   readonly command?: string;
   /** `atomaton:next` — the agent a hand-off names. */
   readonly next?: string;
+  /** `atomaton:next-on-red` — the agent a request names for red checks. */
+  readonly nextOnRed?: string;
   readonly ended?: {
     readonly verb: string;
     readonly answers: number;
@@ -94,6 +98,7 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
   return {
     to,
     ...(to === "agent" && addressee !== undefined ? { addressee } : {}),
+    ...(to === "agent" && command === undefined && entry.nextOnRed !== undefined ? { onRed: entry.nextOnRed } : {}),
     when: ended?.checksSha === undefined ? { kind: "none" } : { kind: "checks", sha: ended.checksSha },
     state,
     ...(command === undefined ? {} : { command: true as const }),

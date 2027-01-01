@@ -60,14 +60,14 @@ export const PAIR_HANDOFF_LIMIT = 4;
  */
 export function trailingHandoffs(
   comments: readonly ChainComment[],
-  handoffOf: (body: string) => Handoff | undefined,
+  handoffOf: (body: string, newer?: Handoff) => Handoff | undefined,
   isSkipped: (body: string) => boolean,
 ): Handoff[] {
   const handoffs: Handoff[] = [];
   for (let i = comments.length - 1; i >= 0; i--) {
     const body = comments[i]?.body ?? "";
     if (isSkipped(body)) continue;
-    const handoff = handoffOf(body);
+    const handoff = handoffOf(body, handoffs.at(-1));
     if (!handoff) break;
     handoffs.push(handoff);
   }

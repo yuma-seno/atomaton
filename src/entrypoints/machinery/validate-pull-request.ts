@@ -1023,6 +1023,7 @@ function runCiAndWait(
   askedByPerson: boolean,
   ask: string,
   ciRunId: number,
+  adoptFailure: boolean,
 ): CiWait {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
   // The run's OWN status word, `completed` included. It is the only field that can tell a
@@ -1128,7 +1129,7 @@ function runCiAndWait(
   // by the default branch rather than by this tree, and reusing it is what kept such a
   // commit red forever (#811). That leaves GitHub's own `pull_request` run too, which is
   // what keeps a pull request already showing green from being run a second time (#471).
-  const existing = findReusableCiRun(listRuns(), workflow, headSha);
+  const existing = findReusableCiRun(listRuns(), workflow, headSha, adoptFailure);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
     return found(existing, existing.conclusion);
@@ -1382,7 +1383,22 @@ function validationRequestOf(request: Request, resolve: AddresseeResolver): Vali
     claim: { kind: "comment", id: request.ask },
     to: request.to,
     ...(addressee === undefined ? {} : { addressee }),
+    ...(request.onRed === undefined ? {} : { onRed: addresseeOf(resolve(request.onRed)) }),
   };
+}
+
+/**
+ * Whether the request waiting for this commit names who starts on red. A red run that
+ * finished before the request was written then answers it, and CI is not run again: the
+ * sender chose what follows that red, not a second reading of it.
+ */
+function namesRedAgent(repo: string, number: string, headSha: string): boolean {
+  try {
+    return waitingForChecks(readRequest(repo, number), headSha)?.onRed !== undefined;
+  } catch (e) {
+    log(`could not read the thread for the request, so a failed CI run is not reused: ${(e as Error).message}`);
+    return false;
+  }
 }
 
 /** Why this run fails; `main` reports it on the pull request. */
@@ -1723,6 +1739,7 @@ function validate(values: Record<string, string | undefined>): void {
           isTrue(values["asked-by-person"]),
           (values.ask ?? "").trim(),
           Number((values["ci-run"] ?? "").trim()) || 0,
+          namesRedAgent(repo, values.number ?? "", headSha),
         );
   if (ci.parked) {
     // No verdict: nothing is mirrored, taken down, labelled or dispatched.
@@ -1779,7 +1796,13 @@ function validate(values: Record<string, string | undefined>): void {
   // must not start the agent a second time while the first run works (#1872).
   const inBody =
     asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
-  const request = requestToStart(
+  // A request still waiting for an older commit's checks: nothing will answer it now, so the
+  // person is told why, unless something newer is waiting to be started.
+  const stale: ValidationRequest | undefined =
+    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent"
+      ? { claim: { kind: "comment", id: asked.ask }, to: "agent", staleSha: asked.when.sha }
+      : undefined;
+  const current = requestToStart(
     waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
     command !== undefined
       ? validationRequestOf(command, resolver)
@@ -1788,6 +1811,7 @@ function validate(values: Record<string, string | undefined>): void {
         : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
     latest?.hold ?? { kind: "unreadable" },
   );
+  const request = current ?? stale;
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty read only means the origin agent is unknown and
   // the pull request is not taken for the auto-merge job's.
@@ -1917,8 +1941,12 @@ function validate(values: Record<string, string | undefined>): void {
   // the turn a person's.
   if (outcome.next === undefined && !queued) {
     const standing = threadStandingOn({ repo, number: values.number ?? "" });
-    if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
-      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
+    // A stale request is closed here by name, or every later push would report it again.
+    const answers = request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
+    const holding =
+      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
+    if (holding || answers !== undefined) {
+      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord(answers));
       if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
       // Named like a lifted park's record: on green the labels move to a person, and
       // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
@@ -2017,6 +2045,16 @@ function validate(values: Record<string, string | undefined>): void {
       runLabel,
       owner,
     );
+  } else if (request !== undefined && request === stale && outcome.next === undefined) {
+    // Green, and the request it would have answered was for an older commit: without a
+    // comment nothing on the thread says why the agent it named did not start.
+    let owner = "";
+    try {
+      owner = resolveNotify(repo, Number(values.number));
+    } catch (error) {
+      log(`WARN could not resolve who to notify: ${(error as Error).message}`);
+    }
+    reportFailure(repo, values.number ?? "", headSha, "", outcome.summary, [], "", owner);
   }
 
   // The last thing this run does with the ask it was started for (#822).

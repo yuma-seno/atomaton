@@ -9,7 +9,7 @@ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import type { RequestEntry } from "../../domain/work/request.ts";
 import { agentResolver } from "../runner/agent-definitions.ts";
 import { authorCanWrite } from "./author-can-write.ts";
-import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, FROZEN_COMMAND_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, FROZEN_COMMAND_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
 
 /** Who wrote a comment: what decides which half of it can make a request. */
 export interface RequestAuthor {
@@ -39,6 +39,7 @@ export function requestFieldsOf(
   const agent = AGENT_TAG.readProse(body);
   const next = NEXT_TAG.readProse(body);
   const ended = ENDED_TAG.readProse(body);
+  const nextOnRed = NEXT_ON_RED_TAG.readProse(body);
   const dispatches = DISPATCHES_TAG.readProse(body);
   const took = TOOK_TAG.readProse(body);
   const frozenCommand = FROZEN_COMMAND_TAG.readProse(body);
@@ -56,6 +57,7 @@ export function requestFieldsOf(
   return {
     ...(sender === undefined ? {} : { agent: sender }),
     ...(addressee === undefined ? {} : { next: addressee }),
+    ...(nextOnRed === undefined ? {} : { nextOnRed }),
     ...(ended !== undefined
       ? {
           ended: {

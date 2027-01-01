@@ -331,8 +331,8 @@ describe("the recovery, from the thread the ending left (#937)", () => {
     expect(askSuperseded(withVerdict, readers, 412, "reviewer", true)).toBe("own-verdict");
   });
 
-  /** Red and no-conclusion are the paths they already were. */
-  test("red and a missing conclusion start the agent the request names", () => {
+  /** Red answers the request; no conclusion answers nothing. */
+  test("red starts the agent the request names, and a missing conclusion starts nobody", () => {
     const red = decideValidationOutcome({
       conclusion: "failure",
       request: REVIEW_REQUEST,
@@ -347,7 +347,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
       engineerAgent: ENGINEER,
     });
     expect(silent.verdict).toBe("no-conclusion");
-    expect(silent.next && addresseeName(silent.next.agent)).toBe("reviewer");
+    expect(silent.next).toBeUndefined();
   });
 
   /** Criterion 5, the run watch: this run reported, so nothing is settled beside it. */
@@ -551,10 +551,10 @@ describe("the wiring in the generated workflows (#937)", () => {
       expect(outcome.verdict, verdict).toBe(verdict);
       expect(outcome.next, verdict).toBeDefined();
     }
-    // No conclusion starts the agent a request names; only without one is nobody dispatched.
+    // No conclusion is no answer to a request, so nobody is started, named or not.
     const requested = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
     expect(requested.verdict).toBe("no-conclusion");
-    expect(requested.next).toBeDefined();
+    expect(requested.next).toBeUndefined();
     const unrequested = decideValidationOutcome({ conclusion: "", engineerAgent: ENGINEER });
     expect(unrequested.verdict).toBe("no-conclusion");
     expect(unrequested.next).toBeUndefined();
