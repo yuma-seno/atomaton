@@ -500,8 +500,8 @@ function refuseForeignWaiter(waiting: number): void {
 }
 
 /**
- * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
- * `waiting` ending on the thread, the in-progress label kept, and the run over.
+ * Park `waiting` on `on`: a `done` ending that names what it awaits, the in-progress label
+ * kept, and the run over.
  */
 function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
   const text =
