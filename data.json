@@ -1,68 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T12:30:57.668Z",
+  "generatedAt": "2027-01-01T12:31:39.014Z",
   "fullReadAt": "2027-01-01T11:36:49.715Z",
-  "runNumber": "5075",
   "truncated": [],
   "issues": [
-    {
-      "number": 2552,
-      "title": "search: reranker のキャッシュ鍵が旧版と同じため、壊れたキャッシュが当たり続けて直らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2552",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2027-01-01T12:30:57Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-01T12:30:57Z",
-      "prs": [
-        {
-          "number": 2554,
-          "title": "search: reranker のキャッシュ鍵に版と dtype を入れ、揃ったモデルだけを保存する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2554",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T12:25:22Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2552
-          ]
-        }
-      ]
-    },
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
@@ -1453,6 +1395,60 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2552,
+      "title": "search: reranker のキャッシュ鍵が旧版と同じため、壊れたキャッシュが当たり続けて直らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2552",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-01T12:30:57Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T12:31:19Z",
+      "prs": [
+        {
+          "number": 2554,
+          "title": "search: reranker のキャッシュ鍵に版と dtype を入れ、揃ったモデルだけを保存する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2554",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T12:31:25Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2552
+          ]
+        }
+      ]
     },
     {
       "number": 2262,
