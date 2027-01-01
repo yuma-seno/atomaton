@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T05:47:28.861Z",
+  "generatedAt": "2027-01-01T05:57:12.693Z",
   "fullReadAt": "2027-01-01T05:36:45.520Z",
-  "runNumber": "5061",
+  "runNumber": "5063",
   "truncated": [],
   "issues": [
     {
@@ -1712,11 +1712,13 @@
           "title": "reviewer の checks-missing は hand_off_after_ci で CI を待つ (#2549)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2550",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2027-01-01T05:46:56Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T05:56:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -28248,14 +28250,12 @@
       "number": 2548,
       "title": "Take Atomaton v0.45.56 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2548",
-      "state": "OPEN",
-      "turnState": "needs",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2027-01-01T05:46:00Z",
+      "labels": [],
+      "updatedAt": "2027-01-01T05:50:41Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
