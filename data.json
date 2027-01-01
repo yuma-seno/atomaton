@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T01:52:22.296Z",
+  "generatedAt": "2027-01-01T01:54:04.971Z",
   "fullReadAt": "2027-01-01T01:39:39.161Z",
   "runNumber": "2354",
   "truncated": [],
@@ -1706,14 +1706,14 @@
         "login": "yuma-seno",
         "at": "2027-01-01T01:47:39Z"
       },
-      "agent": "architect",
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T01:51:54Z",
+      "updatedAt": "2027-01-01T01:53:39Z",
       "prs": []
     },
     {
@@ -21492,253 +21492,6 @@
       },
       "updatedAt": "2026-12-18T02:54:41Z",
       "prs": []
-    },
-    {
-      "number": 1569,
-      "title": "子 Issue の run が、親ブランチに main を取り込めずに止まる（#1483 が 1 日以上 waiting-for-person）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1569",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T01:53:28Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1570,
-          "title": "子 Issue の dispatch 前に、親ブランチへ base（main）を機械が取り込む",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1570",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "atomaton",
-          "parent": 1569,
-          "children": [
-            {
-              "number": 1576,
-              "title": "保留中の子を、祖先の追従後に再 dispatch する起こし step を runner の終わりに置く",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1576",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 1570,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-17T10:30:53Z",
-              "prs": [
-                {
-                  "number": 1577,
-                  "title": "Wake children held on a base conflict at the end of the parent's run",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1577",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-17T10:27:45Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "reviewer",
-                  "issues": [
-                    1576
-                  ]
-                }
-              ]
-            },
-            {
-              "number": 1574,
-              "title": "runner に祖先追従の gate step を置き、衝突時は子を保留して祖先へ engineer を dispatch する",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1574",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 1570,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-17T09:53:43Z",
-              "prs": [
-                {
-                  "number": 1575,
-                  "title": "Gate runs on the ancestor branches: sync before checkout, hold the run on a conflict",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1575",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "FAILURE",
-                  "labels": [],
-                  "updatedAt": "2026-12-17T09:50:37Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "reviewer",
-                  "issues": [
-                    1574
-                  ]
-                }
-              ]
-            },
-            {
-              "number": 1572,
-              "title": "祖先ブランチを base に追従させる adapter `syncAncestorBranches` を作る",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1572",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 1570,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-17T09:11:35Z",
-              "prs": [
-                {
-                  "number": 1573,
-                  "title": "祖先ブランチを base に追従させる adapter syncAncestorBranches を追加",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1573",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-17T09:08:33Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "reviewer",
-                  "issues": [
-                    1572
-                  ]
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 3,
-            "total": 3
-          },
-          "updatedAt": "2026-12-17T11:00:20Z",
-          "prs": [
-            {
-              "number": 1583,
-              "title": "子 run の前に祖先ブランチへ base を取り込み、衝突時は保留して解消後に再開する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1583",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-17T10:54:23Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1570
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-18T01:53:28Z",
-      "prs": [
-        {
-          "number": 1595,
-          "title": "子 run の前に祖先ブランチへ base を取り込み、衝突時は保留して解消後に再開する (#1569)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1595",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-17T11:44:49Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1569
-          ]
-        }
-      ]
     },
     {
       "number": 1586,
