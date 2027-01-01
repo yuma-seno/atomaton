@@ -24,7 +24,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
 import { readModelsConfig } from "../../src/adapters/runner/models.ts";
-import { CREDENTIAL_OF_PROVIDER } from "../../src/domain/machinery/models-config.ts";
+import { CREDENTIALS_OF_PROVIDER } from "../../src/domain/machinery/models-config.ts";
 import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR } from "../../src/domain/machinery/machinery-layout.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { withPosixPath } from "./run-atoma.ts";
@@ -133,7 +133,7 @@ describe.skipIf(ATOMA === undefined)("provider credential check against the real
     const provider = readModelsConfig(join(REPO_ROOT, "src/content/models.yaml")).agents.engineer?.models[0]
       ?.provider;
     expect(provider, "the shipped models.yaml has no row for engineer").toBeDefined();
-    return CREDENTIAL_OF_PROVIDER[provider!];
+    return CREDENTIALS_OF_PROVIDER[provider!]![0]!;
   }
 
   test("the binary understands --credentials-present", () => {

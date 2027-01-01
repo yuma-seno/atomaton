@@ -105,16 +105,17 @@ describe("the README's adoption path agrees with docs/setup/", () => {
 
   test("each row of the README's provider table matches the provider reference", () => {
     const table = credentialByProvider();
-    const rows = [...readme.matchAll(/^\|\s*`([a-z][a-z0-9-]*)`[^|]*\|\s*`([A-Z][A-Z0-9_]*)`\s*\|/gm)];
+    const rows = [...readme.matchAll(/^\|\s*`([a-z][a-z0-9-]*)`[^|]*\|\s*`([A-Z][A-Z0-9_]*)`[^|]*\|/gm)];
     expect(rows.length, "README.md has no provider table").toBeGreaterThanOrEqual(4);
     const providers = page("providers");
     for (const [, provider, secret] of rows) {
       expect(table.get(provider!), `README.md says ${provider} reads ${secret}`).toBe(secret);
       expect(providers.includes(secret!), `docs/setup/providers.md does not name ${secret}`).toBe(true);
     }
-    // Codex is where the subscription login looks usable and is not.
+    // Codex accepts either an API key or a subscription auth.json.
     const codex = readme.split("\n").find((line) => line.startsWith("| `codex`")) ?? "";
     expect(codex).toContain("CODEX_API_KEY");
+    expect(codex).toContain("CODEX_AUTH_JSON");
     expect(codex).toContain("codex login");
   });
 

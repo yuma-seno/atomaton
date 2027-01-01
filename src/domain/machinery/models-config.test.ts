@@ -117,6 +117,12 @@ describe("selectRow", () => {
     expect(selectRow("designer", designer!, ["ORCAROUTER_API_KEY"]).provider).toBe("orcarouter");
   });
 
+  test("accepts either CODEX_API_KEY or CODEX_AUTH_JSON for codex", () => {
+    const codexAgent = parse("agents:\n  a:\n    models:\n      - { provider: codex, model: gpt-5.4 }\n").agents.a!;
+    expect(selectRow("a", codexAgent, ["CODEX_API_KEY"]).provider).toBe("codex");
+    expect(selectRow("a", codexAgent, ["CODEX_AUTH_JSON"]).provider).toBe("codex");
+  });
+
   test("stops with the agent, the listed providers and the secrets that are set when none matches", () => {
     try {
       selectRow("designer", designer!, ["OPENAI_API_KEY"]);
