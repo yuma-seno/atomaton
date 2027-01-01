@@ -973,7 +973,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 25, method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
         },
         {
           BRANCH: "atomaton/issue-1",
@@ -1050,7 +1050,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 24, method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
         },
         {
           BRANCH: "atomaton/issue-1",
@@ -1146,7 +1146,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 27, method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
         },
         {
           BRANCH: "atomaton/issue-1",
@@ -1272,7 +1272,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 25, method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
         },
         {
           BRANCH: "atomaton/issue-1",
@@ -1335,7 +1335,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 26, method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
         },
         {
           BRANCH: "atomaton/issue-1",
@@ -1651,7 +1651,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0",
           id: 47,
           method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "yuma-seno" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "yuma-seno", on_red: "engineer" } },
         },
         { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam(), FAKE_GH_LOG: log },
         machinery,
@@ -1681,7 +1681,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0",
           id: 48,
           method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer", on_red: "engineer" } },
         },
         { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam() },
         machinery,

@@ -566,9 +566,10 @@ and its name — a reviewer after a push that fixes findings, the author after a
 that asks for changes. "CI will pass and the reviewer will come" is true only of
 `create_pr(reviewer=...)`, which names its agent when the pull request opens. After a
 later push nothing is scheduled for anyone: unless your closing message names the next
-agent, nobody is called, and once CI finishes the pull request waits for a person. Write
-the call even though CI has not finished — it is held until CI is green on your head, and
-a red result comes back to you.
+agent, nobody is called, and once CI finishes the pull request waits for a person. That
+line starts the agent at once, without waiting for CI. When who goes next depends on CI's
+answer on your push, call `hand_off_after_ci` instead: it names one agent for green and
+one for red, takes your report, and ends the run.
 
 **After a pull request you opened has merged**, you are started again on the issue,
 and the question you are here to answer is whether what merged satisfies what the

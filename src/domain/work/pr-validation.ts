@@ -296,6 +296,10 @@ export interface ValidationRequest {
   readonly to: RequestTarget;
   /** Started by the verdict: the agent the request names, when it names one that exists. */
   readonly addressee?: Addressee;
+  /** Present when the request names a second agent for red checks; `undefined` inside when nothing defines it. */
+  readonly onRed?: Addressee | undefined;
+  /** The request waited for an older commit's checks, so it starts nobody here. */
+  readonly staleSha?: string;
 }
 
 /**
@@ -409,6 +413,9 @@ export function noConclusionLead(runStatus: string): string {
 
 /** Why nobody was started, for the summary and the failure brief to say in one line. */
 function notStartedBecause(request: ValidationRequest | undefined): string {
+  if (request?.staleSha !== undefined) {
+    return `the request on the thread waited for the checks of ${request.staleSha.slice(0, 7)}, and a newer commit has arrived since`;
+  }
   return request === undefined
     ? "no request on the thread is waiting for this commit's checks"
     : "the request waiting for this commit's checks names nobody who can be started";
@@ -433,15 +440,19 @@ function notStartedBecause(request: ValidationRequest | undefined): string {
  * An empty `conclusion` — the run timed out, was cancelled, or could not be
  * found — is not a failure: there is no defect to repair, so it asks for no repair.
  * It writes a failing check, which blocks the merge — `contextsPassed` is what makes
- * that check a failing one. It starts the agent a waiting request names; with none, a
- * human reads the pull request and decides.
+ * that check a failing one. It starts nobody, and neither does
+ * a cancelled run: a human reads the pull request and decides.
  */
 export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
   const { conclusion, request, engineerAgent } = input;
 
-  // The request this validation advances is the only thing it may start anybody for, and
-  // it starts the agent it names whether CI is green or red (#2211).
-  const next = handTo(request, request?.to === "agent" ? request.addressee : undefined);
+  // The request this validation advances is the only thing it may start anybody for. Which
+  // agent is the sender's own choice: `onRed` where the request names one and the checks did
+  // not pass, and otherwise the same agent on green and red (#2211). A broken deliverable
+  // leaves no conclusion, and counts as not passed.
+  const split = request !== undefined && "onRed" in request;
+  const chosen = split && !conclusionPassed(conclusion) ? request?.onRed : request?.addressee;
+  const next = handTo(request, request?.to === "agent" ? chosen : undefined);
   // Whether the work was actually handed on. A request that names nobody starts nothing
   // either, and then the failure comment is the only thing that can carry a name.
   const handedOn = next.next !== undefined;
@@ -571,13 +582,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     };
   }
 
-  if (!normalised) {
-    const lead = noConclusionLead(input.ciRunStatus ?? "");
-    // A named agent is started whatever CI answered, and reads it for itself (#1872).
-    if (handedOn) return { verdict: "no-conclusion", ...next, summary: lead };
+  // A run that never concluded, or was cancelled, judged nothing: neither side of the
+  // request applies to it, so a person takes the turn.
+  const cancelled = normalised === "cancelled";
+  if (!normalised || cancelled) {
+    const lead = cancelled ? "CI was cancelled, so it judged nothing." : noConclusionLead(input.ciRunStatus ?? "");
     const clause = "No agent was started. Comment `/<agent>` here to have this commit checked again.";
     return {
-      verdict: "no-conclusion",
+      verdict: cancelled ? "failed" : "no-conclusion",
       handOver: { lead, clause },
       summary: `${lead} ${clause}`,
     };

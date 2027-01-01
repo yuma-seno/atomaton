@@ -185,7 +185,13 @@ export function waitable(run: CiRun): boolean {
  * started afterwards. Among equals the newest wins, because a re-run is the one
  * somebody just asked for.
  */
-export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: string): RunRef | undefined {
+export function findReusableCiRun(
+  runs: CiRun[],
+  workflow: string,
+  headSha: string,
+  /** Take a failed run as the answer too: the sender has already named who starts on red. */
+  adoptFailure = false,
+): RunRef | undefined {
   const onThisCommit = runs
     .filter((run) => VERDICT_EVENTS.has(run.event))
     .filter((run) => aboutHead(run, headSha))
@@ -201,7 +207,8 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri
   const failedAt = latestJudged !== undefined && !reusableVerdict(latestJudged) ? startedAt(latestJudged) : "";
   const run =
     newest(onThisCommit.filter((candidate) => reusableVerdict(candidate) && startedAt(candidate) > failedAt)) ??
-    newest(onThisCommit.filter(waitable));
+    newest(onThisCommit.filter(waitable)) ??
+    (adoptFailure ? newest(onThisCommit.filter((candidate) => ciRunJudged(candidate))) : undefined);
   return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
 }
 
