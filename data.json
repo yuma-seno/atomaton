@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T19:13:05.307Z",
+  "generatedAt": "2027-01-01T19:20:54.180Z",
   "fullReadAt": "2027-01-01T18:36:10.296Z",
+  "runNumber": "2360",
   "truncated": [],
   "issues": [
     {
@@ -10,7 +11,7 @@
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
       "state": "running",
-      "subtreeState": "needs",
+      "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -35,18 +36,23 @@
           "number": 2475,
           "title": "段 3: 書き手を直す（書き込み直前の組み立て直し・起動の場所を 1 つに・終わりの印は起きたことだけ・古い読み手の削除）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2475",
-          "state": "needs",
-          "subtreeState": "needs",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "lastHumanComment": {
             "login": "yuma-seno",
             "at": "2027-01-01T19:12:16Z"
@@ -585,7 +591,7 @@
             "done": 4,
             "total": 4
           },
-          "updatedAt": "2027-01-01T00:54:16Z",
+          "updatedAt": "2027-01-01T19:20:30Z",
           "prs": [
             {
               "number": 2544,
@@ -1328,6 +1334,28 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T17:17:29Z",
+      "prs": []
+    },
+    {
+      "number": 2565,
+      "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2565",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T19:12:09Z",
       "prs": []
     },
     {
@@ -20132,37 +20160,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 1643,
-      "title": "人の操作が要る：#1401 の木（#1571/#1597/#1483）を今動かす手順",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1643",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T19:19:05Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T19:19:19Z",
-      "prs": []
     },
     {
       "number": 1586,
