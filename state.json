@@ -53809,7 +53809,10 @@
       "readAt": "2027-01-01T23:36:06.696Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-01T23:45:44Z"
+      },
       "number": 2569,
       "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
       "state": "OPEN",
