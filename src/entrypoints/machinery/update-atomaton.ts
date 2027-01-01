@@ -132,6 +132,8 @@ import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machi
 import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
 import { setupLinesToMove, type SetupLineToMove } from "../../domain/delivery/setup-lines.ts";
 import { agentNamesIn } from "../../adapters/runner/deliverable-facts.ts";
+import { definedAgents } from "../../adapters/runner/agent-definitions.ts";
+import { openedByFootnote, openedByValue } from "../../domain/work/opened-by.ts";
 import { declarationFromRelease } from "./validate-deliverable.ts";
 import { isOverwrittenByUpdate } from "../../domain/machinery/machinery-code.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -212,6 +214,8 @@ export interface UpdateReport {
   readonly configProblems: readonly string[];
   /** This repository's `environment.setup_commands` lines that need `system_commands`. */
   readonly setupLinesToMove: readonly SetupLineToMove[];
+  /** Whether this tree defines an `engineer` agent that review or queue returns can route to. */
+  readonly hasEngineer: boolean;
 }
 
 /** How many of a list a report renders before it counts the rest. */
@@ -324,7 +328,10 @@ export function updateBody(report: UpdateReport, diffComments: DiffComments = "u
     "",
     report.checks.basis,
   );
-  return `${lines.join("\n").trimEnd()}\n`;
+  const body = `${lines.join("\n").trimEnd()}\n`;
+  // Omitted when the diff is incomplete (nobody may work from half a diff) or when there
+  // is no `engineer` definition; `atomaton:origin-agent` is deliberately not written here.
+  return report.hasEngineer && !diffMissing ? `${body}${openedByFootnote(openedByValue("engineer"))}` : body;
 }
 
 /**
@@ -1072,6 +1079,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     instructionsChanged: changesAgentInstructions(baseRelease.files.files, targetRelease.files.files),
     configProblems: configProblemList,
     setupLinesToMove: setupLinesToMove([treeConfig()?.environment?.setup_commands ?? []].flat()),
+    hasEngineer: definedAgents().includes("engineer"),
   };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's

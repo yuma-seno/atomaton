@@ -15,6 +15,7 @@ import { report } from "../../../../../adapters/mcp/mcp-report.ts";
 import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
 import { partOfLine } from "../../../../../domain/work/issue-links.ts";
+import { OPENED_BY_LINE, openedByFootnote, openedByValue } from "../../../../../domain/work/opened-by.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
@@ -79,7 +80,7 @@ function composePrBody(text: string, furniture: PrBodyFurniture): string {
   const originAgent = furniture.originAgent ? `${ORIGIN_AGENT_TAG.write(furniture.originAgent)}\n` : "";
   const partOf = furniture.parent === undefined ? "" : `${partOfLine(furniture.parent)}\n`;
   const notify = furniture.notify ? `${NOTIFY_TAG.write(furniture.notify)}\n` : "";
-  return `${reviewer}${parentTag}${originAgent}${partOf}${notify}${text}${footnote(furniture.openedBy ?? "")}`;
+  return `${reviewer}${parentTag}${originAgent}${partOf}${notify}${text}${openedByFootnote(furniture.openedBy ?? "")}`;
 }
 
 /**
@@ -99,28 +100,13 @@ function composePrBody(text: string, furniture: PrBodyFurniture): string {
  * case for a pull request nobody will route back to.
  */
 function openedBy(): string {
-  const agent = (process.env.AGENT ?? "").trim();
-  if (!agent) return "";
-  const runUrl = (process.env.ATOMATON_RUN_URL ?? "").trim();
-  return runUrl ? `[\`${agent}\`](${runUrl})` : `\`${agent}\``;
-}
-
-/**
- * The footnote, in the one place its bytes are decided: below a separator, after the
- * work. `update_pr` reads the opener back out of the body it replaces and renders it
- * here again, so an update carries that fact across rather than re-deriving it from
- * whoever happens to be running now.
- */
-function footnote(who: string): string {
-  return who ? `\n---\n_Opened by ${who}_\n` : "";
+  return openedByValue(process.env.AGENT ?? "", process.env.ATOMATON_RUN_URL ?? "");
 }
 
 /** A `/<agent>` line at the top of a body — what `create_pr` writes from its `reviewer`. */
 const REVIEWER_LINE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})[ \\t]*\\r?\\n`);
 /** `Part of #N`, the visible copy of `PARENT_ISSUE_TAG`. */
 const PART_OF_LINE = /^Part of #(\d+)[ \t]*$/m;
-/** The line `footnote` renders, capturing what sits between the underscores. */
-const OPENED_BY_LINE = /_Opened by ([^\n]+)_/;
 
 /**
  * Refuse a new body that carries a line `update_pr` is going to write itself.
@@ -821,7 +807,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   // red CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
   // line is the same fact where a person reads the body. Neither is a link to the issue:
   // the parent-issue tag is what this pull request deliberately does not carry.
-  const fullBody = originAgent ? `${body}${footnote(openedBy())}` : body;
+  const fullBody = originAgent ? `${body}${openedByFootnote(openedBy())}` : body;
 
   const created = createPullRequest(REPO, { title: a.title, head: branch, base: tip.base, body: fullBody });
   if (created.code) {
