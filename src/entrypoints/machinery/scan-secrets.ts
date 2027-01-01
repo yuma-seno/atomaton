@@ -96,7 +96,7 @@ export interface ScanDeps {
   /** `curl`, asked where the latest gitleaks release redirects to. */
   readonly curl: (...args: string[]) => RunResult;
   /** A command with stdout and stderr inherited; its exit code. */
-  readonly run: (cmd: string[]) => number;
+  readonly run: (cmd: string[], env?: NodeJS.ProcessEnv) => number;
   /** Where `GITHUB_BASE_REF` is read. */
   readonly env: NodeJS.ProcessEnv;
   /** The project's own base, when the event named none. */
