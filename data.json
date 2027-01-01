@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T03:56:55.583Z",
+  "generatedAt": "2027-01-01T04:00:40.090Z",
   "fullReadAt": "2027-01-01T03:39:53.772Z",
   "runNumber": "5058",
   "truncated": [],
@@ -1713,27 +1713,25 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T03:16:08Z",
+      "updatedAt": "2027-01-01T03:59:40Z",
       "prs": [
         {
           "number": 2546,
           "title": "CI の結果で次の担当を分ける hand_off_after_ci と create_pr の on_red を追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2546",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T03:56:13Z",
+          "labels": [],
+          "updatedAt": "2027-01-01T04:00:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2526
           ]
