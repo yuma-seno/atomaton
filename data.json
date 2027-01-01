@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T05:59:25.372Z",
+  "generatedAt": "2027-01-01T06:10:15.002Z",
   "fullReadAt": "2027-01-01T05:36:45.520Z",
-  "runNumber": "5063",
+  "runNumber": "5064",
   "truncated": [],
   "issues": [
     {
@@ -1705,20 +1705,20 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T05:47:00Z",
+      "updatedAt": "2027-01-01T06:09:53Z",
       "prs": [
         {
           "number": 2550,
           "title": "reviewer の checks-missing は hand_off_after_ci で CI を待つ (#2549)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2550",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-01T05:58:55Z",
+          "updatedAt": "2027-01-01T06:06:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
