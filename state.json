@@ -23756,7 +23756,10 @@
       "parentReadAt": "2027-01-01T14:37:05.212Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-01T14:47:39Z"
+      },
       "number": 2556,
       "title": "ATOMATON_UNTRUSTED_USER が設定された環境で branch-for-commit.test.ts と pr-head-branch.test.ts が落ちる",
       "labels": [
