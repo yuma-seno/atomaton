@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T14:44:17.603Z",
+  "generatedAt": "2027-01-01T14:47:17.355Z",
   "fullReadAt": "2027-01-01T14:37:05.212Z",
-  "runNumber": "5080",
+  "runNumber": "516",
   "truncated": [],
   "issues": [
     {
@@ -1408,14 +1408,21 @@
       "number": 2559,
       "title": "アップデート PR で reviewer が直しを求めても engineer が起動せず人待ちになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2559",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
       "lastHumanComment": null,
       "parent": null,
       "children": [],
@@ -1423,7 +1430,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T14:40:03Z",
+      "updatedAt": "2027-01-01T14:46:49Z",
       "prs": []
     },
     {
