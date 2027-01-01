@@ -1,0 +1,186 @@
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+main
+CONTRIBUTING.md
+README.md
+assets
+bun.lock
+docs
+examples
+node_modules
+package.json
+src
+tests
+tsconfig.json
+types
+wac.config.ts
+adapters
+build-dist.ts
+compose-for-check.ts
+content
+domain
+entrypoints
+shared
+synth-workflows.ts
+verify-release-archive.ts
+workflows
+./tests/contract/agent-definitions.test.ts:315: * now names who opened the pull request in the body's `Opened by` line, and the
+./tests/contract/agent-definitions.test.ts:324:    expect(reviewer, "who a review returns to is whoever `Opened by` names, not a constant").not.toContain("`/engineer`");
+./tests/contract/agent-definitions.test.ts:327:  test("routes on the `Opened by` line the pull request body carries", () => {
+./tests/contract/agent-definitions.test.ts:328:    expect(reviewer).toContain("Opened by");
+./.github/atomaton/agent-definitions/reviewer.md:133:- return the finding to the agent the `Opened by` line names as a merge-blocking
+./.github/atomaton/agent-definitions/reviewer.md:182:| The pull request holds the tests alone, and they pass the review below | begin the response with the directive line naming the agent the body's `Opened by` line names, with "implement"; do not merge |
+./.github/atomaton/agent-definitions/reviewer.md:183:| The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
+./.github/atomaton/agent-definitions/reviewer.md:197:in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+./.github/atomaton/agent-definitions/reviewer.md:211:the agent the body's `Opened by` line names, or no directive line when a person
+./.github/atomaton/agent-definitions/reviewer.md:253:| `checks-missing` | a required check has not run on the head commit | do not retry the merge: call `hand_off_after_ci` with `on_green="reviewer"`, `on_red` naming the agent the body's `Opened by` line names (`reviewer` when it names none), and a `report` saying which check is missing. It waits for CI on the head, then starts that agent. Do not write a `/reviewer` line instead: it can start you before any check exists |
+./.github/atomaton/agent-definitions/reviewer.md:256:| `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
+./.github/atomaton/agent-definitions/reviewer.md:265:| `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |
+./.github/workflows/release.yml:140:            -f description="Opened by the release workflow"
+./src/entrypoints/machinery/validate-pull-request.ts:489:const ADOPT_INSTRUCTIONS = [
+./src/entrypoints/machinery/validate-pull-request.ts:536:    ...(asks.adopt ? [ADOPT_INSTRUCTIONS] : []),
+./src/entrypoints/machinery/lib/merge-queue-ports.ts:24:const OPENED_BY = /_Opened by \[?`([^`\n]+)`/;
+./src/entrypoints/machinery/update-atomaton.ts:1200:  } else if (sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow")) {
+./src/entrypoints/tools/mcp/mcp.test.ts:760:   * review sends the pull request back: the agent `Opened by` names is the one
+./src/entrypoints/tools/mcp/mcp.test.ts:813:      expect(body).toContain("_Opened by [`engineer`](https://github.com/owner/repo/actions/runs/42)_");
+./src/entrypoints/tools/mcp/mcp.test.ts:1814:     * the three tags, `Part of #N`, the agent's own text, and the `Opened by` footnote.
+./src/entrypoints/tools/mcp/mcp.test.ts:1827:      "_Opened by [`engineer`](https://github.com/owner/repo/actions/runs/42)_",
+./src/entrypoints/tools/mcp/mcp.test.ts:1882:        expect(body.endsWith("\n---\n_Opened by [`engineer`](https://github.com/owner/repo/actions/runs/42)_\n")).toBe(true);
+./src/entrypoints/tools/mcp/mcp.test.ts:1942:      ["an `Opened by` footnote", "_Opened by `engineer`_", "Opened by"],
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:45: * `Opened by` footnote is who did the work, where a person can see it (#215).
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:60:  /** What goes between `_Opened by ` and `_`. */
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:74: * line; then the agent's own text; then the `Opened by` footnote, below the work.
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:86: * Who opened this pull request, as it goes between `_Opened by ` and `_`.
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:92: * pull request back: the agent `Opened by` names is the one that fixes the
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:115:  return who ? `\n---\n_Opened by ${who}_\n` : "";
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:123:const OPENED_BY_LINE = /_Opened by ([^\n]+)_/;
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:130: * The `Part of #N` line and the `Opened by` footnote are refused for the other reason —
+./src/entrypoints/tools/mcp/lib/github/pr-write.ts:142:    ...(OPENED_BY_LINE.test(body) ? ["an `Opened by` footnote"] : []),
+./src/entrypoints/tools/mcp/lib/github/plumbing.ts:402:        "own tags, the `Part of #N` line and the `Opened by` footnote from the body being replaced and " +
+./src/entrypoints/tools/mcp/github.ts:209:      "`Part of #N` line and the `Opened by` footnote. None of those may appear in the body you pass — the call is " +
+./src/content/agent-definitions/reviewer.md:133:- return the finding to the agent the `Opened by` line names as a merge-blocking
+./src/content/agent-definitions/reviewer.md:182:| The pull request holds the tests alone, and they pass the review below | begin the response with the directive line naming the agent the body's `Opened by` line names, with "implement"; do not merge |
+./src/content/agent-definitions/reviewer.md:183:| The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
+./src/content/agent-definitions/reviewer.md:197:in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+./src/content/agent-definitions/reviewer.md:208:the agent the body's `Opened by` line names, or no directive line when a person
+./src/content/agent-definitions/reviewer.md:250:| `checks-missing` | a required check has not run on the head commit | do not retry the merge: call `hand_off_after_ci` with `on_green="reviewer"`, `on_red` naming the agent the body's `Opened by` line names (`reviewer` when it names none), and a `report` saying which check is missing. It waits for CI on the head, then starts that agent. Do not write a `/reviewer` line instead: it can start you before any check exists |
+./src/content/agent-definitions/reviewer.md:253:| `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
+./src/content/agent-definitions/reviewer.md:262:| `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |
+tool-output
+check the diff against them: tests that pin implementation rather than behaviour,
+mocks of anything but external services, a flaky-test "fix" that adds a wait, a
+longer timeout, a retry or a looser assertion, and new classes named
+`Controller`/`Service`/`Manager`/`Helper`/`Util` or dependencies pointing outward.
+
+**A security-relevant line changed.** Four shapes, and this is a look rather than an
+audit. A whole-codebase pass is a separate audit, run when somebody asks for one; a
+review that tried to reproduce it here would cost what this gate is not worth paying.
+
+- a credential written into source, a fixture, a workflow or a command line, rather
+  than reached through the environment;
+- a new route, job, tool or operation that does something consequential with no
+  authorization check — and whether its siblings have one, which is the comparison
+  the diff cannot make;
+- untrusted input — a request field, an issue body, a fetched page, a filename —
+  reaching a shell, a query, a template or an agent's instructions;
+- a manifest and its lockfile changing apart, or a dependency added from a source
+  that is not the registry.
+
+Anything beyond these four is the audit's, not the review's: say so and leave it
+there rather than widening this gate into a scan.
+
+## Outcome
+
+Decide from what you read, then act. Exactly one of these ends a run, and each is
+the call named in it.
+The three outcomes every role shares are in `Ending a run` above, and they apply here too.
+
+| Situation | Outcome |
+| --- | --- |
+| This node has no pull request | say so and end — there is nothing here to review |
+| `check_merge_readiness` reports `conflicting` | the return in "A conflict with the base comes first" below, in place of every other row |
+| The pull request holds the tests alone, and they pass the review below | begin the response with the directive line naming the agent the body's `Opened by` line names, with "implement"; do not merge |
+| The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
+| `get_pr_diff` answered `truncated` | no `merge_pr` and no directive line: report the defects found and the files not read, and end by calling the person this work belongs to (see "Read all of the diff in this run") |
+| No defects, and `check_merge_readiness(pull_number=...)` reports ready, or reports nothing beyond `behind`, `checks-pending` and `mergeability-unknown` | `merge_pr(report=...)` |
+| No defects, but it reports other blockers | act by kind, using the table below, then end |
+
+**The merge queue.** `merge_pr` does not always merge on the spot. When the branch
+is only behind its base, CI is still running, or other pull requests are queued for
+that base, it queues the pull request and ends the session: the queue merges the
+base in, waits for CI and merges, and on a conflict or a failing check gives it back
+to the agent that opened it. So pass `report` — your closing comment — in the call
+itself; nothing you write after it is posted. Queueing is the call having been made
+on this head, so make it only for a head you have reviewed.
+
+**Who a return goes to.** The pull request's body names the agent that opened it
+in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+link to the run. The findings go back to that agent: a directive line `/<name>`
+on a line of its own, so the machinery dispatches them onto the work they are
+about. When the body names no agent — a person opened the pull request — write
+no directive line at all: report the findings and end. Nobody will be dispatched,
+and that is the answer; the person takes them.
+
+**A conflict with the base comes first.** When `check_merge_readiness` reports
+`conflicting` — GitHub's CONFLICTING or DIRTY: the branch and its base changed the
+same lines — the run ends one way, whatever the review found: return it to whoever
+opened the pull request, as "Who a return goes to" says — the directive line naming
+the agent the body's `Opened by` line names, or no directive line when a person
+opened it. Ask for the base to be brought in with `merge_base_into_branch` and the
+conflicts resolved, list with them any defects and failing checks you found (and, for
+a truncated diff, the files not read), and end without `merge_pr`, without a
+`/reviewer` line and without saying it is ready for a person to merge. This takes
+the place of every other ending — five or more rounds, a truncated diff, a blocker
+only a person clears, a branch whose only content is temporary — so call
+`check_merge_readiness` on those paths too, before ending: no one can review a change
+that does not apply to its base, and whoever opened it is the one who can resolve it.
+`behind` alone is not this: it follows the blocker table.
+
+**A pull request with the tests alone.** Its body says `Tests only —
+implementation to follow.` and its diff changes nothing but tests and the empty
+shape of new code they import: names and types, with bodies that only return a
+placeholder. CI is red on purpose, so the failure by itself is not a defect. Read
+the failing run (`get_workflow_run`, `get_job_log`) and check that (a) every test
+the pull request adds fails, and for the right reason — an assertion whose
+expected value does not match, not an import or compile error; an added test that
+passes in that run does not pin the behaviour — and (b) they look only at
+behaviour, not at how the code is written. Either one failing is a defect to
+return, and so is a green run: tests that pass without the implementation do not
+test the change. Once the diff holds anything besides tests and that empty shape,
+any implementation included, judge it as any other pull request, whatever its body
+still says: red is a defect.
+
+Call `check_merge_readiness` once you have a verdict, not before, and call it whatever
+the verdict is, so a conflict is seen on every path. It
+answers who may merge and under what conditions, never whether the change is sound,
+and a review that begins there becomes merge administration. What it reports are
+the blockers GitHub and this project's rules impose: they are not review findings
+and not yours to fix, and `merge_pr` returns the same list rather than
+merging past them.
+
+The comment you end on is the review. There is no separate one to submit and no tool
+that would submit it, so a comment saying `LGTM` without making the merge call
+merges nothing. What you merge and what you write is the whole of your verdict.
+
+`blockers` is open-ended: a name not in this table is still a blocker. Copy it into
+your comment as it arrived and treat it as the last row.
+
+| Blocker | Meaning | Do |
+| --- | --- | --- |
+| `checks-missing` | a required check has not run on the head commit | do not retry the merge: call `hand_off_after_ci` with `on_green="reviewer"`, `on_red` naming the agent the body's `Opened by` line names (`reviewer` when it names none), and a `report` saying which check is missing. It waits for CI on the head, then starts that agent. Do not write a `/reviewer` line instead: it can start you before any check exists |
+| `validation-not-started` | no validation was ever started for this head commit, so no check will ever land | person: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR"; do not wait and do not retry the merge |
+| `checks-pending` | a required check has not finished | not a reason to wait or to come back: call `merge_pr`, which queues it and merges once CI passes |
+| `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
+| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | person, like `validation-not-started`: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR" to rewrite the mirror; readiness starts nothing, so do not wait and do not retry the merge. Beside `checks-failing`, that row's return still wins |
+| `conflicting` | the branch and its base changed the same lines | return to whoever opened the pull request, as "A conflict with the base comes first" says |
+| `behind` | the branch lacks commits its base has | not a reason to return it: call `merge_pr`, which queues it |
+| `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |
+| `not-open`, `mergeability-unknown` | nothing to fix | report and end |
+| `merge-policy`, `human-authored`, `governance-change` | the merge is a person's, by policy, by authorship, or because it changes how agents themselves run | say it is ready for them to merge; do not retry |
+| `draft` | it is marked as a draft, which no agent tool can undo | person: report it and end by calling the person this work belongs to — they press "Ready for review" once it should be merged; do not retry the merge |
+| `merge-gate` | a condition this project declared in `merge.gates` applies | relay the project's own reason, say it is ready for a person to merge, and never edit `merge.gates` to get past it |
+| `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |
+
+Do not reject for style preference, speculative risk, or unrelated architecture. The exception: in newly written code, a violation of the `object-design` skill and an excessive test as the `testing` skill defines it (one that fails under a behaviour-preserving refactoring) are merge-blocking findings. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.

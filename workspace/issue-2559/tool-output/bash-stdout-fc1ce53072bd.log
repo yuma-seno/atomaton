@@ -1,0 +1,90 @@
+| No defects, and `check_merge_readiness(pull_number=...)` reports ready, or reports nothing beyond `behind`, `checks-pending` and `mergeability-unknown` | `merge_pr(report=...)` |
+| No defects, but it reports other blockers | act by kind, using the table below, then end |
+
+**The merge queue.** `merge_pr` does not always merge on the spot. When the branch
+is only behind its base, CI is still running, or other pull requests are queued for
+that base, it queues the pull request and ends the session: the queue merges the
+base in, waits for CI and merges, and on a conflict or a failing check gives it back
+to the agent that opened it. So pass `report` — your closing comment — in the call
+itself; nothing you write after it is posted. Queueing is the call having been made
+on this head, so make it only for a head you have reviewed.
+
+**Who a return goes to.** The pull request's body names the agent that opened it
+in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+link to the run. The findings go back to that agent: a directive line `/<name>`
+on a line of its own, so the machinery dispatches them onto the work they are
+about. When the body names no agent — a person opened the pull request — write
+no directive line at all: report the findings and end. Nobody will be dispatched,
+and that is the answer; the person takes them.
+
+**A conflict with the base comes first.** When `check_merge_readiness` reports
+`conflicting` — GitHub's CONFLICTING or DIRTY: the branch and its base changed the
+same lines — the run ends one way, whatever the review found: return it to whoever
+opened the pull request, as "Who a return goes to" says — the directive line naming
+the agent the body's `Opened by` line names, or no directive line when a person
+opened it. Ask for the base to be brought in with `merge_base_into_branch` and the
+conflicts resolved, list with them any defects and failing checks you found (and, for
+a truncated diff, the files not read), and end without `merge_pr`, without a
+`/reviewer` line and without saying it is ready for a person to merge. This takes
+the place of every other ending — five or more rounds, a truncated diff, a blocker
+only a person clears, a branch whose only content is temporary — so call
+`check_merge_readiness` on those paths too, before ending: no one can review a change
+14: *        → pull request against the default branch (the definitions' diff in its body)
+20: * runtime and the workflows — is the release's, and an upgrade replaces it (a
+25: * What the release changed in the definitions is shown in the pull request's body, as
+27: * adopting any of it is the project's own change.
+42: * nobody did — because this is the one stop that leaves no pull request behind, and
+110:import { createPullRequest, editPullRequest } from "../../adapters/github/ops/pull-request.ts";
+157:  /** `owner/name` of the repository being updated — the adopted tree's own. */
+160:   * The thread to answer in: the issue a `!upgrade` came from, or the notice. As
+161:   * the workflow passes it, an empty string means nobody asked — which is what
+194:/** Everything the pull request's body is rendered from. */
+221: * The body of the pull request the run opens.
+223: * The body describes a complete overwrite, because that is what happened — the apply
+224: * has no stop of its own any more. Two lists it carries are what a reviewer cannot
+236:export function updateBody(report: UpdateReport, diffComments: DiffComments = "unconfirmed"): string {
+303:  // While the body carries the diff's missing mark, neither a merge nor `engineer` follows.
+305:  const adoption = diffMissing ? MISSING_DIFF_NOTE : report.instructionsChanged ? ADOPT_NOTE : "";
+314:          (adoption && `\n\n${adoption}`)
+315:      : adoption
+316:        ? `The repository's checks run on this pull request. ${adoption}`
+335: * body that said nothing would read as a diff nobody computed.
+340: * What is known of the pull request's diff comments. `stale`: the body holds the whole diff,
+352:  const { body, comments } = splitDefinitionDiff(diff);
+353:  const lines = [DEFINITIONS_HEADING, "", intro, "", fencedDiff(body), ""];
+385: * check says the same later, but only once someone has already adopted the release.
+393:      `${problems.length} problem(s); fix them in the same change that adopts ${plan.target}'s definitions:`,
+458:const ADOPT_NOTE =
+474: * plan rather than passed in, because the plan is the same fact the pull request's body
+489:  const adoption = diffIncomplete ? MISSING_DIFF_NOTE : instructionsChanged ? ADOPT_NOTE : "";
+501:            (adoption && ` ${adoption}`)
+502:          : adoption
+503:            ? adoption
+547: * The reason and the next step in one place. Nothing else in this run reaches anybody
+557:      "That is somebody's commit on the branch, or an application from a different base. Either way the branch " +
+569: * (`--source`) is where somebody is watching THIS update, and the open notice is the
+604: * body is built from facts a re-dispatch keeps, so an exact match is the same report
+619: * The body is built from `target` and `branch` alone, so the same stand-down produces
+629:    return commentBodies(repo, number).some((body) => body === said);
+749:  /** The thread to answer in; 0 when nobody asked. */
+949:      // Said here rather than acted on: the apply replaces them, the pull request's body
+957:  const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
+994:  // The push is a `--force`, which is right for a branch nobody else has filled and
+995:  // destructive for one somebody has. Two runs for one release are the ordinary case
+1038:      // Somebody's committed work, or an application from a different base. The
+1039:      // branch is not this run's to rewrite — and rewriting the pull request's body
+1080:  // second `pr create` refused as a duplicate, or an edit of a pull request that was just
+1087:    // Ambient on purpose: this rewrites the title and body of a pull request that
+1089:    // token matters for the read above, the create below and the merge later.
+1090:    const edited = editPullRequest(repo, existing, { title: updateTitle(targetTag), body: updateBody(report) });
+1107:    const created = createPullRequest(repo, { title: updateTitle(targetTag), head: branch, base, body: updateBody(report) });
+1124:  // The body written above says the diff is not all here, so a run that dies from here on
+1125:  // leaves that said. Both the comments and the body that takes it back come before
+1134:    // With no part to post, the body as written says complete; it changes only if that is wrong.
+1136:      const marked = editPullRequest(repo, prNumber, { body: updateBody(report, posted ? "confirmed" : "stale") });
+1138:        log(`WARN could not rewrite #${prNumber}'s body about its diff: ${marked.stderr.trim()}`);
+1225:  // (`!upgrade` on it) the thread below is the same one and would have been skipped.
+src/entrypoints/machinery/notify-new-release.ts:113:const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/setup/update.md`;
+src/entrypoints/machinery/notify-new-release.ts:358:    `> Set the token (A) or run the update from this repository's folder (B), as described under "Taking it" below — or see [move to a newer release](${UPGRADE_DOC}).`,
+src/entrypoints/machinery/notify-new-release.ts:509:    `What a restore is, which files an upgrade replaces, and the by-hand procedure for a machine without bun: [move to a newer release](${UPGRADE_DOC}).`,
+src/entrypoints/machinery/notify-new-release.ts:516:    lines.push(`Not computed: ${input.removedWhy}`, "", `Compare by hand — [the page](${UPGRADE_DOC}) has the command.`);
