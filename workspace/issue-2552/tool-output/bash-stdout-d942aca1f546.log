@@ -1,0 +1,64 @@
+{
+  "npm": [],
+  "bun": [
+    "@huggingface/transformers",
+    "playwright-core",
+    "@ffmpeg-installer/ffmpeg"
+  ],
+  "pip": []
+}
+ * directory, so this constant exists for the steps that must grant access to the
+ * directory rather than for anything that names it to `atoma`.
+ */
+export const TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
+
+/**
+ * Packages the SHIPPED tool servers need, installed before a run.
+ *
+ * Here rather than in `.github/atomaton/` because both entries exist for a shipped
+ * server -- `@huggingface/transformers` is what `search` reranks with, and it is the
+ * one entry left: the npm filesystem server this once also carried is gone with the
+ * `filesystem` server it ran. A package that is not a project's decision belongs here;
+ * a project that adds a server of its own declares what it needs in `tools.packages`,
+ * beside the server itself.
+ *
+ * The install step hashes BOTH files for its cache key. Hashing one would let a
+ * project add a package, hit a cache keyed on the other, and get a runner without
+ * it -- with nothing saying why.
+ */
+export const TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
+
+/** Branch rulesets, in GitHub's own import format rather than this project's. */
+export const RULESETS_DIR = `${USER_ROOT}/rulesets`;
+
+/**
+ * The scripts the workflows run.
+ *
+ * Under [`RUNTIME_ROOT`] with the tool servers, though the two have different
+ * callers: these are started by GitHub Actions and those by `atoma`. What they
+ * share is the thing the layout is sorted by -- neither is a project's to edit.
+ *
+src/build-dist.ts:66: * with no `node_modules` beside it. These cannot be: `@huggingface/transformers`
+src/build-dist.ts:75:const RUNTIME_INSTALLED = ["@huggingface/transformers"];
+src/entrypoints/tools/lib/shared-load.ts:11: * A bound is needed because transformers.js sets no timeout on its download: an
+src/entrypoints/machinery/merge-tool-packages.ts:8: * `tools/packages.json` exists for the servers Atomaton ships: `@huggingface/transformers`,
+/tmp/atomaton-workspace:
+tool-output
+
+/usr/local/lib/node_modules:
+@agentclientprotocol
+@anthropic-ai
+@bazel
+corepack
+n
+npm
+yarn
+/home/runner/.bun/bin/bun
+/usr/local/bin/node
+/usr/local/bin/npm
+XDG_DATA_HOME=/home/runner/work/_temp/atomaton-tool-cache/data
+XDG_CONFIG_HOME=/home/runner/work/_temp/atomaton-tool-cache/config
+SUDO_COMMAND=/usr/bin/env HOME=/home/runner PATH=/usr/local/bin:/home/runner/.bun/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin AGENT=engineer ATOMATON_MACHINERY_ROOT=/home/runner/work/_temp/atomaton-machinery ATOMATON_UNTRUSTED_USER=atomaton-untrusted ATOMATON_UNTRUSTED_BUN_CACHE=/home/runner/work/_temp/atomaton-shell-cache/bun GITHUB_REPOSITORY=yuma-seno/atomaton BRANCH= NUMBER=2552 NOTIFY=yuma-seno TYPE=issue ATOMATON_RELOAD_COUNT=0 ATOMATON_DISPATCHED_BY= ATOMATON_ASK_ID=8279814253 GITHUB_RUN_ID=53131063733 ATOMATON_OPS_LOG=/home/runner/work/_temp/atomaton-run/atomaton_ops.log ATOMATON_GH_CALLS_FILE=/home/runner/work/_temp/atomaton-run/gh-calls.jsonl ATOMATON_RUN_DIR=/home/runner/work/_temp/atomaton-run ATOMATON_RUN_URL=https://github.com/yuma-seno/atomaton/actions/runs/53131063733 MCP_TOOL_TIMEOUT=3720000 CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0 XDG_CACHE_HOME=/home/runner/work/_temp/atomaton-tool-cache XDG_CONFIG_HOME=/home/runner/work/_temp/atomaton-tool-cache/config XDG_DATA_HOME=/home/runner/work/_temp/atomaton-tool-cache/data BUN_INSTALL_CACHE_DIR=/home/runner/work/_temp/atomaton-tool-cache/bun npm_config_cache=/home/runner/work/_temp/atomaton-tool-cache/npm PIP_CACHE_DIR=/home/runner/work/_temp/atomaton-tool-cache/pip CARGO_HOME=/home/runner/work/_temp/atomaton-tool-cache/cargo atoma run --agent-def /home/runner/work/_temp/composed-agent-def/engineer.md --in-session /home/runner/work/_temp/atomaton-run/session.json --out-session /home/runner/work/_temp/atomaton-run/session.json --template /home/runner/work/_temp/atomaton-machinery/.github/atomaton/prompt-template.md --skills-dir /home/runner/work/_temp/atomaton-machinery/.github/atomaton/skills --max-runtime-secs 13836 --stop-file /home/runner/work/_temp/atomaton-run/stop-requested --loop-retries --credentials-file /home/runner/work/_temp/atomaton-credentials/credentials.json --tools-file /home/runner/work/_temp/atomaton-run/tools.yaml
+XDG_CACHE_HOME=/home/runner/work/_temp/atomaton-tool-cache
+XDG_RUNTIME_DIR=/run/user/1003
+XDG_DATA_DIRS=/usr/local/share:/usr/share:/var/lib/snapd/desktop

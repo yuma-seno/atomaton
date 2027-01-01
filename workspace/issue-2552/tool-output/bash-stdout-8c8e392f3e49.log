@@ -1,0 +1,176 @@
+import { describe, expect, test } from "bun:test";
+import { DEFAULT_RERANKER } from "../../adapters/runner/config.ts";
+import { rerankerCacheKey } from "./resolve-reranker.ts";
+
+describe("the reranker cache key", () => {
+  // A cache key is not a path: a model name carrying `/` or `:` cannot be one, and
+  // the key is what the next run restores the same weights with.
+  test("folds the characters a cache key cannot hold", () => {
+    expect(rerankerCacheKey("owner/model:v2")).toBe("atomaton-reranker-owner-model-v2");
+  });
+
+  // The default is the one this repository actually caches, and `restore-keys` is
+  // `atomaton-reranker-`, so the key has to start with it.
+  test("keys the default model under the prefix the cache restores", () => {
+    expect(rerankerCacheKey(DEFAULT_RERANKER)).toBe(
+      "atomaton-reranker-onnx-community-bge-reranker-v2-m3-ONNX",
+    );
+  });
+});
+/**
+ * model-cache.ts — where the reranker's weights live, named once.
+ *
+ * Three places have to agree on this directory and none of them can see the
+ * others: the search server points transformers.js at it, the runner tells
+ * `actions/cache` to keep it between runs, and the runner's ACLs decide who may
+ * write it. A disagreement between any two of them is silent — the model
+ * downloads again, or fails to, and every search still answers, worse.
+ *
+ * That is not hypothetical. It happened: this directory was unwritable, the load
+ * failed with EACCES, reranking fell back to a first-stage order, and two releases
+ * went out before anyone read a log. The path is a constant for the same reason
+ * `domain/work/workspace.ts` holds one.
+ *
+ * A name rather than a full path, because the base is different in each place --
+ * `$XDG_CACHE_HOME` inside the server, `${{ runner.temp }}/atomaton-tool-cache` in an
+ * action input that cannot read a shell variable.
+ */
+export const MODEL_CACHE_DIR = "atomaton-transformers";
+{
+  "name": "atomaton",
+  "private": true,
+  "type": "module",
+  "version": "0.45.56",
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "scripts": {
+    "synth": "bun run src/synth-workflows.ts && bun run src/build-dist.ts",
+    "typecheck": "tsc --noEmit",
+    "pretest": "bun run synth",
+    "test": "ATOMATON_GH_CALLS_FILE= bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./src/entrypoints/local ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks",
+    "pretest:e2e": "bun run synth",
+    "test:e2e": "ATOMATON_GH_CALLS_FILE= bun test ./tests/e2e",
+    "lint": "bun run typecheck && bun run synth"
+  },
+  "devDependencies": {
+    "@github-actions-workflow-ts/actions": "^2.5.0",
+    "@github-actions-workflow-ts/cli": "^2.5.0",
+    "@github-actions-workflow-ts/lib": "^2.5.0",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "@octokit/webhooks-types": "^7.6.1",
+    "@types/bun": "^1.2.14",
+    "playwright-core": "^1.66.1",
+    "re2js": "^2.13.0",
+    "typescript": "^5.6.3",
+    "zod": "^3.25.76",
+    "zod-to-json-schema": "^3.25.2"
+  }
+}
+  test("keys the npm cache on both package lists the run installs from", () => {
+    const key = String(steps[restoreOf("~/.npm")]?.with?.key ?? "");
+    const [, id, name] = /\$\{\{ steps\.([\w-]+)\.outputs\.([\w-]+) \}\}/.exec(key) ?? [];
+    const script = steps.find((step) => step.id !== undefined && step.id === id)?.run;
+    expect(script, `a step that computes the key, instead of ${key}`).toBeDefined();
+
+    /** `shipped` is the release's `packages.json`, `declared` is the project's `tools.packages`. */
+    const keyFor = (shipped: string, declared: string): string | undefined => {
+      const root = mkdtempSync(join(tmpdir(), "npm-cache-key-"));
+      try {
+        cpSync("dist/.github", join(root, ".github"), { recursive: true });
+        writeFileSync(join(root, TOOL_PACKAGES_FILE), JSON.stringify({ npm: [shipped] }));
+        writeFileSync(join(root, CONFIG_FILE), JSON.stringify({ tools: { packages: { npm: [declared] } } }));
+        const output = join(root, "output");
+        const { status, stderr } = spawnSync("bash", ["-eo", "pipefail", "-c", script ?? ""], {
+          cwd: root,
+          env: { ...hermeticEnv(), [MACHINERY_ROOT_VAR]: root, GITHUB_OUTPUT: output },
+          encoding: "utf8",
+        });
+        expect(status, stderr).toBe(0);
+        const value = readFileSync(output, "utf8")
+          .split("\n")
+          .find((line) => line.startsWith(`${name}=`));
+        expect(value, `an output named ${name}`).toBeDefined();
+        return value;
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    };
+
+    const before = keyFor("a", "c");
+    expect(keyFor("a", "c")).toBe(before);
+    expect(keyFor("b", "c"), "the shipped list changed").not.toBe(before);
+    expect(keyFor("a", "d"), "the project's list changed").not.toBe(before);
+  });
+
+  // The search server loads the model while the agent runs, which is after the save.
+  test("downloads the reranker model itself on a miss, and saves it only when that succeeded", () => {
+    const fetchAt = steps.findIndex((step) => step.run?.includes("fetch-reranker.ts") === true);
+    const fetch = steps[fetchAt];
+    expect(fetch, "a step that downloads the model").toBeDefined();
+    expect(fetchAt).toBeGreaterThan(restoreOf("atomaton-transformers"));
+    expect(fetchAt).toBeLessThan(saveOf("atomaton-transformers"));
+    expect(fetch?.id).toBeDefined();
+    expect(steps[saveOf("atomaton-transformers")]?.if ?? "").toContain(`steps.${fetch?.id}.outcome == 'success'`);
+  });
+});
+    }
+    found.push(...envValues(value, `${where}.${key}`));
+  }
+  return found;
+}
+
+describe("generated workflows", () => {
+  /**
+   * The model cache has to be the same directory in places that cannot see each
+   * other: the input `actions/cache` keeps, and the cache root the tool servers are
+   * given. A disagreement is silent — the weights download again every run, or fail
+   * to and reranking falls back to an order that looks like a good answer.
+   *
+   * `MODEL_CACHE_DIR` is imported rather than typed out here, so this test cannot
+   * agree with a stale copy of the name.
+   */
+  test("the reranker cache lies inside the cache root the tool servers are given", () => {
+    const steps = stepsIn("atomaton-runner.yml", "run");
+    const cachedPath = String(step(steps, "Restore the reranker model").with?.path ?? "");
+    expect(cachedPath, "the cached path names the shared directory").toContain(MODEL_CACHE_DIR);
+    // An action input is not a shell: `${RUNNER_TEMP}` there is a directory of that
+    // literal name, and the cache would keep an empty one.
+    expect(cachedPath, "an action input cannot read a shell variable").not.toContain("${RUNNER_TEMP}");
+    expect(cachedPath, "it reads the runner context instead").toContain("${{ runner.temp }}");
+
+    const cacheRoot = (argument(step(steps, "Run agent"), "--tool-cache") ?? "").replace(
+      "${RUNNER_TEMP}",
+      "${{ runner.temp }}",
+    );
+    expect(cacheRoot, "the cache root the servers are told to use").toBeTruthy();
+    expect(
+src/build-dist.ts
+src/entrypoints/machinery/merge-tool-packages.ts
+src/entrypoints/tools/lib/shared-load.ts
+src/entrypoints/tools/packages.json
+src/entrypoints/tools/mcp/mcp-servers.test.ts
+src/entrypoints/tools/mcp/search.ts
+src/domain/machinery/model-cache.ts
+src/domain/machinery/machinery-layout.ts
+src/domain/work/unattended-pull-request.test.ts
+src/workflows/runner/caches.ts
+src/adapters/runner/reranker-weights.ts
+src/build-dist.ts:66: * with no `node_modules` beside it. These cannot be: `@huggingface/transformers`
+src/build-dist.ts:75:const RUNTIME_INSTALLED = ["@huggingface/transformers"];
+src/entrypoints/machinery/merge-tool-packages.ts:8: * `tools/packages.json` exists for the servers Atomaton ships: `@huggingface/transformers`,
+src/entrypoints/tools/packages.json:4:    "@huggingface/transformers",
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2151:   * It imported `@huggingface/transformers` at module scope, so starting it cost the
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2170:   * silent local socket here) cannot delay it. Where `@huggingface/transformers` is
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2565:        build.module("@huggingface/transformers", () => ({
+src/entrypoints/tools/mcp/search.ts:37:// `@huggingface/transformers` is NOT imported here. See `loadRerankerWeights`.
+src/entrypoints/tools/mcp/search.ts:271: *   EACCES: permission denied, mkdir '.../node_modules/@huggingface/transformers/.cache'
+src/domain/machinery/machinery-layout.ts:194: * server -- `@huggingface/transformers` is what `search` reranks with, and it is the
+src/domain/work/unattended-pull-request.test.ts:41:   * the middle of a token -- a package spec like `@huggingface/transformers@4.2.0`
+src/domain/work/unattended-pull-request.test.ts:46:    expect(mentionsSomeone("bun add @huggingface/transformers"), "scoped package").toBe(false);
+src/adapters/runner/reranker-weights.ts:10:  const { AutoTokenizer, AutoModelForSequenceClassification, env } = await import("@huggingface/transformers");
+src/workflows/runner/caches.ts:12:import { rerankerModelStep } from "./prepare.ts";
+src/workflows/runner/caches.ts:43:const reranker = { path: `${TOOL_CACHE_INPUT}/${MODEL_CACHE_DIR}`, key: rerankerModelStep.outputs.cache_key };
+src/workflows/runner/prepare.ts:25:export const rerankerModelStep = new TypedOutputsStep(
+src/workflows/atomaton-runner.wac.ts:94:  rerankerModelStep,
+src/workflows/atomaton-runner.wac.ts:525:  rerankerModelStep,

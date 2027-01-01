@@ -1,0 +1,173 @@
+src/entrypoints/machinery/testing/harness.ts:173:export function hermeticEnv(): NodeJS.ProcessEnv {
+src/entrypoints/machinery/testing/harness.ts-174-  const out: NodeJS.ProcessEnv = {};
+src/entrypoints/machinery/testing/harness.ts-175-  for (const [key, value] of Object.entries(process.env)) {
+src/entrypoints/machinery/testing/harness.ts-176-    // The run's own machinery root and counters; the test's fake `gh`; and the run's
+src/entrypoints/machinery/testing/harness.ts-177-    // identity, which decides what its comments say as well as who they name.
+src/entrypoints/machinery/testing/harness.ts-178-    const inherited = key.startsWith("ATOMA_") || key.startsWith("ATOMATON_") || key.startsWith("FAKE_GH_");
+src/entrypoints/machinery/testing/harness.ts-179-    const identity =
+src/entrypoints/machinery/testing/harness.ts-180-      key === "NUMBER" ||
+src/entrypoints/machinery/testing/harness.ts-181-      key === "TYPE" ||
+src/entrypoints/machinery/testing/harness.ts-182-      key === "NOTIFY" ||
+src/entrypoints/machinery/testing/harness.ts-183-      key === "AGENT" ||
+src/entrypoints/machinery/testing/harness.ts-184-      key === "GITHUB_RUN_ID" ||
+src/entrypoints/machinery/testing/harness.ts-185-      key === "GITHUB_ACTOR";
+src/entrypoints/machinery/testing/harness.ts-186-    if (inherited || identity) continue;
+src/entrypoints/machinery/testing/harness.ts-187-    // `git` finds its repository through these, and they OVERRIDE `cwd`: a child started
+--
+src/entrypoints/machinery/testing/harness.ts:248:export function makeConfigDir(config: Record<string, unknown>): string {
+src/entrypoints/machinery/testing/harness.ts-249-  const dir = mkdtempSync(join(tmpdir(), "atomaton-config-"));
+src/entrypoints/machinery/testing/harness.ts-250-  mkdirSync(join(dir, dirname(CONFIG_FILE)), { recursive: true });
+src/entrypoints/machinery/testing/harness.ts-251-  writeFileSync(join(dir, CONFIG_FILE), Bun.YAML.stringify(config));
+src/entrypoints/machinery/testing/harness.ts-252-  return dir;
+src/entrypoints/machinery/testing/harness.ts-253-}
+src/entrypoints/machinery/testing/harness.ts-254-
+src/entrypoints/machinery/testing/harness.ts-255-/**
+src/entrypoints/machinery/testing/harness.ts-256- * A module path as an `import` in generated source can carry it.
+src/entrypoints/machinery/testing/harness.ts-257- *
+src/entrypoints/machinery/testing/harness.ts-258- * A test that writes a temporary `.ts` file importing something from this repository
+src/entrypoints/machinery/testing/harness.ts-259- * has to put an absolute path inside a string literal, and on Windows that path is
+src/entrypoints/machinery/testing/harness.ts-260- * full of backslashes — which the TypeScript it is written into reads as escapes.
+src/entrypoints/machinery/testing/harness.ts-261- * `C:\repos\Atoma\atomaton\src\lib\sibling-check.ts` arrives at the loader as
+src/entrypoints/machinery/testing/harness.ts-262- * `C:\reposAtomaatomatonsrclibsibling-check.ts`, and the shim fails to resolve a
+7:import { hermeticEnv, makeConfigDir, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
+201- * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives
+202- * a config it cannot read.
+203- */
+204:export function loadConfig(): AtomatonConfig {
+205-  if (loaded) return loaded.config;
+206-  const read = readConfigFile(configPath());
+207-  if (read.status === "missing") throw new ConfigMissing(read.path);
+208-  // A file that will not parse is not an absence to guess around: every reader that
+209-  // can answer without a config asks for a key it does not have, and this is the one
+210-  // case where the honest answer is that there is nothing to read.
+211-  if (read.status === "broken") throw new Error(`${read.path}: ${read.reason}`);
+212-  // Two questions about the same bytes: the readers want a mapping to ask keys of, and
+213-  // `configProblems` below wants what actually parsed -- hand it the coerced object and an
+214-  // empty config reports nothing.
+215-  const config = isRecord(read.config) ? (read.config as AtomatonConfig) : {};
+216-  // The validation runs BEFORE the cache is set. `agentNamesIn` and `workflowFilesIn`
+217-  // throw when the tree holds a file where a directory belongs, and caching first is
+218-  // how that one throw left this process with a config no validation ever judged: every
+219-  // later reader took the cache, and `configProblemsFound` answered an empty list. A
+220-  // failed read is not remembered, so the next reader retries it and throws again.
+221-  const problems = configProblems({
+222-    config: read.config,
+223-    agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
+224-    workflowFiles: workflowFilesIn(machineryPath(WORKFLOWS_DIR)),
+225-  });
+226-  // The warnings are printed beside the problems and kept out of `found`: nobody has to act on them.
+227-  for (const line of [...problems, ...configWarnings(read.config)]) console.error(`::warning::${read.path}: ${line}`);
+228-  found = problems;
+229-  loaded = { config };
+230-  return config;
+231-}
+232-
+233-/**
+234- * Look up a label from the `chain.labels` section of config.yaml.
+55:  const steps = jobs.find(([name]) => name === AGENT_JOB)?.[1].steps ?? [];
+61:  const restoreOf = (path: string): number =>
+63:  const saveOf = (path: string): number =>
+85:      const restore = steps[restoreOf(path)];
+86:      const at = saveOf(path);
+101:    const key = String(steps[restoreOf("~/.npm")]?.with?.key ?? "");
+141:    expect(fetchAt).toBeGreaterThan(restoreOf("atomaton-transformers"));
+142:    expect(fetchAt).toBeLessThan(saveOf("atomaton-transformers"));
+144:    expect(steps[saveOf("atomaton-transformers")]?.if ?? "").toContain(`steps.${fetch?.id}.outcome == 'success'`);
+src/entrypoints/machinery/checkout-branch.test.ts
+src/entrypoints/machinery/request-path.test.ts
+/**
+ * step-output.ts — the one place a machinery script writes `$GITHUB_OUTPUT`.
+ *
+ * A script's answer reaches the next workflow step through `$GITHUB_OUTPUT`, and every
+ * script here was reading the variable and calling `appendFileSync` itself. The copies
+ * had already begun to differ: two planning scripts also wrote the line to stdout so a
+ * person could run them outside a workflow, and the rest wrote nothing when the
+ * variable was unset.
+ *
+ * So what differs between the callers is an argument, and the writing is here. The
+ * pre-check a script may do before any of this — refusing to start when there is
+ * nowhere to write the answer — stays in that script, because the message and the exit
+ * code are its own; `stepOutputPath` is the one call it needs for it.
+ *
+ * The bytes are the contract with the workflow: one `name=value` line per output, in
+ * the order given.
+ *
+ * `writeGitHubEnv` is the same idea for the other file a step writes: `$GITHUB_ENV`
+ * carries a value to the LATER STEPS of the job, where `$GITHUB_OUTPUT` carries it to the
+ * next step as an expression.
+ */
+import { appendFileSync } from "node:fs";
+
+/** A value `name=value` carries as it stands. */
+export type StepOutputValue = string | number | boolean;
+
+/**
+ * A value that has to travel in the heredoc form: `name<<DELIM`, the value, `DELIM`.
+ *
+ * For an answer that can contain any string at all — `summarize-run`'s report — so the
+ * delimiter is drawn fresh rather than fixed, and a report carrying a
+ * delimiter-looking line cannot close the block early.
+ */
+export interface MultilineOutput {
+  readonly multiline: string;
+}
+
+export interface StepOutputOptions {
+  /**
+   * Write the lines to stdout when `$GITHUB_OUTPUT` is unset, rather than dropping
+   * them.
+   *
+   * For a planning script, which a person runs by hand as well as from a workflow: the
+   * value is then the answer to the question they asked, and printing it is the only
+   * way they see it.
+   */
+  readonly stdout?: boolean;
+}
+
+/** The file `$GITHUB_OUTPUT` names, or undefined outside a workflow. */
+export function stepOutputPath(): string | undefined {
+  return process.env.GITHUB_OUTPUT;
+}
+
+/**
+ * Append the outputs, in the order given, as this step's outputs.
+ *
+ * Nothing is written when `$GITHUB_OUTPUT` is unset unless `stdout` says so: a script
+ * run outside a workflow has no step to hand anything to.
+ */
+export function writeStepOutput(
+  outputs: Readonly<Record<string, StepOutputValue | MultilineOutput>>,
+  options: StepOutputOptions = {},
+): void {
+  let text = "";
+  for (const [name, value] of Object.entries(outputs)) {
+    text += typeof value === "object" ? block(name, value.multiline) : `${name}=${value}\n`;
+  }
+  const path = stepOutputPath();
+  if (path) appendFileSync(path, text);
+  else if (options.stdout) process.stdout.write(text);
+}
+
+/** `name<<DELIM`, the value, `DELIM` — the form GitHub reads back whole. */
+function block(name: string, value: string): string {
+  const delimiter = Array.from(crypto.getRandomValues(new Uint8Array(15)))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  // A value already ending in a newline would otherwise put a blank line before the
+  // delimiter; GitHub strips the newline it is given and keeps the rest.
+  const body = value === "" || value.endsWith("\n") ? value : `${value}\n`;
+  return `${name}<<${delimiter}\n${body}${delimiter}\n`;
+}
+
+/**
+ * Append variables to `$GITHUB_ENV`, in the order given.
+ *
+ * Nothing is written outside a workflow, exactly as for the outputs: a script a person
+ * runs by hand has no later step to hand anything to, and a missing variable read there
+ * as `undefined` would otherwise be a crash in the middle of a working script.
+ */
+export function writeGitHubEnv(variables: Readonly<Record<string, string>>): void {
+  const path = process.env.GITHUB_ENV;
+  if (!path) return;
+  appendFileSync(path, Object.entries(variables).map(([name, value]) => `${name}=${value}\n`).join(""));
+}

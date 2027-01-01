@@ -1,0 +1,152 @@
+0
+Received: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/fetch-reranker.test.ts:30:57)
+(fail) the reranker download step > fails when config.json is missing [22.76ms]
+25 | 
+26 |   // A failed step is what keeps the workflow from saving the directory.
+27 |   test.each(Object.keys(REPOSITORY_FILES))("fails when %s is missing", (file) => {
+28 |     const { [file]: _, ...downloaded } = REPOSITORY_FILES;
+29 | 
+30 |     expect(fetchReranker(OTHER, { downloaded }).status).toBe(1);
+                                                             ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/fetch-reranker.test.ts:30:57)
+(fail) the reranker download step > fails when tokenizer.json is missing [28.73ms]
+25 | 
+26 |   // A failed step is what keeps the workflow from saving the directory.
+27 |   test.each(Object.keys(REPOSITORY_FILES))("fails when %s is missing", (file) => {
+28 |     const { [file]: _, ...downloaded } = REPOSITORY_FILES;
+29 | 
+30 |     expect(fetchReranker(OTHER, { downloaded }).status).toBe(1);
+                                                             ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/fetch-reranker.test.ts:30:57)
+(fail) the reranker download step > fails when tokenizer_config.json is missing [22.96ms]
+25 | 
+26 |   // A failed step is what keeps the workflow from saving the directory.
+27 |   test.each(Object.keys(REPOSITORY_FILES))("fails when %s is missing", (file) => {
+28 |     const { [file]: _, ...downloaded } = REPOSITORY_FILES;
+29 | 
+30 |     expect(fetchReranker(OTHER, { downloaded }).status).toBe(1);
+                                                             ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/fetch-reranker.test.ts:30:57)
+(fail) the reranker download step > fails when onnx/model_quantized.onnx is missing [22.58ms]
+31 |   });
+32 | 
+33 |   test("fails when a file is shorter than the repository's", () => {
+34 |     const downloaded = { ...REPOSITORY_FILES, "onnx/model_quantized.onnx": 99 };
+35 | 
+36 |     expect(fetchReranker(OTHER, { downloaded }).status).toBe(1);
+                                                             ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/fetch-reranker.test.ts:36:57)
+(fail) the reranker download step > fails when a file is shorter than the repository's [22.90ms]
+38 | 
+39 |   // A large model keeps its weights beside the graph.
+40 |   test("fails when the weights kept beside the graph are missing", () => {
+41 |     const listed = { ...REPOSITORY_FILES, "onnx/model_quantized.onnx_data": 500 };
+42 | 
+43 |     expect(fetchReranker(OTHER, { listed }).status).toBe(1);
+                                                         ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/fetch-reranker.test.ts:43:53)
+(fail) the reranker download step > fails when the weights kept beside the graph are missing [22.75ms]
+42 | 
+43 |     expect(fetchReranker(OTHER, { listed }).status).toBe(1);
+44 |   });
+45 | 
+46 |   test("fails when what the repository holds cannot be read", () => {
+47 |     expect(fetchReranker(OTHER, { listed: null }).status).toBe(1);
+                                                               ^
+error: expect(received).toBe(expected)
+
+Expected: 1
+Received: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/fetch-reranker.test.ts:47:59)
+(fail) the reranker download step > fails when what the repository holds cannot be read [22.62ms]
+
+src/entrypoints/machinery/resolve-reranker.test.ts:
+ 5 | const DEFAULT_MODEL_KEY = "atomaton-reranker-onnx-community-bge-reranker-v2-m3-ONNX";
+ 6 | 
+ 7 | describe("the reranker cache key", () => {
+ 8 |   // A key is never rewritten, so whatever decides the files has to be in it.
+ 9 |   test("names the default model's pinned commit and its dtype", () => {
+10 |     expect(resolvedCacheKey()).toMatch(new RegExp(`^${DEFAULT_MODEL_KEY}-[0-9a-f]{40}-q8$`));
+                                    ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /^atomaton-reranker-onnx-community-bge-reranker-v2-m3-ONNX-[0-9a-f]{40}-q8$/
+Received: "atomaton-reranker-onnx-community-bge-reranker-v2-m3-ONNX"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resolve-reranker.test.ts:10:32)
+(fail) the reranker cache key > names the default model's pinned commit and its dtype [21.37ms]
+12 |   });
+13 | 
+14 |   // `actions/cache` also takes the key as a prefix, so the old key must not start with it.
+15 |   test("does not reach an entry saved under the model name alone", () => {
+16 |     const key = resolvedCacheKey();
+17 |     expect(key).not.toBe(DEFAULT_MODEL_KEY);
+                         ^
+error: expect(received).not.toBe(expected)
+
+Expected: not "atomaton-reranker-onnx-community-bge-reranker-v2-m3-ONNX"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resolve-reranker.test.ts:17:21)
+(fail) the reranker cache key > does not reach an entry saved under the model name alone [21.30ms]
+18 |     expect(DEFAULT_MODEL_KEY.startsWith(key)).toBe(false);
+19 |   });
+20 | 
+21 |   // The default's commit does not exist in another model's repository.
+22 |   test("keys another model on main, with the characters a key cannot hold folded", () => {
+23 |     expect(resolvedCacheKey({ reranker_model: "owner/model:v2" })).toBe("atomaton-reranker-owner-model-v2-main-q8");
+                                                                        ^
+error: expect(received).toBe(expected)
+
+Expected: "atomaton-reranker-owner-model-v2-main-q8"
+Received: "atomaton-reranker-owner-model-v2"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resolve-reranker.test.ts:23:68)
+(fail) the reranker cache key > keys another model on main, with the characters a key cannot hold folded [22.05ms]
+22 |   test("keys another model on main, with the characters a key cannot hold folded", () => {
+23 |     expect(resolvedCacheKey({ reranker_model: "owner/model:v2" })).toBe("atomaton-reranker-owner-model-v2-main-q8");
+24 |   });
+25 | 
+26 |   test("keys the revision the project names", () => {
+27 |     expect(resolvedCacheKey({ reranker_model: "owner/model", reranker_revision: "abc123" })).toBe(
+                                                                                                  ^
+error: expect(received).toBe(expected)
+
+Expected: "atomaton-reranker-owner-model-abc123-q8"
+Received: "atomaton-reranker-owner-model"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resolve-reranker.test.ts:27:94)
+(fail) the reranker cache key > keys the revision the project names [22.64ms]
+
+ 13 pass
+ 14 fail
+ 66 expect() calls
+Ran 27 tests across 4 files. [34.66s]
+$ tsc --noEmit

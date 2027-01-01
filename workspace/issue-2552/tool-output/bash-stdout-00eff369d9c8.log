@@ -1,0 +1,105 @@
+ * callers spread their own `env` after this.
+ *
+ * Every call site is the thing that decays -- eleven files that spawn a script were
+ * still spreading `process.env` when this was written -- so
+ * `tests/contract/test-hermetic-env.test.ts` holds both halves: that a `.test.ts`
+ * spawning `bun` calls this, and that the suite which was red is green with a decoy
+ * machinery root forced on it.
+ */
+export function hermeticEnv(): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    // The run's own machinery root and counters; the test's fake `gh`; and the run's
+    // identity, which decides what its comments say as well as who they name.
+    const inherited = key.startsWith("ATOMA_") || key.startsWith("ATOMATON_") || key.startsWith("FAKE_GH_");
+    const identity =
+      key === "NUMBER" ||
+      key === "TYPE" ||
+      key === "NOTIFY" ||
+      key === "AGENT" ||
+      key === "GITHUB_RUN_ID" ||
+      key === "GITHUB_ACTOR";
+    if (inherited || identity) continue;
+    // `git` finds its repository through these, and they OVERRIDE `cwd`: a child started
+    // with `cwd: tempDir` and `GIT_DIR` set runs every `git` command against `GIT_DIR`,
+    // not the temp dir. A test that reconstructs another branch's tree and runs the
+    // suite there (`GIT_DIR=<repo>/.git GIT_WORK_TREE=/tmp/merged-tree bun run test`)
+    // therefore wrote to the checkout: a seed commit on the local branch, `core.worktree`
+    // in `.git/config`, and an index that no longer described the tree. #27 measured it.
+    //
+    // Removed for the same reason `ATOMATON_MACHINERY_ROOT` is: a test spawning a child
+    // must not have the child's writes land somewhere the caller did not name.
+    if (key === "GIT_DIR" || key === "GIT_WORK_TREE" || key === "GIT_INDEX_FILE" || key === "GIT_COMMON_DIR") continue;
+    out[key] = value;
+  }
+  return out;
+}
+src/entrypoints/machinery/stop-close.test.ts:4:import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/report-config-findings.test.ts:5:import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, unlinkedIssue } from "./testing/harness.ts";
+src/entrypoints/machinery/stop-on-close.test.ts:3:import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/resume-waiting-issue.test.ts:2:import { commentWrites, githubWrites, linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/dispatch-deploy-entry.test.ts:12:import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/dispatch-new-tags.test.ts:4:import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/patrol-lost-wake.test.ts:8:import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/reconcile-run-ending.test.ts:3:import { githubWrites, linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+src/entrypoints/machinery/guard-comment-during-run.test.ts:3:import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/dispatch-if-siblings-done.test.ts:3:import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/auto-merge.test.ts:8:import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
+src/entrypoints/machinery/prune-rescue-branches.test.ts:3:import { makeConfigDir, parentChain, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/close-with-remove-branch.test.ts:3:import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/run-environment-setup.test.ts:6:import { hermeticEnv, makeConfigDir, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/request-stop.test.ts:16:import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+src/entrypoints/machinery/dispatch-post-merge.test.ts:5:import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule, unlinkedIssue } from "./testing/harness.ts";
+src/entrypoints/machinery/freeze-tree.test.ts:8:import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/manage-dispatch-loop.test.ts:5:import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/dispatch-agent.test.ts:3:import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/signal-validation.test.ts:4:import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/manage-turn-labels.test.ts:4:import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/guard-command-on-closed.test.ts:6:import { makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/turn-label-exits.test.ts:2:import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/dispatch-busy.test.ts:7:import { commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/lib/merge-queue-ports.test.ts:6:import { hermeticEnv, importable, makeConfigDir, removeTemp } from "../testing/harness.ts";
+src/entrypoints/machinery/aggregate-sub-issues.test.ts:5:import { hermeticEnv, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/unfreeze-tree.test.ts:8:import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/resolve-issue-branch.test.ts:6:import { hermeticEnv, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
+src/entrypoints/machinery/resume-subtree-tree.test.ts:10:import { commentWrites, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+src/entrypoints/machinery/plan-deploy.test.ts:2:import { makeConfigDir, parseGithubOutput, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/plan-environment-extras.test.ts:4:import { hermeticEnv, makeConfigDir, scriptPath } from "./testing/harness.ts";
+src/entrypoints/machinery/testing/harness.ts:248:export function makeConfigDir(config: Record<string, unknown>): string {
+src/entrypoints/tools/lib/conclude-issue.calls.test.ts:11:import { linkHistoryRule, makeConfigDir, runWithFakeGh, type FakeGhRule } from "../../machinery/testing/harness.ts";
+src/entrypoints/tools/mcp/mcp-servers.test.ts:7:import { hermeticEnv, makeConfigDir, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
+src/entrypoints/tools/mcp/mcp.test.ts:9:import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain, removeTemp, runWithFakeGh, scriptPath, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
+201- * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives
+202- * a config it cannot read.
+203- */
+204:export function loadConfig(): AtomatonConfig {
+205-  if (loaded) return loaded.config;
+206-  const read = readConfigFile(configPath());
+207-  if (read.status === "missing") throw new ConfigMissing(read.path);
+208-  // A file that will not parse is not an absence to guess around: every reader that
+209-  // can answer without a config asks for a key it does not have, and this is the one
+210-  // case where the honest answer is that there is nothing to read.
+211-  if (read.status === "broken") throw new Error(`${read.path}: ${read.reason}`);
+212-  // Two questions about the same bytes: the readers want a mapping to ask keys of, and
+213-  // `configProblems` below wants what actually parsed -- hand it the coerced object and an
+214-  // empty config reports nothing.
+215-  const config = isRecord(read.config) ? (read.config as AtomatonConfig) : {};
+216-  // The validation runs BEFORE the cache is set. `agentNamesIn` and `workflowFilesIn`
+217-  // throw when the tree holds a file where a directory belongs, and caching first is
+218-  // how that one throw left this process with a config no validation ever judged: every
+219-  // later reader took the cache, and `configProblemsFound` answered an empty list. A
+220-  // failed read is not remembered, so the next reader retries it and throws again.
+221-  const problems = configProblems({
+222-    config: read.config,
+223-    agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
+224-    workflowFiles: workflowFilesIn(machineryPath(WORKFLOWS_DIR)),
+225-  });
+226-  // The warnings are printed beside the problems and kept out of `found`: nobody has to act on them.
+227-  for (const line of [...problems, ...configWarnings(read.config)]) console.error(`::warning::${read.path}: ${line}`);
+228-  found = problems;
+229-  loaded = { config };
+230-  return config;
+231-}
+232-
+233-/**
+234- * Look up a label from the `chain.labels` section of config.yaml.

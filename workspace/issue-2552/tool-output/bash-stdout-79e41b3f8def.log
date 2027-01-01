@@ -1,0 +1,81 @@
+## main...origin/main
+cda76553 Merge pull request #2543 from yuma-seno/atomaton/issue-2262
+CONTRIBUTING.md
+README.md
+assets
+bun.lock
+docs
+examples
+node_modules
+package.json
+src
+tests
+tsconfig.json
+types
+wac.config.ts
+tests:
+README.md
+contract
+e2e
+test-timings.json
+workflow-lint
+src/entrypoints/machinery/resolve-reranker.test.ts:3:import { rerankerCacheKey } from "./resolve-reranker.ts";
+src/entrypoints/machinery/resolve-reranker.test.ts:9:    expect(rerankerCacheKey("owner/model:v2")).toBe("atomaton-reranker-owner-model-v2");
+src/entrypoints/machinery/resolve-reranker.test.ts:13:  // `atomaton-reranker-`, so the key has to start with it.
+src/entrypoints/machinery/resolve-reranker.test.ts:15:    expect(rerankerCacheKey(DEFAULT_RERANKER)).toBe(
+src/entrypoints/machinery/resolve-reranker.test.ts:16:      "atomaton-reranker-onnx-community-bge-reranker-v2-m3-ONNX",
+src/entrypoints/machinery/fetch-reranker.ts:3: * fetch-reranker.ts — download the reranker's weights before the runner saves their cache.
+src/entrypoints/machinery/fetch-reranker.ts:8: * Usage: fetch-reranker.ts --dir DIR
+src/entrypoints/machinery/fetch-reranker.ts:14:import { getRerankerModel } from "../../adapters/runner/config.ts";
+src/entrypoints/machinery/fetch-reranker.ts:15:import { loadRerankerWeights } from "../../adapters/runner/reranker-weights.ts";
+src/entrypoints/machinery/fetch-reranker.ts:27:    console.error("usage: fetch-reranker.ts --dir DIR");
+src/entrypoints/machinery/fetch-reranker.ts:30:  const model = getRerankerModel();
+src/entrypoints/machinery/fetch-reranker.ts:31:  if (model === undefined) return console.log("fetch-reranker: no reranker is configured");
+src/entrypoints/machinery/fetch-reranker.ts:32:  await loadRerankerWeights(model, values.dir);
+src/entrypoints/machinery/fetch-reranker.ts:33:  console.log(`fetch-reranker: ${model} is in ${values.dir}`);
+src/entrypoints/machinery/resolve-reranker.ts:3: * resolve-reranker.ts — which cross encoder this run will load, as the cache key
+src/entrypoints/machinery/resolve-reranker.ts:11: * The model is read through `getRerankerModel`, which owns the default -- a fallback
+src/entrypoints/machinery/resolve-reranker.ts:16: *   resolve-reranker.ts
+src/entrypoints/machinery/resolve-reranker.ts:20:import { getRerankerModel } from "../../adapters/runner/config.ts";
+src/entrypoints/machinery/resolve-reranker.ts:33:export function rerankerCacheKey(model: string): string {
+src/entrypoints/machinery/resolve-reranker.ts:34:  return `atomaton-reranker-${model.replace(/[/:]/g, "-")}`;
+src/entrypoints/machinery/resolve-reranker.ts:39:  const model = getRerankerModel() ?? "none";
+src/entrypoints/machinery/resolve-reranker.ts:40:  console.error(`[atomaton-reranker] ${model}`);
+src/entrypoints/machinery/resolve-reranker.ts:41:  writeStepOutput({ cache_key: rerankerCacheKey(model) });
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2274:    const configDir = makeConfigDir({ tools: { servers: { search: { settings: { reranker_model: "none" } } } } });
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2522:   * `reranker_model: none` is how a repository says it wants no 544MB download. The
+src/entrypoints/tools/mcp/mcp-servers.test.ts:2583:      const configDir = makeConfigDir({ tools: { servers: { search: { settings: { reranker_model: "fake" } } } } });
+src/entrypoints/tools/mcp/search.ts:37:// `@huggingface/transformers` is NOT imported here. See `loadRerankerWeights`.
+src/entrypoints/tools/mcp/search.ts:56:import { getRerankerModel } from "../../../adapters/runner/config.ts";
+src/entrypoints/tools/mcp/search.ts:57:import { loadRerankerWeights } from "../../../adapters/runner/reranker-weights.ts";
+src/entrypoints/tools/mcp/search.ts:58:import { MODEL_CACHE_DIR } from "../../../domain/machinery/model-cache.ts";
+src/entrypoints/tools/mcp/search.ts:287:  return `${base}/${MODEL_CACHE_DIR}`;
+src/entrypoints/tools/mcp/search.ts:294:  const model = getRerankerModel();
+src/entrypoints/tools/mcp/search.ts:316:  const { tokenizer, cross } = await loadRerankerWeights(model, cacheDir);
+src/entrypoints/defaults.yaml:194:        reranker_model: onnx-community/bge-reranker-v2-m3-ONNX
+src/domain/machinery/model-cache.ts:19:export const MODEL_CACHE_DIR = "atomaton-transformers";
+src/domain/machinery/tools-file.test.ts:94:    const out = toolsFileFrom({ servers: { search: { settings: { reranker_model: "m" } } } }, HOOK_BASE);
+src/domain/delivery/deliverable-integrity.test.ts:107:            settings: { reranker_model: "onnx-community/bge-reranker-v2-m3-ONNX" },
+src/workflows/runner/caches.ts:5:import { ref as fetchRerankerRef } from "../../entrypoints/machinery/fetch-reranker.ts";
+src/workflows/runner/caches.ts:6:import { MODEL_CACHE_DIR } from "../../domain/machinery/model-cache.ts";
+src/workflows/runner/caches.ts:12:import { rerankerModelStep } from "./prepare.ts";
+src/workflows/runner/caches.ts:43:const reranker = { path: `${TOOL_CACHE_INPUT}/${MODEL_CACHE_DIR}`, key: rerankerModelStep.outputs.cache_key };
+src/workflows/runner/caches.ts:48:  with: { ...reranker, "restore-keys": "atomaton-reranker-" },
+src/workflows/runner/caches.ts:59:  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, fetchRerankerRef, { dir: `${TOOL_CACHE}/${MODEL_CACHE_DIR}` })}\n`,
+src/workflows/runner/prepare.ts:10:import { ref as resolveRerankerRef } from "../../entrypoints/machinery/resolve-reranker.ts";
+src/workflows/runner/prepare.ts:20: * Read by `resolve-reranker.ts`, which goes through the typed reader for the model
+src/workflows/runner/prepare.ts:25:export const rerankerModelStep = new TypedOutputsStep(
+src/workflows/atomaton-runner.wac.ts:94:  rerankerModelStep,
+src/workflows/atomaton-runner.wac.ts:525:  rerankerModelStep,
+src/adapters/runner/config.ts:379:/** The value of `reranker_model` that turns reranking off. */
+src/adapters/runner/config.ts:391:export function getRerankerModel(): string | undefined {
+src/adapters/runner/config.ts:395:  const settings = loadConfig().tools?.servers?.search?.settings as { reranker_model?: string } | undefined;
+src/adapters/runner/config.ts:396:  const model = settings?.reranker_model?.trim() || DEFAULT_RERANKER;
+src/adapters/runner/config.ts:419:  // Narrowed here rather than in `AtomatonConfig`, like `getRerankerModel` above: the
+src/adapters/runner/reranker-weights.ts:7:export async function loadRerankerWeights(model: string, cacheDir: string) {
+tests/contract/cache-access.test.ts:138:    const fetchAt = steps.findIndex((step) => step.run?.includes("fetch-reranker.ts") === true);
+tests/contract/generated-workflows.test.ts:12:import { MODEL_CACHE_DIR } from "../../src/domain/machinery/model-cache.ts";
+tests/contract/generated-workflows.test.ts:198:   * `MODEL_CACHE_DIR` is imported rather than typed out here, so this test cannot
+tests/contract/generated-workflows.test.ts:204:    expect(cachedPath, "the cached path names the shared directory").toContain(MODEL_CACHE_DIR);
+tests/test-timings.json:374:    "src/entrypoints/machinery/resolve-reranker.test.ts": 1,
+docs/reference/tools.md:50:| `reranker_model`, in the `settings` block of the `search` entry under `tools.servers` | `onnx-community/bge-reranker-v2-m3-ONNX` | The reranking model. `none` turns reranking off: nothing is downloaded and results keep their first-stage order. `settings` is read by Atomaton and is not passed to the core. |
