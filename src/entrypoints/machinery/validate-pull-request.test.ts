@@ -792,6 +792,61 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.next_agent).toBe("reviewer");
   });
 
+  describe("a request waiting for another commit's checks", () => {
+    const OTHER = "def4567890abcdef1234567890abcdef12345678";
+    // The posted comments are part of the thread the script reads back, as on GitHub.
+    const appending = (thread: unknown[]): FakeGhRule[] => [
+      { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread), appendPosted: 7 },
+      ...readable,
+    ];
+    /** The records closing the request, which are posted through the API rather than `gh issue comment`. */
+    const closing = (v: Validation) => v.ghCalls.map(postedBody).filter((body) => /ended=done answers=10\b/.test(body));
+
+    function validate(thread: unknown[], options: Parameters<typeof runValidation>[0], headNow?: string) {
+      const head = (sha: string, attempt?: number): FakeGhRule => ({
+        match: ["pr", "view", "7", "headRefOid"],
+        stdout: JSON.stringify({ headRefOid: sha, baseRefName: "main" }),
+        ...(attempt === undefined ? {} : { attempt }),
+      });
+      return runValidation({
+        agents: ["reviewer", "engineer"],
+        ...options,
+        thread,
+        extraRules: [...(headNow === undefined ? [] : [head(HEAD, 1), head(headNow)]), ...appending(thread)],
+      });
+    }
+
+    test("is left open by the validation of an older head", () => {
+      for (const verdict of [{ existing: ciActionRun("completed", "success") }, redVerdict]) {
+        const v = validate(requestWaiting("agent", OTHER), verdict, OTHER);
+        expect(closing(v), v.stderr).toEqual([]);
+        expect(v.comments.join("\n")).not.toContain("a newer commit has arrived");
+        expect(v.out.next_agent).toBe("");
+        expect(v.out.hand_to_person).toBe("false");
+      }
+    }, WAIT);
+
+    test("for an older commit is explained and mentions a person on red, when it is the ask", () => {
+      const v = validate(requestWaiting("agent", OTHER), { ...redVerdict, ask: 10, asked: false });
+      const brief = v.comments.find((body) => body.includes("a newer commit has arrived"));
+      expect(brief, v.stderr).toContain("@o");
+      expect(closing(v), v.stderr).toHaveLength(1);
+    }, WAIT);
+
+    test("for an older commit is explained on green, and closed only once", () => {
+      const green = { existing: ciActionRun("completed", "success") };
+      const first = validate(requestWaiting("agent", OTHER), green);
+      expect(first.comments.join("\n"), first.stderr).toContain("a newer commit has arrived");
+      const [record, ...more] = closing(first);
+      expect(record, first.stderr).toBeDefined();
+      expect(more).toEqual([]);
+
+      const again = validate([...requestWaiting("agent", OTHER), { id: 11, body: record, user: { type: "Bot" } }], green);
+      expect(closing(again), again.stderr).toEqual([]);
+      expect(again.comments.join("\n")).not.toContain("a newer commit has arrived");
+    }, WAIT);
+  });
+
   describe("a pull request run that ends with hand_off_after_ci", () => {
     /** The real tool run in a scratch repository; `prHead` is what GitHub says the pull request's head is. */
     function callTool(args: Record<string, string>, prHead?: string) {

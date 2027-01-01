@@ -1106,8 +1106,9 @@ function runCiAndWait(
   };
 
   // The run CI's last job (or the patrol) named. It arrives as a dispatch input, so it is
-  // taken only where it is this workflow's dispatched run for this commit; a run that
-  // failed is not adopted by the search below, and without this it would be run again.
+  // taken only where it is this workflow's dispatched run for this commit. The search below
+  // adopts a failed run only for a request naming who starts on red (`adoptFailure`), so
+  // without this one would otherwise be run again.
   if (signalled && ciRunId > 0) {
     const named = readCiRun(repo, ciRunId);
     if (named === undefined) {
@@ -1796,10 +1797,19 @@ function validate(values: Record<string, string | undefined>): void {
   // must not start the agent a second time while the first run works (#1872).
   const inBody =
     asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
+  // A request for another commit is older than this one only while this one is still the
+  // head. Otherwise it waits for a newer push, whose own validation answers it, and nothing
+  // is written over it here. An unreadable head counts as moved: closing is not undone.
+  const waitsElsewhere = asked?.state === "waiting" && asked.when.kind === "checks" && waiting === undefined;
+  let stillTheHead = false;
+  if (waitsElsewhere) {
+    const head = readPullRequest<{ headRefOid?: string }>(repo, Number(values.number), ["headRefOid"]);
+    stillTheHead = head.known && head.value.headRefOid === headSha;
+  }
   // A request still waiting for an older commit's checks: nothing will answer it now, so the
   // person is told why, unless something newer is waiting to be started.
   const stale: ValidationRequest | undefined =
-    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent"
+    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent" && stillTheHead
       ? { claim: { kind: "comment", id: asked.ask }, to: "agent", staleSha: asked.when.sha }
       : undefined;
   const current = requestToStart(
@@ -1933,31 +1943,8 @@ function validate(values: Record<string, string | undefined>): void {
     .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
     .find(Boolean);
 
-  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
-  // still the newest turn event: a run that has claimed the turn since is the thread's next
-  // word, and an ending written over it would be a new word about a node it is working.
-  let parkRecord: string | undefined;
-  // Not on a queued head: the merge queue says what happens next, and the record would call
-  // the turn a person's.
-  if (outcome.next === undefined && !queued) {
-    const standing = threadStandingOn({ repo, number: values.number ?? "" });
-    // A stale request is closed here by name, or every later push would report it again.
-    const answers = request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
-    const holding =
-      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
-    if (holding || answers !== undefined) {
-      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord(answers));
-      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
-      // Named like a lifted park's record: on green the labels move to a person, and
-      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
-      parkRecord = released.id ?? undefined;
-    } else if (conclusion !== "") {
-      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
-      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
-    }
-  }
-
-  // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
+  // The failure brief's sentence, judged on the thread as it reads NOW (#1041) -- and before
+  // this run writes its own ending below, which would read as a newer turn than the ask.
   //
   // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
   // this brief is written seconds later, behind the check-run writes and the hold
@@ -1984,6 +1971,30 @@ function validate(values: Record<string, string | undefined>): void {
           threadStandingOn({ repo, number: values.number ?? "", nodeClosed: false }),
           Number.isInteger(askId) && askId > 0 ? { newest: askId, ask: askId } : {},
         );
+
+  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+  // still the newest turn event: a run that has claimed the turn since is the thread's next
+  // word, and an ending written over it would be a new word about a node it is working.
+  let parkRecord: string | undefined;
+  // Not on a queued head: the merge queue says what happens next, and the record would call
+  // the turn a person's.
+  if (outcome.next === undefined && !queued && !(waitsElsewhere && !stillTheHead)) {
+    const standing = threadStandingOn({ repo, number: values.number ?? "" });
+    // A stale request is closed here by name, or every later push would report it again.
+    const answers = stale !== undefined && request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
+    const holding =
+      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
+    if (holding || answers !== undefined) {
+      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord(answers));
+      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+      // Named like a lifted park's record: on green the labels move to a person, and
+      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+      parkRecord = released.id ?? undefined;
+    } else if (conclusion !== "") {
+      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
+      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
+    }
+  }
 
   // Posted whenever CI did not pass: the failing-run URL and the problem list are
   // what whoever acts next needs, whether that is the run this verdict dispatches or

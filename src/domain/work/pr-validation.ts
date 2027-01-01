@@ -440,8 +440,8 @@ function notStartedBecause(request: ValidationRequest | undefined): string {
  * An empty `conclusion` — the run timed out, was cancelled, or could not be
  * found — is not a failure: there is no defect to repair, so it asks for no repair.
  * It writes a failing check, which blocks the merge — `contextsPassed` is what makes
- * that check a failing one. It starts the agent a waiting request names; with none, a
- * human reads the pull request and decides.
+ * that check a failing one. It starts nobody, and neither does
+ * a cancelled run: a human reads the pull request and decides.
  */
 export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
   const { conclusion, request, engineerAgent } = input;
