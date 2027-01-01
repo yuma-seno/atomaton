@@ -272,7 +272,7 @@ index 1c6f11b289..c323050bc0 100644
  
    test("no conclusion with nobody to start says so to a person", () => {
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index 73da02a4d4..245a91f602 100644
+index 73da02a4d4..8438b5debc 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
 @@ -296,6 +296,10 @@ export interface ValidationRequest {
@@ -296,7 +296,15 @@ index 73da02a4d4..245a91f602 100644
    return request === undefined
      ? "no request on the thread is waiting for this commit's checks"
      : "the request waiting for this commit's checks names nobody who can be started";
-@@ -439,9 +446,13 @@ function notStartedBecause(request: ValidationRequest | undefined): string {
+@@ -433,15 +440,19 @@ function notStartedBecause(request: ValidationRequest | undefined): string {
+  * An empty `conclusion` — the run timed out, was cancelled, or could not be
+  * found — is not a failure: there is no defect to repair, so it asks for no repair.
+  * It writes a failing check, which blocks the merge — `contextsPassed` is what makes
+- * that check a failing one. It starts the agent a waiting request names; with none, a
+- * human reads the pull request and decides.
++ * that check a failing one. It starts nobody, and neither does
++ * a cancelled run: a human reads the pull request and decides.
+  */
  export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
    const { conclusion, request, engineerAgent } = input;
  
@@ -449,7 +457,7 @@ index 8b65624209..3c395dcc82 100644
  }
  
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index c2d19aee76..99ca9a6c14 100644
+index c2d19aee76..3969fb77c4 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
@@ -469,7 +477,7 @@ index c2d19aee76..99ca9a6c14 100644
  } from "./testing/harness.ts";
  import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
  import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
-@@ -765,6 +766,145 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -765,6 +766,200 @@ describe("notifyCiWaiting, through the whole script", () => {
      expect(v.out.auto_merge, "an unmarked pull request is not the auto-merge job's").toBe("false");
    });
  
@@ -497,6 +505,61 @@ index c2d19aee76..99ca9a6c14 100644
 +      thread: splitRequest(),
 +    });
 +    expect(v.out.next_agent).toBe("reviewer");
++  });
++
++  describe("a request waiting for another commit's checks", () => {
++    const OTHER = "def4567890abcdef1234567890abcdef12345678";
++    // The posted comments are part of the thread the script reads back, as on GitHub.
++    const appending = (thread: unknown[]): FakeGhRule[] => [
++      { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread), appendPosted: 7 },
++      ...readable,
++    ];
++    /** The records closing the request, which are posted through the API rather than `gh issue comment`. */
++    const closing = (v: Validation) => v.ghCalls.map(postedBody).filter((body) => /ended=done answers=10\b/.test(body));
++
++    function validate(thread: unknown[], options: Parameters<typeof runValidation>[0], headNow?: string) {
++      const head = (sha: string, attempt?: number): FakeGhRule => ({
++        match: ["pr", "view", "7", "headRefOid"],
++        stdout: JSON.stringify({ headRefOid: sha, baseRefName: "main" }),
++        ...(attempt === undefined ? {} : { attempt }),
++      });
++      return runValidation({
++        agents: ["reviewer", "engineer"],
++        ...options,
++        thread,
++        extraRules: [...(headNow === undefined ? [] : [head(HEAD, 1), head(headNow)]), ...appending(thread)],
++      });
++    }
++
++    test("is left open by the validation of an older head", () => {
++      for (const verdict of [{ existing: ciActionRun("completed", "success") }, redVerdict]) {
++        const v = validate(requestWaiting("agent", OTHER), verdict, OTHER);
++        expect(closing(v), v.stderr).toEqual([]);
++        expect(v.comments.join("\n")).not.toContain("a newer commit has arrived");
++        expect(v.out.next_agent).toBe("");
++        expect(v.out.hand_to_person).toBe("false");
++      }
++    }, WAIT);
++
++    test("for an older commit is explained and mentions a person on red, when it is the ask", () => {
++      const v = validate(requestWaiting("agent", OTHER), { ...redVerdict, ask: 10, asked: false });
++      const brief = v.comments.find((body) => body.includes("a newer commit has arrived"));
++      expect(brief, v.stderr).toContain("@o");
++      expect(closing(v), v.stderr).toHaveLength(1);
++    }, WAIT);
++
++    test("for an older commit is explained on green, and closed only once", () => {
++      const green = { existing: ciActionRun("completed", "success") };
++      const first = validate(requestWaiting("agent", OTHER), green);
++      expect(first.comments.join("\n"), first.stderr).toContain("a newer commit has arrived");
++      const [record, ...more] = closing(first);
++      expect(record, first.stderr).toBeDefined();
++      expect(more).toEqual([]);
++
++      const again = validate([...requestWaiting("agent", OTHER), { id: 11, body: record, user: { type: "Bot" } }], green);
++      expect(closing(again), again.stderr).toEqual([]);
++      expect(again.comments.join("\n")).not.toContain("a newer commit has arrived");
++    }, WAIT);
 +  });
 +
 +  describe("a pull request run that ends with hand_off_after_ci", () => {
@@ -615,7 +678,7 @@ index c2d19aee76..99ca9a6c14 100644
    test("green for a commit the request was not waiting on starts nobody", () => {
      const v = runValidation({
        existing: ciActionRun("completed", "success"),
-@@ -1756,7 +1896,7 @@ jobs:
+@@ -1756,7 +1951,7 @@ jobs:
      expect(v.comments[0]).toContain("CI never reported a conclusion");
    }, WAIT);
  
@@ -624,7 +687,7 @@ index c2d19aee76..99ca9a6c14 100644
      const v = runValidation({
        asked: false,
        existing: ciActionRun("in_progress", null),
-@@ -1764,8 +1904,7 @@ jobs:
+@@ -1764,8 +1959,7 @@ jobs:
        thread: requestWaiting(),
        agents: ["engineer", "reviewer"],
      });
@@ -634,7 +697,7 @@ index c2d19aee76..99ca9a6c14 100644
    }, WAIT);
  
    // The empty conclusion still has facts attached: the run it dispatched is real and
-@@ -2501,10 +2640,10 @@ jobs:
+@@ -2501,10 +2695,10 @@ jobs:
        const v = runValidation({
          ...redVerdict,
          thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
@@ -648,7 +711,7 @@ index c2d19aee76..99ca9a6c14 100644
        expect(v.comments.length).toBe(1);
        expect(v.comments[0]).toContain("CI concluded failure");
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index ce5f1dc8ed..8550e3d5bd 100644
+index ce5f1dc8ed..aff67ebd7d 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -1023,6 +1023,7 @@ function runCiAndWait(
@@ -659,7 +722,19 @@ index ce5f1dc8ed..8550e3d5bd 100644
  ): CiWait {
    const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
    // The run's OWN status word, `completed` included. It is the only field that can tell a
-@@ -1128,7 +1129,7 @@ function runCiAndWait(
+@@ -1105,8 +1106,9 @@ function runCiAndWait(
+   };
+ 
+   // The run CI's last job (or the patrol) named. It arrives as a dispatch input, so it is
+-  // taken only where it is this workflow's dispatched run for this commit; a run that
+-  // failed is not adopted by the search below, and without this it would be run again.
++  // taken only where it is this workflow's dispatched run for this commit. The search below
++  // adopts a failed run only for a request naming who starts on red (`adoptFailure`), so
++  // without this one would otherwise be run again.
+   if (signalled && ciRunId > 0) {
+     const named = readCiRun(repo, ciRunId);
+     if (named === undefined) {
+@@ -1128,7 +1130,7 @@ function runCiAndWait(
    // by the default branch rather than by this tree, and reusing it is what kept such a
    // commit red forever (#811). That leaves GitHub's own `pull_request` run too, which is
    // what keeps a pull request already showing green from being run a second time (#471).
@@ -668,7 +743,7 @@ index ce5f1dc8ed..8550e3d5bd 100644
    if (existing?.status === "completed") {
      log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
      return found(existing, existing.conclusion);
-@@ -1382,9 +1383,24 @@ function validationRequestOf(request: Request, resolve: AddresseeResolver): Vali
+@@ -1382,9 +1384,24 @@ function validationRequestOf(request: Request, resolve: AddresseeResolver): Vali
      claim: { kind: "comment", id: request.ask },
      to: request.to,
      ...(addressee === undefined ? {} : { addressee }),
@@ -693,7 +768,7 @@ index ce5f1dc8ed..8550e3d5bd 100644
  /** Why this run fails; `main` reports it on the pull request. */
  class ValidationFailed extends Error {
    constructor(
-@@ -1723,6 +1739,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1723,6 +1740,7 @@ function validate(values: Record<string, string | undefined>): void {
            isTrue(values["asked-by-person"]),
            (values.ask ?? "").trim(),
            Number((values["ci-run"] ?? "").trim()) || 0,
@@ -701,22 +776,31 @@ index ce5f1dc8ed..8550e3d5bd 100644
          );
    if (ci.parked) {
      // No verdict: nothing is mirrored, taken down, labelled or dispatched.
-@@ -1779,7 +1796,13 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1779,7 +1797,22 @@ function validate(values: Record<string, string | undefined>): void {
    // must not start the agent a second time while the first run works (#1872).
    const inBody =
      asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
 -  const request = requestToStart(
++  // A request for another commit is older than this one only while this one is still the
++  // head. Otherwise it waits for a newer push, whose own validation answers it, and nothing
++  // is written over it here. An unreadable head counts as moved: closing is not undone.
++  const waitsElsewhere = asked?.state === "waiting" && asked.when.kind === "checks" && waiting === undefined;
++  let stillTheHead = false;
++  if (waitsElsewhere) {
++    const head = readPullRequest<{ headRefOid?: string }>(repo, Number(values.number), ["headRefOid"]);
++    stillTheHead = head.known && head.value.headRefOid === headSha;
++  }
 +  // A request still waiting for an older commit's checks: nothing will answer it now, so the
 +  // person is told why, unless something newer is waiting to be started.
 +  const stale: ValidationRequest | undefined =
-+    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent"
++    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent" && stillTheHead
 +      ? { claim: { kind: "comment", id: asked.ask }, to: "agent", staleSha: asked.when.sha }
 +      : undefined;
 +  const current = requestToStart(
      waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
      command !== undefined
        ? validationRequestOf(command, resolver)
-@@ -1788,6 +1811,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1788,6 +1821,7 @@ function validate(values: Record<string, string | undefined>): void {
          : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
      latest?.hold ?? { kind: "unreadable" },
    );
@@ -724,22 +808,68 @@ index ce5f1dc8ed..8550e3d5bd 100644
    // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
    // verdict is mostly decided, and an empty read only means the origin agent is unknown and
    // the pull request is not taken for the auto-merge job's.
-@@ -1917,8 +1941,12 @@ function validate(values: Record<string, string | undefined>): void {
-   // the turn a person's.
-   if (outcome.next === undefined && !queued) {
-     const standing = threadStandingOn({ repo, number: values.number ?? "" });
+@@ -1909,27 +1943,8 @@ function validate(values: Record<string, string | undefined>): void {
+     .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
+     .find(Boolean);
+ 
+-  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+-  // still the newest turn event: a run that has claimed the turn since is the thread's next
+-  // word, and an ending written over it would be a new word about a node it is working.
+-  let parkRecord: string | undefined;
+-  // Not on a queued head: the merge queue says what happens next, and the record would call
+-  // the turn a person's.
+-  if (outcome.next === undefined && !queued) {
+-    const standing = threadStandingOn({ repo, number: values.number ?? "" });
 -    if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
 -      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
+-      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+-      // Named like a lifted park's record: on green the labels move to a person, and
+-      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+-      parkRecord = released.id ?? undefined;
+-    } else if (conclusion !== "") {
+-      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
+-      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
+-    }
+-  }
+-
+-  // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
++  // The failure brief's sentence, judged on the thread as it reads NOW (#1041) -- and before
++  // this run writes its own ending below, which would read as a newer turn than the ask.
+   //
+   // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
+   // this brief is written seconds later, behind the check-run writes and the hold
+@@ -1957,6 +1972,30 @@ function validate(values: Record<string, string | undefined>): void {
+           Number.isInteger(askId) && askId > 0 ? { newest: askId, ask: askId } : {},
+         );
+ 
++  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
++  // still the newest turn event: a run that has claimed the turn since is the thread's next
++  // word, and an ending written over it would be a new word about a node it is working.
++  let parkRecord: string | undefined;
++  // Not on a queued head: the merge queue says what happens next, and the record would call
++  // the turn a person's.
++  if (outcome.next === undefined && !queued && !(waitsElsewhere && !stillTheHead)) {
++    const standing = threadStandingOn({ repo, number: values.number ?? "" });
 +    // A stale request is closed here by name, or every later push would report it again.
-+    const answers = request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
++    const answers = stale !== undefined && request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
 +    const holding =
 +      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
 +    if (holding || answers !== undefined) {
 +      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord(answers));
-       if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
-       // Named like a lifted park's record: on green the labels move to a person, and
-       // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
-@@ -2017,6 +2045,16 @@ function validate(values: Record<string, string | undefined>): void {
++      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
++      // Named like a lifted park's record: on green the labels move to a person, and
++      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
++      parkRecord = released.id ?? undefined;
++    } else if (conclusion !== "") {
++      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
++      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
++    }
++  }
++
+   // Posted whenever CI did not pass: the failing-run URL and the problem list are
+   // what whoever acts next needs, whether that is the run this verdict dispatches or
+   // the person its mention reaches.
+@@ -2017,6 +2056,16 @@ function validate(values: Record<string, string | undefined>): void {
        runLabel,
        owner,
      );
