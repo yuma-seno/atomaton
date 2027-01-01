@@ -371,10 +371,11 @@ export function getBaseBranch(fallback = ""): string {
  * This is the one model choice that changes the answer. Swapping the first
  * stage's model moved nothing; swapping this one moved top-1 from 27% to 91%.
  */
-// Exported because the runner needs it too: it keys the model cache on the model
-// name, and a fallback of its own would key on a different name than the one the
-// server then loads -- so the cache would never hit and nothing would say why.
 export const DEFAULT_RERANKER = "onnx-community/bge-reranker-v2-m3-ONNX";
+
+// The commit of `DEFAULT_RERANKER` that is downloaded. The runner's cache key carries
+// it, so moving it is what replaces a cached model.
+const DEFAULT_RERANKER_REVISION = "6f5ff65298512715a1e669753bc754d2bc8f367b";
 
 /** The value of `reranker_model` that turns reranking off. */
 export const NO_RERANKER = "none";
@@ -387,14 +388,22 @@ export const NO_RERANKER = "none";
  * on the first search — should be able to say so. The word `none` is that answer:
  * no model, so nothing is downloaded and a search is ordered by the first stage alone.
  * A missing config.yaml throws here, as it does for any other reader of `loadConfig`.
+ *
+ * The cache key and the download both read this, so they cannot name different files.
+ * Another model has no commit to default to, so it follows `main` unless
+ * `reranker_revision` names one.
  */
-export function getRerankerModel(): string | undefined {
+export function getReranker(): { model: string; revision: string } | undefined {
   // Narrowed here rather than in `AtomatonConfig`, which passes a server entry through
   // untyped so the schema and the interface agree about what a known key is. This is
-  // the one reader of the one reserved key, so the cast lives with it.
-  const settings = loadConfig().tools?.servers?.search?.settings as { reranker_model?: string } | undefined;
+  // the one reader of the reserved keys, so the cast lives with it.
+  const settings = loadConfig().tools?.servers?.search?.settings as
+    | { reranker_model?: string; reranker_revision?: string }
+    | undefined;
   const model = settings?.reranker_model?.trim() || DEFAULT_RERANKER;
-  return model.toLowerCase() === NO_RERANKER ? undefined : model;
+  if (model.toLowerCase() === NO_RERANKER) return undefined;
+  const pinned = model === DEFAULT_RERANKER ? DEFAULT_RERANKER_REVISION : "main";
+  return { model, revision: settings?.reranker_revision?.trim() || pinned };
 }
 
 /** The orphan branch documents are published onto, and its default. */
@@ -416,7 +425,7 @@ export function getDocsBranch(): string {
   // config means no override, which is the same answer as a config without the
   // key, and the tool should not start failing over a setting whose absence is
   // the normal case. A config that exists and will not parse still throws.
-  // Narrowed here rather than in `AtomatonConfig`, like `getRerankerModel` above: the
+  // Narrowed here rather than in `AtomatonConfig`, like `getReranker` above: the
   // cast lives with the one reader of the one reserved key.
   let branch: string | undefined;
   try {

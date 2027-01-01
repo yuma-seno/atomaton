@@ -31,6 +31,8 @@ declare module "@huggingface/transformers" {
   export interface PretrainedOptions {
     /** Quantisation of the ONNX weights to load, e.g. "q8" or "fp32". */
     dtype?: string;
+    /** The commit, tag or branch to download from; `main` when absent. */
+    revision?: string;
     /** Subdirectory holding the ONNX files, for repositories that keep them at the root. */
     subfolder?: string;
   }

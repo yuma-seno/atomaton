@@ -23,6 +23,13 @@ export const REPOSITORY_FILES: Record<string, number> = {
   "onnx/model_quantized.onnx": 100,
 };
 
+/** What a repository also holds and loading never downloads. */
+const UNUSED_FILES: Record<string, number> = {
+  "README.md": 30,
+  "onnx/model.onnx": 40,
+  "onnx/model.onnx_data": 900,
+};
+
 /**
  * `FAKE_HUB` says what the repository lists and what a download leaves on disk, laid out
  * as transformers.js 4.4.0 does: `<model>/<file>` for `main`, `<model>/<revision>/<file>`
@@ -47,11 +54,18 @@ const FAKE_HUGGING_FACE = `
     return Promise.resolve({});
   };
   globalThis.fetch = async (input) => {
-    const { pathname } = new URL(String(input.url ?? input));
+    const { pathname, searchParams } = new URL(String(input.url ?? input));
     if (listed === null || pathname !== "/api/models/" + asked.model + "/tree/" + asked.revision) {
       return new Response("not found", { status: 404 });
     }
-    return Response.json(Object.entries(listed).map(([path, size]) => ({ type: "file", path, size })));
+    const files = Object.entries(listed).map(([path, size]) => ({ type: "file", path, size }));
+    if (searchParams.get("recursive") === "true") return Response.json(files);
+    // As the real API does: a directory is one row, and what is in it is left out.
+    const dirs = new Set(files.filter((f) => f.path.includes("/")).map((f) => f.path.split("/")[0]));
+    return Response.json([
+      ...files.filter((f) => !f.path.includes("/")),
+      ...[...dirs].map((path) => ({ type: "directory", path, size: 0 })),
+    ]);
   };
   plugin({
     name: "fake-hugging-face",
@@ -92,7 +106,7 @@ export function resolvedCacheKey(settings: SearchSettings = {}): string {
 }
 
 export interface FakeHub {
-  /** What the API lists; `null` when it does not answer. */
+  /** What the API lists beside `UNUSED_FILES`; `null` when it does not answer. */
   listed?: Record<string, number> | null;
   /** What the download leaves on disk. */
   downloaded?: Record<string, number>;
@@ -108,7 +122,10 @@ export function fetchReranker(settings: SearchSettings = {}, hub: FakeHub = {}) 
     const { status, stdout, stderr } = spawnSync(
       "bun",
       ["--preload", preload, script, "--dir", join(root, "cache")],
-      { env: { ...env, FAKE_HUB: JSON.stringify({ listed, downloaded }) }, encoding: "utf8" },
+      {
+        env: { ...env, FAKE_HUB: JSON.stringify({ listed: listed && { ...UNUSED_FILES, ...listed }, downloaded }) },
+        encoding: "utf8",
+      },
     );
     const loads = stdout
       .split("\n")

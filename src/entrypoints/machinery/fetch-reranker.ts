@@ -7,12 +7,12 @@
  *
  * Usage: fetch-reranker.ts --dir DIR
  *
- * Fails when the model cannot be loaded, which is what keeps a partial download from
- * being saved: a key is never rewritten.
+ * Fails when the model cannot be loaded or a file it needs is not whole, which is what
+ * keeps a partial download from being saved: a key is never rewritten.
  */
 import { parseArgs } from "node:util";
-import { getRerankerModel } from "../../adapters/runner/config.ts";
-import { loadRerankerWeights } from "../../adapters/runner/reranker-weights.ts";
+import { getReranker } from "../../adapters/runner/config.ts";
+import { loadRerankerWeights, verifyRerankerWeights } from "../../adapters/runner/reranker-weights.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface FetchRerankerArgs {
@@ -27,10 +27,11 @@ async function main(): Promise<void> {
     console.error("usage: fetch-reranker.ts --dir DIR");
     process.exit(2);
   }
-  const model = getRerankerModel();
-  if (model === undefined) return console.log("fetch-reranker: no reranker is configured");
-  await loadRerankerWeights(model, values.dir);
-  console.log(`fetch-reranker: ${model} is in ${values.dir}`);
+  const reranker = getReranker();
+  if (reranker === undefined) return console.log("fetch-reranker: no reranker is configured");
+  await loadRerankerWeights(reranker, values.dir);
+  await verifyRerankerWeights(reranker, values.dir);
+  console.log(`fetch-reranker: ${reranker.model}@${reranker.revision} is in ${values.dir}`);
 }
 
 if (import.meta.main) await main();
