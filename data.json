@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T06:10:15.002Z",
+  "generatedAt": "2027-01-01T06:12:06.681Z",
   "fullReadAt": "2027-01-01T05:36:45.520Z",
   "runNumber": "5064",
   "truncated": [],
@@ -1705,8 +1705,28 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-01T06:09:53Z",
+      "updatedAt": "2027-01-01T06:11:42Z",
       "prs": [
+        {
+          "number": 2551,
+          "title": "このリポジトリの reviewer 定義にも checks-missing の修正を反映する (#2549)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2551",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2027-01-01T06:11:40Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2549
+          ]
+        },
         {
           "number": 2550,
           "title": "reviewer の checks-missing は hand_off_after_ci で CI を待つ (#2549)",
