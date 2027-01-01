@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T13:13:31.947Z",
+  "generatedAt": "2027-01-01T13:27:19.854Z",
   "fullReadAt": "2027-01-01T12:39:11.712Z",
-  "runNumber": "515",
+  "runNumber": "5077",
   "truncated": [],
   "issues": [
     {
@@ -1365,11 +1365,13 @@
           "title": "テストを周りの ATOMATON_UNTRUSTED_USER に左右されないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2557",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2027-01-01T13:12:56Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T13:26:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
