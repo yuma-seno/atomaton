@@ -53,7 +53,7 @@ import {
   unreachableQueryReason,
   type CodePassage,
 } from "../../../shared/code-search.ts";
-import { getRerankerModel } from "../../../adapters/runner/config.ts";
+import { getReranker } from "../../../adapters/runner/config.ts";
 import { loadRerankerWeights } from "../../../adapters/runner/reranker-weights.ts";
 import { MODEL_CACHE_DIR } from "../../../domain/machinery/model-cache.ts";
 import { readFileSync } from "node:fs";
@@ -291,8 +291,8 @@ async function loadRerankerOnce(): Promise<Reranker | undefined> {
   // Asked before the import below, which is the heavy part: a repository that turned
   // reranking off must not pay for it, and a test that runs this server must not
   // depend on the network or the cache to find out whether it would have worked.
-  const model = getRerankerModel();
-  if (model === undefined) return undefined;
+  const reranker = getReranker();
+  if (reranker === undefined) return undefined;
   // Imported here rather than at module scope, and that is not a micro-optimisation.
   // At module scope it ran before the server answered anything, so starting this
   // server at all cost minutes: the MCP test suite went from 42s to 3m28s and still
@@ -313,8 +313,8 @@ async function loadRerankerOnce(): Promise<Reranker | undefined> {
   const cacheDir = cacheDirectory();
   log(`model cache: ${cacheDir}`);
   const started = Date.now();
-  const { tokenizer, cross } = await loadRerankerWeights(model, cacheDir);
-  log(`reranker ${model} loaded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  const { tokenizer, cross } = await loadRerankerWeights(reranker, cacheDir);
+  log(`reranker ${reranker.model}@${reranker.revision} loaded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 
   return {
     async score(query: string, documents: string[]): Promise<number[]> {

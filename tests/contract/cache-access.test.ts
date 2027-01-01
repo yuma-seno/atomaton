@@ -133,6 +133,12 @@ describe("the agent's job", () => {
     expect(keyFor("a", "d"), "the project's list changed").not.toBe(before);
   });
 
+  // An entry saved under the model name alone may hold half a model, and a fallback key
+  // would restore it into the directory saved under the new one.
+  test("restores the reranker model by its exact key, with no fallback", () => {
+    expect(steps[restoreOf("atomaton-transformers")]?.with?.["restore-keys"]).toBeUndefined();
+  });
+
   // The search server loads the model while the agent runs, which is after the save.
   test("downloads the reranker model itself on a miss, and saves it only when that succeeded", () => {
     const fetchAt = steps.findIndex((step) => step.run?.includes("fetch-reranker.ts") === true);
