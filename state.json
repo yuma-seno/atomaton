@@ -23780,7 +23780,10 @@
       "parentReadAt": "2027-01-01T15:37:20.621Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-01T15:51:45Z"
+      },
       "number": 2559,
       "title": "アップデート PR で reviewer が直しを求めても engineer が起動せず人待ちになる",
       "labels": [
