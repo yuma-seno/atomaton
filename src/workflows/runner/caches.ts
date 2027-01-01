@@ -38,14 +38,13 @@ export const saveNpmCache = new CacheSaveAction({
   with: npm,
 });
 
-// A model that changed still starts from the last one's directory rather than an empty
-// one: transformers.js keys its files by model name, so the old weights are inert.
+// No `restore-keys`: see `rerankerCacheKey` in resolve-reranker.ts.
 const reranker = { path: `${TOOL_CACHE_INPUT}/${MODEL_CACHE_DIR}`, key: rerankerModelStep.outputs.cache_key };
 
 export const restoreRerankerCache = new CacheRestoreAction({
   name: "Restore the reranker model",
   id: "reranker-cache",
-  with: { ...reranker, "restore-keys": "atomaton-reranker-" },
+  with: reranker,
 });
 
 // A download that fails costs the run nothing: the search server downloads it again.
