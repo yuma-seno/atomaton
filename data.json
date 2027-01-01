@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T06:12:06.681Z",
+  "generatedAt": "2027-01-01T06:22:18.471Z",
   "fullReadAt": "2027-01-01T05:36:45.520Z",
-  "runNumber": "5064",
+  "runNumber": "5065",
   "truncated": [],
   "issues": [
     {
@@ -1712,11 +1712,13 @@
           "title": "このリポジトリの reviewer 定義にも checks-missing の修正を反映する (#2549)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2551",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2027-01-01T06:11:40Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T06:21:29Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1735,10 +1737,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T06:06:21Z",
+          "labels": [],
+          "updatedAt": "2027-01-01T06:17:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
