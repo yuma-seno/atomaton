@@ -23818,7 +23818,10 @@
       "parentReadAt": "2027-01-01T20:36:51.911Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-01T21:26:08Z"
+      },
       "number": 2566,
       "title": "MCP ツールの定義を短くし、合計サイズを Antigravity の予算に十分収める（上限をテストで見張る）",
       "labels": [

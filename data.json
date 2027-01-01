@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T21:24:05.626Z",
+  "generatedAt": "2027-01-01T21:26:48.354Z",
   "fullReadAt": "2027-01-01T20:36:51.911Z",
-  "runNumber": "5091",
   "truncated": [],
   "issues": [
     {
@@ -25,7 +24,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-01T21:26:08Z"
+      },
       "agent": "atomaton",
       "parent": null,
       "children": [],
