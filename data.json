@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T13:31:31.492Z",
-  "fullReadAt": "2027-01-01T12:39:11.712Z",
-  "runNumber": "5077",
+  "generatedAt": "2027-01-01T13:36:55.539Z",
+  "fullReadAt": "2027-01-01T13:36:55.539Z",
   "truncated": [],
   "issues": [
     {
@@ -1364,14 +1363,14 @@
           "number": 2557,
           "title": "テストを周りの ATOMATON_UNTRUSTED_USER に左右されないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2557",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-01T13:29:47Z",
+          "updatedAt": "2027-01-01T13:37:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -31113,29 +31112,6 @@
         "login": "yuma-seno",
         "at": "2026-12-19T02:03:42Z"
       },
-      "issues": []
-    },
-    {
-      "number": 1696,
-      "title": "Take Atomaton v0.45.6 onto this tree",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1696",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-18T13:36:54Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
       "issues": []
     }
   ]
