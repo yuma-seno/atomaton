@@ -1,0 +1,64 @@
+(pass) appendSessionMessage > a script with nothing to say leaves the file exactly as it was [0.14ms]
+inject-example: /tmp/atomaton-append-qFlHck/session.json does not exist; nothing to do
+(pass) appendSessionMessage > a session that was never written is a no-op, and is not created [0.09ms]
+
+src/entrypoints/machinery/lib/open-pull-request.test.ts:
+(pass) prOnHead > the read is made as the update token, not the ambient identity [37.39ms]
+(pass) prOnHead > closed pull requests are asked for, or a declined version is invisible [36.72ms]
+(pass) prOnHead > a fork's pull request on the same branch name is not this repository's [0.31ms]
+(pass) prOnHead > this repository's own pull request is answered beside a fork's [0.04ms]
+(pass) prOnHead > a pull request closed without being merged is answered as closed [0.03ms]
+(pass) prOnHead > a merged pull request is not a decline [0.02ms]
+(pass) prOnHead > an open pull request outranks the closed one on the same branch [0.03ms]
+(pass) prOnHead > a refused read is none and says why, rather than looking like a clean answer [0.03ms]
+(pass) prOnHead > a plain string is not a token this read may be made with [0.02ms]
+
+src/entrypoints/machinery/lib/pr-head-branch.test.ts:
+(pass) lib/pr-head-branch.ts > prHead reads the head branch and the fork flag [0.07ms]
+30 |     expect(prHead(null).branch).toBe("");
+31 |     expect(prHead(null).crossRepository).toBe(false);
+32 |   });
+33 | 
+34 |   test("isBranchName is git's rule, not a pattern of our own", () => {
+35 |     expect(isBranchName("atomaton/issue-9")).toBe(true);
+                                                  ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/lib/pr-head-branch.test.ts:35:46)
+(fail) lib/pr-head-branch.ts > isBranchName is git's rule, not a pattern of our own [2.72ms]
+(pass) planIndexLoad > a due sweep with a low quota is skipped, the reason kept, and the refresh still runs [0.12ms]
+(pass) planIndexLoad > with no stored index and a low quota the full build is skipped and the reason kept [0.02ms]
+(pass) planIndexLoad > with enough quota a due sweep runs and a missing index is built, as before [0.03ms]
+(pass) planIndexLoad > a sweep that is not due does not read the quota at all [0.03ms]
+(pass) the stored index > is split every thousand numbers and reads back whole [0.87ms]
+(pass) the stored index > holds nothing that is derived from the issues [0.23ms]
+(pass) the stored index > is not used in part when one file is missing [0.22ms]
+(pass) the stored index > is not used in part when one file is cut short [0.10ms]
+(pass) the stored index > is not used in part when one file is holding no issues [0.06ms]
+
+src/adapters/github/git-network.test.ts:
+(pass) git on the work tree > runs as the untrusted user [62.92ms]
+(pass) git on the work tree > hands no token to the hooks and fsmonitor planted in the tree [134.71ms]
+(pass) git that talks to the remote > pushes to this repository, running nothing planted in the tree [104.75ms]
+(pass) git that talks to the remote > fetches from this repository into the work tree, handing the tree no token [134.79ms]
+(pass) git that talks to the remote > fetches from a private repository that another user owns [93.57ms]
+(pass) git that talks to the remote > lists this repository's refs, whatever the tree calls origin [75.01ms]
+(pass) git that talks to the remote > authenticates through the environment, never the command line [74.06ms]
+
+src/adapters/github/branch-for-commit.test.ts:
+ 95 |         const name = line.trim();
+ 96 |         if (isLocalBranch(name)) return name;
+ 97 |       }
+ 98 |     }
+ 99 |   }
+100 |   throw new Error(noBranchMessage());
+                                         ^
+error: This run is on a detached checkout with no local branch, so there is no branch to push: commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.
+      at resolveBranch (/home/runner/work/atomaton/atomaton/src/adapters/github/branch-placement.ts:100:36)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/github/branch-for-commit.test.ts:27:12)
+(fail) branchForCommit on an update branch > answers the checked-out update branch and creates no other [17.57ms]
+src/entrypoints/machinery/lib/pr-head-branch.test.ts
+src/adapters/github/branch-for-commit.test.ts
