@@ -1,0 +1,93 @@
+  });
+});
+
+/** A bare origin and two clones of it, in a temp dir, with no inherited `GIT_` variable. */
+/** These build real repositories and push between them: seconds each on a busy Windows machine. */
+const GIT_TIMEOUT = 30_000;
+
+function withRepos(body: (root: string, git: (dir: string, ...args: string[]) => string) => void): void {
+  const root = mkdtempSync(join(tmpdir(), "atomaton-publish-"));
+  const git = (dir: string, ...args: string[]) => {
+    const result = Bun.spawnSync(["git", "-C", dir, ...args], { env: hermeticEnv() });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    return result.stdout.toString();
+  };
+  // `publishDashboard` runs git in this process, where an inherited `GIT_DIR` would
+  // beat its `-C` and write the caller's repository.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in hermeticEnv())));
+  for (const key of Object.keys(inherited)) if (key.startsWith("GIT_")) delete process.env[key];
+  try {
+    git(root, "init", "--bare", "origin.git");
+    for (const name of ["ours", "theirs"]) {
+      git(root, "clone", "origin.git", name);
+      git(join(root, name), "config", "user.email", "t@example.com");
+      git(join(root, name), "config", "user.name", "t");
+    }
+    // Where the writer pushes: the repository the job names, not a clone's `origin`.
+    process.env.GITHUB_SERVER_URL = root;
+    process.env.GITHUB_REPOSITORY = "origin.git";
+    body(root, git);
+  } finally {
+    for (const [key, value] of Object.entries(inherited)) process.env[key] = value;
+    removeTemp(root);
+  }
+}
+
+const quiet = () => {};
+
+describe("publishing", () => {
+  test("a refused push is rebuilt on the new tip, never written over it", () => {
+    withRepos((root, git) => {
+      const write = (content: string) => ({ files: { "data.json": content }, message: content });
+      expect(publishDashboard(() => write("first"), quiet)).toBeUndefined();
+
+      const seen: (string | undefined)[] = [];
+      const why = publishDashboard((published) => {
+        seen.push(published("data.json"));
+        // Somebody else publishes while our first collection is under way.
+        if (seen.length === 1) publishDashboard(() => write("newer"), quiet);
+        return write(`ours on ${published("data.json")}`);
+      }, quiet);
+
+      expect(why).toBeUndefined();
+      expect(seen).toEqual(["first", "newer"]);
+      expect(git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json")).toBe("ours on newer");
+    });
+  }, GIT_TIMEOUT);
+
+  test("a branch that cannot be asked about is not created", () => {
+    withRepos((root, git) => {
+      process.env.GITHUB_REPOSITORY = "nowhere.git";
+      const why = publishDashboard(() => ({ files: { "data.json": "x" }, message: "x" }), quiet);
+      expect(why).toContain("could not ask");
+    });
+  }, GIT_TIMEOUT);
+});
+
+describe("writing the branch", () => {
+  const at = (iso: string) => () => Date.parse(iso);
+  const issues = [node({ number: 1, updatedAt: old }), node({ number: 2, updatedAt: old }), node({ number: 3, updatedAt: old })];
+
+  test("a run never reads everything, even with no state.json; the patrol reads everything at once, then once in 45 minutes", () => {
+    withRepos((root, git) => {
+      const repo = repository(issues, [pr({ number: 5, headRefName: "atomaton/issue-2" })], { 2: 1 });
+      const ours = join(root, "ours");
+      const write = (options: { node?: number; rebuildIfStale?: boolean }, clock: () => number) =>
+        writeDashboard({ repo: "owner/repo", read: repo.read, clock, pause: quiet, ...options });
+      const show = (path: string) => git(join(root, "origin.git"), "show", `atomaton-dashboard:${path}`);
+
+      // No state.json yet: the run reads around its node, and the page holds what it read.
+      expect(write({ node: 2 }, at(T0))).toBeUndefined();
+      expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
+      expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBeUndefined();
+      const carried = () => JSON.parse(show("index.html").match(/id="data">([\s\S]*?)<\/script>/)![1]!);
+      expect(carried()).toEqual(JSON.parse(show("data.json")));
+
+      // No read of everything yet is as old as one can be: the patrol reads everything now.
+6507928 2027-01-01 13:37:05 +0000 Merge pull request #2557 from yuma-seno/atomaton/issue-2556
+== unset
+ 73 pass
+ 8 fail
+== set
+ 73 pass
+ 8 fail

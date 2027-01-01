@@ -1,0 +1,84 @@
+import { describe, expect, test } from "bun:test";
+import { commentWrites, githubWrites, linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+
+const issue = (body: string, reason: string | null): FakeGhRule => ({
+  match: ["api", "issues/40"],
+  notMatch: ["comments"],
+  stdout: JSON.stringify({ state: "closed", state_reason: reason, body }),
+});
+const WAITING = "Environment defect.\n\n<!-- atomaton:waiting-issue=9 -->";
+
+function run(rules: FakeGhRule[]) {
+  const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+  try {
+    const r = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "40"], { cwd: configDir, rules });
+    const posts = r.ghCalls.filter((c) => c.includes("--method") && c.some((a) => a.includes("issues/9/comments")));
+    const dispatched = r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run");
+    const calls = r.ghCalls.map((c) => c.join(" ")).join("\n");
+    return { status: r.status, posts, dispatched, calls, ghCalls: r.ghCalls };
+  } finally {
+    removeTemp(configDir);
+  }
+}
+
+const waiter = (comments: unknown[] = []): FakeGhRule[] => [
+  { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
+  { match: ["api", "issues/9/comments"], stdout: JSON.stringify([...comments, { id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+  // Wearing the label a parked waiter wears, so a handover is a label write the calls show.
+  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }) },
+  { match: ["workflow", "run"] },
+  // #9 has no children, so nothing of its own is still working.
+  { match: ["api", "graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
+  { match: ["issue", "comment"], stdout: "" },
+  { match: ["api", "labels"], stdout: "" },
+  { match: ["label", "create"], stdout: "" },
+];
+
+describe("resume-waiting-issue.ts", () => {
+src/entrypoints/machinery/resume-waiting-issue.test.ts:
+38 |   test("completed: one resume comment on the waiting issue, and an agent is started", () => {
+39 |     const r = run([issue(WAITING, "completed"), ...waiter()]);
+40 |     expect(r.status).toBe(0);
+41 |     expect(r.posts).toHaveLength(1);
+42 |     expect(r.posts[0]!.join(" ")).toContain("atomaton:resumed-by=40");
+43 |     expect(r.dispatched).toBe(true);
+                              ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resume-waiting-issue.test.ts:43:26)
+(fail) resume-waiting-issue.ts > completed: one resume comment on the waiting issue, and an agent is started [125.97ms]
+45 | 
+46 |   test("a waiter that waits again on a reopened issue is resumed again", () => {
+47 |     const resumed = { id: 5, body: "<!-- atomaton:resumed-by=40 -->", user: { type: "Bot" } };
+48 |     const parkedAgain = { id: 6, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
+49 |     const r = run([issue(WAITING, "completed"), ...waiter([resumed, parkedAgain])]);
+50 |     expect(r.dispatched).toBe(true);
+                              ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resume-waiting-issue.test.ts:50:26)
+(fail) resume-waiting-issue.ts > a waiter that waits again on a reopened issue is resumed again [142.21ms]
+(pass) resume-waiting-issue.ts > a waiter already resumed for this issue is not resumed again [94.40ms]
+src/entrypoints/machinery/write-issue-tree-dashboard.test.ts:771:    process.env.GITHUB_SERVER_URL = root;
+src/entrypoints/machinery/write-issue-tree-dashboard.test.ts:772:    process.env.GITHUB_REPOSITORY = "origin.git";
+src/entrypoints/machinery/write-issue-tree-dashboard.test.ts:775:    for (const [key, value] of Object.entries(inherited)) process.env[key] = value;
+src/entrypoints/machinery/write-issue-tree-dashboard.test.ts:804:      process.env.GITHUB_REPOSITORY = "nowhere.git";
+src/entrypoints/machinery/lib/publish-matrix.test.ts:35:  process.env.GITHUB_OUTPUT = outputPath;
+src/entrypoints/machinery/lib/thread-standing.test.ts:102:  process.env.ATOMATON_FAKE_GH = impl;
+src/entrypoints/machinery/lib/thread-standing.test.ts:113:    else process.env.ATOMATON_FAKE_GH = beforeFake;
+src/entrypoints/machinery/lib/thread-standing.test.ts:115:    else process.env.GITHUB_RUN_ID = beforeRun;
+src/entrypoints/machinery/lib/release-files.test.ts:36:  process.env[MACHINERY_ROOT_VAR] = root;
+src/entrypoints/machinery/lib/atoma-launch.test.ts:233:    process.env.PATH = `${dir}:${path}`;
+src/entrypoints/machinery/lib/atoma-launch.test.ts:237:      process.env.PATH = path;
+src/entrypoints/machinery/lib/atoma-launch.test.ts:338:    process.env.PATH = `${bin}:${oldPath}`;
+src/entrypoints/machinery/lib/atoma-launch.test.ts:348:      process.env.PATH = oldPath;
+src/entrypoints/machinery/lib/atoma-launch.test.ts:387:    process.env.PATH = `${join(dir, "bin")}:${oldPath}`;
+src/entrypoints/machinery/lib/atoma-launch.test.ts:394:      process.env.PATH = oldPath;
+src/entrypoints/machinery/validate-deliverable.test.ts:192:    process.env.ATOMATON_FAKE_GH = fake;
+src/entrypoints/machinery/validate-deliverable.test.ts:198:      else process.env.ATOMATON_FAKE_GH = before;
