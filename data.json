@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T11:16:49.364Z",
+  "generatedAt": "2027-01-01T11:17:20.088Z",
   "fullReadAt": "2027-01-01T10:36:54.445Z",
-  "runNumber": "5069",
+  "runNumber": "514",
   "truncated": [],
   "issues": [
     {
@@ -1332,6 +1332,35 @@
       "prs": []
     },
     {
+      "number": 2552,
+      "title": "search: reranker のキャッシュ鍵が旧版と同じため、壊れたキャッシュが当たり続けて直らない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2552",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T11:16:58Z",
+      "prs": []
+    },
+    {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
@@ -1680,28 +1709,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2552,
-      "title": "search: reranker のキャッシュ鍵が旧版と同じため、壊れたキャッシュが当たり続けて直らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2552",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-01T11:12:33Z",
-      "prs": []
     },
     {
       "number": 2545,
