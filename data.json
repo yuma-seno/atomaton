@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T00:52:27.683Z",
+  "generatedAt": "2027-01-01T00:54:18.503Z",
   "fullReadAt": "2027-01-01T00:27:00.051Z",
   "runNumber": "5054",
   "truncated": [],
@@ -396,7 +396,7 @@
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
       "state": "running",
-      "subtreeState": "running",
+      "subtreeState": "needs",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -421,12 +421,12 @@
           "number": 2475,
           "title": "段 3: 書き手を直す（書き込み直前の組み立て直し・起動の場所を 1 つに・終わりの印は起きたことだけ・古い読み手の削除）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2475",
-          "state": "running",
-          "subtreeState": "running",
+          "state": "needs",
+          "subtreeState": "needs",
           "labels": [
-            "atomaton/in-progress",
             "atomaton/sub-issue",
-            "atomaton/launched"
+            "atomaton/launched",
+            "atomaton/waiting-for-person"
           ],
           "author": {
             "login": "github-actions",
@@ -971,7 +971,7 @@
             "done": 4,
             "total": 4
           },
-          "updatedAt": "2027-01-01T00:51:58Z",
+          "updatedAt": "2027-01-01T00:54:16Z",
           "prs": [
             {
               "number": 2544,
