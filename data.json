@@ -1,11 +1,81 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T06:38:07.702Z",
+  "generatedAt": "2027-01-01T06:39:39.308Z",
   "fullReadAt": "2027-01-01T05:36:45.520Z",
   "runNumber": "5067",
   "truncated": [],
   "issues": [
+    {
+      "number": 2549,
+      "title": "reviewer の checks-missing の手順が、CI を待たずに自分を起動し直す `/reviewer` の行を指示している",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2549",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T06:11:42Z",
+      "prs": [
+        {
+          "number": 2551,
+          "title": "このリポジトリの reviewer 定義にも checks-missing の修正を反映する (#2549)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2551",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2027-01-01T06:39:35Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2549
+          ]
+        },
+        {
+          "number": 2550,
+          "title": "reviewer の checks-missing は hand_off_after_ci で CI を待つ (#2549)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2550",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2027-01-01T06:17:26Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2549
+          ]
+        }
+      ]
+    },
     {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
@@ -1682,76 +1752,6 @@
       },
       "updatedAt": "2026-12-30T17:17:29Z",
       "prs": []
-    },
-    {
-      "number": 2549,
-      "title": "reviewer の checks-missing の手順が、CI を待たずに自分を起動し直す `/reviewer` の行を指示している",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2549",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-01T06:11:42Z",
-      "prs": [
-        {
-          "number": 2551,
-          "title": "このリポジトリの reviewer 定義にも checks-missing の修正を反映する (#2549)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2551",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T06:37:44Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2549
-          ]
-        },
-        {
-          "number": 2550,
-          "title": "reviewer の checks-missing は hand_off_after_ci で CI を待つ (#2549)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2550",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2027-01-01T06:17:26Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2549
-          ]
-        }
-      ]
     },
     {
       "number": 2545,
