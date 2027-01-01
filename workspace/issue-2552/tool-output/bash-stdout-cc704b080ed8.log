@@ -1,0 +1,139 @@
+/**
+ * The agent job's two caches of its own: each restored, and saved before the pull
+ * request's tree has run anything (#2503). The caller places the halves.
+ */
+import { ref as fetchRerankerRef } from "../../entrypoints/machinery/fetch-reranker.ts";
+import { MODEL_CACHE_DIR } from "../../domain/machinery/model-cache.ts";
+import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_PACKAGES_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { Condition, TypedOutputsStep } from "../actions/base.ts";
+import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
+import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
+import { MACHINERY, TOOL_CACHE, TOOL_CACHE_INPUT } from "./paths.ts";
+import { rerankerModelStep } from "./prepare.ts";
+
+// Not `hashFiles`: it sees only the work tree, and the machinery has left it by now.
+export const npmCacheKeyStep = new TypedOutputsStep(
+  {
+    name: "Key the MCP server package downloads",
+    id: "npm-cache-key",
+    shell: "bash",
+    // A project without a config.yaml hashes the shipped list alone.
+    run: `echo "cache_key=mcp-npm-$(cat "${MACHINERY}/${TOOL_PACKAGES_FILE}" "${MACHINERY}/${CONFIG_FILE_PATH}" 2>/dev/null | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"\n`,
+  },
+  ["cache_key"] as const,
+);
+
+// npm's download cache, which the global installs of the MCP server packages fill.
+const npm = { path: "~/.npm", key: npmCacheKeyStep.outputs.cache_key };
+
+export const restoreNpmCache = new CacheRestoreAction({
+  name: "Restore MCP server package downloads",
+  id: "npm-cache",
+  with: { ...npm, "restore-keys": "mcp-npm-" },
+});
+
+export const saveNpmCache = new CacheSaveAction({
+  name: "Save MCP server package downloads",
+  if: Condition.isNot(restoreNpmCache.rawOutputs["cache-hit"], "true"),
+  with: npm,
+});
+
+// A model that changed still starts from the last one's directory rather than an empty
+// one: transformers.js keys its files by model name, so the old weights are inert.
+const reranker = { path: `${TOOL_CACHE_INPUT}/${MODEL_CACHE_DIR}`, key: rerankerModelStep.outputs.cache_key };
+
+export const restoreRerankerCache = new CacheRestoreAction({
+  name: "Restore the reranker model",
+  id: "reranker-cache",
+  with: { ...reranker, "restore-keys": "atomaton-reranker-" },
+});
+
+// A download that fails costs the run nothing: the search server downloads it again.
+export const fetchRerankerStep = new TypedOutputsStep({
+  name: "Download the reranker model",
+  id: "reranker-fetch",
+  if: Condition.isNot(restoreRerankerCache.rawOutputs["cache-hit"], "true"),
+  "timeout-minutes": 5,
+  "continue-on-error": true,
+  shell: "bash",
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, fetchRerankerRef, { dir: `${TOOL_CACHE}/${MODEL_CACHE_DIR}` })}\n`,
+});
+
+export const saveRerankerCache = new CacheSaveAction({
+  name: "Save the reranker model",
+  if: Condition.isNot(restoreRerankerCache.rawOutputs["cache-hit"], "true").and(
+    Condition.is(fetchRerankerStep.rawOutcome, "success"),
+  ),
+  with: reranker,
+});
+/**
+ * Everything between a resolved context and the agent starting: the clock, the turn
+ * this run claims, and the one step that is allowed to hold a credential.
+ */
+
+import { TypedOutputsStep } from "../actions/base.ts";
+import { installAtomaCliSteps } from "../actions/atoma-cli.ts";
+import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
+import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
+import { ref as resolveRerankerRef } from "../../entrypoints/machinery/resolve-reranker.ts";
+import { runCredentialEnv, secretNamesStep, secretSlotEnv } from "../actions/secret-slots.ts";
+import { ref as claimTurnRef } from "../../entrypoints/machinery/claim-turn.ts";
+import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
+import { buildContextStep } from "./context.ts";
+import { CREDENTIALS_FILE } from "./paths.ts";
+
+/**
+ * Which reranker to key the model cache on.
+ *
+ * Read by `resolve-reranker.ts`, which goes through the typed reader for the model
+ * name and therefore through the server's own default: a fallback of its own here
+ * would key the cache on one name while the server loaded another, and the cache
+ * would simply never hit. Nothing would fail, which is the kind of miss nobody finds.
+ */
+export const rerankerModelStep = new TypedOutputsStep(
+  {
+    name: "Read which reranker to cache",
+    id: "reranker",
+    shell: "bash",
+    run: `${scriptCommand(EXPORTED_MACHINERY, resolveRerankerRef)}\n`,
+  },
+  ["cache_key"] as const,
+);
+
+/**
+ * How long the job may take, and how much of it the agent may not have.
+ *
+ * The reserve is for everything that happens AFTER the agent stops: saving the
+ * session, posting the result comment, releasing the guard, dispatching whatever
+ * comes next. Those are the steps that make a stopped run resumable, and a job
+ * killed by its own timeout reaches none of them -- the session is lost and the
+ * thread says nothing about why.
+ *
+ * So the agent gets the job's time minus that reserve, and stops on its own.
+ *
+ * Four hours, and the number is a ceiling rather than a target: a run that needs
+ * it is one doing real work -- a large refactor, a build from cold, a test suite
+ * that takes minutes per attempt -- and the alternative to a long ceiling is not
+ * a shorter run but a run killed mid-call with its session unsaved. GitHub's own
+ * maximum is six hours; this leaves room under it for the reserve and for the
+ * queueing that happens before the job starts.
+ */
+export const JOB_TIMEOUT_MINUTES = 240;
+const RESERVED_FOR_WHAT_FOLLOWS_SECS = 300;
+
+/**
+ * The floor under the agent's budget, in seconds.
+ *
+ * Never zero, and that is not tidiness: atoma reads `--max-runtime-secs 0` as "no
+ * limit set", the rule every zero-valued limit in that codebase follows. Setup
+9:  "scripts": {
+src/adapters/runner/reranker-weights.ts:13:  const cross = await AutoModelForSequenceClassification.from_pretrained(model, { dtype: "q8" });
+src/adapters/runner/config.ts:391:export function getRerankerModel(): string | undefined {
+src/adapters/runner/config.ts:419:  // Narrowed here rather than in `AtomatonConfig`, like `getRerankerModel` above: the
+src/entrypoints/tools/mcp/search.ts:56:import { getRerankerModel } from "../../../adapters/runner/config.ts";
+src/entrypoints/tools/mcp/search.ts:294:  const model = getRerankerModel();
+src/entrypoints/machinery/fetch-reranker.ts:14:import { getRerankerModel } from "../../adapters/runner/config.ts";
+src/entrypoints/machinery/fetch-reranker.ts:30:  const model = getRerankerModel();
+src/entrypoints/machinery/resolve-reranker.ts:11: * The model is read through `getRerankerModel`, which owns the default -- a fallback
+src/entrypoints/machinery/resolve-reranker.ts:20:import { getRerankerModel } from "../../adapters/runner/config.ts";
+src/entrypoints/machinery/resolve-reranker.ts:39:  const model = getRerankerModel() ?? "none";
