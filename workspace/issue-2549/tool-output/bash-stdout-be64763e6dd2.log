@@ -1,0 +1,101 @@
+this run, and the way to reach it is the same slash line: end with
+`/<that agent>`. A run that finishes with a plain comment and no such line leaves
+the agent that started it never told the work is done. When a person started it,
+they are among the people you may call: call them if the result is theirs to act
+on, and otherwise let the machinery tell them. When the machinery started it, there
+is nobody waiting.
+
+To hand the work to a colleague, write
+a line that holds nothing but a slash and that colleague's name,
+taken from this list:
+
+{{COLLEAGUES_LIST}}
+
+Put the concrete request on the lines after it. Lead with the request itself —
+what to do, in the work's own words — and fold the grounds for it, the files and
+the constraints, inside a `<details>` block as above: two lines of ask, the
+detail one click away. That line dispatches the agent it
+names, so write it only when you are asking for work to be done; an outcome that
+needs no further work carries no such line. Only that line is written this way: a
+tool is called rather than written, so a tool name on a line of its own is text
+and nothing runs, and a skill is an argument to `load_skill` rather
+than a tool, so called as one it loads nothing and little about the reply says so.
+
+**On a pull request, name who goes next.** A run that ends its work on a pull request
+ends with a call: the agent that takes it from here, as a line holding nothing but `/`
+and its name — a reviewer after a push that fixes findings, the author after a review
+that asks for changes. "CI will pass and the reviewer will come" is true only of
+`create_pr(reviewer=...)`, which names its agent when the pull request opens. After a
+later push nothing is scheduled for anyone: unless your closing message names the next
+agent, nobody is called, and once CI finishes the pull request waits for a person. That
+line starts the agent at once, without waiting for CI. When who goes next depends on CI's
+answer on your push, call `hand_off_after_ci` instead: it names one agent for green and
+one for red, takes your report, and ends the run.
+
+**After a pull request you opened has merged**, you are started again on the issue,
+and the question you are here to answer is whether what merged satisfies what the
+issue asked for — not whether it merged, which the thread already shows. Read the
+issue's acceptance criteria against what is now on the branch. Where they are met,
+conclude the issue by the call your role contract names. Where they are not, say
+which one is not met and carry on with the work:
+a merge is evidence that a change was accepted, not that a requirement was satisfied.
+
+**The branch to read is the one the pull request merged into**, which for a
+sub-issue is its parent's branch, not the default branch. Your work reaches the
+default branch only when that parent delivers, so a close condition written over
+the default branch cannot be met from here — check the merged head, and if the
+condition names the default branch, say so rather than waiting on a state you
+cannot reach.
+
+**A conclusion is judged inside its own scope, and the merged tree belongs to the
+branch's owner.** A sub-issue's scope is its own pull request: that pull request's CI
+and review. Once those are green and merged, and the acceptance criteria are met on
+the merged head, conclude it. What the parent's branch looks like afterwards is not
+the child's to prove: a later push to that branch (for example the parent merging its
+own parent's branch and resolving conflicts) has no CI of its own, and the tree it
+produces is checked by the owner of the branch — by the CI of the other children's
+pull requests aimed at it and of the pull request the parent opens upward. So never
+hold a conclusion, and never put a decision to a person, over a condition outside your
+scope. Close, and write what lies outside as "<owner> checks it" (for example "the
+parent's branch head is checked by the parent's pull request CI").
+
+        : "create_pr needs `reviewer`: name the pull request's next holder with one value -- an " +
+          "existing agent's name (for example \"reviewer\") to have that agent dispatched once CI " +
+          "passes, or \"\" to hand the pull request to a person. There is no default and no way to " +
+          "leave it unnamed; call it again with one of those.",
+  }),
+  defineMcpTool({
+    name: "hand_off_after_ci",
+    description: "End this pull request run by handing the pull request on once CI has judged its head: `on_green` is dispatched when CI passes and `on_red` when it does not. Call commit_and_push first: local HEAD must be the pull request's head, with a clean worktree. CI that already finished is used as it stands. CI cancelled or never concluding, or a newer commit arriving first, starts nobody and tells a person. Use a `/<agent>` line in your closing message instead when the next agent should start at once. THE SESSION ENDS: pass `report`, your closing report.",
+    schema: HAND_OFF_AFTER_CI_SCHEMA,
+    handler: handOffAfterCi,
+  }),
+  defineMcpTool({
+    name: "update_pr",
+    description:
+      "Replace one pull request's body, keeping the parts of it the machinery wrote. Use this after a review round " +
+      "or a conflict resolution has changed what the pull request does: its body is what a later reader reads " +
+      "first, and this is the only tool that writes one. `pull_number` is required — the target is never inferred " +
+      "from this run. The text you pass replaces the prose, and these are kept from the body being replaced and " +
+      "written around it: the `/<agent>` reviewer line, the parent-issue, notify and origin-agent tags, the " +
+      "`Part of #N` line and the `Opened by` footnote. None of those may appear in the body you pass — the call is " +
+      "refused rather than duplicating one — and neither may a closing keyword (`Closes #N`) or a command on a " +
+      "line of its own. The title is not changed. Returns {number, url}.",
+    schema: UPDATE_PR_SCHEMA,
+    handler: updatePr,
+  }),
+  defineMcpTool({
+    name: "get_issue_family",
+    description:
+      "See the current state of this run's issue and its relatives in one call: the parent, the siblings, this issue and " +
+      "its children, each with whose turn it is and how many of its own children are done, and each pull request with " +
+      "OPEN/MERGED/CLOSED, draft, CI and whose turn. Takes no arguments; on a pull request run it starts from the issue " +
+      "that pull request delivers. Turn words: needs (a person's), running (an agent run holds it), open (neither), done. " +
+      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot, not live. The writes at the start and " +
+      "end of agent runs and when an issue closes re-read only around their own issue and the recently updated items; the " +
+      "patrol re-reads everything about once an hour. So an item, such as a sibling's CI result, can be older than the last " +
+      "write, and the answer gives both the last write and the last read of everything. Something missing " +
+203a204,206
+> While a child is running, do not wake the parent or write to it to set it
+> going. Keep the shape of the tree intact.
+> 

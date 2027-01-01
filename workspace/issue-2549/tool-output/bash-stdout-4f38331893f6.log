@@ -1,0 +1,559 @@
+/**
+ * request-fields.ts — what one comment says about a request, as `requestOf` reads it.
+ *
+ * Apart from `request-thread.ts` because `thread.ts` hands it to the shaping as a reader, and
+ * `request-thread.ts` imports `thread.ts`.
+ */
+import { acceptedAddressee, addresseeName } from "../../domain/work/addressee.ts";
+import { parseCommentCommand } from "../../domain/work/comment-command.ts";
+import type { RequestEntry } from "../../domain/work/request.ts";
+import { agentResolver } from "../runner/agent-definitions.ts";
+import { authorCanWrite } from "./author-can-write.ts";
+import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, FROZEN_COMMAND_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
+
+/** Who wrote a comment: what decides which half of it can make a request. */
+export interface RequestAuthor {
+  readonly isHuman: boolean;
+  readonly login?: string | undefined;
+}
+
+/**
+ * What one comment says about a request: the fields of a `RequestEntry` but its id.
+ *
+ * A person's comment carries no tag; it makes a request by its `/<agent>` line, when the
+ * name has a definition and the person may write to the repository -- otherwise a stranger's
+ * comment would replace a wait that a run is coming for.
+ */
+export function requestFieldsOf(
+  body: string,
+  author: RequestAuthor = { isHuman: false },
+  repo: string = process.env.GITHUB_REPOSITORY ?? "",
+): Omit<RequestEntry, "id"> {
+  if (author.isHuman) {
+    const named = parseCommentCommand(proseOnly(body)).agent;
+    // An unreadable roster turns nothing away: recording a request starts nothing, and
+    // whoever starts one resolves the name again.
+    const agent = acceptedAddressee(agentResolver()(named));
+    return agent !== undefined && authorCanWrite(repo, author.login) ? { command: addresseeName(agent) } : {};
+  }
+  const agent = AGENT_TAG.readProse(body);
+  const next = NEXT_TAG.readProse(body);
+  const ended = ENDED_TAG.readProse(body);
+  const nextOnRed = NEXT_ON_RED_TAG.readProse(body);
+  const dispatches = DISPATCHES_TAG.readProse(body);
+  const took = TOOK_TAG.readProse(body);
+  const frozenCommand = FROZEN_COMMAND_TAG.readProse(body);
+  const hold = HOLD_TAG.readProse(body);
+  const handover = HANDOVER_TAG.readProse(body);
+  // Kept because `create_pr` used to write its request inside the hold (`next=`, `from=`): a
+  // pull request still waiting for CI at the upgrade has no other record of its reviewer.
+  // Delete this, with `HOLD_TAG`'s `next` and `from`, once no thread holds a hold with `next=`.
+  const review: RequestEntry["ended"] =
+    hold?.head !== undefined && hold.next !== undefined
+      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+      : undefined;
+  const sender = agent ?? hold?.from;
+  const addressee = next ?? hold?.next;
+  return {
+    ...(sender === undefined ? {} : { agent: sender }),
+    ...(addressee === undefined ? {} : { next: addressee }),
+    ...(nextOnRed === undefined ? {} : { nextOnRed }),
+    ...(ended !== undefined
+      ? {
+          ended: {
+            verb: ended.verb,
+            answers: ended.answers,
+            ...(ended.to === undefined ? {} : { to: ended.to }),
+            ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
+          },
+        }
+      : review === undefined
+        ? {}
+        : { ended: review }),
+    ...(DISPATCH_TAG.readProse(body) === undefined ? {} : { dispatches: true as const }),
+    ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
+    ...(took === undefined ? {} : { tookAsk: took.ask }),
+    ...(frozenCommand === undefined ? {} : { frozenCommand }),
+    ...(handover === undefined ? {} : { wrappedAsk: handover.ask }),
+  };
+}
+    notify: "\${NOTIFY}",
+    context: "the agent on \${TYPE} #\${NUMBER} handed off to \${DIRECTIVE}",
+    // The hand-off directive IS the ask the next run claims (#285): this run's own
+    // result comment carries it, and its id is what the claim names and the ending
+    // answers back. The marker the dispatch also posts stays the ordering check's
+    // instrument; the claim names the directive.
+    ask: postResultCommentStep.outputs.comment_id,
+    // The same comment, as the request this dispatch's MARKER went out for (#1299).
+    // The successor's run claims the marker and its ending answers the marker, so
+    // without this record the hand-off comment kept no trace of having been served and
+    // read as a standing request — a second run for work already done.
+    fulfils: postResultCommentStep.outputs.comment_id,
+    // This run's id, so a REFUSED hand-off can record the settlement honestly (#194):
+    // a closed target or an unconfirmable marker writes
+    // `ended=refused answers=<this ask> run=<this run>`, and a call GitHub refuses
+    // settles a handover that never completed (`atomaton:handover=wrapped-up`); either
+    // way the label is released, instead of leaving the thread's newest word at "a
+    // hand-off" with no run coming. See #938.
+    "run-id": "${{ github.run_id }}",
+  })}
+`,
+});
+
+/**
+ * Arm the wait for the checks a turn ended needing (#937).
+ *
+ * A reviewer told by `check_merge_readiness` that a required check has not landed
+ * reports that and ends, and its turn ends `awaiting-checks`: the merge decision is
+ * outstanding and the ball is the machinery's. The same ending follows a readiness read
+ * that FAILED (#947): nobody knows whether a check is missing, so there is no verdict
+ * to act on, and the validation armed here is what reads the answer again. This is the
+ * machinery holding it —
+ * one Validate PR for this pull request, whose run is where the waiting happens: it
+ * dispatches CI, waits for it, writes the verdict the ruleset reads, and dispatches
+ * whoever the verdict calls for — which after #1402 is a COMMENT's request, never the
+ * pull request's own body line, because that line is spent by the first dispatch that
+ * served it. So a green verdict here ends the wait and records the verdict, and where the
+ * thread carries no call it dispatches nobody and the pull request is a person's, with the
+ * park written off (#1347). Red and no-conclusion are the paths they already are.
+ *
+ * One arm per ending, and `arm_checks` is that rule: a step runs once per run, so the
+ * arming is a property of the shape rather than of a flag. It is deliberately NOT
+ * suppressed by a dispatch that already happened. `create_pr` and `commit_and_push`
+ * start a validation that names no ask of its own — the verdict's dispatch takes its request from
+ * the pull request's thread instead (#1230), whichever call that thread still carries.
+ * Two runs in `atomaton-validate-<number>` cancel each other on that group, so arming
+ * over the earlier one costs a cancelled start and is the only way the wait ends with a
+ * dispatch that can actually deliver.
+ *
+ * The ask is this run's result comment (`postResultCommentStep`), the same identity a
+ * hand-off uses: the comment the reviewer's own report landed on, and what the run
+ * this validation eventually dispatches claims (`#285`). It is a machinery comment, so
+ * the person-command take-down (#822) does not apply — nothing of a person's comes
+ * down while the node is held.
+ */
+export const armChecksWaitStep = new TypedOutputsStep({
+  name: "Arm the wait for the required checks",
+  id: "arm-checks-wait",
+  // Not when the ending was stood down (#1318): there is no result comment for the
+  // dispatch to answer, so arming would fail on the empty ask and its expiry would hand
+  // the node back over a turn another flow owns — the state that put a "nothing is
+  // running" notice on a pull request whose validation was running (#1316).
+  // Nor on an issue (#1701): the validation this arms is a pull request's, and an issue
+  // number has none, so the park would wait for a run that cannot come.
+  // The loop control, for the reason the dispatch above gives: the validation this arms
+  // goes on to start an agent, past a chain limit nobody counted.
+  if: `!cancelled() && ${loopControlStep.rawOutcome} == 'success' && ${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true' && inputs.type == 'pr'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
+    REPO: "${{ github.repository }}",
+    NUMBER: "${{ inputs.number }}",
+    // The head branch this run already resolved for the pull request it is on. Passing
+    // it keeps the dispatch off `dispatch-pr-validation.ts`'s other entrance — the one
+    // for a person's command, which resolves the branch itself and, when it cannot,
+    // posts a notice addressed to whoever asked. Nobody asked here.
+    BRANCH: resolvePrBranchStep.outputs.branch,
+    ASK: postResultCommentStep.outputs.comment_id,
+  },
+  // The ask is the guard, not an assumption (#933 review): the result comment's POST
+  // can fail, and an arm without an ask dispatches a validation whose green verdict
+  // starts nobody — the answers-request check refuses an ask-less dispatch silently
+  // (`dispatch.ts`), `next_agent` is still set so the no-conclusion expiry does not
+  // fire, and the node sits held with nothing running. Failing HERE is what hands the
+  // node back: the expiry below fires on `outcome == 'failure'`, and a step skipped
+  // by an `if` on the same fact never reaches an outcome at all.
+  run: `if [ -z "$ASK" ]; then
+  echo "::error::the result comment was not posted, so the wait has no ask to carry: handing the node back"
+  exit 1
+fi
+${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
+  repo: "\${REPO}",
+  number: "\${NUMBER}",
+  branch: "\${BRANCH}",
+  ask: "\${ASK}",
+})}
+`,
+});
+
+/**
+ * Hand the node back when the wait could not be armed (#937).
+ *
+ * `dispatch-pr-validation.ts` exits non-zero when its dispatch failed, and the ending
+ * has already written `waiting` and held the guard: no validation is coming, so nothing
+ * will ever conclude the wait. Left alone the node wears `atomaton/in-progress` for a
+ * run that does not exist, which is the shape this ending was added to remove rather
+ * than to create.
+ *
+ * `expire-checks-wait.ts` is where that hand-back lives, because the validation's own
+ * `no-conclusion` path needs the same one (see `atomaton-validate-pr.wac.ts`): the
+ * notice naming a person, and the two labels moved together. The ask is this run's own
+ * result comment — the comment carrying the `waiting` ending — and it is what the
+ * expiry re-reads the thread against before it says the turn is a person's (#961): a
+ * wait that went stale behind a newer dispatch or claim stands down instead.
+ *
+ * A run whose ending was stood down never reaches this step (#1318): the arm above is
+ * skipped on `stood_down`, because a withheld comment leaves no ask to dispatch with and
+ * the flow that owns the turn is the one that speaks for the node. Firing the expiry
+ * there is how a pull request whose validation WAS running was told "the validation that
+ * would have waited on them could not be started" (#1316).
+ */
+export const expireChecksWaitStep = new TypedOutputsStep({
+  name: "Hand the node back: the wait for the required checks could not be armed",
+  if: `always() && steps.arm-checks-wait.outcome == 'failure'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    REPO: "${{ github.repository }}",
+    NUMBER: "${{ inputs.number }}",
+    ASK: postResultCommentStep.outputs.comment_id,
+  },
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, expireChecksWaitRef, {
+    repo: "\${REPO}",
+    number: "\${NUMBER}",
+    why: "not-armed",
+    ask: "\${ASK}",
+  })}\n`,
+});
+
+export const loopLimitCommentStep = new TypedOutputsStep({
+      NUMBER: "${{ inputs.number }}",
+      NOTIFY: notifyStep.outputs.notify,
+      AGENT: "${{ inputs.agent }}",
+    },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, notifyLimitReachedRef, {
+      number: "\${NUMBER}",
+      agent: "\${AGENT}",
+      notify: "\${NOTIFY}",
+      "ended-because": finishStep.outputs.ended_because,
+      // The turn's identity (#285), the same ids the result comment carried: empty
+      // `inputs.ask` — a body-started run — falls to the minted marker's id (#636).
+      ask: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
+      "run-id": "${{ github.run_id }}",
+      // The ending comment the step above wrote, when it wrote one: the thread word
+      // this notice rides behind. Empty when the writer stood down on the judgment or
+      // its write failed, and the claim is the word instead — the script reads both
+      // shapes off these three ids.
+      "ending-comment-id": postResultCommentStep.outputs.comment_id,
+    })}
+`,
+  }),
+  loopControlStep,
+  turnEndingStep,
+  removeLabelStep,
+  stripClosedLabelsStep,
+  // The run-end dashboard write sits AFTER the labels settle: waiting-for-person
+  // is applied above this line, so a run handed to a person leaves the page
+  // reading "needs you", not a stale "running" until the next run (#1307).
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run end)",
+    if: "always()",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
+  }),
+  dispatchNextAgentStep,
+  armChecksWaitStep,
+  expireChecksWaitStep,
+  loopLimitCommentStep,
+  // Last, and after every writer that decides a turn, because these two report a run
+  // that never owned one: the comment is the settlement a failed or cancelled setup owes
+  // the thread, and the label step takes back the `atomaton/in-progress` the run's
+  // predecessor left for a successor that never came (#791). Both sit behind one gate —
+  // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
+  preClaimFailureCommentStep,
+  preClaimFailureLabelStep,
+  // After the session is saved, so this run counts itself. `always()`: a run that
+  // failed is one of the more interesting rows in the report, and the failure is
+  // already reported elsewhere. The script never fails the job either way -- see its
+  // module comment for why a report must not become the thing that breaks the work.
+  // And after every step that starts somebody, so the time it takes over every stored
+  // session never delays the hand-off (#2125).
+  new TypedOutputsStep({
+    name: "Write the metrics report",
+    if: "always()",
+    shell: "bash",
+    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
+  }),
+  // After every other step of the run's own, so a red here changes the colour and skips
+  // nothing (see the step's comment).
+  failUnsettledClaimStep,
+  new TypedOutputsStep({
+    name: "Log the API quota (end of job)",
+    if: "always()",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
+  }),
+  ...ghCallSteps(EXPORTED_MACHINERY),
+]);
+
+export const atomatonRunner = new Workflow("atomaton-runner", {
+  name: "Atomaton Runner",
+  // The run's own name, carrying the node it works on. A `workflow_run` event
+  // carries no inputs, so the display title is the only place an OUTSIDE reader —
+  // the run watch (atomaton-run-watch), triggered by this workflow's completion —
+  // can learn which agent was asked and on which node. Without this every run's
+  // title is the workflow's name, and a watch that cannot read the node stays
+  // silent on all of them. It also makes the Actions list readable: one line per
+  // run, naming the agent and the issue, instead of twenty identical names.
+  "run-name": "${{ inputs.agent }} on #${{ inputs.number }}",
+  // Cast: the generated `WorkflowDispatchInput.default` type is an upstream
+  // json-schema-to-typescript quirk (typed as a generic object, not the
+  // string/boolean/number the real schema allows) -- see
+  // https://github.com/emmanuelnk/github-actions-workflow-ts. Structurally
+  // this object is valid workflow_call/workflow_dispatch YAML.
+  on: {
+    workflow_call: {
+      inputs: {
+        agent: { description: AGENT_INPUT_DESC, required: true, type: "string" },
+        number: { description: NUMBER_INPUT_DESC, required: true, type: "string" },
+        type: { description: "Context type", required: true, type: "string" },
+        notify: { description: NOTIFY_INPUT_DESC, required: false, type: "string", default: "" },
+        session_mode: { description: SESSION_MODE_INPUT_DESC, required: false, type: "string", default: "continue" },
+        atoma_version: { description: ATOMA_VERSION_DESC, required: false, type: "string", default: ATOMA_DEFAULT_VERSION },
+        reload_count: { description: RELOAD_COUNT_INPUT_DESC, required: false, type: "string", default: "0" },
+        dispatched_by: { description: DISPATCHED_BY_INPUT_DESC, required: false, type: "string", default: "" },
+        ask: { description: ASK_INPUT_DESC, required: false, type: "string", default: "" },
+src/entrypoints/machinery:
+aggregate-sub-issues.test.ts
+aggregate-sub-issues.ts
+ask-again.test.ts
+ask-again.ts
+auto-merge.test.ts
+auto-merge.ts
+check-ending.test.ts
+check-ending.ts
+check-live-tools.ts
+check-sub-issue-closure.test.ts
+check-sub-issue-closure.ts
+check-verdict.ts
+checkout-branch.test.ts
+checkout-issue-branch.ts
+checkout-pr-branch.ts
+claim-turn.test.ts
+claim-turn.ts
+clone-declared-repositories.test.ts
+clone-declared-repositories.ts
+close-with-remove-branch.test.ts
+close-with-remove-branch.ts
+collect-metrics.test.ts
+collect-metrics.ts
+compose-agent-def.ts
+config-failure-modes.test.ts
+decide-reask.test.ts
+decide-reask.ts
+decide-turn-ending.test.ts
+decide-turn-ending.ts
+dispatch-agent.test.ts
+dispatch-agent.ts
+dispatch-busy.test.ts
+dispatch-ci.ts
+dispatch-deploy-entry.test.ts
+dispatch-deploy-entry.ts
+dispatch-if-siblings-done.test.ts
+dispatch-if-siblings-done.ts
+dispatch-new-tags.test.ts
+dispatch-new-tags.ts
+dispatch-post-merge.test.ts
+dispatch-post-merge.ts
+dispatch-pr-validation.test.ts
+dispatch-pr-validation.ts
+dispatch-update.ts
+expire-checks-wait.test.ts
+expire-checks-wait.ts
+fetch-events.test.ts
+fetch-events.ts
+fetch-fonts.test.ts
+fetch-fonts.ts
+freeze-guard.test.ts
+freeze-guard.ts
+freeze-tree.test.ts
+freeze-tree.ts
+grant-tool-traversal.ts
+guard-command-on-closed.test.ts
+guard-command-on-closed.ts
+guard-comment-during-run.test.ts
+guard-comment-during-run.ts
+inject-callees-notice.test.ts
+inject-callees-notice.ts
+inject-dispatcher-notice.test.ts
+inject-dispatcher-notice.ts
+inject-ending-rejection.ts
+inject-loop-continuation.test.ts
+inject-loop-continuation.ts
+inject-uncommitted-notice.test.ts
+inject-uncommitted-notice.ts
+install-fonts.test.ts
+install-fonts.ts
+launch-atoma.ts
+launch-gate-waiting.test.ts
+launch-gate-waiting.ts
+launch-gate.test.ts
+launch-gate.ts
+lib
+log-rate-limit.test.ts
+log-rate-limit.ts
+manage-dispatch-loop.test.ts
+manage-dispatch-loop.ts
+manage-turn-labels.test.ts
+manage-turn-labels.ts
+merge-queue.test.ts
+merge-queue.ts
+merge-tool-packages.ts
+notify-limit-reached.test.ts
+notify-limit-reached.ts
+notify-new-release.test.ts
+notify-new-release.ts
+notify-pr-rejected.test.ts
+notify-pr-rejected.ts
+parse-comment-command.test.ts
+parse-comment-command.ts
+parse-pr-metadata.test.ts
+parse-pr-metadata.ts
+patrol-lost-wake.test.ts
+patrol-runner-health.test.ts
+patrol-runner-health.ts
+patrol-turns.test.ts
+patrol-turns.ts
+plan-checks.ts
+plan-deploy.test.ts
+plan-deploy.ts
+plan-environment-extras.test.ts
+plan-environment-extras.ts
+post-loop-limit-notice.test.ts
+post-loop-limit-notice.ts
+post-notice-comment.test.ts
+post-notice-comment.ts
+post-result-comment.test.ts
+post-result-comment.ts
+prune-atomaton-data.test.ts
+prune-atomaton-data.ts
+prune-rescue-branches.test.ts
+prune-rescue-branches.ts
+read-callees.test.ts
+read-callees.ts
+read-run-ending.test.ts
+read-run-ending.ts
+read-secret-names.test.ts
+read-secret-names.ts
+reconcile-github-session.test.ts
+reconcile-github-session.ts
+reconcile-run-ending.test.ts
+reconcile-run-ending.ts
+record-gh-calls.test.ts
+record-gh-calls.ts
+record-run-metadata.test.ts
+record-run-metadata.ts
+redact-stream.test.ts
+redact-stream.ts
+release-verify-entry.test.ts
+release-verify-entry.ts
+reopen-if-branch-remains.test.ts
+reopen-if-branch-remains.ts
+report-cancelled-run.test.ts
+report-cancelled-run.ts
+report-config-findings.test.ts
+report-config-findings.ts
+report-pre-claim-failure.test.ts
+report-pre-claim-failure.ts
+report-validation-failure.test.ts
+report-validation-failure.ts
+request-path.test.ts
+request-stop.test.ts
+request-stop.ts
+rescue-work-tree.test.ts
+rescue-work-tree.ts
+resolve-entry-agent.test.ts
+resolve-entry-agent.ts
+resolve-issue-branch.test.ts
+resolve-issue-branch.ts
+resolve-notify.test.ts
+resolve-notify.ts
+resolve-orchestrator-parent.test.ts
+resolve-orchestrator-parent.ts
+resolve-pr-branch.test.ts
+resolve-pr-branch.ts
+resolve-reranker.test.ts
+resolve-reranker.ts
+resolve-resume-agent.test.ts
+resolve-resume-agent.ts
+restore-agent-session.test.ts
+restore-agent-session.ts
+restore-workspace.ts
+resume-subtree-tree.test.ts
+resume-subtree.test.ts
+resume-subtree.ts
+resume-waiting-issue.test.ts
+resume-waiting-issue.ts
+run-environment-setup.test.ts
+run-environment-setup.ts
+save-agent-session.test.ts
+save-agent-session.ts
+save-workspace.ts
+scan-secrets.test.ts
+scan-secrets.ts
+signal-validation.test.ts
+signal-validation.ts
+stop-close.test.ts
+stop-on-close.test.ts
+stop-on-close.ts
+stop-on-pr-close.test.ts
+stop-on-pr-close.ts
+summarize-run.test.ts
+summarize-run.ts
+testing
+turn-label-exits.test.ts
+unfreeze-tree.test.ts
+unfreeze-tree.ts
+update-atomaton.test.ts
+update-atomaton.ts
+update-definition-diff.test.ts
+update-superseded.test.ts
+validate-deliverable.test.ts
+validate-deliverable.ts
+validate-pull-request.test.ts
+validate-pull-request.ts
+verify-followed-definitions.test.ts
+verify-followed-definitions.ts
+verify-update-overwrite.test.ts
+verify-update-overwrite.ts
+warn-runs-on.test.ts
+warn-runs-on.ts
+watch-for-stop.test.ts
+watch-for-stop.ts
+write-credentials-file.test.ts
+write-credentials-file.ts
+write-issue-tree-dashboard.test.ts
+write-issue-tree-dashboard.ts
+write-metrics-report.test.ts
+write-metrics-report.ts
+write-tools-file.ts
+
+src/entrypoints/machinery/lib/post-result:
+comment-body.ts
+ending.ts
+footer.ts
+run-facts.ts
+testing
+
+src/entrypoints/tools/mcp/lib/github:
+bodies.ts
+conclude.ts
+family.test.ts
+family.ts
+git.ts
+hand-off.ts
+issues.ts
+merge.ts
+plumbing.ts
+pr-diff.test.ts
+pr-diff.ts
+pr-read.ts
+pr-write.ts
+return.ts
+wait.ts

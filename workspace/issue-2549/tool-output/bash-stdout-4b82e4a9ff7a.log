@@ -1,0 +1,123 @@
+ * counted from the thread by `manage-dispatch-loop.ts`, which runs after this
+ * because the tally includes the comment this is writing. Passing `false` is
+ * therefore not a guess:
+ *
+ *   - it can only turn a `chain-over` into a `handed-off`, and
+ *   - both carry the same `next`, which is the only thing read here.
+ *
+ * So the one signal this cannot see is the one that does not change the answer HERE.
+ * It changes the answer elsewhere, and the machinery says so on the thread rather
+ * than letting this guess: the limit's notice withdraws the hand-off this comment
+ * promised (`atomaton:ended=refused`, #194), and withholds its "post /X to resume"
+ * when work is open under the node the refused hand-off was written on (#1118).
+ * Deriving the ending here rather than re-deriving the parts is what removes the
+ * two copies this file used to hold — one for the mention, one for the tag.
+ */
+export function endingHere(
+  standing: ThreadStanding,
+  word: {
+    /** `--ended-because`: how the core recorded this run's own end. */
+    endedBecause?: string;
+    /** Whether the run left a report — see `buildCommentBody`. */
+    reported?: boolean;
+    /** The agent its closing line named, resolved. The hand-off this ending may be. */
+    directive?: Addressee;
+    /** The agent whose run this is. */
+    agent: string;
+    isPullRequest: boolean;
+  },
+): TurnEnding {
+  // `loopLimitReached` is NOT known here, and cannot be: the chain's own limit is counted
+  // from the thread by `manage-dispatch-loop.ts`, which runs after this because the tally
+  // includes the comment this is writing; and `succeeded` is true by construction, because
+  // the workflow only runs this step when the agent step did not fail outright.
+  //
+  // Neither silence changes the answer HERE. The limit can only turn a `handed-off` into
+  // a `chain-over`, and both carry the same `next` — which is what the comment writes.
+  // It changes the answer elsewhere, and the machinery says so on the thread rather than
+  // letting this guess: the limit's notice withdraws the hand-off this comment promised
+  // (`atomaton:ended=refused`, #194), and withholds its "post /X to resume" when work is
+  // open under the node the refused hand-off was written on (#1118).
+  return endingFromStanding(standing, {
+    succeeded: true,
+    endedBecause: word.endedBecause ?? "",
+    loopLimitReached: false,
+    reported: word.reported === true,
+    directive: word.directive,
+    selfCall: word.directive !== undefined && addresseeName(word.directive) === word.agent,
+    isPullRequest: word.isPullRequest,
+  }).ending;
+}
+
+function headShaOf(standing: ThreadStanding): string | undefined {
+  return standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals.headSha : undefined;
+}
+
+/**
+ * Whether this comment names the person nothing else will reach.
+ *
+ * One function because two places ask it: the comment's own mention, and the
+ * runner's decision whether the separate "the run reached its limit" notice has
+ * anything left to say. The limit notice used to repeat this sentence and the same
+ * `@login` immediately after the comment that already contained it — two
+ * notifications for one event.
+ *
+ * A CLOSED node mentions nobody (#1195). The sentence says "nothing runs next, the turn
+ * is yours", and a closed node is nobody's turn — the fact `domain/work/handback.ts`
+ * stands a handover down for. It is asked off this standing rather than being left to
+ * that judgment, because a stand-down there means the whole comment is not written: the
+ * report, its `atomaton:ended` tag and its footer all went missing on every closed node,
+ * which is how a reviewer that merged its own pull request left none of its report
+ * behind. Only the person-ward sentence is false on a closed node, so only
+ * it is withheld here, and the two readers of this answer — the body and `notified` —
+ * stay one answer.
+ */
+export function makesCompletionMention(
+  standing: ThreadStanding,
+  word: {
+    notify?: string;
+    endedBecause?: string;
+    reported?: boolean;
+    /** The agent the closing line named — resolved, and the ending it decides. */
+    directive?: Addressee;
+    agentCalledHuman?: boolean;
+    isSubIssue?: boolean;
+    issueClosed?: boolean;
+    isPullRequest: boolean;
+  },
+): boolean {
+  if (standing.nodeClosed) return false;
+  const derived = endingFromStanding(standing, {
+    succeeded: true,
+entrypoints/machinery/validate-pull-request.ts:1809:  // A request still waiting for an older commit's checks: nothing will answer it now, so the
+entrypoints/machinery/write-issue-tree-dashboard.ts:495:    checks: checksOf(pr),
+entrypoints/machinery/expire-checks-wait.ts:674:  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
+entrypoints/machinery/lib/thread-standing.ts:115:    ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
+entrypoints/machinery/lib/handoff-validation.ts:104:  checks: readonly ReportedCheckRun[];
+entrypoints/machinery/lib/handoff-validation.ts:235:    checks: readChecks(repo, headSha),
+entrypoints/machinery/check-verdict.ts:68:  out(`reading the list of checks:      ${planResult}`);
+entrypoints/machinery/check-verdict.ts:71:  out(`degraded tool checks: ${toolsDegraded === "" ? "0" : `1 (${toolsDegraded})`}`);
+entrypoints/machinery/decide-turn-ending.ts:182:    arm_checks: String(armsChecksWait(ending)),
+entrypoints/machinery/update-atomaton.ts:205:  readonly checks: ChecksVerdict;
+entrypoints/machinery/update-atomaton.ts:454:  checks: ChecksVerdict,
+entrypoints/machinery/update-atomaton.ts:744:  readonly checks: ChecksVerdict;
+entrypoints/tools/mcp/lib/github/pr-read.ts:426:          required_checks: pulled.requiredChecks,
+entrypoints/tools/mcp/lib/github/pr-read.ts:427:          checks: pulled.checks.map((c) => ({
+adapters/aggregation.ts:257:    case "waiting":
+domain/machinery/final-verdict.ts:72: * than a failure: `checks: {}` is what the overwrite leaves this tree with when the
+domain/machinery/final-verdict.ts:221:  readonly checks: ChecksVerdict;
+domain/record/issue-tree-dashboard-data.ts:61:  checks: "SUCCESS" | "FAILURE" | "PENDING" | "NONE";
+domain/record/issue-tree-dashboard-data.ts:141:    checks: pr.checks,
+domain/record/issue-tree-dashboard.ts:50:  checks: "SUCCESS" | "FAILURE" | "PENDING" | "NONE";
+domain/delivery/merge-readiness.ts:332:function checkOn(checks: readonly CheckStanding[], context: string): CheckStanding {
+domain/delivery/deliverable-integrity.ts:100:    checks: {
+domain/delivery/deliverable-integrity.ts:322:      checks: jobKeys(CHECKS),
+domain/delivery/standing-verdict.ts:15: * `checks: write`, so it is the only thing that can put the ruleset's answer on a
+domain/delivery/declared-config.ts:468:  readonly checks: readonly string[];
+domain/work/turn-standing.ts:151:function checksStanding(standing: ThreadStanding, isPullRequest: boolean): ChecksStanding {
+domain/work/turn-standing.ts:187:  return required.some((check) => check.standing !== "passing") ? "waiting" : "settled";
+domain/work/turn-standing.ts:194:function standingFor(checks: readonly CheckStanding[], context: string): CheckStanding {
+domain/work/turn-standing.ts:210:  const checks = checksStanding(standing, word.isPullRequest);
+domain/work/thread-standing.ts:195:  readonly checks: readonly CheckStanding[];
+domain/work/thread-standing.ts:415:      readonly checks: readonly CheckStanding[] | undefined;
+domain/work/thread-standing.ts:422:      readonly checks: readonly CheckStanding[] | undefined;

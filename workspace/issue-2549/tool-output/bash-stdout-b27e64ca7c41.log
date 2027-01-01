@@ -1,0 +1,171 @@
+function validationRequestOf(request: Request, resolve: AddresseeResolver): ValidationRequest {
+  const addressee = addresseeOf(resolve(request.addressee ?? ""));
+  return {
+    claim: { kind: "comment", id: request.ask },
+    to: request.to,
+    ...(addressee === undefined ? {} : { addressee }),
+    ...(request.onRed === undefined ? {} : { onRed: addresseeOf(resolve(request.onRed)) }),
+  };
+}
+
+/**
+ * Whether the request waiting for this commit names who starts on red. A red run that
+ * finished before the request was written then answers it, and CI is not run again: the
+ * sender chose what follows that red, not a second reading of it.
+ */
+function namesRedAgent(repo: string, number: string, headSha: string): boolean {
+  try {
+    return waitingForChecks(readRequest(repo, number), headSha)?.onRed !== undefined;
+  } catch (e) {
+    log(`could not read the thread for the request, so a failed CI run is not reused: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** Why this run fails; `main` reports it on the pull request. */
+class ValidationFailed extends Error {
+  constructor(
+    why: string,
+    readonly detail: string,
+    readonly exitCode = 1,
+  ) {
+    super(why);
+  }
+}
+
+/**
+ * The branch rules, read again after a wait while GitHub's refusal is a passing one. Longer
+ * than `ghRead`'s own retry, which does not see the 403 a rate limit arrives as, and on the
+ * check writes' schedule.
+ */
+    ? queueNotStarted
+      ? "CI did not pass on a queued head, and the merge queue could not be started."
+      : "CI did not pass on a queued head. The merge queue decides what happens next."
+    : outcome.handOver === undefined
+      ? outcome.summary
+      : failureBrief(
+          outcome.handOver,
+          // `nodeClosed: false`: this brief is the record of what the verdict concluded, not
+          // a handover whose words a closure replaces. A pull request closed while CI ran
+          // still needs its failure written down, and the judgment's closure rule would
+          // report the closure as "a newer turn" instead of the reason CI failed.
+          threadStandingOn({ repo, number: values.number ?? "", nodeClosed: false }),
+          Number.isInteger(askId) && askId > 0 ? { newest: askId, ask: askId } : {},
+        );
+
+  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+  // still the newest turn event: a run that has claimed the turn since is the thread's next
+  // word, and an ending written over it would be a new word about a node it is working.
+  let parkRecord: string | undefined;
+  // Not on a queued head: the merge queue says what happens next, and the record would call
+  // the turn a person's.
+  if (outcome.next === undefined && !queued && !(waitsElsewhere && !stillTheHead)) {
+    const standing = threadStandingOn({ repo, number: values.number ?? "" });
+    // A stale request is closed here by name, or every later push would report it again.
+    const answers = stale !== undefined && request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
+    const holding =
+      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
+    if (holding || answers !== undefined) {
+      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord(answers));
+      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+      // Named like a lifted park's record: on green the labels move to a person, and
+      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+      parkRecord = released.id ?? undefined;
+    } else if (conclusion !== "") {
+      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
+      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
+    }
+  }
+
+  // Posted whenever CI did not pass: the failing-run URL and the problem list are
+  // what whoever acts next needs, whether that is the run this verdict dispatches or
+ * The hand-offs at the end of the thread, newest first.
+ *
+ * `comments` oldest first, as the API returns them. The readers are passed in so the tag
+ * format stays in `adapters/github/tags.ts` and this stays a pure function of its inputs.
+ * A comment `isSkipped` accepts neither counts nor ends the walk.
+ */
+export function trailingHandoffs(
+  comments: readonly ChainComment[],
+  handoffOf: (body: string, newer?: Handoff) => Handoff | undefined,
+  isSkipped: (body: string) => boolean,
+): Handoff[] {
+  const handoffs: Handoff[] = [];
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const body = comments[i]?.body ?? "";
+    if (isSkipped(body)) continue;
+    const handoff = handoffOf(body, handoffs.at(-1));
+    if (!handoff) break;
+    handoffs.push(handoff);
+  }
+  return handoffs;
+}
+
+export interface StopDecision {
+  stop: boolean;
+  /** The sentence a person reads, naming the limit that stopped it. */
+  reason?: string;
+}
+
+/** How many of `handoffs`, from the newest, keep satisfying `holds`. */
+function leading(handoffs: readonly Handoff[], holds: (handoff: Handoff, newer?: Handoff) => boolean): number {
+442: * `ciDispatchArgs`.
+443- *
+444- * A returned value rather than a throw: `None of them throws` is this module's
+445- * contract, and a caller that has to catch is a caller that decides by accident.
+446- */
+447-export type CiDispatchForm =
+448-  | { readonly form: "head"; readonly args: string[] }
+449-  | { readonly form: "branch"; readonly args: string[] }
+450-  | { readonly form: "refused"; readonly kind: "workflow" | "machinery"; readonly reason: string };
+451-
+452-/**
+453- * Which `gh workflow run` starts a pull request's head as a check run -- and which do
+454- * not, and why.
+455- *
+456- * ## The dispatch names the head; it does not run the pull request's workflow
+457- *
+458- * A dispatch at `--ref <the pull request's branch>` runs that branch's copy of the
+459- * workflow file and of every script it calls, so a pull request judges itself. A
+460- * self-applied release across a rename broke on exactly that: the two copies of the
+461- * text and of the tool disagreed about a name. The dispatch that replaces it stays on
+462- * the default branch and hands the head commit in as `pr_head`, which the workflow
+463- * checks out as data (`atomaton-check.wac.ts` states the whole rule).
+464- *
+465- * ## `--ref` at the branch: a declaration for their workflow, never a fallback for ours
+466- *
+467- * Two different workflows reach it, for two different reasons:
+468- *
+469- * - **The project's own** (`checks.your_workflow`). Their workflow is the declaration, and
+470- *   `docs/how-to/keep-your-own-workflows.md` gives
+471- *   them two documented shapes, chosen by the same read this function makes of the default
+472- *   branch's copy: declaring `pr_head` gets their workflow started there with the head as
+473- *   data, and not declaring it gets it started at the pull request's branch, which is the
+474- *   file they wrote. Both are valid for their file, so neither is a fallback, and a project
+475- *   that marks `pr_head` required cannot be dispatched any other way.
+476- * - **The shipped workflow.** `--ref` is not reachable at all. It used to be: the read
+477- *   could answer "not there", and the dispatch then quietly went to the pull request's
+478- *   branch -- the run in which a pull request judges itself, chosen by a read that failed.
+479- *   The read now answers three ways and every answer other than "declares" is a refusal,
+480- *   so no path from the shipped workflow reaches `--ref` at the branch, probe or no probe.
+481- *
+482- * What that costs the shipped side is the window the fallback existed for: a default branch
+--
+488:export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): CiDispatchForm {
+489-  const target = ["--repo", repo];
+490-
+491-  if (workflow !== DEFAULT_CI_WORKFLOW) {
+492-    if (!branch.trim()) {
+493-      return {
+494-        form: "refused",
+495-        kind: "machinery",
+496-        reason: `no branch was given for ${workflow}, and \`--ref\` with nothing after it starts nothing.`,
+497-      };
+498-    }
+499-    return prHead.trim() && defaultBranchInputDeclaration(repo, workflow, "pr_head") === "declares"
+500-      ? { form: "head", args: [...target, "-f", `pr_head=${prHead}`] }
+501-      : { form: "branch", args: [...target, "--ref", branch] };
+502-  }
+503-
+504-  if (!prHead.trim()) {
+505-    return {

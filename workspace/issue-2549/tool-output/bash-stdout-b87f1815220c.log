@@ -1,0 +1,199 @@
+aggregate-sub-issues.ts
+ask-again.ts
+auto-merge.ts
+check-ending.ts
+check-live-tools.ts
+check-sub-issue-closure.ts
+check-verdict.ts
+checkout-issue-branch.ts
+checkout-pr-branch.ts
+claim-turn.ts
+clone-declared-repositories.ts
+close-with-remove-branch.ts
+collect-metrics.ts
+compose-agent-def.ts
+decide-reask.ts
+decide-turn-ending.ts
+dispatch-agent.ts
+dispatch-ci.ts
+dispatch-deploy-entry.ts
+dispatch-if-siblings-done.ts
+dispatch-new-tags.ts
+dispatch-post-merge.ts
+dispatch-pr-validation.ts
+dispatch-update.ts
+expire-checks-wait.ts
+fetch-events.ts
+fetch-fonts.ts
+freeze-guard.ts
+freeze-tree.ts
+grant-tool-traversal.ts
+guard-command-on-closed.ts
+guard-comment-during-run.ts
+inject-callees-notice.ts
+inject-dispatcher-notice.ts
+inject-ending-rejection.ts
+inject-loop-continuation.ts
+inject-uncommitted-notice.ts
+install-fonts.ts
+launch-atoma.ts
+launch-gate-waiting.ts
+launch-gate.ts
+lib
+log-rate-limit.ts
+manage-dispatch-loop.ts
+manage-turn-labels.ts
+merge-queue.ts
+merge-tool-packages.ts
+notify-limit-reached.ts
+notify-new-release.ts
+notify-pr-rejected.ts
+parse-comment-command.ts
+parse-pr-metadata.ts
+patrol-runner-health.ts
+patrol-turns.ts
+plan-checks.ts
+plan-deploy.ts
+plan-environment-extras.ts
+post-loop-limit-notice.ts
+post-notice-comment.ts
+post-result-comment.ts
+prune-atomaton-data.ts
+prune-rescue-branches.ts
+read-callees.ts
+read-run-ending.ts
+read-secret-names.ts
+reconcile-github-session.ts
+reconcile-run-ending.ts
+record-gh-calls.ts
+record-run-metadata.ts
+redact-stream.ts
+release-verify-entry.ts
+reopen-if-branch-remains.ts
+report-cancelled-run.ts
+report-config-findings.ts
+report-pre-claim-failure.ts
+report-validation-failure.ts
+request-stop.ts
+rescue-work-tree.ts
+resolve-entry-agent.ts
+resolve-issue-branch.ts
+resolve-notify.ts
+resolve-orchestrator-parent.ts
+resolve-pr-branch.ts
+resolve-reranker.ts
+resolve-resume-agent.ts
+restore-agent-session.ts
+restore-workspace.ts
+resume-subtree.ts
+resume-waiting-issue.ts
+run-environment-setup.ts
+save-agent-session.ts
+save-workspace.ts
+scan-secrets.ts
+signal-validation.ts
+stop-on-close.ts
+stop-on-pr-close.ts
+summarize-run.ts
+unfreeze-tree.ts
+update-atomaton.ts
+validate-deliverable.ts
+validate-pull-request.ts
+verify-followed-definitions.ts
+verify-update-overwrite.ts
+warn-runs-on.ts
+watch-for-stop.ts
+write-credentials-file.ts
+write-issue-tree-dashboard.ts
+write-metrics-report.ts
+write-tools-file.ts
+src/verify-release-archive.ts:113: * check itself can be run against a fixture without writing one to disk first.
+src/compose-for-check.ts:13: * The composition itself is `writeDefinitionsForChecking`, the same function the shipped
+src/shared/code-search.ts:64: * Any threshold between 30% and 60% flags all four and none of the thirty. Nothing
+src/shared/code-search.ts:124: * Any threshold in 30–60% separates them completely, so 40% sits in the middle of a
+src/shared/code-search.ts:143: * what lets it hold for a repository written in one nobody here anticipated.
+src/shared/bm25.ts:19: * `"title"` and `"body"` are the issue itself; a number is the 1-based position
+src/shared/html-to-markdown.ts:50: * The character a numeric character reference names, or the reference itself.
+src/shared/tool-output.ts:92: * property wanted: the backstop fires when a server did not bound itself, never
+src/shared/tool-output.ts:101: * `read_text_file` returning 72,141 characters against a `shell` that capped itself.
+src/shared/tool-output.ts:164:  // A budget too small to hold the note at all. The length is the caller's hard
+src/shared/redaction.ts:36:  // itself in the output, so the block goes as a whole. The second branch is for
+src/build-dist.ts:190:  // The subdirectories of `atoma/` itself are replaced wholesale below, so files at
+src/entrypoints/machinery/resolve-entry-agent.ts:56: * itself — the `atomaton:notify` tag `create_sub_issue` prefixes a body with
+src/entrypoints/machinery/dispatch-deploy-entry.ts:21: * selector the deployment itself asks, plus `needsReachableTags` -- a branch push can
+src/entrypoints/machinery/request-stop.ts:73: *     by the stop itself.
+src/entrypoints/machinery/request-stop.ts:96: *     hold (`latestRequestOn` in `adapters/github/thread.ts`, the judgement
+src/entrypoints/machinery/request-stop.ts:122: * `post-result-comment`'s hold on unfinished checks (#937). "Parked on its subtree" was
+src/entrypoints/machinery/request-stop.ts:156: * ask the park's ending answers: the park's `waiting` ending is itself the request, and only
+src/entrypoints/machinery/request-stop.ts:221:        `${facts.holding === "run" ? " once the run has reported" : ""}.`,
+src/entrypoints/machinery/request-stop.ts:228:    stopLagNotice(facts.holding),
+src/entrypoints/machinery/request-stop.ts:258: * only the "nothing was running" line when the stop in fact undid a wait or a hold.
+src/entrypoints/machinery/request-stop.ts:438:    // itself with run `0`: no run ever took it, so the judgment's in-place claim check
+src/entrypoints/machinery/patrol-runner-health.ts:56:    // first, and any one of a hundred past the threshold is enough to say so.
+src/entrypoints/machinery/patrol-runner-health.ts:96:      const closed = ports.closeIssue(repo, notice, { comment: `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.` });
+src/entrypoints/machinery/parse-comment-command.ts:11: * The syntax itself is `domain/work/comment-command.ts`, shared with the thread reader
+src/entrypoints/machinery/decide-reask.ts:28: * ## Why the turn itself is not here
+src/entrypoints/machinery/decide-reask.ts:121:  // thread as it reads now, made by the read itself so a thread that moved while this
+src/entrypoints/machinery/save-agent-session.ts:25: * The step stays green when that notice lands: the turn itself happened, its result
+src/entrypoints/machinery/save-agent-session.ts:84: * directory, the file inside it, and the read of the session itself — and a full or
+src/entrypoints/machinery/post-result-comment.ts:199:   * itself, so a step that failed leaves no ending behind, and the absence is the
+src/entrypoints/machinery/post-result-comment.ts:205:   * Whether atoma itself failed — the output "Run agent" writes when its exit is
+src/entrypoints/machinery/post-result-comment.ts:332:  // one run only for the two statuses atoma handles itself, and a crash writes the
+src/entrypoints/machinery/post-result-comment.ts:341:  // failure it can hold more than this run said (a whole accumulated session's prose
+src/entrypoints/machinery/post-result-comment.ts:384:      // Nothing to show, and nothing to invent: the failure notice itself is the body
+src/entrypoints/machinery/post-result-comment.ts:503:  // The run's own account of itself, and the standing's account of the node, folded
+src/entrypoints/machinery/post-result-comment.ts:569:  // thing a stand-down would withhold there is the mention — the report is the run's own
+src/entrypoints/machinery/post-result-comment.ts:589:    // The anchor's word: the run's claim on the thread — or the hold its own tool armed
+src/entrypoints/machinery/post-result-comment.ts:590:    // on the way to this park. A hold (`atomaton:hold=validation`) is a turn event this
+src/entrypoints/machinery/post-result-comment.ts:591:    // run itself wrote after its ask, and it did not move the turn: it is the machinery
+src/entrypoints/machinery/post-result-comment.ts:595:    // ending) still stands it down. On every other ending the hold is not this handover's
+src/entrypoints/machinery/post-result-comment.ts:596:    // word, and the ask is: a hold is a turn event, so a turn that says "nothing runs
+src/entrypoints/machinery/post-result-comment.ts:597:    // next" beside a hold in flight IS saying something false — and the ask's
+src/entrypoints/machinery/post-result-comment.ts:600:    // `ownHold`, not the newest hold on the thread: a run that resumed after this one
+src/entrypoints/machinery/post-result-comment.ts:601:    // arms a hold of its own, and adopting it would make a park that is already over
+src/entrypoints/machinery/post-result-comment.ts:604:    const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
+src/entrypoints/machinery/post-result-comment.ts:608:      anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
+src/entrypoints/machinery/validate-deliverable.ts:37: * pull request's HEAD — the content that would merge. This script itself comes
+src/entrypoints/machinery/validate-deliverable.ts:460: * The atoma to validate with: `atoma` itself when it is the pinned version, otherwise the
+src/entrypoints/machinery/manage-turn-labels.ts:48: *     answers `closed` itself (#352).
+src/entrypoints/machinery/manage-turn-labels.ts:144:          // Only the reconciling act answers closure itself; for the acts that name a
+src/entrypoints/machinery/validate-pull-request.ts:18: * `action_required` and never reports. This script dispatches CI itself, waits
+src/entrypoints/machinery/validate-pull-request.ts:287:   * question the deliverable check asks — do these definitions hold together? — put to the
+src/entrypoints/machinery/validate-pull-request.ts:310:   * hold gate, so asking as a person changes nobody who runs -- and the flag stays
+src/entrypoints/machinery/validate-pull-request.ts:486:  "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
+src/entrypoints/machinery/validate-pull-request.ts:806:  // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
+src/entrypoints/machinery/validate-pull-request.ts:889: * tell a queued run from a broken workflow. So validation itself says the one fact
+src/entrypoints/machinery/validate-pull-request.ts:902: * that reuse returns is seconds old, and wherever the hold lets a run start at all,
+src/entrypoints/machinery/validate-pull-request.ts:924: * conclusion itself cannot carry: which run the wait was on, and what GitHub said about
+src/entrypoints/machinery/validate-pull-request.ts:987: * The wait itself only ever follows a `workflow_dispatch` run, which is what
+src/entrypoints/machinery/validate-pull-request.ts:989: * hold that never counts down. Its concluded shape is a verdict and is reused, where it
+src/entrypoints/machinery/validate-pull-request.ts:1282: * machinery's hold on the pull request.
+src/entrypoints/machinery/validate-pull-request.ts:1284: * A hold is the newest turn event until something answers it, and the guard takes a person's
+src/entrypoints/machinery/validate-pull-request.ts:1694:    log(`::notice::${required.why}. Atomaton enforces the CI result itself when merging.`);
+src/entrypoints/machinery/validate-pull-request.ts:1726:  // Not dispatched at all when the deliverable itself is inconsistent. CI would
+src/entrypoints/machinery/validate-pull-request.ts:1796:  // the same request into its hold. Once that request is taken, the body line it repeats
+src/entrypoints/machinery/validate-pull-request.ts:1822:    latest?.hold ?? { kind: "unreadable" },
+src/entrypoints/machinery/validate-pull-request.ts:1866:    hold: latest?.hold ?? { kind: "unreadable" as const },
+src/entrypoints/machinery/validate-pull-request.ts:1950:  // this brief is written seconds later, behind the check-run writes and the hold
+src/entrypoints/machinery/validate-pull-request.ts:1957:  // the check runs and hold take-down the queue reads.
+src/entrypoints/machinery/validate-pull-request.ts:1975:  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+src/entrypoints/machinery/validate-pull-request.ts:1989:      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+src/entrypoints/machinery/validate-pull-request.ts:2031:    // The person this verdict leaves the turn to, told in the brief itself. Nothing was
+src/entrypoints/machinery/validate-pull-request.ts:2051:      // The sentence for an unjudged run links it itself; the brief's own lines would
+src/entrypoints/machinery/validate-pull-request.ts:2089:  // checks the author and the body itself, and keeps anything claimed or answered in
+src/entrypoints/machinery/validate-pull-request.ts:2128:    // step output rather than something the label step re-derives, because the hold is
+src/entrypoints/machinery/write-issue-tree-dashboard.ts:13: * data itself (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which the data
+src/entrypoints/machinery/write-issue-tree-dashboard.ts:68: * the most recently updated issues and pull requests (which brings what the run itself just
+src/entrypoints/machinery/write-issue-tree-dashboard.ts:442: * every `[bot]` login, since no user's login can hold a bracket.
+src/entrypoints/machinery/collect-metrics.ts:17: * just as often. Earlier days are read, for the keys they hold, and never written.
+src/entrypoints/machinery/collect-metrics.ts:83:/** What the collection reaches outside itself, so a test can stand in for each. */
+src/entrypoints/machinery/collect-metrics.ts:229:      io.log(`${artifact.name} (artifact ${artifact.id}) does not hold one call record; dropped.`);
+src/entrypoints/machinery/merge-queue.ts:53:  /** Leaves the validation hold, then dispatches validation. Throws when either fails. */
+src/entrypoints/machinery/check-live-tools.ts:4: * and hold what they advertise against the guards its configuration declares.
+src/entrypoints/machinery/check-live-tools.ts:35: * reads a pattern can see a set. So the second phase asks for the set itself: one
+src/entrypoints/machinery/check-live-tools.ts:44: * answer only whether this file agrees with itself.
+src/entrypoints/machinery/check-live-tools.ts:335:  // the imported `ref` resolves to `check-live-tools.ts` and this would spawn itself.
+src/entrypoints/machinery/check-live-tools.ts:409:  // this script is the one that already runs the deliverable against itself on a
+src/entrypoints/machinery/guard-comment-during-run.ts:54: * down that no run has claimed yet (a dispatch on its way, a validation's own hold). Both
+src/entrypoints/machinery/guard-comment-during-run.ts:58: * `ShapedThread.holder` and `commentWouldBeRemoved`, which is the one rule this and every
+src/entrypoints/machinery/guard-comment-during-run.ts:62: * hold on a request nobody has taken up yet, or a park on the subtree — and never "the

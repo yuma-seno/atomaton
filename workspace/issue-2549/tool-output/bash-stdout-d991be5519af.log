@@ -1,0 +1,157 @@
+104: * job there instead left a person's `/<agent>` on the thread with no reply and no run
+113: * pull request (no run exists, so there is no verdict to report), and a default branch
+127: * offers to start is not what is missing. The check runs are NOT otherwise changed —
+139: *     [--asked-by-person true] [--ask ID] [--timeout-seconds SECONDS]
+332:   * old one: a run's wall clock is its `timeout-minutes` PLUS the minutes the job waited
+334:   * raises a check's timeout would outgrow a fixed wait, and the verdict would report
+336:   * `timeout-minutes` is the ceiling over this, and it is that same derived number plus
+339:  "timeout-seconds"?: string;
+344:function log(message: string): void {
+359:function reportCommentFor(repo: string, number: string, headSha: string): Comment | undefined {
+399:function postReport(
+438:function reportFailure(
+445:  /** The line the run URL carries: "Failing run", or the state a no-conclusion verdict's
+500:function alreadyCalled(repo: string, number: string, tag: { hasProse(body: string): boolean }): boolean {
+517:function postUpdateRequest(
+547:function reportAdoptUnstarted(repo: string, number: string, why: string): void {
+592:function scannedHeadIsStillTheHead(repo: string, number: string, headSha: string): boolean {
+625:function reportConflictMarkers(
+674:function listCheckRuns(repo: string, headSha: string, name: string): ListedCheckRun[] | null {
+715:function sendCheckRun(
+748:function writeBackoffSeconds(): number[] {
+776:export function mirrorNames(requiredContexts: readonly string[]): string[] {
+803:function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): string {
+855:function recordCiWait(repo: string, headSha: string, summary: string): string {
+910:function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, runUrl: string): void {
+925: * it. `runStatus` is the run's own word — `queued`, `in_progress`, and `completed` when a
+926: * run ended without a conclusion — and "" only when no run of the workflow could be found
+933:  /** GitHub's status word for that run; "" only when no run was found at all. */
+935:  /** Where to watch it; "" when there is no run to name. */
+956:function runStatusLabel(conclusion: string, runStatus: string): string {
+966:function ownCiPollSeconds(): number {
+992: * A function rather than the body of `main`, so the one caller that must NOT run it
+1006: * - `machinery` -- this side could not answer, so no run exists and none may be
+1016:function runCiAndWait(
+1022:  timeoutSeconds: number,
+1085:    return { conclusion: "", runId: run ?? 0, runStatus: "in_progress", runUrl: "", refused: "", parked: true };
+1091:    if (ciWaitExpired({ since }, timeoutSeconds, Date.now())) {
+1170:        // No form to start CI in, and no run to wait for: the check did not happen.
+1192:      // The workflow's page rather than the run's: `gh workflow run` names no run, and
+1199:  const deadline = Date.now() + timeoutSeconds * 1000;
+1213:  while (Date.now() < deadline) {
+1214:    // Capped at the time left, so the last read is not slept past the deadline.
+1217:    // it asks until the deadline, so a shorter interval is that many more calls.
+1219:    Bun.sleepSync(Math.max(0, Math.min(intervalMs, deadline - Date.now())));
+1257:  // the no-conclusion comment then names the run a person should watch instead of
+1267:    log(`no conclusion within ${timeoutSeconds}s; run ${finishedLate.id} is still ${finishedLate.status}`);
+1276:  log(`no conclusion within ${timeoutSeconds}s, and the run this dispatch started was not found`);
+1287: * leaves no run to answer it, so this `ended=done` is the answer: the turn is a person's.
+1288: * `run=0` is the honest zero `turnHeader` gives an ending no run wrote.
+1290:export function holdReleasedRecord(answers?: number): string {
+1302:function leaveUnstartedQueueToPerson(repo: string, number: string): void {
+1323:function leaveQueueUnfetched(repo: string, number: string): void {
+1353:function liftChecksPark(args: { repo: string; number: string; askId: number; standing: ThreadStanding }): string | undefined {
+1381:function validationRequestOf(request: Request, resolve: AddresseeResolver): ValidationRequest {
+1396:function namesRedAgent(repo: string, number: string, headSha: string): boolean {
+1421:function readRulesWaiting(repo: string, baseRef: string): BranchRules {
+1432:function main(): void {
+1452:      "timeout-seconds": { type: "string" },
+1476:function validate(values: Record<string, string | undefined>): void {
+1739:          Number(values["timeout-seconds"] ?? "") || checksWaitMinutes() * 60,
+1762:  // A no-conclusion with a URL to name is the wait that ran out against a run that never
+1776:  // a command no run is coming for are judged against it.
+1858:    // Only the no-conclusion verdict reads this, and it reads it for the one thing the
+2011:  // missing, which is the confusion the marker comment exists to end. The verdict,
+2083:  // no-conclusion, deliverable-invalid and deliverable-unchecked all reach here; a green
+2112:    // The run this wait was on, so the expiry that follows a no-conclusion verdict can
+2114:    // comment's read is too old to carry (#1158). Empty when no run was found.
+2141:    // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict
+  "asked-by-person"?: string;
+  /**
+   * Who asked, for the refusal posted when no branch can be resolved. Only the
+   * person-facing path has one: an agent's own dispatch has a branch by construction.
+   */
+  commenter?: string;
+  /**
+   * The ask comment id the run validation dispatches should claim (#285): the
+   * person's command for the manual-comment path, the `waiting` ending for
+   * `create_pr`'s, the pushing run's own claim for the re-validation after a push.
+   * The answers-request check verifies the wait against THIS id, and the runner
+   * writes its `atomaton:took` from it.
+   */
+  ask?: string;
+}
+
+export const ref = defineScript<DispatchPrValidationArgs>(import.meta.url);
+
+function main(): void {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: {
+      repo: { type: "string" },
+      number: { type: "string" },
+      branch: { type: "string" },
+      "asked-by-person": { type: "string" },
+      commenter: { type: "string" },
+      ask: { type: "string" },
+    },
+  });
+
+  const repo = values.repo ?? "";
+  const number = values.number ?? "";
+  if (!repo || !number) {
+    console.error("usage: dispatch-pr-validation.ts --repo OWNER/REPO --number N [--branch B]");
+    process.exit(2);
+  }
+
+  const branch = (values.branch ?? "").trim() || resolvedBranch(repo, number, values.commenter ?? "");
+
+  // `dispatchPrValidation` reads the agent names from the pull request itself, so
+  // there is nothing to pass but the target. `asked-by-person` travels as a
+  // workflow input because it is a fact about THIS request rather than about the
+  // pull request -- the same pull request can be validated by an agent's push and
+  // by a person's comment, and the two route a failure differently.
+  const dispatched = dispatchPrValidation(repo, Number(number), branch, {
+    askedByPerson: isTrue(values["asked-by-person"]),
+    ask: (values.ask ?? "").trim() || undefined,
+  });
+  if (!dispatched) {
+    // Fatal, unlike most dispatches. The person asked for a run and nothing was
+    // started; saying so in the log is the only place left, because nothing on this
+    // workflow's path posts before validation -- the "CI is running" comment a
+    // person may eventually see comes from validation itself, which never runs when
+    // its own dispatch failed. (An earlier version of this comment blamed the
+    // waiting comment this step used to post; that step is gone -- #271 moved the
+    // comment into validation.)
+    console.error(`::error::could not dispatch validation for PR #${number}; no agent will run`);
+    process.exit(1);
+  }
+  console.error(`dispatched validation for PR #${number}`);
+}
+
+/**
+ * The pull request's head branch, or the end of this run.
+ *
+ * A refusal posts on the pull request and exits non-zero, because the person asked for
+ * a run and none is coming: the notice is what they will read, and the red job is what
+ * says the request never became a run. Tagged out of the model's context like every
+ * other notice addressed to a person — a later run on this pull request would otherwise
+ * read somebody else's refusal as something it was told.
+ */
+function resolvedBranch(repo: string, number: string, commenter: string): string {
+  const { branch, refusal } = resolvePrHeadBranch(repo, Number(number));
+  if (!refusal) return branch;
+  if (leftFrozen(repo, Number(number), "refusing the validation of")) process.exit(0);
+
+  const notice = validationNotDispatchedNotice(commenter, Number(number), refusal);
+  const posted = commentOnDetailed(repo, number, withLLMContext("exclude", notice));
+  if (!posted.ok) {
+    console.error(`Warning: could not post the refusal on #${number}: ${posted.stderr || posted.stdout}`);
+  }
+  console.error(
+    `::error::${describePrHeadRefusal(Number(number), refusal)}; nothing was dispatched for PR #${number}`,
+  );
+  process.exit(1);
+}
+
+if (import.meta.main) main();
