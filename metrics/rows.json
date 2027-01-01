@@ -93810,20 +93810,20 @@
     {
       "path": "sessions/issue-1974/atomaton.json",
       "agent": "atomaton",
-      "messages": 149,
-      "calls": 60,
-      "failed": 0,
+      "messages": 183,
+      "calls": 76,
+      "failed": 3,
       "refused": 0,
       "skills": [
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 1,
-        "get_issue_comments": 11,
+        "get_issue_comments": 13,
         "delegate_large": 1,
         "delegate": 2,
-        "search_issues": 1,
+        "search_issues": 2,
         "get_pr": 3,
         "bash": 5,
         "fetch": 1,
@@ -93831,14 +93831,18 @@
         "launch_sub_agent": 3,
         "get_issue_family": 3,
         "get_branch": 3,
-        "get_issue": 5,
+        "get_issue": 6,
         "merge_base_into_branch": 2,
-        "sync_branch": 2,
-        "grep": 2,
-        "read": 6,
+        "sync_branch": 3,
+        "grep": 4,
+        "read": 11,
         "search_remote_code": 4,
         "list_prs": 1,
-        "get_pr_reviews": 1
+        "get_pr_reviews": 1,
+        "get_workflow_run": 1,
+        "list_issues": 1,
+        "get_job_log": 1,
+        "wait_for_issue": 1
       },
       "acts": {
         "other": 5
@@ -94051,6 +94055,34 @@
               "merge_base_into_branch": 1,
               "search_remote_code": 4,
               "sync_branch": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2027-01-01T20:20:01Z",
+          "ended": "2027-01-01T20:20:58Z",
+          "seconds": 57,
+          "ended_because": "completed",
+          "messages": 183,
+          "compactions": 0,
+          "iterations": 7,
+          "server_calls": {
+            "files": {
+              "grep": 2,
+              "read": 5
+            },
+            "github": {
+              "get_issue": 1,
+              "get_issue_comments": 2,
+              "get_job_log": 1,
+              "get_workflow_run": 1,
+              "list_issues": 1,
+              "sync_branch": 1,
+              "wait_for_issue": 1
+            },
+            "search": {
+              "search_issues": 1
             }
           },
           "loop_recoveries": 0
