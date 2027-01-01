@@ -1,0 +1,135 @@
+ * ## What `asked-by-person` changes
+ *
+ * One thing now: whether the "CI is running" comment is worth a person's thread
+ * while validation waits. It no longer routes the verdict — a red check tells a
+ * person either way, and a green one is gated on where the thread's ball sits,
+ * not on who asked. See `notifyCiWaiting` and `ValidationInput.hold`.
+ *
+ * Usage:
+ *   dispatch-pr-validation.ts --repo OWNER/REPO --number N [--branch B]
+ *     [--asked-by-person] [--ask ID] [--commenter LOGIN]
+ */
+import { parseArgs } from "node:util";
+import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
+import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
+import { isTrue } from "./lib/flags.ts";
+import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+import { defineScript } from "./lib/script-ref.ts";
+
+export interface DispatchPrValidationArgs {
+  repo: string;
+  number: string | number;
+  /**
+   * The branch to validate. Omitted, it is resolved from the pull request through
+   * `lib/pr-head-branch.ts` — the path a person's comment takes, because the number is
+   * all the comment carries.
+   */
+  branch?: string;
+  "asked-by-person"?: string;
+  /**
+   * Who asked, for the refusal posted when no branch can be resolved. Only the
+   * person-facing path has one: an agent's own dispatch has a branch by construction.
+   */
+  commenter?: string;
+  /**
+   * The ask comment id the run validation dispatches should claim (#285): the
+   * person's command for the manual-comment path, the `waiting` ending for
+   * `create_pr`'s, the pushing run's own claim for the re-validation after a push.
+   * The answers-request check verifies the wait against THIS id, and the runner
+   * writes its `atomaton:took` from it.
+   */
+  ask?: string;
+}
+
+export const ref = defineScript<DispatchPrValidationArgs>(import.meta.url);
+
+function main(): void {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: {
+      repo: { type: "string" },
+      number: { type: "string" },
+      branch: { type: "string" },
+      "asked-by-person": { type: "string" },
+      commenter: { type: "string" },
+      ask: { type: "string" },
+    },
+  });
+
+  const repo = values.repo ?? "";
+  const number = values.number ?? "";
+  if (!repo || !number) {
+    console.error("usage: dispatch-pr-validation.ts --repo OWNER/REPO --number N [--branch B]");
+    process.exit(2);
+  }
+
+  const branch = (values.branch ?? "").trim() || resolvedBranch(repo, number, values.commenter ?? "");
+
+  // `dispatchPrValidation` reads the agent names from the pull request itself, so
+  // there is nothing to pass but the target. `asked-by-person` travels as a
+  // workflow input because it is a fact about THIS request rather than about the
+  // pull request -- the same pull request can be validated by an agent's push and
+  // by a person's comment, and the two route a failure differently.
+  const dispatched = dispatchPrValidation(repo, Number(number), branch, {
+    askedByPerson: isTrue(values["asked-by-person"]),
+    ask: (values.ask ?? "").trim() || undefined,
+  });
+  if (!dispatched) {
+    // Fatal, unlike most dispatches. The person asked for a run and nothing was
+    // started; saying so in the log is the only place left, because nothing on this
+    // workflow's path posts before validation -- the "CI is running" comment a
+    // person may eventually see comes from validation itself, which never runs when
+    // its own dispatch failed. (An earlier version of this comment blamed the
+    // waiting comment this step used to post; that step is gone -- #271 moved the
+    // comment into validation.)
+    console.error(`::error::could not dispatch validation for PR #${number}; no agent will run`);
+    process.exit(1);
+  }
+  console.error(`dispatched validation for PR #${number}`);
+22:export interface FakeGhRule {
+24:  match: string[];
+34:  notMatch?: string[];
+35:  stdout?: string;
+43:  stderr?: string;
+44:  code?: number;
+54:  attempt?: number;
+60:  after?: string[];
+69:  echoLastBody?: boolean;
+75:  appendPosted?: number;
+84:  writes?: { name: string; from: string }[];
+96:  static?: boolean;
+99:export interface RunWithFakeGhResult {
+100:  status: number | null;
+101:  stdout: string;
+102:  stderr: string;
+104:  ghCalls: string[][];
+118:export function threadReadPrecedes(
+119:  ghCalls: readonly (readonly string[])[],
+120:  write: (call: readonly string[]) => boolean,
+173:export function hermeticEnv(): NodeJS.ProcessEnv {
+208:export function runWithFakeGh(
+209:  scriptAbsPath: string,
+210:  args: string[] = [],
+211:  opts: { rules?: FakeGhRule[]; env?: Record<string, string>; cwd?: string } = {},
+248:export function makeConfigDir(config: Record<string, unknown>): string {
+268:export function importable(absolutePath: string): string {
+284:export function removeTemp(dir: string): void {
+350:  match: ["graphql"],
+351:  stdout: JSON.stringify({
+383:export function postedBody(call: string[] | undefined): string {
+394:export const SCRIPTS_DIR = "src/entrypoints/machinery";
+403:export function scriptPath(name: string): string {
+415:export function runScript(name: string, env: Record<string, string> = {}) {
+431:export function commentWrites(ghCalls: readonly (readonly string[])[]): { number: string; body: string }[] {
+456:export const COMMENT_READBACK_RULES: FakeGhRule[] = [
+462:export function parseGithubOutput(text: string): Record<string, string> {
+481:export function linkHistoryRule(
+482:  issue: number,
+483:  parent: number | null,
+484:  options: {
+524:export function parentChain(...issues: number[]): FakeGhRule[] {
+533:export function unlinkedIssue(number: number): FakeGhRule[] {
+559:export function githubWrites(ghCalls: readonly (readonly string[])[]): string[][] {

@@ -1,0 +1,40 @@
+domain/work/pr-validation.ts:14: * (`waitingForChecks`), or for a `/<agent>` line nothing has answered yet (`requestToStart`):
+domain/work/pr-validation.ts:290: * A request waiting for the checks of the commit being validated (`waitingForChecks`),
+domain/work/pr-validation.ts:463:  const turnIsOpen = input.hold?.kind === "free" || input.hold?.kind === "parked";
+domain/work/request.ts:18:export type RequestCondition = { readonly kind: "none" } | { readonly kind: "checks"; readonly sha: string };
+domain/work/request.ts:54:    readonly checksSha?: string;
+domain/work/request.ts:102:    when: ended?.checksSha === undefined ? { kind: "none" } : { kind: "checks", sha: ended.checksSha },
+domain/work/request.ts:153:export function waitingForChecks(request: Request | undefined, headSha: string): Request | undefined {
+domain/work/request.ts:154:  if (request === undefined || request.state !== "waiting" || request.when.kind !== "checks") return undefined;
+domain/work/unfreeze.ts:24:    if (!since.some(tookTheNode)) return request.when.kind === "none" ? request.addressee : undefined;
+domain/work/thread-standing.ts:554:  if (reads.hold === undefined) return undefined;
+domain/work/thread-standing.ts:558:  if (treeHold([own, ...reads.hold.above()]).kind === "none") return undefined;
+adapters/actions/dispatch.ts:1310:  if (read.hold.kind === "free" || read.hold.kind === "parked") return undefined;
+adapters/actions/dispatch.ts:1311:  if (read.hold.kind === "unreadable") {
+adapters/actions/dispatch-targets.ts:64:  HOLD_TAG,
+adapters/actions/dispatch-targets.ts:306: *     `HOLD_TAG`);
+adapters/actions/dispatch-targets.ts:349:    if (!HOLD_TAG.hasProse(body)) continue;
+adapters/actions/dispatch-targets.ts:350:    if (HOLD_TAG.readProse(body)?.head !== head) continue;
+adapters/github/merge-execution.ts:194:  if (actor === "machinery" && (readiness.ready || request.hold !== undefined)) {
+adapters/github/removed-comment.ts:61:import { ENDED_TAG, HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
+adapters/github/thread.ts:46:  HOLD_TAG,
+adapters/github/thread.ts:186:  isMachineryHold: (body) => HOLD_TAG.hasProse(body),
+adapters/github/thread.ts:191:    const hold = HOLD_TAG.readProse(body);
+adapters/github/thread.ts:567:  return isResultComment(body) || ENDED_TAG.readProse(body)?.checksSha !== undefined;
+adapters/github/merge-signals.ts:32:import { HOLD_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
+adapters/github/merge-signals.ts:509:    if (!HOLD_TAG.hasProse(comment.body ?? "")) continue;
+adapters/github/request-fields.ts:12:import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, FROZEN_COMMAND_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
+adapters/github/request-fields.ts:46:  const hold = HOLD_TAG.readProse(body);
+adapters/github/request-fields.ts:50:  // Delete this, with `HOLD_TAG`'s `next` and `from`, once no thread holds a hold with `next=`.
+adapters/github/request-fields.ts:53:      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+adapters/github/request-fields.ts:67:            ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
+entrypoints/machinery/validate-pull-request.ts:180:import { waitingForChecks, type Request } from "../../domain/work/request.ts";
+entrypoints/machinery/validate-pull-request.ts:1397:    return waitingForChecks(readRequest(repo, number), headSha)?.onRed !== undefined;
+entrypoints/machinery/validate-pull-request.ts:1791:  const waiting = waitingForChecks(asked, headSha);
+entrypoints/machinery/validate-pull-request.ts:1802:    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent"
+entrypoints/machinery/patrol-turns.ts:174:  HOLD_TAG,
+entrypoints/machinery/patrol-turns.ts:890:  const hold = standing.comments.findLast((entry) => !entry.isHuman && HOLD_TAG.hasProse(entry.body));
+entrypoints/machinery/patrol-turns.ts:980:  const hold = standing.comments.findLast((entry) => !entry.isHuman && HOLD_TAG.hasProse(entry.body));
+entrypoints/machinery/patrol-turns.ts:1097:  const checks = waiting?.when.kind === "checks" ? waiting.when.sha : undefined;
+entrypoints/machinery/patrol-turns.ts:1154:  if (HOLD_TAG.hasProse(body)) return undefined;
+entrypoints/machinery/lib/merge-queue-ports.ts:11:import { AUTO_MERGE_TAG, HOLD_TAG, withLLMContext } from "../../../adapters/github/tags.ts";

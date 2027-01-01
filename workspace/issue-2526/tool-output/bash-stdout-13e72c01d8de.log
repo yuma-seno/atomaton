@@ -1,0 +1,201 @@
+diff --git a/src/domain/work/progress.ts b/src/domain/work/progress.ts
+index 978651475..40e10c42d 100644
+--- a/src/domain/work/progress.ts
++++ b/src/domain/work/progress.ts
+@@ -60,14 +60,14 @@ export const PAIR_HANDOFF_LIMIT = 4;
+  */
+ export function trailingHandoffs(
+   comments: readonly ChainComment[],
+-  handoffOf: (body: string) => Handoff | undefined,
++  handoffOf: (body: string, newer?: Handoff) => Handoff | undefined,
+   isSkipped: (body: string) => boolean,
+ ): Handoff[] {
+   const handoffs: Handoff[] = [];
+   for (let i = comments.length - 1; i >= 0; i--) {
+     const body = comments[i]?.body ?? "";
+     if (isSkipped(body)) continue;
+-    const handoff = handoffOf(body);
++    const handoff = handoffOf(body, handoffs.at(-1));
+     if (!handoff) break;
+     handoffs.push(handoff);
+   }
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.ts b/src/entrypoints/machinery/manage-dispatch-loop.ts
+index 8b6562420..3c395dcc8 100644
+--- a/src/entrypoints/machinery/manage-dispatch-loop.ts
++++ b/src/entrypoints/machinery/manage-dispatch-loop.ts
+@@ -19,7 +19,7 @@
+ import { parseArgs } from "node:util";
+ import { stopReason, trailingHandoffs, type ChainComment, type Handoff } from "../../domain/work/progress.ts";
+ import { listComments, shapeComment } from "../../adapters/github/thread.ts";
+-import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_ON_RED_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -34,11 +34,18 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
+  * The hand-off a comment records, if it is a result comment naming a successor that did
+  * not push. `isResultComment` sorts out a quotation, a fenced sample and a park on child
+  * work, all of which look like one from the outside.
++ *
++ * Where the comment names a second agent for red checks, which of the two ran is read from
++ * `newer`, the hand-off that followed. With none yet, a sender naming itself for red counts
++ * as calling itself, or a run that hands on and changes nothing would never reach a limit.
+  */
+-function handoffOf(body: string): Handoff | undefined {
++function handoffOf(body: string, newer?: Handoff): Handoff | undefined {
+   if (!isResultComment(body) || CHANGED_TAG.readProse(body) === "yes") return undefined;
+   const from = AGENT_TAG.readProse(body);
+-  const to = NEXT_TAG.readProse(body);
++  const green = NEXT_TAG.readProse(body);
++  const red = NEXT_ON_RED_TAG.readProse(body);
++  const ranRed = red !== undefined && red === (newer === undefined ? from : newer.from);
++  const to = ranRed ? red : green;
+   return from !== undefined && to !== undefined ? { from, to } : undefined;
+ }
+ 
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 27c0a1d57..886f34825 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -36,6 +36,7 @@ import { getIssueFamily } from "./lib/github/family.ts";
+ import {
+   COMMIT_AND_PUSH_SCHEMA,
+   CREATE_PR_SCHEMA,
++  HAND_OFF_AFTER_CI_SCHEMA,
+   GET_BRANCH_SCHEMA,
+   GET_CHECK_RUNS_SCHEMA,
+   GET_JOB_LOG_SCHEMA,
+@@ -57,6 +58,7 @@ import {
+ } from "./lib/github/plumbing.ts";
+ import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
+ import { REQUEST_CLOSE_ISSUE_SCHEMA, requestCloseIssue } from "./lib/github/conclude.ts";
++import { handOffAfterCi } from "./lib/github/hand-off.ts";
+ import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
+ import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
+ import {
+@@ -175,7 +177,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. `total_comments` is GitHub's own count of the whole conversation, and `total_comments_unavailable` says why instead when the count could not be read. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
+   defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
+   defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and `showing` always names which of how many against GitHub's count of the whole conversation, so a read that is not the whole of it says how to read the rest rather than looking like the end. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
+-  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the agent you named in `reviewer`, on green and on red alike (red is not routed back to the engineer; the named agent reads the failure comment). Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
++  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the one named in `reviewer` when CI passes and the one named in `on_red` when it does not. CI cancelled or never concluding starts nobody and leaves it to a person. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
+     schema: CREATE_PR_SCHEMA,
+     handler: createPr,
+     // `reviewer` is required (#1107). Zod's own message for a missing key is
+@@ -190,6 +192,12 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+           "passes, or \"\" to hand the pull request to a person. There is no default and no way to " +
+           "leave it unnamed; call it again with one of those.",
+   }),
++  defineMcpTool({
++    name: "hand_off_after_ci",
++    description: "End this pull request run by handing the pull request on once CI has judged its head: `on_green` is dispatched when CI passes and `on_red` when it does not. Call commit_and_push first: local HEAD must be the pull request's head, with a clean worktree. CI that already finished is used as it stands. CI cancelled or never concluding, or a newer commit arriving first, starts nobody and tells a person. Use a `/<agent>` line in your closing message instead when the next agent should start at once. THE SESSION ENDS: pass `report`, your closing report.",
++    schema: HAND_OFF_AFTER_CI_SCHEMA,
++    handler: handOffAfterCi,
++  }),
+   defineMcpTool({
+     name: "update_pr",
+     description:
+/**
+ * hand-off.ts — `hand_off_after_ci`: ending a pull request run with a request that waits
+ * for the head's checks and names a different agent for each answer.
+ *
+ * The tool starts nobody. The run's ending reads the comment written here and arms the
+ * wait (`armChecksWaitStep`), so Validate PR stays the only thing that starts an agent on
+ * a verdict, whether CI is still running or had already finished.
+ */
+import { gitRun } from "../../../../../adapters/github/gh.ts";
+import { postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
+import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+import {
+  AGENT_TAG,
+  CHANGED_TAG,
+  ENDED_TAG,
+  NEXT_ON_RED_TAG,
+  NEXT_TAG,
+  withLLMContext,
+  withoutTags,
+} from "../../../../../adapters/github/tags.ts";
+import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+import { OPS_LOG_PATH, logOp } from "../../../../../adapters/runner/ops-log.ts";
+import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
+import { changedSoFar } from "../../../../machinery/lib/agent-env.ts";
+import { endingIdentity } from "../../../lib/turn-identity.ts";
+import { HAND_OFF_AFTER_CI_SCHEMA, REPO, mcpFail } from "./plumbing.ts";
+import { agentArgument } from "./pr-write.ts";
+
+export function handOffAfterCi(a: z.infer<typeof HAND_OFF_AFTER_CI_SCHEMA>): McpToolResult {
+  const number = nodeNumber();
+  if (!isPrRun() || number === undefined) {
+    mcpFail("hand_off_after_ci works on a pull request run. To open a pull request, call create_pr with `reviewer` and `on_red`.");
+  }
+  const onGreen = agentArgument("on_green", a.on_green);
+  const onRed = agentArgument("on_red", a.on_red);
+  const report = withoutTags(a.report).trim();
+  if (!report) mcpFail("`report` must be a non-empty string.");
+
+  const worktree = gitRun("status", "--porcelain");
+  if (worktree.code) mcpFail(worktree.stderr || worktree.stdout);
+  if (worktree.stdout.trim()) mcpFail("The worktree has uncommitted changes, which CI would not judge. Call commit_and_push first.");
+  const local = gitRun("rev-parse", "HEAD");
+  if (local.code) mcpFail(`Cannot resolve local HEAD: ${local.stderr || local.stdout}`);
+  const head = local.stdout.trim();
+  const pull = readPullRequestOrThrow<{ headRefOid: string; state: string }>(REPO, number, ["headRefOid", "state"]);
+  if (pull.state !== "OPEN") mcpFail(`Pull request #${number} is not open, so there is nothing to hand on.`);
+  if (pull.headRefOid !== head) {
+    mcpFail(
+      `Local HEAD ${head.slice(0, 7)} is not the head of #${number} (${pull.headRefOid.slice(0, 7)}). ` +
+        "Call sync_branch and inspect its status; if it reports 'ahead', call commit_and_push first.",
+    );
+  }
+
+  // The tags come first: a report that leaves a code block open would hide any after it.
+  const agent = (process.env.AGENT ?? "").trim();
+  const { answers = 0, run = 0 } = endingIdentity();
+  const body = withLLMContext(
+    "include",
+    [
+      ...(agent === "" ? [] : [AGENT_TAG.write(agent)]),
+      CHANGED_TAG.write(changedSoFar(OPS_LOG_PATH) ? "yes" : "no"),
+      ENDED_TAG.write({ verb: "waiting", answers, run, to: "agent", checksSha: head }),
+      NEXT_TAG.write(onGreen),
+      NEXT_ON_RED_TAG.write(onRed),
+      report,
+      "",
+      `Atomaton: waiting for CI on ${head.slice(0, 7)}. \`${onGreen}\` follows if it passes, \`${onRed}\` if it does not.`,
+    ].join("\n"),
+  );
+  const posted = postTurnCommentDetailed({ number: String(number), repo: REPO, body, sessionEnds: true });
+  if (!posted.ok) mcpFail(`The comment could not be posted, so nothing waits on CI: ${posted.error}. Call this again.`);
+  logOp("hand_off_after_ci", { number, onGreen, onRed });
+
+  return {
+    text: `#${number} waits for CI on ${head.slice(0, 7)}: this session ends here.`,
+    meta: { session_ends: true },
+  };
+}
+ 0 fail
+ 6625 pass
+$ tsc --noEmit
+ M docs/concepts/pull-requests.md
+ M src/adapters/actions/ci-run.ts
+ M src/adapters/github/request-fields.ts
+ M src/adapters/github/tags.ts
+ M src/adapters/runner/ops-log.ts
+ M src/content/agent-definitions/atomaton.md
+ M src/content/agent-definitions/engineer.md
+ M src/content/prompt-template.md
+ M src/domain/work/pr-validation.test.ts
+ M src/domain/work/pr-validation.ts
+ M src/domain/work/progress.ts
+ M src/domain/work/request.ts
+ M src/entrypoints/machinery/manage-dispatch-loop.test.ts
+ M src/entrypoints/machinery/manage-dispatch-loop.ts
+ M src/entrypoints/machinery/validate-pull-request.test.ts
+ M src/entrypoints/machinery/validate-pull-request.ts
+ M src/entrypoints/tools/mcp/github.ts
+ M src/entrypoints/tools/mcp/lib/github/plumbing.ts
+ M src/entrypoints/tools/mcp/lib/github/pr-write.ts
+ M src/entrypoints/tools/mcp/mcp.test.ts
+ M tests/contract/agent-definitions.test.ts
+ M tests/contract/awaiting-checks.test.ts
+?? src/entrypoints/tools/mcp/lib/github/hand-off.ts

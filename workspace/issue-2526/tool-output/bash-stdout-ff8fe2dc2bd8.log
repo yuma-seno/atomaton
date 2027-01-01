@@ -1,0 +1,76 @@
+    // this wait from a newer one: an ask-less validation stands down rather than
+    // guessing whose turn it is.
+    expect(validationExpiry?.run).toContain("--ask");
+    expect(validationExpiry?.env?.ASK).toBe("${{ inputs.ask }}");
+    // The run the validation was waiting on, so the expiry can read it at the moment it
+    // writes: the notification is the one a person reads seconds later, and what it may
+    // say about CI depends on that run's state then, not on the verdict's own read (#1158).
+    expect(validationExpiry?.run).toContain("--ci-run");
+    expect(validationExpiry?.env?.CI_RUN).toBe("${{ steps.validate.outputs.ci_run }}");
+    // And the reference above resolves only against the step that writes it: the id has to
+    // be `validate`, or GitHub answers the whole reference with the empty string and the
+    // expiry goes back to describing no run at all.
+    const validateStep = validator.find((step) => (step.run ?? "").includes("validate-pull-request.ts"));
+    expect(validateStep?.id).toBe("validate");
+
+    // The `next_agent` clause is not decoration — a verdict that reached no CI answer
+    // still carries the request's agent, and the dispatch step above starts it.
+    for (const verdict of ["deliverable-invalid", "dispatch-refused", "machinery-mismatch"] as const) {
+      const outcome = decideValidationOutcome({
+        conclusion: "",
+        request: REVIEW_REQUEST,
+        engineerAgent: ENGINEER,
+        deliverableProblems: verdict === "deliverable-invalid" ? ["a problem"] : [],
+        machineryProblems: verdict === "machinery-mismatch" ? ["a difference"] : [],
+        dispatchRefused: verdict === "dispatch-refused" ? "no workflow to start" : "",
+      });
+      expect(outcome.verdict, verdict).toBe(verdict);
+      expect(outcome.next, verdict).toBeDefined();
+    }
+    // No conclusion starts the agent a request names; only without one is nobody dispatched.
+    const requested = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
+    expect(requested.verdict).toBe("no-conclusion");
+    expect(requested.next).toBeDefined();
+    const unrequested = decideValidationOutcome({ conclusion: "", engineerAgent: ENGINEER });
+    expect(unrequested.verdict).toBe("no-conclusion");
+    expect(unrequested.next).toBeUndefined();
+  });
+
+  /**
+   * The hand-over's other half, and the one #1043 found: the label write says a person
+   * has the turn, so it has to pass the same judgment every person-ward handover does.
+   * It can only do that when the workflow hands it the turn's identity — the ask this
+   * validation was started for, and the run making the move. Without them the script's
+   * gate (`askId > 0`) is false and the judgment never runs, so `waiting-for-person`
+   * landed over a `/reviewer` a person wrote while the verdict was being decided.
+   */
+  test("the label move carries the turn's identity so the handover judgment runs", () => {
+    const label = validator.find((step) => (step.run ?? "").includes("manage-turn-labels.ts"));
+    expect(label).toBeDefined();
+    expect(label?.run).toContain("--ask");
+    expect(label?.env?.ASK).toBe("${{ inputs.ask }}");
+    expect(label?.run).toContain("--run-id");
+    expect(label?.env?.RUN_ID).toBe("${{ github.run_id }}");
+  });
+
+  /**
+   * The label move that follows a verdict anchors on the ending that verdict wrote, when
+   * it wrote one (#1347).
+   *
+   * A verdict with nobody to dispatch writes off the park, or gives back the validation's
+   * hold, and either record is a turn event NEWER than `inputs.ask`. The hand-back judgment
+   * reads a newer turn event as the thread having moved and stands down, which would leave
+   * `atomaton/in-progress` on a pull request whose turn is a person's. So the verdict
+   * publishes the record's id and the move anchors on it. Empty when the verdict wrote
+   * nothing, and the anchor falls back to the ask.
+   */
+  test("the label move anchors on the record a green verdict wrote over the park", () => {
+    const label = validator.find((step) => (step.run ?? "").includes("manage-turn-labels.ts"));
+    expect(label?.run).toContain("--ending-comment-id");
+    expect(label?.env?.PARK_RECORD).toBe("${{ steps.validate.outputs.park_record }}");
+    // A reference to an output resolves only against the step that declares it: without
+    // the id `validate`, GitHub answers the whole reference with the empty string.
+    const validateStep = validator.find((step) => (step.run ?? "").includes("validate-pull-request.ts"));
+    expect(validateStep?.id).toBe("validate");
+  });
+

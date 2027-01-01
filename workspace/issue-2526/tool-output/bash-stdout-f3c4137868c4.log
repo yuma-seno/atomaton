@@ -1,0 +1,87 @@
+[atomaton-attachments] fetch_attachment http://127.0.0.1:35771/user-attachments/files/1/a.docx -> /tmp/atomaton-fetch-KAkFxS/ペダル.docx
+[atomaton-attachments] fetch_attachment 36B application/octet-stream in 1ms
+[atomaton-attachments] fetch_attachment http://127.0.0.1:35771/signed/asset -> /tmp/atomaton-fetch-ZAUxhN/a.docx
+[atomaton-attachments] fetch_attachment 36B application/octet-stream in 0ms
+[atomaton-attachments] fetch_attachment http://127.0.0.1:35771/big -> /tmp/atomaton-fetch-0t323S/big.bin
+[atomaton-attachments] fetch_attachment http://127.0.0.1:35771/nothing -> /tmp/atomaton-fetch-4s6iTY/missing.docx
+[atomaton-attachments] fetch_attachment http://127.0.0.1:35771/login -> /tmp/atomaton-fetch-6CQUlU/login.docx
+
+tests/contract/job-timeouts.test.ts:
+
+tests/contract/awaiting-checks.test.ts:
+345 |       conclusion: "",
+346 |       request: REVIEW_REQUEST,
+347 |       engineerAgent: ENGINEER,
+348 |     });
+349 |     expect(silent.verdict).toBe("no-conclusion");
+350 |     expect(silent.next && addresseeName(silent.next.agent)).toBe("reviewer");
+                                                                  ^
+error: expect(received).toBe(expected)
+
+Expected: "reviewer"
+Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/awaiting-checks.test.ts:350:61)
+(fail) the recovery, from the thread the ending left (#937) > red and a missing conclusion start the agent the request names [0.19ms]
+552 |       expect(outcome.next, verdict).toBeDefined();
+553 |     }
+554 |     // No conclusion starts the agent a request names; only without one is nobody dispatched.
+555 |     const requested = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
+556 |     expect(requested.verdict).toBe("no-conclusion");
+557 |     expect(requested.next).toBeDefined();
+                                 ^
+error: expect(received).toBeDefined()
+
+Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/awaiting-checks.test.ts:557:28)
+(fail) the wiring in the generated workflows (#937) > the validation hands the node back only when nobody was dispatched [0.24ms]
+--
+
+src/entrypoints/tools/mcp/lib/fetch-body.test.ts:
+
+src/entrypoints/tools/mcp/lib/github/pr-diff.test.ts:
+
+src/entrypoints/tools/mcp/lib/github/family.test.ts:
+
+7 tests skipped:
+(skip) E2E: real atoma binary + real mcp/github.ts > agent calls request_close_issue for a human-authored issue
+(skip) E2E: the aggregation branch of request_close_issue > a bot-authored close walks the aggregation gate, and writes its marker the way gh accepts
+(skip) E2E: real atoma binary + real mcp/github.ts > agent executes a command through the real shell MCP server
+(skip) E2E: real atoma binary + real mcp/github.ts > agent calls get_issue through the real MCP server
+(skip) E2E: real atoma binary + real mcp/github.ts > agent dynamically loads a built-in skill into ordinary tool history
+(skip) atoma's summarizing request > carries no long run of base64 from the conversation's pictures
+(skip) E2E: real atoma binary + real mcp/atomaton.ts > agent calls launch_sub_agent through the real MCP server
+
+
+9 tests failed:
+(fail) a test that spawns a server > the tests that post comment bodies stay green with the run's AGENT faked [22765.70ms]
+(fail) the recovery, from the thread the ending left (#937) > red and a missing conclusion start the agent the request names [0.19ms]
+(fail) the wiring in the generated workflows (#937) > the validation hands the node back only when nobody was dispatched [0.24ms]
+673:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+708:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+773:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+840:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+899:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+973:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+1050:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+1146:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+1218:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+1272:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+1335:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+1403:        params: { name: "create_pr", arguments: { title: "Test PR", base: "main", reviewer: "" } },
+1418:   * refusal, and the message, because Zod's own (`reviewer: Required`) says neither
+1445:  test('create_pr accepts reviewer: "" as the deliberate hand-over to a person', async () => {
+1454:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+1574:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+1619:          params: { name: "create_pr", arguments: { title: "Test PR", body: "The change.\n\n/reviewer", reviewer: "" } },
+1651:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "yuma-seno" } },
+1681:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+1715:              reviewer: "yuma-seno",
+1747:              reviewer: "",
+1781:        params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+2039:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+6812:          "reviewer: rename this",
+9653:    const r = await call("create_pr", { title: "Deliver", reviewer: "" }, parentRules([unfinishedMark]), onParent);
+tests/contract/awaiting-checks.test.ts:213:describe("the recovery, from the thread the ending left (#937)", () => {
+tests/contract/awaiting-checks.test.ts:368:describe("the wiring in the generated workflows (#937)", () => {

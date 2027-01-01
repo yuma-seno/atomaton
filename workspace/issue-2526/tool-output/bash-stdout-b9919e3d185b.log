@@ -1,0 +1,130 @@
+ * left with exactly the runs where nothing continues AND nothing was said.
+ */
+export function endingOf(signals: TurnSignals): TurnEnding {
+  const next = signals.directive === undefined ? undefined : { agent: signals.directive };
+  // Asked once, because two things follow from it and they must not disagree: the park
+  // is this fact, and the endings decided above a park carry it so the label can still
+  // follow the work (#1118).
+  const held = workOpenUnder(signals) ? ({ openUnder: true } as const) : {};
+  // A run on its way, or nobody able to say whether one is. Both hold, for the same
+  // reason `openUnderUnread` parks: an unanswered question is not the answer "nothing is
+  // coming", and the cost of the two errors is not the same — holding a node nobody is
+  // coming to costs a label, releasing the one a dispatch is about to take removes what
+  // the run would have been handed.
+  const stillComing = signals.chainContinues || signals.chainContinuesUnread === true;
+
+  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed", ...held };
+  if (signals.endedBecause === "loop") return { ended: "looped", ...held };
+  if (signals.endedBecause === "stopped") return { ended: "stopped", ...held };
+  if (
+    signals.endedBecause === "iterations" ||
+    signals.endedBecause === "runtime" ||
+    signals.endedBecause === "context_limit"
+  )
+    return { ended: "spent", ...held };
+  // The chain's own ceiling is decided before the hand-off because it is about the
+  // hand-off: the limit is what refuses the name below, and a turn reported as
+  // `handed-off` would dispatch past it.
+  if (signals.loopLimitReached)
+    return { ended: "chain-over", ...(next ? { next } : {}), ...held };
+  // A directive is a hand-off: the agent it names runs on THIS node, so the node is
+  // still somebody's and the thread must say so.
+  //
+  // It outranks a park (#1118). A park's premise is that the children are already
+  // running and nothing on this node is going to speak for it; a directive is the
+  // run's last word on this node, written after those children were started, and it
+  // says somebody is coming here next. The successor collects what the children
+  // report, so the node is that successor's and not the machinery's — which is what
+  // makes the dispatch below it the right thing to send rather than a second run
+  // stacked on a held node.
+  //
+  // A named agent is started by this ending and nowhere else, whatever the head's checks
+  // say: it reads them itself (#1872). Holding the hand-off for a verdict made a second
+  // starter, and CI had often concluded before the ending was written.
+  // The one call this ending does not start: a run calling itself back while the checks it
+  // needs are still running. Validate PR starts it once they are in.
+  if (next && signals.heldForChecks === true && !signals.merged) return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
+  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
+  // A park is read from the thread, not from this run's path (#1118): work is open
+  // under this node. It beats every ordinary ending below, because that work is
+  // running under the node and the aggregation re-invocation is what collects the
+  // turn. An unreadable read is parked too, deliberately: releasing a node whose
+  // subtree may be working is the one error nothing recovers from, while a park
+  // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).
+  if (workOpenUnder(signals)) return { ended: "parked" };
+  // A dispatch somewhere else is not a hand-off either (#449). The two were one
+  // branch: a merged pull request re-invokes the issue it delivers, a run there is on
+  // its way, and filing it as `handed-off` wrote "the next agent runs here" onto a
+  // thread where nothing ever would. `finished` is what happened to THIS node — it
+  // handed back — and `continues` carries the other fact to the two readers of it.
+  const continues = stillComing ? ({ continues: true } as const) : {};
+  // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn
+  // that named somebody has answered and is not waiting on a check. Below the chain
+  // limit too — that refusal is a sentence a person reads, and the check it might also
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: {
+      outcome: { type: "string" },
+      number: { type: "string" },
+      type: { type: "string" },
+      "run-id": { type: "string" },
+      "ended-because": { type: "string" },
+      "loop-limit-reached": { type: "string" },
+      reported: { type: "string" },
+    },
+  });
+  if (!values.outcome) {
+    console.error("decide-turn-ending: --outcome missing/empty -- treating as a failed turn");
+  }
+
+  const isPullRequest = values.type === "pr";
+  const runId = Number(values["run-id"] ?? 0) || 0;
+  // One read, at the decision (#1066): the thread, the run listing it is judged against,
+  // the node's closure, the head's checks on a pull request, and the issue tree under
+  // anything else. A node whose number was not passed cannot be judged, and the read is
+  // then the empty thread — which decides nothing, and leaves the labels to
+  // what the thread already says (the projection, not this step).
+  const standing = threadStandingOn({
+    repo: process.env.GITHUB_REPOSITORY ?? "",
+    number: values.number ?? "",
+    runLiveness: true,
+    siblings: !isPullRequest,
+    mergeSignals: isPullRequest,
+  });
+
+  const decided = endingFromStanding(standing, {
+    succeeded: values.outcome === "success",
+    endedBecause: values["ended-because"] ?? "",
+    loopLimitReached: isTrue(values["loop-limit-reached"]),
+    reported: isTrue(values.reported),
+    isPullRequest,
+    // Read off the comment this run wrote, not passed beside it (#1122). A failed or
+    // stopped run's comment carries no `next` — its closing message was not a hand-off —
+    // so failure and interruption still outrank any name its text contained.
+    ...handedOffByRun(standing, runId),
+  });
+  const ending = decided.ending;
+
+  const dispatched = nextToDispatch(ending);
+  const refused = refusedByChainLimit(ending);
+  const published = {
+    ended: ending.ended,
+    dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
+    chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
+    arm_checks: String(armsChecksWait(ending)),
+    // Beside the ending's word, because the chain limit is decided ABOVE the park
+    // (#1118): the word says the hand-off was refused, and this says the node is not a
+    // person's to take because work is still open under it. The limit's notice reads it
+    // before it invites anybody to resume.
+    held_by_open_work: String(decided.heldByOpenWork),
+  };
+
+  writeStepOutput(published);
+  console.error(
+    `decide-turn-ending: outcome=${values.outcome ?? "(missing)"} -> ` +
+      Object.entries(published).map(([key, value]) => `${key}=${value || "(none)"}`).join(" "),
+  );
+}
+
+if (import.meta.main) main();
+./entrypoints/machinery/lib/post-result/comment-body.ts:458:    ...(ending.ended === "parked" ? [] : [CHANGED_TAG.write(args.changed === true ? "yes" : "no")]),

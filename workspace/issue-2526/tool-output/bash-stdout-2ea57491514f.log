@@ -1,0 +1,152 @@
+  repo: string = process.env.GITHUB_REPOSITORY ?? "",
+): Omit<RequestEntry, "id"> {
+  if (author.isHuman) {
+    const named = parseCommentCommand(proseOnly(body)).agent;
+    // An unreadable roster turns nothing away: recording a request starts nothing, and
+    // whoever starts one resolves the name again.
+    const agent = acceptedAddressee(agentResolver()(named));
+    return agent !== undefined && authorCanWrite(repo, author.login) ? { command: addresseeName(agent) } : {};
+  }
+  const agent = AGENT_TAG.readProse(body);
+  const next = NEXT_TAG.readProse(body);
+  const ended = ENDED_TAG.readProse(body);
+  const nextOnRed = NEXT_ON_RED_TAG.readProse(body);
+  const dispatches = DISPATCHES_TAG.readProse(body);
+  const took = TOOK_TAG.readProse(body);
+  const frozenCommand = FROZEN_COMMAND_TAG.readProse(body);
+  const hold = HOLD_TAG.readProse(body);
+  const handover = HANDOVER_TAG.readProse(body);
+  // Kept because `create_pr` used to write its request inside the hold (`next=`, `from=`): a
+  // pull request still waiting for CI at the upgrade has no other record of its reviewer.
+  // Delete this, with `HOLD_TAG`'s `next` and `from`, once no thread holds a hold with `next=`.
+  const review: RequestEntry["ended"] =
+    hold?.head !== undefined && hold.next !== undefined
+      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+      : undefined;
+  const sender = agent ?? hold?.from;
+  const addressee = next ?? hold?.next;
+  return {
+    ...(sender === undefined ? {} : { agent: sender }),
+    ...(addressee === undefined ? {} : { next: addressee }),
+    ...(nextOnRed === undefined ? {} : { nextOnRed }),
+    ...(ended !== undefined
+      ? {
+          ended: {
+            verb: ended.verb,
+            answers: ended.answers,
+            ...(ended.to === undefined ? {} : { to: ended.to }),
+            ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
+          },
+        }
+      : review === undefined
+        ? {}
+        : { ended: review }),
+    ...(DISPATCH_TAG.readProse(body) === undefined ? {} : { dispatches: true as const }),
+    ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
+    ...(took === undefined ? {} : { tookAsk: took.ask }),
+    ...(frozenCommand === undefined ? {} : { frozenCommand }),
+    ...(handover === undefined ? {} : { wrappedAsk: handover.ask }),
+  };
+}
+  const entryFailure = startupFailedEntryRun(repo, branch);
+  // The request this chain stands on: the hold, else the refusal the last dispatch left,
+  // else the newest thing on the thread. A pull request with no comment at all is anchored
+  // to its own number, which no claim names — the escalation's guard then finds nothing to
+  // stand it down, which is the truth.
+  const hold = standing.comments.findLast((entry) => !entry.isHuman && HOLD_TAG.hasProse(entry.body));
+  const refused = standing.comments.findLast((entry) => !entry.isHuman && VALIDATION_REFUSED_TAG.hasProse(entry.body));
+  const anchor = hold?.id ?? refused?.id ?? standing.comments.at(-1)?.id ?? number;
+  const agent = "validation";
+  if (overdue || records.attempts >= PATROL_ATTEMPT_LIMIT) {
+    const told = escalate({
+      repo,
+      number,
+      type: "pr",
+      reason: overdue ? "ci-running" : undefined,
+      agent,
+  // vanished (ended `failure` and left no ending), and only a restart answers those, a
+  // machinery hold leaves no standing ask at all, and a run listing that failed is
+  // `undetermined` rather than stale.
+  const judgement =
+    waiting === undefined ? standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()), undefined, runs()) : undefined;
+  if (waiting === undefined && (judgement?.standing === undefined || judgement.verdict !== "release")) return "skipped";
+  const ask = waiting?.ask ?? judgement!.standing!.ask;
+  const checks = waiting?.when.kind === "checks" ? waiting.when.sha : undefined;
+
+  // The ask the judgement named, as the read above saw it. Missing means the thread moved
+  // between two reads, and a node whose state cannot be pinned down is not one to start.
+  const entry = commentEntry(repo, number, ask);
+  if (entry === undefined) return "skipped";
+  // A waiting request names its agent in the hand-off tag, which holds however the call
+  // line was spelled.
+  const agent = waiting?.addressee ?? readers.requestedAgent(entry.body);
+  if (!agent) return "skipped";
+  // A request starts a run only from the machinery or from somebody with write access
+  // here. The entry points gate the same question in a job's `if:`
+  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
+  // and a comment on a thread is the one way an outside contributor could reach it —
+  // they may open and comment freely, and nothing of theirs may spend this repository's
+  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
+  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
+
+  // A node whose own turn is parked on the work under it is WAITING, not stranded
+  // (#1176). Its request is already somebody's: the park it holds until the last child
+  // closes, and the child's turn is what the collection belongs to. Restarting the
+  // parent puts a second turn on it, whose runs can only hand off on the parent, while
+  // the child's own request is collected on the child — the same work twice, and only
+  // the child-side copy can finish it.
+  //
+  // A person's own command is not judged here: it is theirs to spend, and what they
+  // asked for is what they get.
+  if (!entry.isHuman) {
+    // An aggregation marker was written over children nobody had started yet (a later
+    // phase the woken parent hands out), so only work under way holds it back (#2299).
+    const openUnder = AGGREGATED_TAG.hasProse(entry.body) ? workingUnderOf(repo, number) : openUnderOf(repo, number);
+    if (openUnder === undefined) {
+      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
+      return "skipped";
+    }
+    if (openUnder > 0) {
+      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
+      return "waiting-on-children";
+    }
+  }
+  return { ask, agent, ...(checks === undefined ? {} : { checks }) };
+}
+
+/**
+ * The request `requestOf` returns as waiting on the subtree, past the stale-ask grace, while
+ * nothing is open under the node. `"skipped"` when the links could not be read: an unreadable
+ * count is not zero.
+ */
+function contradictoryWait(repo: string, node: OpenNode): Request | "skipped" | undefined {
+  const request = readRequest(repo, node.number);
+  if (request === undefined || request.state !== "waiting" || request.to !== "subtree") return undefined;
+  const comments = listComments(repo, node.number);
+  const index = comments.findIndex((comment) => comment.id === request.ask);
+  const entry = comments[index];
+  // A validation's hold is an ending of the same shape that waits on no children; the passes
+  // above own it.
+  const body = entry?.body ?? "";
+  if (HOLD_TAG.hasProse(body)) return undefined;
+  if (!askExpired(entry?.created_at, Date.now())) return undefined;
+  const openUnder = openUnderOf(repo, node.number);
+  if (openUnder === undefined) return "skipped";
+  return openUnder === 0 ? request : undefined;
+}
+
+/** Start the validation of the commit a request waits on, while it is still the head. */
+function patrolConditionedRequest(repo: string, number: number, standing: ReadableStanding, ask: number, sha: string): Verdict {
+  const read = readPullRequest<{ headRefOid?: string; headRefName?: string; state?: string }>(repo, number, [
+    "headRefOid",
+    "headRefName",
+    "state",
+  ]);
+  if (!read.known) return "skipped";
+  const { headRefOid: head, headRefName: branch, state } = read.value;
+  if (state !== "OPEN" || !head || !branch || !(head.startsWith(sha) || sha.startsWith(head))) return "skipped";
+adapters/github/thread.ts:46:  HOLD_TAG,
+adapters/github/thread.ts:186:  isMachineryHold: (body) => HOLD_TAG.hasProse(body),
+adapters/github/thread.ts:191:    const hold = HOLD_TAG.readProse(body);
+adapters/github/thread.ts:1279:  if (hold.kind !== "in-flight" && hold.kind !== "parked") return { hold, released: false };
+domain/work/handback.ts:118: * A hold (`atomaton:hold=validation`) is a turn event, and it is written from inside the

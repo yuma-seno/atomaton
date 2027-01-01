@@ -1,0 +1,59 @@
+./entrypoints/machinery/summarize-run.ts ./entrypoints/machinery/lib/agent-env.test.ts ./entrypoints/machinery/lib/agent-env.ts
+./entrypoints/machinery/lib/agent-env.ts:152:export function changedSoFar(opsLogPath: string | undefined): boolean {
+./entrypoints/machinery/lib/agent-env.ts-153-  if (!opsLogPath) return false;
+./entrypoints/machinery/lib/agent-env.ts-154-  let content: string;
+./entrypoints/machinery/lib/agent-env.ts-155-  try {
+./entrypoints/machinery/lib/agent-env.ts-156-    content = readFileSync(opsLogPath, "utf8");
+./entrypoints/machinery/lib/agent-env.ts-157-  } catch {
+./entrypoints/machinery/lib/agent-env.ts-158-    return false;
+./entrypoints/machinery/lib/agent-env.ts-159-  }
+./entrypoints/machinery/lib/agent-env.ts-160-  return content.split("\n").some(
+./entrypoints/machinery/lib/agent-env.ts-161-    (line) =>
+./entrypoints/machinery/lib/agent-env.ts-162-      /"op":"(commit_and_push|create_pr|merge_pr)"/.test(line) || /"op":"merge_base_into_branch".*"status":"merged"/.test(line),
+./entrypoints/machinery/lib/agent-env.ts-163-  );
+./entrypoints/machinery/lib/agent-env.ts-164-}
+  // closing judgement to publish. #441 is the case — the step succeeded, so the
+  // workflow's own failure notice never ran, and the thread got nothing at all.
+  const failed = args.endedBecause === "failed";
+  const forPatrol = leavesForPatrol(args.endedBecause, args.failureKind, args.patrolOff);
+  const identity = { answers: Number(args.ask ?? 0) || 0, run: Number(args["run-id"] ?? 0) || 0 };
+
+  // This comment is the agent's own report, not a turn comment of the kind
+  // `turn-comment.ts` wraps: it carries `AGENT_TAG` and `CHANGED_TAG` as bookkeeping
+  // (which `withoutBookkeeping` strips on the way back in) and it is deliberately NOT
+  // `llm-context`-tagged, because it is the thing the next run is supposed to read. The
+  // one thing it shares with every other turn-ending comment is the ending, so that is
+  // what it has in common with them and nothing else.
+  const lines = [
+    AGENT_TAG.write(args.agent),
+    // Not on a park (#1701): `waiting` beside `changed` is how the thread tells a
+    // validation's hold from a park (`isResultComment`), so a park carrying it would
+    // be read as "on hold for the required checks" and remove a person's comment with
+    // that wrong reason.
+    ...(ending.ended === "parked" ? [] : [CHANGED_TAG.write(args.changed === true ? "yes" : "no")]),
+    // How this run ended, so the thread can be asked later. `/resume` over a work tree
+    // needs to know which nodes under the one it was given were interrupted, and the
+    // alternative -- "has a saved session" -- is true of every node that ever ran.
+    //
+    // Three wire values rather than the domain's seven, because this tag answers one
+    // question and `/resume` is its only reader. A projection, taken from the ending
+    // rather than re-derived from the signals beside it -- which is what it was, in
+    // this same file, twelve lines from the other copy.
+    //
+    // `answers` and `run` are the turn's identity closing (#285): what this comment
+    // answers, and which run answered it. The runner passes the ask it claimed and its
+    // own run id; `0` on either is "claimed nothing", which matches no real id.
+    forPatrol
+      ? LEFT_FOR_PATROL_TAG.write(identity)
+      : ENDED_TAG.write({ verb: endedTag(ending), ...identity, ...requestTags(ending, headShaOf(args.standing)) }),
+    // Who this ending handed the node to (#1122). Written only where the ending named
+    // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
+    // dispatch then come from the word the thread carries rather than from a step output
+    // passed beside it. Deliberately not `atomaton:dispatch`: that marker is an ask, and
+    // the end of a turn is not one.
+    ...(ending.next === undefined ? [] : [NEXT_TAG.write(addresseeName(ending.next.agent))]),
+  ];
+124:  changed?: string;
+254:      changed: { type: "string" },
+653:    changed: isTrue(values.changed),
+208: * step used `gh` rather than a `workflow_call`, and it is unchanged: the script shells

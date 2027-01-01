@@ -1,0 +1,184 @@
+  // A run cut short has no report of its own. atoma's stdout is not read for it: on a
+  // failure it can hold more than this run said (a whole accumulated session's prose
+  // was published as "the last thing it said"), and nothing here can tell which part
+  // is this run's. Only the session, from this run's boundary on, can.
+  if (endedEarly) {
+    output = "";
+    const last = lastAgentText(values.session, Number(values["messages-before"]));
+    if (last !== undefined) {
+      output = tailOf(redact(last), SALVAGE_LIMIT);
+      salvaged = true;
+      console.error("salvaged the agent's last message from the session (cut short)");
+    }
+  }
+
+  if (!output.trim()) {
+    // Not asked of a failed step: what a session-ending tool recorded is the comment
+    // THAT tool posted, and the old arrangement posted the failure notice beside it
+    // anyway — the tool says what the run did, the notice says that it then died, and
+    // only the second is an ending. Reading the record here would turn a crash into a
+    // footer on a comment that reads as a hand-off.
+    const ending = stepFailed ? undefined : readEndingComment(values["ending-comment"]);
+    if (ending) {
+      console.error(`appending the result footer onto the tool's ending comment ${ending.commentId} (on ${ending.node})`);
+      appendFooter({
+        repo: process.env.GITHUB_REPOSITORY ?? "",
+        commentId: ending.commentId,
+        agent: values.agent,
+        runUrl: values["run-url"],
+        tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
+        toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
+        rescueNote: readTrimmed(values["rescue-note"]),
+      });
+      // That comment IS the run's ending, so it is the one `comment_id` names. The
+      // release step's label move anchors on it (#1242): with the output left empty
+      // the anchor fell back to the ask while the thread's newest turn event was
+      // this very ending, the handback judgment read that as the thread having
+      // moved, and a run that ended `ended=done` kept `atomaton/in-progress`
+      // forever. `notified` is deliberately left out: the machinery adds no mention
+      // on this path, so claiming it would silence the limit notice's fallback on a
+      // shape that never mentioned anybody.
+      writeStepOutput({ comment_id: ending.commentId });
+      return;
+    }
+    if (failed) {
+      // Nothing to show, and nothing to invent: the failure notice itself is the body
+      // (#441), so `output` stays empty rather than gaining a placeholder under it.
+      // The same arm answers a hard crash now — the step failed, no ending was recorded,
+      // and this is the only writer left to say so.
+      wroteNothing = true;
+      console.error("the run failed with nothing to report -- posting the failure notice rather than nothing.");
+    } else if (endedEarly) {
+      // It is wrong for a run that was cut short, and this is the common shape
+      // rather than the odd one. A stop lands at the next turn boundary, so a run
+      // reading files when it arrives has said nothing at all and there is nothing
+      // to salvage -- a run that spent nine iterations in tool calls and produced
+      // no assistant text is the observed case (#831). Skipping there drops the
+      // machinery's own sentence along with the agent's silence: that it stopped,
+      // that the session survived, and how to resume.
+      wroteNothing = true;
+      output = endedBecause === "stopped"
+        ? "_This run was stopped before it said anything._"
+        : `_This run ${howItWasCutShort(endedBecause)} before it said anything._`;
+      console.error("the run was cut short with nothing to report -- posting the notice rather than nothing.");
+    } else {
+      // A run that ended of its own accord without saying anything: the shape of
+      // #194 (an empty final response `completed`) and #186 (no session at all).
+      // Same treatment, no-report wording: the comment is the machinery's only
+      // sentence on this thread, the `atomaton:ended` tag under it is what releases
+      // the thread's guard, and the mention is what fetches a person -- see
+      // `completion-mention.ts`, which already forces one for a run the session
+      // shows reported nothing.
+      wroteNothing = true;
+      output = "_This run ended without saying anything._";
+      console.error(
+        "atomaton_output.txt is empty and no session-ending tool recorded a comment " +
+          "-- posting the no-report notice rather than skipping.",
+      );
+    }
+  }
+
+  // Checked on the way out for the same reason it is redacted on the way out:
+  // this text is whatever the agent decided to write, and a comment is the one
+  // place it reaches people. A `@name` here notifies a real account -- see
+  // `domain/work/mention.ts` for why a name it read somewhere is enough.
+  //
+  // The mention the RUNNER adds is not part of this. It is put in by
+  // `buildCommentBody` below from a login `resolveNotify` produced, and never
+  // passes through here.
+  //
+  // Three texts are not a call, and every mention in them is escaped rather than
+  // confirmed: a salvaged fragment, a run that was cut short (its last message is
+
+/** Why `own` cannot start waiting for `awaited`, or `undefined`. */
+function refusal(own: number, awaited: number): string | undefined {
+  if (awaited === own) return `#${own} cannot wait for itself.`;
+  const state = readTargetState(awaited, REPO);
+  if (!state.known) return `Could not read #${awaited}: ${state.why}.`;
+  if (state.kind === "pr") return `#${awaited} is a pull request. \`issue\` is the issue to wait for.`;
+  if (state.state === "done") {
+    return (
+      `#${awaited} is already completed, so there is nothing to wait for. ` +
+      "Take its change in with merge_base_into_branch and carry on."
+    );
+  }
+  if (state.state === "abandoned") return `#${awaited} was closed without being completed, so nothing will deliver it.`;
+  return refusalForAncestor(own, awaited);
+}
+
+/** An ancestor waits for its children to close, so neither side would ever go on. */
+function refusalForAncestor(own: number, awaited: number): string | undefined {
+  for (const { parent } of parentChain(own, (n) => ({ data: null, parent: parentIssueOf(REPO, n) }))) {
+    if (!parent.known) return `${parent.why}.`;
+    if (parent.parent === awaited) {
+      return `#${awaited} is above #${own} in its tree and waits for #${own} to close, so this wait would never end.`;
+    }
+  }
+  return undefined;
+}
+
+export async function waitForIssueTool(args: z.infer<typeof WAIT_FOR_ISSUE_SCHEMA>): Promise<McpToolResult> {
+  const node = nodeNumber();
+  const own = node === undefined ? undefined : runIssue(node);
+  if (own === undefined) mcpFail("wait_for_issue could not find the issue this run works on, so it did nothing.");
+  const summary = args.summary.trim();
+  if (!summary) mcpFail("summary must be a non-empty string");
+  const awaited = args.issue;
+  const refused = refusal(own, awaited);
+  if (refused !== undefined) mcpFail(`${refused} Nothing was written.`);
+
+  // Parked only once the waiter is on record, or nothing would ever resume it. The tag is
+  // on the first line, the one place `resume-waiting-issue.ts` reads it from a comment.
+  const recorded = commentOnDetailed(REPO, awaited, `${WAITING_ISSUE_TAG.write(own)}\n#${own} is waiting for this issue.`);
+  if (!recorded.ok) mcpFail(`Could not comment on #${awaited}, so #${own} is not waiting: ${recorded.stderr || recorded.stdout}`);
+  const wait = enterWait(own, awaited, summary);
+  if (!wait.entered) mcpFail(`#${own} is NOT waiting: the comment that parks it could not be posted (${wait.error}). Call this again.`);
+  logOp("wait_for_issue", { number: own, awaited });
+
+  // A close that landed before the park found nobody waiting. Only a known close: settling
+  // an issue that is still open would hand the waiter to a person.
+  const now = readTargetState(awaited, REPO);
+  const stranded = now.known && now.state !== "open" && !resumeWaiters(REPO, awaited);
+
+  return {
+    text:
+      `#${own} now waits for #${awaited}: this session ends here.` +
+      (stranded ? ` #${awaited} has already closed, and resuming #${own} failed.` : ""),
+    meta: { session_ends: true },
+  };
+}
+    schema: COMMIT_AND_PUSH_SCHEMA,
+    handler: commitAndPush,
+  }),
+  defineMcpTool({
+    name: "open_base_edit_pr",
+    description:
+      "Amend this project's own machinery on the BASE BRANCH and open a separate pull request for it, without touching " +
+      "this run's checkout, HEAD or index — and without ending this run. Use it when what you found wrong is a prompt, a " +
+      "skill, an agent definition or a script under `.github/atomaton/`: through commit_and_push that fix would be " +
+      "reviewed as part of the issue's feature and would vanish with it. The commit is built from git objects on the " +
+      "base branch's current tree, pushed to `atomaton/amend-<id>`, and the pull request targets the base branch with no " +
+      "parent-issue link, so it belongs to no node and nothing waits on it. Each file takes `old`/`new` (the replacement " +
+      "must match exactly once in the file as the base branch holds it now, or nothing is pushed) or `content` (the " +
+      "whole new file). `config.yaml` is refused: it decides which credentials a run may reach. CI is dispatched, and `validation_dispatched` " +
+      "says whether it started.",
+    schema: OPEN_BASE_EDIT_PR_SCHEMA,
+    handler: openBaseEditPr,
+  }),
+  defineMcpTool({
+    name: "merge_pr",
+    description: "Merge the pull request this run is on — the run's own node is the only pull request it will merge; the call is refused when this run is on an issue. When all that stands in the way is that the branch is behind its base or CI is still running, or other pull requests are already queued for the same base, it queues the pull request instead and ENDS THE SESSION: the queue merges the base in, waits for CI and merges, and hands it back on a conflict or a failing check. So pass `report`, your closing report, whenever you call it. Then continues Atomaton's issue handoff. Refuses and returns merged:false with a `blockers` list whenever the PR is neither mergeable nor queueable. The list is open-ended, so read it rather than assuming a fixed set: it covers failing, pending and absent required checks, conflicts, a branch behind its base, branch protection, draft state, a human author, a change under a governed path, a condition this project declared in `merge.gates`, and merge policy. A refusal is a decision or a real defect, never a condition to retry around — read `blockers`, and use check_merge_readiness for detail. On success this may merge the PR, close its linked issue, and dispatch follow-up work.",
+    schema: z.object({
+      report: z
+        .string()
+        .optional()
+        .describe("Your report on this pull request. Posted as the run's comment when the pull request is queued, which ends the session."),
+    }),
+    handler: mergePr,
+  }),
+]);
+
+// The tools that hand back an issue, pull request, comment or review body: GitHub
+// prose, carrying Atomaton's own state markers, which are not part of any answer an
+// agent asked for. See `withoutBookkeeping`.
+//

@@ -1,0 +1,59 @@
+ *     grace passed, no live claim re-taken — the aggregation the park waited for is
+ *     not coming, and the standing request is free again.
+ *
+ * Every other answer keeps the thread's word: a live run, an unreadable run, a park
+ * whose collection may still be on its way, work still open under the node. The
+ * outside reads (run status, the links) happen only on this path — the common
+ * `free` and `with-person` holds pay nothing. (The outside sweep that used to do
+ * this job from a schedule is gone; the run watch's module comment records the
+ * trade.)
+ */
+function holdHealed(
+  repo: string,
+  number: string | number,
+  shaped: ShapedThread<DatedEntry>,
+  runListing?: LiveRunListing,
+): { hold: ThreadHold; released: boolean } {
+  const hold = verdictHold(shaped.events, shaped.openClaim);
+  if (hold.kind !== "in-flight" && hold.kind !== "parked") return { hold, released: false };
+
+  // The lock facts from the SAME read — `lockOf` folds what `shapedThread` already
+  // walked — plus the two outside reads the verdict needs. A claim without a run id
+  // passes `{read:false}` and lands on the claim's own clock
+  // (`CLAIM_WITHOUT_RUN_MINUTES`), the fallback the judgement states.
+  const lock = lockOf(shaped.comments, shaped);
+  const openUnder = lock.park !== undefined ? openUnderOf(repo, number) : 0;
+  const verdict = lockVerdict({
+    claim: lock.claim,
+    parked: lock.park !== undefined,
+    parkedSince: lock.park?.at ?? "",
+    awaitingChecks: lock.park?.awaitingChecks === true,
+    // The validation's wait, as this project configured it — see `node-lock.ts`.
+    awaitingChecksGraceMinutes: awaitingChecksGraceMinutes(),
+    openUnder,
+    reopenedSincePark:
+      lock.park !== undefined && openUnder === 0 && reopenedAfter(repo, Number(number), lock.park.at),
+    // The claim this walk left open, asked about by the canonical fact's own read (#1146):
+    // the pointer is the thread's, the answer never is.
+    liveness: runLivenessOn(repo, Number(number), lock.claim, runListing),
+    nowMs: Date.now(),
+./entrypoints/machinery/validate-pull-request.ts:1947:      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
+./domain/work/handback.ts:323:  const hold = readers.machineryHold(body);
+./domain/work/thread.ts:195:  machineryHold: (body: string) => { readonly ask: number; readonly run: number } | undefined;
+./domain/work/thread-standing.ts:25: *   - `machineryHold` — the newest comment carrying the machinery's own hold;
+./domain/work/thread-standing.ts:359:  readonly machineryHold?: number;
+./domain/work/thread-standing.ts:508:    ...(hold !== undefined ? { machineryHold: hold } : {}),
+./domain/work/thread-standing.ts:646: * `standing.machineryHold` is the NEWEST hold on the thread, which is a different
+./domain/work/thread-standing.ts:658:  const hold = standing.machineryHold;
+./adapters/github/busy-descendants.ts:99:  if (standing.machineryHold !== undefined && standing.machineryHold === standing.newestTurnEvent?.id) {
+./adapters/github/thread.ts:190:  machineryHold: (body) => {
+domain/work/turn.ts:132:  | "parked"
+domain/work/turn.ts:431:  if (workOpenUnder(signals)) return { ended: "parked" };
+domain/work/turn.ts:485:  return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
+domain/work/pr-validation.ts:336:  return hold.kind === "free" || hold.kind === "parked" ? written : undefined;
+domain/work/pr-validation.ts:463:  const turnIsOpen = input.hold?.kind === "free" || input.hold?.kind === "parked";
+domain/work/thread.ts:1040:  | { kind: "parked" }
+domain/work/thread.ts:1079:    return newest === "waiting" ? { kind: "parked" } : { kind: "in-flight" };
+domain/work/thread.ts:1082:  if (newest === "waiting") return { kind: "parked" };
+domain/work/completion-mention.ts:80: * A park (`ended === "parked"`) silences too (#208): the turn waits on the sub-issues and
+domain/work/completion-mention.ts:136:  if (signals.ending.ended === "parked") return false;

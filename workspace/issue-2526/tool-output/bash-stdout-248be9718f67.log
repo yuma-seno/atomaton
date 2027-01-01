@@ -1,0 +1,191 @@
+
+export interface ManageDispatchLoopArgs {
+  number: string | number;
+  repo?: string;
+}
+
+export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
+
+/**
+ * The hand-off a comment records, if it is a result comment naming a successor that did
+ * not push. `isResultComment` sorts out a quotation, a fenced sample and a park on child
+ * work, all of which look like one from the outside.
+ */
+function handoffOf(body: string): Handoff | undefined {
+  if (!isResultComment(body) || CHANGED_TAG.readProse(body) === "yes") return undefined;
+  const from = AGENT_TAG.readProse(body);
+  const to = NEXT_TAG.readProse(body);
+  return from !== undefined && to !== undefined ? { from, to } : undefined;
+}
+
+/**
+ * The target's comments, oldest first, reduced to what the decision reads.
+ *
+ * `--paginate` (inside the shared `listComments`) because a long-running issue passes
+ * 100 comments, and the count is read from the END of the list: a truncated read would
+ * silently drop the recent runs, which are the only ones that matter.
+ *
+ * A failed read returns an empty list, which counts no hand-offs and
+ * lets the chain continue. That is the wrong direction for a safety limit, and it is
+ * deliberate: this bounds a loop that wastes model runs, and refusing to hand off
+ * because GitHub was briefly unreachable would stop work that is going fine. The
+ * caller logs it so a run that could not check says so.
+ */
+function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean; error?: string } {
+  try {
+    return {
+      // The shaped body, not the posted one (#1192). The reader below asks a tag
+      // question of every body it walks -- `isResultComment` and the rest -- and a
+      // person's prose is prose: a tag they typed while explaining the format is not a
+      // run's record, and the shaping is the one place that drops it (`withoutTags`).
+      comments: listComments(repo, number).map((comment) => ({ body: shapeComment(comment).body })),
+      read: true,
+    };
+  } catch (error) {
+    return { comments: [], read: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+function main(): void {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: {
+      number: { type: "string" },
+      repo: { type: "string" },
+    },
+  });
+ * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
+ * tag and the park's turn comment does not.
+ */
+export function isResultComment(body: string): boolean {
+  if (isQuotation(body)) return false;
+  if (!AGENT_TAG.hasProse(body)) return false;
+  const verb = ENDED_TAG.readProse(body)?.verb;
+  // A `waiting` ending is a park on work under the node — unless `post-result-comment`
+  // wrote it, which is the one writer that also writes `atomaton:changed` beside the
+  // agent tag. That is the shape of a turn that ended holding the node for a check it
+  // armed a wait for (#937), and it IS a result: the run reported, and the tallies that
+  // bound a chain have to see it, or a wait nothing ends never reaches their ceiling.
+  // The park's own comment carries no `changed` tag, so nothing #354 excluded changes.
+  return verb !== "waiting" || CHANGED_TAG.hasProse(body);
+}
+
+/**
+ * `body` with the tag saying how the model's next context should treat it, on its own line
+ * above the body.
+ *
+ * Its own line above the body is the shape every writer of this tag uses, and composing it
+131:export function turnCommentBody(h: TurnCommentHeader & { body: string; mark?: string }): string {
+132-  return [...turnHeader(h), ...(h.mark === undefined ? [] : [h.mark]), withoutTags(h.body)].join("\n");
+133-}
+ *
+ * Not whether a comment ends a run's turn — the callers do, from the same fact
+ * that decides their `session_ends` meta. A record written for a call that did
+ * NOT end the session would put the footer on a comment while the run went on to
+ * write another one, and the rule above would be broken by the very code that
+ * holds it.
+ */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { commentOnDetailed } from "./ops/comment.ts";
+
+export interface EndingComment {
+  /** The comment's id, as `gh issue comment` printed it. */
+  commentId: string;
+  /** The issue or pull request the comment is on. */
+  node: string;
+}
+
+/** Where the record lives, or nothing when this run does not know its own directory. */
+export function endingCommentPath(): string | undefined {
+  const dir = (process.env.ATOMATON_RUN_DIR ?? "").trim();
+  return dir ? `${dir}/ending-comment.json` : undefined;
+}
+
+/**
+ * The comment id in what `gh issue comment` printed, or nothing.
+ *
+ * `gh` prints the comment's URL — `.../issues/5#issuecomment-42` — and the number
+ * after the fragment is the id the API PATCH takes. Empty output is a comment that
+ * failed or a fake that printed nothing; the callers treat it as "no id to record",
+ * which is what the machinery's own fallback is for.
+ */
+export function commentIdFromUrl(stdout: string): string | undefined {
+  const match = /#issuecomment-(\d+)\s*$/.exec(stdout.trim());
+  return match?.[1];
+}
+
+/**
+ * Record the comment a run ended on.
+ *
+ * Silent when the run's directory is unknown or the id is missing: the footer is
+ * an addition to a comment that already went out, never a precondition for it, and
+ * a recording that failed must not fail the tool that just posted successfully.
+ */
+export function recordEndingComment(commentId: string | undefined, node: string): void {
+  if (!commentId) return;
+  const path = endingCommentPath();
+  if (!path) return;
+  try {
+    writeFileSync(path, JSON.stringify({ commentId, node } satisfies EndingComment));
+  } catch (e) {
+    console.error(`could not record the ending comment: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * The recorded comment, or nothing.
+ *
+ * Every failure here is a real outcome, not an error: without a record the
+ * machinery posts as it always did, and the only cost is the old behavior for one
+ * run. A file that is missing, unreadable or holds no id means "no comment to
+ * append onto" — there is nothing to guess a comment from.
+ */
+export function readEndingComment(path: string | undefined): EndingComment | undefined {
+  if (!path || !existsSync(path)) return undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<EndingComment>;
+    if (typeof parsed.commentId !== "string" || !parsed.commentId) return undefined;
+    return { commentId: parsed.commentId, node: parsed.node ?? "" };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where a turn comment goes, and whether posting it also ends the run's turn. */
+export interface TurnCommentArgs {
+  number: string;
+  body: string;
+  /** Passed through to `gh`; the CLI resolves the repository from the environment without it. */
+  repo?: string;
+  sessionEnds?: boolean;
+}
+
+/**
+ * What posting a turn comment answered.
+ *
+ * `commentId` and `ok` are separate because they answer different questions: an id the
+ * CLI did not print is a comment that landed with nothing to record against it, and a
+ * caller that reads "no id" as "did not land" refuses work the comment already named.
+ */
+export interface TurnCommentPost {
+  /** The posted comment's id, when `gh` printed one we could read. */
+  commentId: string | undefined;
+  /** Whether the comment landed at all. */
+  ok: boolean;
+  /** GitHub's own words when it did not, for the caller that has to report the failure. */
+  error: string;
+}
+
+/**
+ * Post a comment that ends a run's turn, and record it when the caller's result
+ * ends the session.
+ *
+ * `sessionEnds` is the caller's own answer, known where the comment is built:
+ * `create_pr` (`validationDispatched`), `launch_sub_agent` (`complete`). A caller
+ * that learns it only after posting — `reload_environment`, whose dispatch is
+ * attempted after the comment is up — passes nothing and calls
+ * `recordEndingComment` itself once the dispatch has succeeded, and takes the
+ * comment back when it did not (#1045): a hand-off standing over a dispatch that
+ * never went out claims a restart that is not coming.
+ *
+ * Returns the comment id, so such a caller has it to record. A failed post is

@@ -1,0 +1,89 @@
+    // The whole sentence, from the step that decided, rather than assembled here.
+    // This step knows the refusal and who would have run; why the chain stopped is
+    // the count's answer, and a second telling of it here is how the message once
+    // came to name a number that was not the limit in force.
+    REASON: loopControlStep.outputs.stop_reason,
+    // The refusal's identity (#194): the hand-off the limit refused is the ask the
+    // successor would have claimed -- this run's own result comment -- and this run
+    // is the one withdrawing the promise.
+    ASK_COMMENT: postResultCommentStep.outputs.comment_id,
+    RUN_ID: "${{ github.run_id }}",
+    // Whether work is open under this node (#1118). The limit is decided above the
+    // park, so a chain-over with a child running is both: the hand-off is refused AND
+    // the node is not a person's to restart. The notice still withdraws the promise
+    // (`ended=refused`), and withholds the invitation while this is true.
+    HELD: turnEndingStep.outputs.held_by_open_work,
+  },
+  // The body and the post are `post-loop-limit-notice.ts` now: the tags come from
+  // `adapters/github/tags.ts` rather than from `printf`s, and the comment is read back
+  // before this step claims it wrote an ending. Inline bash could do neither — and its
+  // failure was judged by `gh`'s exit status alone, which is the shape every writer of
+  // an ending here stopped using.
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, postLoopLimitNoticeRef, {
+    number: "\${NUMBER}",
+    directive: "\${DIRECTIVE}",
+    reason: "\${REASON}",
+    notify: "\${NOTIFY}",
+295:export const armChecksWaitStep = new TypedOutputsStep({
+296-  name: "Arm the wait for the required checks",
+297-  id: "arm-checks-wait",
+298-  // Not when the ending was stood down (#1318): there is no result comment for the
+299-  // dispatch to answer, so arming would fail on the empty ask and its expiry would hand
+300-  // the node back over a turn another flow owns — the state that put a "nothing is
+301-  // running" notice on a pull request whose validation was running (#1316).
+302-  // Nor on an issue (#1701): the validation this arms is a pull request's, and an issue
+303-  // number has none, so the park would wait for a run that cannot come.
+304-  // The loop control, for the reason the dispatch above gives: the validation this arms
+305-  // goes on to start an agent, past a chain limit nobody counted.
+306-  if: `!cancelled() && ${loopControlStep.rawOutcome} == 'success' && ${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true' && inputs.type == 'pr'`,
+307-  shell: "bash",
+308-  env: {
+309-    GH_TOKEN: "${{ github.token }}",
+310-    ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
+311-    REPO: "${{ github.repository }}",
+312-    NUMBER: "${{ inputs.number }}",
+313-    // The head branch this run already resolved for the pull request it is on. Passing
+314-    // it keeps the dispatch off `dispatch-pr-validation.ts`'s other entrance — the one
+315-    // for a person's command, which resolves the branch itself and, when it cannot,
+316-    // posts a notice addressed to whoever asked. Nobody asked here.
+317-    BRANCH: resolvePrBranchStep.outputs.branch,
+318-    ASK: postResultCommentStep.outputs.comment_id,
+319-  },
+320-  // The ask is the guard, not an assumption (#933 review): the result comment's POST
+321-  // can fail, and an arm without an ask dispatches a validation whose green verdict
+322-  // starts nobody — the answers-request check refuses an ask-less dispatch silently
+323-  // (`dispatch.ts`), `next_agent` is still set so the no-conclusion expiry does not
+324-  // fire, and the node sits held with nothing running. Failing HERE is what hands the
+325-  // node back: the expiry below fires on `outcome == 'failure'`, and a step skipped
+326-  // by an `if` on the same fact never reaches an outcome at all.
+327-  run: `if [ -z "$ASK" ]; then
+328-  echo "::error::the result comment was not posted, so the wait has no ask to carry: handing the node back"
+329-  exit 1
+330-fi
+331-${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
+332-  repo: "\${REPO}",
+333-  number: "\${NUMBER}",
+334-  branch: "\${BRANCH}",
+335-  ask: "\${ASK}",
+336-})}
+337-`,
+338-});
+339-
+340-/**
+341- * Hand the node back when the wait could not be armed (#937).
+342- *
+343- * `dispatch-pr-validation.ts` exits non-zero when its dispatch failed, and the ending
+344- * has already written `waiting` and held the guard: no validation is coming, so nothing
+345- * will ever conclude the wait. Left alone the node wears `atomaton/in-progress` for a
+346- * run that does not exist, which is the shape this ending was added to remove rather
+347- * than to create.
+348- *
+349- * `expire-checks-wait.ts` is where that hand-back lives, because the validation's own
+350- * `no-conclusion` path needs the same one (see `atomaton-validate-pr.wac.ts`): the
+351- * notice naming a person, and the two labels moved together. The ask is this run's own
+352- * result comment — the comment carrying the `waiting` ending — and it is what the
+353- * expiry re-reads the thread against before it says the turn is a person's (#961): a
+354- * wait that went stale behind a newer dispatch or claim stands down instead.
+355- *
+entrypoints/machinery/expire-checks-wait.ts:164: *   expire-checks-wait.ts --repo OWNER/REPO --number N --why not-armed|no-conclusion
+entrypoints/machinery/expire-checks-wait.ts:601:    return why === "not-armed" && standing.readable && standing.newestTurnEvent !== undefined

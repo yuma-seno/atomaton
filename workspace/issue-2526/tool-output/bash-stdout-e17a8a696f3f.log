@@ -1,0 +1,78 @@
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index c2d19aee..3009f18f 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
+ import { dirname, join } from "node:path";
+ import { tmpdir } from "node:os";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
+-import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_ON_RED_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+ import {
+   hermeticEnv,
+   makeConfigDir,
+@@ -765,6 +765,32 @@ describe("notifyCiWaiting, through the whole script", () => {
+     expect(v.out.auto_merge, "an unmarked pull request is not the auto-merge job's").toBe("false");
+   });
+ 
++  /** The same request, naming who starts when the checks are red. */
++  const splitRequest = () =>
++    requestWaiting().map((comment) => ({ ...comment, body: `${NEXT_ON_RED_TAG.write("engineer")}\n${comment.body}` }));
++
++  // The sender chose what follows red, so a red that finished before the request was
++  // written answers it: CI is not run a second time to ask again.
++  test("red that finished before the request starts the red agent without running CI again", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "failure"),
++      agents: ["reviewer", "engineer"],
++      thread: splitRequest(),
++    });
++    expect(v.out.next_agent).toBe("engineer");
++    expect(v.out.conclusion).toBe("failure");
++    expect(v.ghCalls.filter((call) => call.join(" ").includes("/dispatches") || call[0] === "workflow")).toEqual([]);
++  });
++
++  test("green that finished before the request starts the green agent", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer", "engineer"],
++      thread: splitRequest(),
++    });
++    expect(v.out.next_agent).toBe("reviewer");
++  });
++
+   test("green for a commit the request was not waiting on starts nobody", () => {
+     const v = runValidation({
+       existing: ciActionRun("completed", "success"),
+@@ -1756,7 +1782,7 @@ jobs:
+     expect(v.comments[0]).toContain("CI never reported a conclusion");
+   }, WAIT);
+ 
+-  test("a run that never reported still starts the agent the request names", () => {
++  test("a run that never reported starts nobody, whatever the request names", () => {
+     const v = runValidation({
+       asked: false,
+       existing: ciActionRun("in_progress", null),
+@@ -1764,8 +1790,7 @@ jobs:
+       thread: requestWaiting(),
+       agents: ["engineer", "reviewer"],
+     });
+-    expect(v.out.next_agent).toBe("reviewer");
+-    expect(v.out.next_claim_id).toBe("10");
++    expect(v.out.next_agent).toBe("");
+   }, WAIT);
+ 
+   // The empty conclusion still has facts attached: the run it dispatched is real and
+@@ -2501,10 +2526,10 @@ jobs:
+       const v = runValidation({
+         ...redVerdict,
+         thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+-        // The fifth read of the thread, and the one this test is about: the two requests', the
++        // The sixth read of the thread, and the one this test is about: the three requests', the
+         // hold's release, the failure brief's own judgment (#1041) — then the report's, which
+         // is the one that decides to post afresh.
+-        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 5 }],
++        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 6 }],
+       });
+       expect(v.comments.length).toBe(1);
+       expect(v.comments[0]).toContain("CI concluded failure");

@@ -1,0 +1,94 @@
+377:  const requestWaiting = (to: "agent" | "person" | "subtree" = "agent", sha: string = HEAD) => [
+750:    const v = runValidation({ existing: ciActionRun("completed", "success"), thread: requestWaiting("person") });
+759:      thread: requestWaiting(),
+377:  const requestWaiting = (to: "agent" | "person" | "subtree" = "agent", sha: string = HEAD) => [
+378-    {
+379-      id: 10,
+380-      body: [
+381-        AGENT_TAG.write("engineer"),
+382-        ...(to === "agent" ? [NEXT_TAG.write("reviewer")] : []),
+383-        ENDED_TAG.write({ verb: "handoff", answers: 1, run: 2, to, checksSha: sha }),
+384-      ].join("\n"),
+385-      user: { type: "Bot" },
+386-    },
+387-  ];
+388-
+389-  /** The run listing and the pull request's state: what has to be readable for the turn to be handed back. */
+390-  const readable: FakeGhRule[] = [
+391-    { match: ["run", "list"], stdout: "[]" },
+392-    // Read back by the label move that goes with the hand-over.
+393-    {
+394-      match: ["repos/o/r/issues/7"],
+395-      notMatch: ["comments", "/labels"],
+396-      stdout: JSON.stringify({ state: "open", body: "", labels: [], user: { login: "o", type: "User" } }),
+397-    },
+398-    { match: ["issue", "comment"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" },
+399-  ];
+426:  function runValidation(options: {
+427-    existing?: Record<string, unknown>;
+428-    poll?: Record<string, unknown>;
+429-    asked?: boolean;
+430-    /** The ask comment id the workflow passes as `--ask`: what comes down when nobody is dispatched. */
+431-    ask?: number;
+432-    /** The exit code the run is expected to end with. 2 is "the check did not happen" (see the script). */
+620:      const report = options.produced?.report ?? join(dir, "deliverable-report");
+621-      const cannotCheck = options.produced?.cannotCheck ?? join(dir, "deliverable-cannot-check");
+622-      const definitionsReport = join(dir, "definitions-report");
+623-      // Written unconditionally, like the two above: the step that hands it over runs on
+624-      // every validation, so an absent file is that step not running, which the script
+625-      // refuses.
+626-      writeFileSync(definitionsReport, options.definitionsProblems ?? "");
+627-      const updateReport = join(dir, "update-overwrite-problems");
+628-      const updateExempt = join(dir, "update-exempt");
+--
+1322:    const report = join(tree, "deliverable-problems");
+1323-    const cannotCheck = join(tree, "deliverable-cannot-check");
+1324-    try {
+1325-      // No `.github/atomaton-release.json`: the rules a config is judged by are the release's,
+1326-      // and this tree names none — the shape of a pull request from an older release.
+1327-      const produced = spawnSync(
+1328-        "bun",
+1329-        ["run", scriptPath("validate-deliverable.ts"), "--root", tree, "--report", report, "--cannot-check", cannotCheck],
+1330-        { encoding: "utf8", env: hermeticEnv() },
+--
+208:export function runWithFakeGh(
+209-  scriptAbsPath: string,
+210-  args: string[] = [],
+211-  opts: { rules?: FakeGhRule[]; env?: Record<string, string>; cwd?: string } = {},
+212-): RunWithFakeGhResult {
+213-  const dir = mkdtempSync(join(tmpdir(), "atomaton-fakegh-"));
+214-  const logPath = join(dir, "gh-calls.jsonl");
+215-  writeFileSync(logPath, "");
+216-  try {
+217-    const r = spawnSync("bun", ["run", scriptAbsPath, ...args], {
+218-      encoding: "utf8",
+219-      cwd: opts.cwd,
+220-      env: {
+221-        ...hermeticEnv(),
+222-        ...opts.env,
+223-        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath, opts.env?.[PAUSE_CAP_VAR]),
+224-      },
+225-    });
+226-    const ghCalls = readFileSync(logPath, "utf8")
+227-      .split("\n")
+228-      .filter(Boolean)
+229-      .map((line) => JSON.parse(line) as string[]);
+230-    return { status: r.status, stdout: r.stdout, stderr: r.stderr, ghCalls };
+231-  } finally {
+232-    rmSync(dir, { recursive: true, force: true });
+233-  }
+234-}
+235-
+236-/**
+237- * Creates a fresh temp directory containing `.github/atomaton/config.yaml`
+238- * with the given content, for scripts that read config via `adapters/runner/config.ts`
+239- * (which always resolves that path relative to `cwd`). Caller is
+240- * responsible for `rmSync(dir, { recursive: true, force: true })`.
+241- *
+242- * Callers still pass a plain object; serialising it is this helper's job, so the
+243- * file's format is decided in one place. It is written as YAML because that is
+244- * what `loadConfig()` parses -- a test that wrote JSON here would be testing a
+245- * file the machinery no longer reads. The path comes from `CONFIG_FILE` rather
+246- * than a literal, so a config that moves again moves the fixtures with it.
+247- */
+248-export function makeConfigDir(config: Record<string, unknown>): string {

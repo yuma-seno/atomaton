@@ -1,0 +1,92 @@
+8
+(pass) the recovery, from the thread the ending left (#937) > green over a served fix cycle names nobody, and the turn is a person's [0.65ms]
+(pass) the recovery, from the thread the ending left (#937) > a verdict of the same agent on that ask is refused [0.06ms]
+345 |       conclusion: "",
+346 |       request: REVIEW_REQUEST,
+347 |       engineerAgent: ENGINEER,
+348 |     });
+349 |     expect(silent.verdict).toBe("no-conclusion");
+350 |     expect(silent.next && addresseeName(silent.next.agent)).toBe("reviewer");
+                                                                  ^
+error: expect(received).toBe(expected)
+
+Expected: "reviewer"
+Received: undefined
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/awaiting-checks.test.ts:350:61)
+(fail) the recovery, from the thread the ending left (#937) > red and a missing conclusion start the agent the request names [0.39ms]
+--
+(pass) mcp/github.ts > create_pr refuses a reviewer with no agent definition [93.99ms]
+(pass) mcp/github.ts > create_pr accepts a reviewer that has an agent definition [103.21ms]
+1719 |         { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam(), FAKE_GH_LOG: log },
+1720 |         machinery,
+1721 |       );
+1722 |       expect(response.result.isError).toBe(true);
+1723 |       const text = response.result.content[0].text as string;
+1724 |       expect(text).toContain("`yuma-seno`");
+                          ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "`yuma-seno`"
+Received: "Error: Invalid arguments for open_base_edit_pr: (root): Unrecognized key(s) in object: 'on_red'"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:1724:20)
+(fail) mcp/github.ts > open_base_edit_pr refuses a reviewer with no agent definition [92.00ms]
+--
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-WYPt4X/work'...
+done.
+(pass) return_to_parent > a sub-issue holds its parent while unfinished, and not once withdrawn [511.59ms]
+(pass) wait_for_issue > under a freeze it parks nothing [134.14ms]
+(pass) wait_for_issue > parks the run's issue on an open one, and completing that one resumes it [387.02ms]
+(pass) wait_for_issue > the wait is still read when the summary leaves a code block open [167.52ms]
+(pass) wait_for_issue > refuses an issue above the run's own in its tree, writing nothing [169.27ms]
+(pass) wait_for_issue > an issue that closes while the wait is being entered still resumes it [397.37ms]
+(pass) wait_for_issue > refuses a completed issue, writing nothing [125.89ms]
+(pass) wait_for_issue > refuses an issue closed without being completed, writing nothing [127.12ms]
+(pass) wait_for_issue > refuses a pull request, writing nothing [120.33ms]
+(pass) wait_for_issue > refuses the run's own issue, writing nothing [134.06ms]
+
+2 tests failed:
+(fail) the recovery, from the thread the ending left (#937) > red and a missing conclusion start the agent the request names [0.39ms]
+(fail) mcp/github.ts > open_base_edit_pr refuses a reviewer with no agent definition [92.00ms]
+
+ 336 pass
+ 2 fail
+1646-        "github.ts",
+1647-        {
+1648-          jsonrpc: "2.0",
+1649-          id: 47,
+1650-          method: "tools/call",
+1651:          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "yuma-seno", on_red: "engineer" } },
+1652-        },
+1653-        { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam(), FAKE_GH_LOG: log },
+1654-        machinery,
+1655-      );
+1656-      expect(response.result.isError).toBe(true);
+1657-      const text = response.result.content[0].text as string;
+1658-      expect(text).toContain("`yuma-seno`");
+1659-      expect(text).toContain("engineer, reviewer");
+1660-      expect(existsSync(log) ? readFileSync(log, "utf8") : "", "gh is never reached").toBe("");
+1661-    } finally {
+1662-      removeTemp(machinery);
+1663-      removeTemp(dir);
+--
+1710-            name: "open_base_edit_pr",
+1711-            arguments: {
+1712-              title: "Sharpen one line",
+1713-              message: "sharpens one line",
+1714-              files: [{ path: ".github/atomaton/prompt-template.md", content: "you are an agent\n" }],
+1715:              reviewer: "yuma-seno", on_red: "engineer",
+1716-            },
+1717-          },
+1718-        },
+1719-        { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam(), FAKE_GH_LOG: log },
+1720-        machinery,
+1721-      );
+1722-      expect(response.result.isError).toBe(true);
+1723-      const text = response.result.content[0].text as string;
+1724-      expect(text).toContain("`yuma-seno`");
+1725-      expect(text).toContain("engineer, reviewer");
+1726-      expect(existsSync(log) ? readFileSync(log, "utf8") : "", "gh is never reached").toBe("");
+1727-    } finally {

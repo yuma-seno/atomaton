@@ -1,0 +1,83 @@
+53- * `failed`               CI is red; the same call works next, where one is waiting, and
+54- *                        the failure comment tells a person what broke.
+55: * `no-conclusion`        the run timed out, was cancelled, or could not be found.
+56- * `deliverable-invalid`  the pull request would merge a `.github/atomaton/` that
+57- *                        cannot start a run, so CI was never dispatched.
+58- * `dispatch-refused`     no dispatch form was valid for this commit, so CI was never
+59- *                        started and there is no run to judge. Failing checks and a brief
+60- *                        like the one above, and the reason names what is wrong -- it is
+61- *                        not the pull request's `.github/atomaton/`.
+62- * `deliverable-unchecked` the rules the tree would be judged by could not be established,
+63- *                        so the deliverable check could not be performed and CI was never
+--
+68-  | "passed"
+69-  | "failed"
+70:  | "no-conclusion"
+71-  | "deliverable-invalid"
+72-  | "machinery-mismatch"
+73-  | "dispatch-refused"
+74-  | "deliverable-unchecked";
+75-
+76-/**
+77- * The sentence a verdict that starts nobody hands the turn with, kept apart from
+78- * `summary` so its writer can judge it on a read taken at the moment it writes (#1041).
+--
+183-   * therefore empty for a reason that has nothing to do with a run timing out.
+184-   * That is why this is judged before `conclusion` is looked at: read in the
+185:   * other order, a broken deliverable would report as `no-conclusion` — a
+186-   * verdict that deliberately dispatches nobody, because there is no defect to
+187-   * hand anyone. Here there is one, and its author is the agent that just wrote it.
+188-   */
+189-  deliverableProblems?: readonly string[];
+190-  /**
+191-   * Why `verify-update-overwrite.ts` refused an update pull request's machinery: the paths
+192-   * that are not the release it overwrote from's, or the release's workflows GitHub would
+193-   * not load (`REFUSED_WORKFLOW`). Absent is the normal case.
+--
+243-   * workflow could be found for this commit at all.
+244-   *
+245:   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the
+246-   * conclusion cannot say: whether the run never started, was still going, ended without
+247-   * an answer, or was not there at all. See `noConclusionLead`.
+248-   */
+249-  ciRunStatus?: string;
+250-  /**
+251-   * Whether this is an update pull request: the first stage found its machinery to be the
+252-   * release's own (`updateExempt` is non-empty). Never read off the body or title, which
+253-   * only claim to be one.
+--
+370-
+371-/**
+372: * What a `no-conclusion` verdict says happened, in the words of what the wait saw.
+373- *
+374- * The wait knows MORE than "no conclusion": `runCiAndWait` holds the run's own status
+375- * from its last read, and a run GitHub still had queued is a different event from one
+376- * that was still going when the ceiling arrived, or from a search that found no run at
+377- * all. The old sentence asserted the first two at once ("a run that was still going when
+378- * the wait ran out, or one that never reported") and was therefore wrong about whichever
+379- * was true; this says the one that was.
+380- *
+--
+444- * human reads the pull request and decides.
+445- */
+446:export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
+447-  const { conclusion, request, engineerAgent } = input;
+448-
+449-  // The request this validation advances is the only thing it may start anybody for. Which
+450-  // agent is the sender's own choice: `onRed` where the request names one and the checks did
+451-  // not pass, and otherwise the same agent on green and red (#2211). A broken deliverable
+452-  // leaves no conclusion, and counts as not passed.
+453-  const split = request !== undefined && "onRed" in request;
+454-  const chosen = split && !conclusionPassed(conclusion) ? request?.onRed : request?.addressee;
+--
+590-    const clause = "No agent was started. Comment `/<agent>` here to have this commit checked again.";
+591-    return {
+592:      verdict: cancelled ? "failed" : "no-conclusion",
+593-      handOver: { lead, clause },
+594-      summary: `${lead} ${clause}`,
+595-    };
+596-  }
+597-
+598-  // Red. The failing-run URL and the checks ride on the comment this verdict's caller
+599-  // posts, so a dispatched run gets the one line and reads the comment for the rest.
+600-  // The automatic retry this replaced started the opener without a call, on a verdict

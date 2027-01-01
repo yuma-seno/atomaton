@@ -1,0 +1,88 @@
+  const next = NEXT_TAG.readProse(body);
+  const ended = ENDED_TAG.readProse(body);
+  const nextOnRed = NEXT_ON_RED_TAG.readProse(body);
+  const dispatches = DISPATCHES_TAG.readProse(body);
+  const took = TOOK_TAG.readProse(body);
+  const frozenCommand = FROZEN_COMMAND_TAG.readProse(body);
+  const hold = HOLD_TAG.readProse(body);
+  const handover = HANDOVER_TAG.readProse(body);
+  // Kept because `create_pr` used to write its request inside the hold (`next=`, `from=`): a
+  // pull request still waiting for CI at the upgrade has no other record of its reviewer.
+  // Delete this, with `HOLD_TAG`'s `next` and `from`, once no thread holds a hold with `next=`.
+  const review: RequestEntry["ended"] =
+    hold?.head !== undefined && hold.next !== undefined
+      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+      : undefined;
+  const sender = agent ?? hold?.from;
+  const addressee = next ?? hold?.next;
+  return {
+    ...(sender === undefined ? {} : { agent: sender }),
+    ...(addressee === undefined ? {} : { next: addressee }),
+    ...(nextOnRed === undefined ? {} : { nextOnRed }),
+    ...(ended !== undefined
+      ? {
+          ended: {
+            verb: ended.verb,
+            answers: ended.answers,
+            ...(ended.to === undefined ? {} : { to: ended.to }),
+            ...(ended.checksSha === undefined ? {} : { checksSha: ended.checksSha }),
+          },
+        }
+      : review === undefined
+        ? {}
+        : { ended: review }),
+    ...(DISPATCH_TAG.readProse(body) === undefined ? {} : { dispatches: true as const }),
+    ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
+    ...(took === undefined ? {} : { tookAsk: took.ask }),
+    ...(frozenCommand === undefined ? {} : { frozenCommand }),
+    ...(handover === undefined ? {} : { wrappedAsk: handover.ask }),
+  };
+}
+  // `domain/work/thread.ts`'s `latestRequest`.
+  dispatches: (body) => DISPATCHES_TAG.readProse(body),
+  // The machinery's own hold on the turn (#965): a validation is running on this node
+  // and its verdict decides what happens next. Prose-only, like every read here, and
+  // deliberately its own reader — see `TurnReaders.isMachineryHold` for why it is not
+  // folded into the two questions a dispatch asks.
+  isMachineryHold: (body) => HOLD_TAG.hasProse(body),
+  // The turn the hold was written by (#1318). Absent on a marker written before the
+  // identity existed, and on one written outside a run: `undefined` is "this hold names
+  // nobody", which a handover reads as somebody else's word.
+  machineryHold: (body) => {
+    const hold = HOLD_TAG.readProse(body);
+    return hold?.ask !== undefined && hold.ask > 0 && hold.run !== undefined && hold.run > 0
+      ? { ask: hold.ask, run: hold.run }
+      : undefined;
+  },
+};
+
+/**
+ * The walk readers for counting endings over a whole thread — the turn's ending
+ * reader, and the quotation skip beside it.
+ *
+ * The skip is load-bearing on its own: the guard's notice preserving a removed
+ * comment carries that comment's text verbatim, so an `atomaton:ended` tag inside
+ * it is the DELETED author's words, and a walk that read it would take the
+ * quotation for the thread's own ending. It is `tags.ts`'s `isQuotation` — the same
+ * definition `shapeComment` decides `quoted` by and the ending read (work-tree.ts)
+ * skips on — so a walk written tomorrow reaches for one definition rather than a
+ * fourth copy. See `run-report.ts`, which folds on exactly these two readers.
+ */
+export const endingWalkReaders: EndingWalkReaders = {
+  ending: readers.ending,
+  quoted: isQuotation,
+  // The turn's identity (#285): the claim and the ending record, read from the same
+  // tags the shaping's readers read — one wire format, one parse, and the same
+  // prose-only read (`readers`' comment). The claim goes through `claimOf` for the
+74:   * Whether the run's own comment wrote its directive as waiting for the head's checks.
+145: * decision rather than a wait, and hands back: waiting cannot change it.
+149:type ChecksStanding = "waiting" | "settled" | "unread" | "not-asked";
+178:  if (signals.activeRuns.length > 0) return "waiting";
+187:  return required.some((check) => check.standing !== "passing") ? "waiting" : "settled";
+223:      heldForChecks: word.heldForChecks ?? (word.selfCall === true && checks === "waiting"),
+225:      checksNotLanded: checks === "waiting",
+229:      // turn's judgement landed, so nothing is waiting for a check.
+./domain/work/thread.ts:1046:  | { kind: "in-flight" }
+./domain/work/thread.ts:1079:    return newest === "waiting" ? { kind: "parked" } : { kind: "in-flight" };
+./domain/work/thread.ts:1083:  if (newest === "handed-off") return { kind: "in-flight" };
+./adapters/github/request-fields.ts:53:      ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
