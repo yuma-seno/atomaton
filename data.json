@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T19:20:54.180Z",
+  "generatedAt": "2027-01-01T19:23:51.819Z",
   "fullReadAt": "2027-01-01T18:36:10.296Z",
   "runNumber": "2360",
   "truncated": [],
@@ -29,17 +29,15 @@
         "login": "yuma-seno",
         "at": "2026-12-25T14:46:58Z"
       },
-      "agent": "atomaton",
       "parent": null,
       "children": [
         {
           "number": 2475,
           "title": "段 3: 書き手を直す（書き込み直前の組み立て直し・起動の場所を 1 つに・終わりの印は起きたことだけ・古い読み手の削除）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2475",
-          "state": "running",
-          "subtreeState": "running",
+          "state": "done",
+          "subtreeState": "done",
           "labels": [
-            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -47,12 +45,7 @@
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "lastHumanComment": {
             "login": "yuma-seno",
             "at": "2027-01-01T19:12:16Z"
@@ -591,7 +584,7 @@
             "done": 4,
             "total": 4
           },
-          "updatedAt": "2027-01-01T19:20:30Z",
+          "updatedAt": "2027-01-01T19:23:29Z",
           "prs": [
             {
               "number": 2544,
@@ -1330,10 +1323,10 @@
         }
       ],
       "progress": {
-        "done": 3,
+        "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-30T17:17:29Z",
+      "updatedAt": "2027-01-01T19:22:08Z",
       "prs": []
     },
     {
@@ -19900,263 +19893,6 @@
           "agent": "reviewer",
           "issues": [
             1571
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1646,
-      "title": "GitHub App のインストール単位の API 制限（5,000/時）に届く消費の内訳を調べて減らす",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1646",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T19:20:22Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1648,
-          "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1648",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-18T10:08:46Z"
-          },
-          "agent": "engineer",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T10:09:04Z",
-          "prs": [
-            {
-              "number": 1679,
-              "title": "stop 監視を条件付き取得（ETag / If-None-Match）にする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1679",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-18T08:17:46Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1648
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1650,
-          "title": "残りの API 枠が少ないとき、後回しにできる処理だけ飛ばす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1650",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T07:41:09Z",
-          "prs": [
-            {
-              "number": 1670,
-              "title": "残りの API 枠が少ないとき、巡回と索引の sweep・全件作り直しを飛ばす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1670",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-18T07:38:01Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1650
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1647,
-          "title": "API 呼び出しの計測: gh.ts の endpoint 別集計と各ジョブの rate_limit ログ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1647",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:44:11Z",
-          "prs": [
-            {
-              "number": 1653,
-              "title": "API 呼び出しの計測: gh の endpoint 別集計と各ジョブの rate_limit ログ",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1653",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-18T05:41:13Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-18T05:33:00Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                1647
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1649,
-          "title": "巡回で稼働中・待機中の run 一覧を 1 回だけ読み、全件で使い回す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1649",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1646,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T05:09:21Z",
-          "prs": [
-            {
-              "number": 1652,
-              "title": "patrol: read the live run listing once per pass",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1652",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-18T05:05:38Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1649
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 4,
-        "total": 4
-      },
-      "updatedAt": "2026-12-18T19:20:57Z",
-      "prs": [
-        {
-          "number": 1689,
-          "title": "API 制限の消費を計測し、減らす: 呼び出し集計・run 一覧の 1 回読み・ETag・残量での後回し",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1689",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T10:34:12Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1646
           ]
         }
       ]
