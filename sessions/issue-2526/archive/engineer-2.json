@@ -1,0 +1,88 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2526: 【設計検討】push のツールに成功時・失敗時の起動エージェントを持たせる案\n**Labels:** atomaton/in-progress\n\n<!-- 起動しない：方向性の検討用（ユーザーの合図があるまでエージェントを起動しない） -->\n\nCI の結果待ちや CI 失敗時に `reviewer` が何度も起動する無駄を減らすため、push 後の起動先の決め方を検討したい。\n\n## 背景（実測データ：2026-12-24〜12-31・4 リポジトリ・848 runs / 938M トークン）\n\n- `reviewer` の 26.1%（114 runs / 116.3M トークン）が `get_job_log` による CI 失敗の調査に使われている。\n- さらに CI 実行中（`checks-pending`）に `reviewer` が起きてマージできず終了し、CI 緑後にマージだけで再起動する二度払いも起きている（104 runs / 45.2M トークン）。\n\n## 守りたい前提（決まっていること）\n\n- **呼び出し先は前任のエージェントが決める**（機械が固定ルールで決め打ちしない）。\n- **スレッドにおいて、CI はターンを持つものではない**という整理を壊さない。\n- GitHub 標準の自動マージは使わない。\n\n## 検討中の案\n\n- `push` のツールに、引数として **成功時起動エージェント** と **失敗時起動エージェント** を持たせる。\n  - 例：通常の実装 push では「成功時 `reviewer`・失敗時 `engineer`」、TDD の意図した赤テスト push では「失敗時 `reviewer`」のように、前任エージェント自身が次を指定する。\n\n## まだ決めていないこと（検討したい論点）\n\n1. **メンタルモデルとの整合性**\n   - 「push 後に CI 結果を待って、成功／失敗で起動先を振り分ける」形にしたとき、スレッド上で **CI がターンを持っているように見えないか**。\n   - それとも、既存の `hold=validation`（push 後の CI 待ち）の延長として「CI はターンを持たず、前任が予約した引き継ぎの条件（成功／失敗）を評価するだけ」と綺麗に整理できるか。\n2. **ツールとスレッド表現の形**\n   - `push` の引数で指定した成功時／失敗時の起動先を、スレッド上のどこにどう残すか（状態はスレッド 1 つから組み立てる原則との整合）。\n   - CI 待ち中に `!stop` や手動コメントが入ったときの扱い。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2526",
+        "author": "yuma-seno",
+        "created_at": "2026-12-31T13:25:58Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "追加の前提（ユーザー指示 2026-12-31）：\n- 既存の \\push\\ ツール自体はそのままにしたい（PR 以外で push する場合、CI は全く気にしないままがよいため）。\n- そのため、CI の結果（成功／失敗）に応じて起動エージェントを分ける仕組みを入れるとしても、既存の \\push\\ に引数を足すのではなく、PR 向けの別ツール等として分ける形で検討する。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8256169824,
+        "author": "yuma-seno",
+        "created_at": "2026-12-31T14:08:10Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/architect\nユーザーの合意により設計検討を起動します（今回は実装や子 Issue の作成には入らず、設計案を出して人に返してください）。\n\n## 守る前提（本文＋コメント 8256169824）\n- **呼び出し先は前任のエージェントが決める**（機械が固定ルールで決め打ちしない）。\n- **スレッドにおいて、CI はターンを持つものではない**というメンタルモデルを壊さない。\n- **既存の `push` ツール自体は純粋なまま保つ**（PR 以外での push は CI を全く気にしないまま）。PR 向けに CI 結果で起動先を分けるなら、別ツールや別の操作として切る。\n- 状態はスレッド 1 つから組み立てる（別ファイルや二重管理にしない）。GitHub 標準の自動マージは使わない。\n\n## 設計を固めてほしい点\n1. **メンタルモデルとの整合性**：「CI 完了後に前任が指定した先（成功時／失敗時）を起動する」形を、既存の `hold=validation` と照らし合わせて、CI がターンを持つように見えない綺麗な設計にできるか（候補案・それぞれの長短・おすすめ）。\n2. **ツールとスレッド表現**：新しいツール（または操作）のインターフェースと、スレッド上の記録タグの形。\n3. **境界ケース**：TDD の意図した赤テスト、CI 待ち中の `!stop`・手動コメント、CI 結果がまだ出ていない状態での扱い。\n4. **削減効果の見込み**：`reviewer` の CI 失敗ログ調査（26%）や `checks-pending` 二度起動がどこまで綺麗に消えるか。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8257485082,
+        "author": "yuma-seno",
+        "created_at": "2026-12-31T15:01:34Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "CI がターンを持つようには見せずに、成功時と失敗時の起動先を分けられます。`push` は変えず、run を終えるための別ツール `hand_off_after_ci` を足す案をおすすめします。ただし、12-24 の決定（#1872 コメント 30）を一部変えることになるので、その可否を決めてください。\n\n## 決めてほしいこと\n\n12-24 の決定は「結果で起動相手を変えない」「結果を待ってから相手を選ばない」「起動する場所は 1 か所」でした。\n\n- **変わる点：** このツールで渡したときだけ CI を待ち、結果で相手が分かれます。\n- **守る点：** 相手は両方とも前任が事前に指名します。起動する場所も Validate PR の 1 か所だけです。\n\n私は変えてよいと考えます。当時退けたのは機械が赤を差し戻す形で、今回は前任が選ぶためです。\n\n**可否にかかわらず直すべき食い違いもあります。** 締めの `/reviewer` は、今は CI を待たずに起動します（`src/domain/work/turn.ts:418`）。ところがエージェントへの指示には「緑まで保留され、赤なら自分に戻る」とあります（`src/content/prompt-template.md:569`、`engineer.md:46` と `:70`）。前任は待つつもりで渡しているので、二度起動の一因と考えられます。\n\n## 1. メンタルモデル\n\nCI は、前任が残した依頼の「条件」にとどまります。`create_pr` はすでにこの形で、`when=checks@<sha>` 付きの依頼を残し、Validate PR が起動します。足りないのは、赤のときの宛先だけです。`hold=validation` は宛先を持たない表示なので、広げません。\n\n| 案 | 判断 | 理由 |\n| --- | --- | --- |\n| **run を終える専用ツール** | おすすめ | 依頼が run の締めと同じ 1 件になり、起動元が増えない |\n| PR 用の push ツールに宛先を持たせる | 見送り | push は run の途中に何度も起きる。報告の前に予約が立ち、締めの呼び出しと二重になる |\n| 締めの行に赤の宛先も書く | 見送り | 「呼び出しは 1 つ」の規則が崩れ、書式の誤りも増える |\n| 赤なら機械が push した側へ戻す | 不可 | 前任が決める前提に反し、TDD の赤も誤って戻す |\n\n## 2. ツールと記録\n\n```ts\nhand_off_after_ci({ on_green: \"reviewer\", on_red: \"engineer\", report: \"…\" })\ncreate_pr({ …, reviewer: \"reviewer\", on_red: \"engineer\" })  // on_red を追加\n```\n\n- どちらの引数も必須で、実在するエージェント名だけを受け付けます。\n- `create_pr` にも `on_red` が要ります。ないと、PR を開いた直後の赤で今までどおり `reviewer` が起きます。\n- 手元の HEAD と PR の head が違えば、ツールは拒否します。\n- すぐ渡したいときは、今の `/名前` をそのまま使います。\n\nスレッドには、報告と同じコメントに次を残します。新しいタグは最後の 1 行だけです。\n\n```html\n<!-- atomaton:ended=waiting answers=… run=… to=agent when=checks@<sha> -->\n<!-- atomaton:next=reviewer -->\n<!-- atomaton:next-on-red=engineer -->\n```\n\n`next-on-red` がない依頼は、今と同じく緑でも赤でも `next` を起動します。\n\n## 3. 境界ケース\n\n| 場面 | 扱い |\n| --- | --- |\n| TDD の意図した赤 | `create_pr` で `reviewer` と `on_red` の両方に `reviewer` を指定する。実装の push 後は `on_red: \"engineer\"` にする |\n| CI がまだ終わっていない | 依頼は待ちのまま。LLM の run は動かない |\n| 締める前に CI が終わっていた | 締めの後に Validate PR を起動し直す既存の経路を使う。緑は再利用し、赤は CI をもう一度回す |\n| 取り消し、または結論が出ない | どちらも起動せず人に返す。今は取り消しを赤と同じに扱うので、変更が要る |\n| 待ち中の `!stop` | 依頼を取り下げる。後で CI が終わっても起動しない（今の動作のまま） |\n| 待ち中の手動コメント | `create_pr` の待ちと同じく、猶予時間内は通知付きで消える。割り込むには先に `!stop` を打つ |\n| 待ち中に別の commit が入った | 予約は引き継がず、理由を付けて人に返す |\n| 赤と `engineer` の往復が続く | 既存の連鎖の上限で止める |\n\n## 4. 削減の見込み\n\n対象は最大で 161.5M トークン、全体の約 17% です。二つの集計に重なりがあれば減り、実際の削減もこれを下回ります。\n\n- **`checks-pending` の二度起動（45.2M）：** push 後の引き継ぎが原因の分は、ほぼなくなる見込みです。今の `reviewer.md:252` は、CI 待ちなら `merge_pr` でキューに入れるよう指示しています。すでに減っている分があるかもしれません。\n- **CI 失敗の調査（116.3M）：** 意図しない赤で `reviewer` が起きる分はなくなります。TDD の赤は残り、ログを読む作業の一部は `engineer` に移ります。\n\n**確かめられていないこと：** 114 runs のうち TDD の赤が何件かと、二つの集計の重なりは不明です。コードは読んだだけで、動かしていません。前任がツールを使わず `/reviewer` と書けば、今と同じ無駄が出ます。\n\n<details><summary>進める場合の実装順</summary>\n\n1. 指示文の食い違いを直す（この案と独立に進められる）。\n2. `next-on-red` を `requestOf`（`src/domain/work/request.ts`）で読み、`decideValidationOutcome`（`src/domain/work/pr-validation.ts:444`）で結果に応じた宛先を選ぶ。取り消しの扱いと、head が動いたときの返却もここで直す。\n3. `create_pr` に `on_red` を足す。\n4. `hand_off_after_ci` を足す。起動には `armChecksWaitStep`（`src/workflows/runner/loop.ts:295`）を使い、締めからは直接起動しない。\n5. `engineer.md`、`reviewer.md`、`prompt-template.md`、`docs/concepts/pull-requests.md` を新しい動作に合わせる。\n6. 「push → 締め → CI の結論 → 起動」を通しで試験する。緑、赤、締める前に CI が終わった場合、`!stop` の 4 通りで、起動がそれぞれ 1、1、1、0 回になることを確かめる。\n\n</details>\n\n@yuma-seno 12-24 の決定を「`hand_off_after_ci` と `create_pr` で渡したときは、前任が指名した緑・赤の宛先に分ける」と変えてよいですか。よければ `/atomaton` で実装に進めてください。見送る場合も、指示文の修正だけは進めることをおすすめします。\n\n---\n_Tokens: 306071 total (294710 prompt + 11361 completion, 195729 of the prompt cached)_\n_run by [architect](https://github.com/yuma-seno/atomaton/actions/runs/52986678494) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8257789433,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-31T15:14:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\narchitect 案（https://github.com/yuma-seno/atomaton/issues/2526#issuecomment-8257789433）の `hand_off_after_ci` を、案の実装順どおりに進めてください。12-24 の決定を変えることは了承済みです。次の 3 点は必ず守ってください。\n\n- セッション履歴の仕組みは今のまま変えない（終了ツールはすぐ `tool_result` を積み、再開のときに `user` メッセージを足す形）。\n- 既存の `push` ツールには手を入れず、純粋なまま保つ。\n- 締める前に CI が赤で終わっていた場合も、CI を回し直さずにその結果を使い、すぐ `on_red` の相手を起動する（案の境界ケースの表にある「赤は CI をもう一度回す」は採らない）。この行き違いの試験も入れる。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8270450265,
+        "author": "yuma-seno",
+        "created_at": "2027-01-01T01:47:39Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "architect 案の `hand_off_after_ci` の実装を `engineer` に渡します。1 つの機能なので、子 Issue には分けずに PR 1 本で進めます。\n\n/engineer\n`hand_off_after_ci` を [architect 案](https://github.com/yuma-seno/atomaton/issues/2526#issuecomment-8257789433)の実装順どおりに実装し、PR を開いてください。12-24 の決定（#1872 コメント 30）を変えることは、ユーザーが了承しています。\n\n必ず守ること（[ユーザーの指示](https://github.com/yuma-seno/atomaton/issues/2526#issuecomment-8270450265)。案と食い違う場合はこちらが優先です）:\n\n1. セッション履歴の仕組みは変えません。終了ツールはすぐ `tool_result` を積み、再開のときに `user` メッセージを足す今の形のままです。\n2. 既存の push ツール（`commit_and_push`）には手を入れません。\n3. 締める前に CI が赤で終わっていた場合は、CI を回し直さず、その結果を使ってすぐ `on_red` の相手を起動します。案の表にある「赤は CI をもう一度回す」は採りません。この場合の試験も入れてください。\n\n<details><summary>範囲、受け入れ条件、制約、検証、完了条件</summary>\n\n**範囲（この順で）**\n\n1. 指示文の食い違いを直します。締めの `/名前` は CI を待たずに起動しますが、`src/content/prompt-template.md` と `engineer.md` には「緑まで保留される」と書いてあります。\n2. `next-on-red` タグを `requestOf`（`src/domain/work/request.ts`）で読み、`decideValidationOutcome`（`src/domain/work/pr-validation.ts`）で結果に応じた宛先を選びます。取り消しの扱いと、head が動いたときの返却もここで直します。\n3. `create_pr` に `on_red` を足します。\n4. `hand_off_after_ci({ on_green, on_red, report })` を足します。起動には `armChecksWaitStep`（`src/workflows/runner/loop.ts`）を使い、締めからは直接起動しません。\n5. `engineer.md`、`reviewer.md`、`prompt-template.md`、`docs/concepts/pull-requests.md` を新しい動作に合わせます。新しいツールを使うエージェントの定義とツール設定も対象です。\n\n行番号と関数名は architect が読んで挙げたもので、動かして確かめてはいません。\n\n**受け入れ条件**\n\n- `on_green` と `on_red` は必須で、実在するエージェント名だけを受け付けます。\n- `create_pr` の `reviewer: \"\"`（人に渡す）は今のまま使えます。このとき `on_red` は要りません。\n- 手元の HEAD と PR の head が違えば、`hand_off_after_ci` は拒否します。\n- 依頼は報告と同じコメントに残ります。`next-on-red` がない依頼は、今と同じく緑でも赤でも `next` を起動します。\n- 締める前に CI が終わっていた場合は、緑でも赤でもその結果を使います。\n- CI が取り消された場合と、結論が出ない場合は、誰も起動せず人に返します。\n- 待ち中に `!stop` が入ったら、後で CI が終わっても起動しません。\n- 待ち中に別の commit が入ったら、理由を付けて人に返します。\n- 赤と `engineer` の往復は、既存の連鎖の上限で止まります。\n\n**制約**\n\n- 変更は `src/`、`docs/`、テストに限ります。`.github/` の配備コピーと `package.json` の `version` は触りません。\n- 状態はスレッドから組み立てます。別ファイルは作りません。\n- GitHub の自動マージは使いません。\n\n**検証**\n\n- 「push → 締め → CI の結論 → 起動」を通しで試験します。起動の回数は次のとおりです。\n  - 緑: 1 回\n  - 赤: 1 回\n  - 締める前に CI が終わっていた場合（緑と赤）: 1 回。赤では CI が回し直されないことも確かめます。\n  - `!stop`: 0 回\n- `config.yaml` の `checks` に宣言されたコマンドが通ることを確かめます。\n\n**完了条件**\n\n上の受け入れ条件を満たす PR が、レビューと CI を通って main にマージされていることです。\n\n</details>\n\n---\n_Tokens: 117172 total (113687 prompt + 3485 completion, 98645 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/53071437314) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8270550270,
+        "author": "github-actions[bot]",
+        "created_at": "2027-01-01T01:53:39Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "7e65b1d900bd728712d3b0717207666e4c8c23dbf8d5c1ac31e3854852131922",
+      "event_count": 6,
+      "agent": "engineer"
+    }
+  }
+}
