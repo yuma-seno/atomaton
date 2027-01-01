@@ -94060,8 +94060,8 @@
     {
       "path": "sessions/issue-1974/engineer.json",
       "agent": "engineer",
-      "messages": 71,
-      "calls": 34,
+      "messages": 131,
+      "calls": 50,
       "failed": 3,
       "refused": 0,
       "skills": [
@@ -94071,7 +94071,17 @@
       "tools": {
         "bash": 32,
         "commit_and_push": 1,
-        "load_skill": 1
+        "load_skill": 1,
+        "get_issue": 1,
+        "get_issue_comments": 2,
+        "get_issue_family": 1,
+        "read": 4,
+        "grep": 2,
+        "get_branch": 2,
+        "search_code": 1,
+        "list_workflow_runs": 1,
+        "search_issues": 1,
+        "list_issues": 1
       },
       "acts": {
         "open": 2,
@@ -94095,6 +94105,34 @@
             },
             "shell": {
               "bash": 50
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2027-01-01T20:05:25Z",
+          "ended": "2027-01-01T20:07:07Z",
+          "seconds": 102,
+          "ended_because": "completed",
+          "messages": 131,
+          "compactions": 0,
+          "iterations": 7,
+          "server_calls": {
+            "files": {
+              "grep": 2,
+              "read": 4
+            },
+            "github": {
+              "get_branch": 2,
+              "get_issue": 1,
+              "get_issue_comments": 2,
+              "get_issue_family": 1,
+              "list_issues": 1,
+              "list_workflow_runs": 1
+            },
+            "search": {
+              "search_code": 1,
+              "search_issues": 1
             }
           },
           "loop_recoveries": 0
