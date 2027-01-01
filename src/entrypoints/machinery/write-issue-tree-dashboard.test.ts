@@ -758,8 +758,8 @@ function withRepos(body: (root: string, git: (dir: string, ...args: string[]) =>
   };
   // `publishDashboard` runs git in this process, where an inherited `GIT_DIR` would
   // beat its `-C` and write the caller's repository.
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in hermeticEnv())));
-  for (const key of Object.keys(inherited)) if (key.startsWith("GIT_")) delete process.env[key];
+  const before = { ...process.env };
+  for (const key of Object.keys(before)) if (key.startsWith("GIT_")) delete process.env[key];
   try {
     git(root, "init", "--bare", "origin.git");
     for (const name of ["ours", "theirs"]) {
@@ -772,7 +772,9 @@ function withRepos(body: (root: string, git: (dir: string, ...args: string[]) =>
     process.env.GITHUB_REPOSITORY = "origin.git";
     body(root, git);
   } finally {
-    for (const [key, value] of Object.entries(inherited)) process.env[key] = value;
+    // Later test files share this process: what was set here must not reach them.
+    for (const key of ["GITHUB_SERVER_URL", "GITHUB_REPOSITORY"]) if (!(key in before)) delete process.env[key];
+    Object.assign(process.env, before);
     removeTemp(root);
   }
 }
