@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T15:52:39.159Z",
-  "fullReadAt": "2027-01-01T15:37:20.621Z",
+  "generatedAt": "2027-01-01T16:36:54.455Z",
+  "fullReadAt": "2027-01-01T16:36:54.455Z",
   "truncated": [],
   "issues": [
     {
@@ -1434,10 +1434,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-01T15:52:17Z",
+          "labels": [],
+          "updatedAt": "2027-01-01T16:09:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -27358,15 +27356,33 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2563,
-      "title": "release: v0.46.2",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2563",
-      "state": "OPEN",
-      "turnState": "open",
+      "number": 2564,
+      "title": "Take Atomaton v0.46.2 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2564",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2027-01-01T15:52:30Z",
+      "updatedAt": "2027-01-01T16:18:12Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
+      "number": 2563,
+      "title": "release: v0.46.2",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2563",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2027-01-01T15:58:53Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
