@@ -1,11 +1,40 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T20:47:36.304Z",
+  "generatedAt": "2027-01-01T20:51:03.030Z",
   "fullReadAt": "2027-01-01T20:36:51.911Z",
-  "runNumber": "5086",
+  "runNumber": "519",
   "truncated": [],
   "issues": [
+    {
+      "number": 2568,
+      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-01T20:50:47Z",
+      "prs": []
+    },
     {
       "number": 2566,
       "title": "MCP ツールの定義を短くし、合計サイズを Antigravity の予算に十分収める（上限をテストで見張る）",
@@ -1382,28 +1411,6 @@
         "total": 4
       },
       "updatedAt": "2027-01-01T20:21:01Z",
-      "prs": []
-    },
-    {
-      "number": 2568,
-      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-01T20:43:27Z",
       "prs": []
     },
     {
