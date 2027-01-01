@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T20:31:55.180Z",
-  "fullReadAt": "2027-01-01T19:36:21.335Z",
-  "runNumber": "518",
+  "generatedAt": "2027-01-01T20:36:51.911Z",
+  "fullReadAt": "2027-01-01T20:36:51.911Z",
   "truncated": [],
   "issues": [
     {
@@ -40,11 +39,13 @@
           "title": "MCP ツール定義を短縮し、合計サイズの上限テストを追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2567",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2027-01-01T20:28:33Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-01T20:37:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
