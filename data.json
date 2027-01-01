@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T05:40:34.312Z",
+  "generatedAt": "2027-01-01T05:42:49.830Z",
   "fullReadAt": "2027-01-01T05:36:45.520Z",
-  "runNumber": "5061",
+  "runNumber": "5062",
   "truncated": [],
   "issues": [
     {
@@ -21206,59 +21206,6 @@
       ]
     },
     {
-      "number": 1654,
-      "title": "PR の reviewer→engineer 差し戻しを巡回が拾わない（#1639。#1611・#1612 の後も残る経路）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1654",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T05:41:06Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T05:41:23Z",
-      "prs": [
-        {
-          "number": 1662,
-          "title": "patrol: pick up a reviewer→engineer handoff on a PR whose head already had CI",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1662",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T05:38:35Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1654
-          ]
-        }
-      ]
-    },
-    {
       "number": 1586,
       "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
@@ -28286,7 +28233,7 @@
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2027-01-01T05:37:28Z",
+      "updatedAt": "2027-01-01T05:42:16Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
