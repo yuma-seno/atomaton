@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T15:34:55.974Z",
-  "fullReadAt": "2027-01-01T14:37:05.212Z",
-  "runNumber": "5082",
+  "generatedAt": "2027-01-01T15:37:20.621Z",
+  "fullReadAt": "2027-01-01T15:37:20.621Z",
   "truncated": [],
   "issues": [
     {
@@ -1364,14 +1363,14 @@
           "number": 2561,
           "title": "Add Opened by footnote to update PRs and allow instruction-backed config migrations",
           "url": "https://github.com/yuma-seno/atomaton/pull/2561",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-01T15:32:19Z",
+          "updatedAt": "2027-01-01T15:37:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -20337,59 +20336,6 @@
           "agent": "reviewer",
           "issues": [
             1700
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1703,
-      "title": "子の判定をリンクだけにそろえる（ラベル絞りをやめる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1703",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-18T15:35:16Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-18T15:35:39Z",
-      "prs": [
-        {
-          "number": 1706,
-          "title": "Decide children by the sub-issue link alone (#1703)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1706",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T15:32:43Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1703
           ]
         }
       ]
