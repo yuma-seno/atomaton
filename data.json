@@ -1,19 +1,19 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-01T22:07:34.124Z",
+  "generatedAt": "2027-01-01T22:14:39.627Z",
   "fullReadAt": "2027-01-01T21:36:14.145Z",
-  "runNumber": "5094",
+  "runNumber": "2363",
   "truncated": [],
   "issues": [
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "needs",
-      "subtreeState": "needs",
+      "state": "running",
+      "subtreeState": "running",
       "labels": [
-        "atomaton/waiting-for-person"
+        "atomaton/in-progress"
       ],
       "author": {
         "login": "yuma-seno",
@@ -1327,7 +1327,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-01T22:05:00Z",
+      "updatedAt": "2027-01-01T22:13:27Z",
       "prs": []
     },
     {
@@ -1370,7 +1370,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-01T22:05:07Z",
+          "updatedAt": "2027-01-01T22:07:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
