@@ -71,26 +71,22 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
         // the production failures that motivated it — models sending `"185"` for
         // 185. Once per atomaton run is where an avoidable rejection costs
         // the most, since the whole plan is in that one call.
-        issue: positiveInt("The sub-issue number."),
+        issue: positiveInt("Sub-issue number."),
         agent: z
           .string()
           .min(1)
-          .describe(
-            "The agent to dispatch (e.g., 'engineer'). A name with no agent definition is refused, and the " +
-              "error lists the agents that have one.",
-          ),
+          .describe("Agent name (e.g. 'engineer'); unknown names are refused with valid options."),
         reopen_note: z
           .string()
           .min(1)
           .optional()
           .describe(
-            "Only for an unfinished sub-issue (returned with `return_to_parent`), and required for one: what has " +
-              "changed, and what to continue from. It is opened again, on the same branch, when it is started.",
+            "Required only to reopen an unfinished sub-issue (`return_to_parent`): what changed and where to continue.",
           ),
       }),
     )
     .min(1, "tasks must be a non-empty list of {issue, agent} objects")
-    .describe("List of {issue, agent} pairs to dispatch."),
+    .describe("Sub-issue {issue, agent} pairs to dispatch."),
 });
 
 function mcpFail(message: string): never {
@@ -436,10 +432,7 @@ const RELOAD_ENVIRONMENT_SCHEMA = z.object({
   reason: z
     .string()
     .min(1)
-    .describe(
-      "What you need the environment to have that it does not, in one sentence. Recorded on the issue so a " +
-        "person reading it later can see why the run restarted.",
-    ),
+    .describe("One-sentence reason for the reload, recorded on the issue."),
 });
 
 /**
@@ -595,23 +588,11 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "launch_sub_agent",
     description:
-      "Dispatch Atomaton agents onto sub-issues and immediately end the atomaton session. " +
-      "Call this ONCE after creating all sub-issues via GitHub MCP. " +
-      "Children are cut from the pushed head of your branch, so CI runs on that head first: if it " +
-      "has no green run the call records the launch and ENDS YOUR RUN without starting anything; the " +
-      "children start when CI is green, and if it is red you are started again with the failed jobs " +
-      "and log tails to fix on your branch before calling this again. Work you have not pushed is not " +
-      "tested, so `commit_and_push` before calling. A branch that does not exist yet launches at once. " +
-      "Each sub-issue can be assigned a different agent. " +
-      "Each sub-issue's body is the hand-off: write there how the work divides among its siblings, " +
-      "any interface they share, and what has already been decided — the child starts from its own " +
-      "issue's thread, not from this one's. " +
-      "It carries no report: the comment this call posts on the issue you are on is the record of " +
-      "what was dispatched, and the session ends when every dispatch succeeds. " +
-      "The atomaton will be automatically re-invoked when ALL sub-issues are closed. " +
-      "An unfinished sub-issue is launched here too, with `reopen_note`: refused while the issue it needs is " +
-      "open, or while the pull request that completed it is not in your branch (`merge_base_into_branch` first). " +
-      "If that issue was closed without being completed, say in `reopen_note` what to do instead.",
+      "Dispatch agents onto sub-issues and end this session. Call ONCE after creating all sub-issues. " +
+      "`commit_and_push` first: without green CI on the pushed head, this holds and ends your run (starts on green, " +
+      "resumes you on red; missing branch launches immediately). Sub-issue bodies carry each child's hand-off. " +
+      "Re-invoked when all sub-issues close. Reopening an unfinished child needs `reopen_note` and its dependency " +
+      "merged here (`merge_base_into_branch` first).",
     schema: LAUNCH_SUB_AGENT_SCHEMA,
     handler: handleLaunchSubAgent,
     // `summary` was retired (#15). A run restored from an older session still holds
@@ -628,20 +609,10 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "reload_environment",
     description:
-      "Rebuild this project's environment and restart your run. Use it when something you need is missing " +
-      "and you cannot install it yourself: a system package (you have no sudo), a globally installed CLI, or " +
-      "a work tree you broke. YOUR SESSION ENDS IMMEDIATELY and a new run starts, so finish anything you were " +
-      "part-way through first -- commit what is worth keeping and leave notes in /tmp/atomaton-workspace, which " +
-      "survives into the next run. " +
-      "What it does: re-runs the environment setup as workflow steps: `environment.setup_commands` against the " +
-      "CURRENT work tree, without sudo. So a dependency you added to package.json, Cargo.toml or requirements.txt gets installed by " +
-      "the project's own trusted command -- you do not edit that command, and cannot. " +
-      "What it does NOT do: install a system package the setup does not already ask for. Those commands come " +
-      "from the default branch, so a package you decided you need is not in them yet; add it to " +
-      "`environment.system_commands` in .github/atomaton/config.yaml, say so in your report, and a person merges " +
-      "it. Reloading first will hand you the same environment back and cost a run. " +
-      "There is a limit on how many times one piece of work may do this, because each reload starts a new run " +
-      "and resets the run's time budget. The tool tells you where you stand.",
+      "Rebuild the environment and restart this run (ends session; commit work and save notes in " +
+      "`/tmp/atomaton-workspace` first). Re-runs `environment.setup_commands` without sudo (project deps). " +
+      "For new system packages, add them to `environment.system_commands` in `.github/atomaton/config.yaml` " +
+      "for a person to merge. Limited per issue.",
     schema: RELOAD_ENVIRONMENT_SCHEMA,
     handler: handleReloadEnvironment,
   }),

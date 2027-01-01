@@ -56,10 +56,7 @@ export const EXTERNAL_REPO_ARG = z
   .string()
   .regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/, NOT_A_REPO)
   .refine((repo) => !/\/\.\.?$/.test(repo), NOT_A_REPO)
-  .describe(
-    "The repository to read, as `owner/name` — for example `microsoft/TypeScript`. " +
-      "Another repository, not the one this run is working on.",
-  );
+  .describe("Other repository as `owner/name` (e.g. `microsoft/TypeScript`).");
 
 /**
  * Refuse an argv that is not one bare REST path.
