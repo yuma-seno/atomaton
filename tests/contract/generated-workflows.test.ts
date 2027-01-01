@@ -2292,11 +2292,11 @@ describe("generated workflows", () => {
 describe("run_as_untrusted.sh names the user it drops to", () => {
   const wrapper = join(process.cwd(), "src/entrypoints/tools/run_as_untrusted.sh");
 
-  /** Runs the wrapper over `env`, with a stub sudo that just execs what follows `--`. */
+  /** Runs the wrapper over `env`, with a stub sudo that execs what follows `--` in an empty environment. */
   const run = (extra: Record<string, string>) => {
     const dir = mkdtempSync(join(tmpdir(), "untrusted-wrapper-"));
     try {
-      writeFileSync(join(dir, "sudo"), '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n', { mode: 0o755 });
+      writeFileSync(join(dir, "sudo"), '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec env -i "$@"\n', { mode: 0o755 });
       writeFileSync(join(dir, "id"), "#!/bin/sh\necho 4242\n", { mode: 0o755 });
       const result = spawnSync("bash", [wrapper, "env"], {
         encoding: "utf8",
@@ -2329,6 +2329,12 @@ describe("run_as_untrusted.sh names the user it drops to", () => {
       ATOMATON_UNTRUSTED_BUN_CACHE: "/shell-cache/bun",
     });
     expect(lines).toContain("BUN_INSTALL_CACHE_DIR=/shell-cache/bun");
+  });
+
+  // `work-tree-git.ts` would try to drop again, as a user with no sudo rule.
+  test("the process it starts is not told there is a user to drop to", () => {
+    const lines = run({ ATOMATON_UNTRUSTED_USER: "atomaton-untrusted" });
+    expect(lines.filter((line) => line.startsWith("ATOMATON_UNTRUSTED_USER="))).toEqual([]);
   });
 
   test("without a second user the caller's values pass through unchanged", () => {
