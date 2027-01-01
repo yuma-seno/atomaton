@@ -1,0 +1,28 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2566: MCP ツールの定義を短くし、合計サイズを Antigravity の予算に十分収める（上限をテストで見張る）\n\n## 何が起きているか（実データで確認済み）\n\natomaton がエージェントに渡す MCP ツールの定義は 48〜49 個あります。`description` と schema の中の説明文字列だけでも、合計 **63,674 字（約 21,225 トークン超）** です。\n\nこれで、次の 2 つの害が出ています。\n\n1. **Antigravity でツールが消える。** Antigravity（`agy 1.6.7`）では、`eagerMcpServers` がカスタマイズの予算（20,000 トークン、3 bytes/token）を超えます。超えた分は大きいツールから順に無言で切り落とされ、次のツールが完全に消えます。\n   - `create_root_issue`（5,290 字）\n   - `delegate` / `delegate_large`（各 3,100 字超）\n   - `bash`（2,795 字）\n   - `publish_draft`（2,208 字）\n2. **コンテキストを圧迫する。** Claude Code を含むどのプロバイダでも、毎ターン巨大なツールの定義がコンテキストとトークンの使用量を圧迫しています。\n\natoma 側の対策（予算を超えたときに無言で消えない作り）は yuma-seno/atoma#394 で扱います。この Issue は、atomaton 側のツールの定義を小さくする件です。\n\n## 受け入れ条件\n\n1. ツールの定義から、冗長な説明・重なった引数の解説・長い例を削って短くする。ただし、ツールの意味・制約・誤用を防ぐ情報は損なわない。\n   - 特に上位の `create_root_issue`・`delegate` / `delegate_large`・`bash`・`search_code`・`publish_draft`・`fetch_attachment`・`grep`・`search_issues`・`create_pr` など。\n2. 全体の合計サイズを大きく減らし、20,000 トークンの予算に対して十分な余裕を持たせる。\n   - 対象は、description と schema の文字列、およびシリアライズした JSON 全体。\n   - 目安は予算の半分〜6 割以下、12,000 トークン程度以下。\n   - 前後のバイト数と推定トークン数を PR に書く。\n3. ツールの定義が再び膨らんで予算を超えないよう、合計サイズの上限（または変化）をテストで検査する。\n\n## 実行環境の注意\n\n今の Antigravity の実行環境では、まさにこの不具合で `shell` が欠けています。手元で `bun test` を走らせられないときは、変更を PR にして CI（`atomaton-check`）で確かめながら進めてください。\n\n/atomaton\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2566",
+        "author": "yuma-seno",
+        "created_at": "2027-01-01T20:11:46Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "45e350870134de75019cd1f7e18f0dee943248910b904726c4e0b1bdb076ccdc",
+      "event_count": 1,
+      "agent": "atomaton"
+    }
+  }
+}
