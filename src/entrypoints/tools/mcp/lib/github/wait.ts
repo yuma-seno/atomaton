@@ -11,11 +11,8 @@ import { enterWait, runIssue } from "./issues.ts";
 import { REPO, mcpFail } from "./plumbing.ts";
 
 export const WAIT_FOR_ISSUE_SCHEMA = z.object({
-  issue: positiveInt("The number of the existing issue this one waits for."),
-  summary: z
-    .string()
-    .min(1)
-    .describe("What was done, what is left, and why it needs that issue. Posted as this run's report."),
+  issue: positiveInt("Existing issue number to wait for."),
+  summary: z.string().min(1).describe("Status report (done, remaining, why blocked)."),
 });
 
 /** Why `own` cannot start waiting for `awaited`, or `undefined`. */

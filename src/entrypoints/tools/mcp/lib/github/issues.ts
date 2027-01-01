@@ -255,13 +255,13 @@ function refuseTakeover(existing: number, parent: number): void {
 }
 
 export const SUB_ISSUE_EDIT_SCHEMA = z.object({
-  issue: positiveInt("The sub-issue number."),
-  body: z.string().describe("The whole new body, replacing the old one. The title is not changed."),
+  issue: positiveInt("Sub-issue number."),
+  body: z.string().describe("Full replacement body (title unchanged)."),
 });
 
 export const SUB_ISSUE_CLOSE_SCHEMA = z.object({
-  issue: positiveInt("The sub-issue number."),
-  reason: z.string().describe("Why the sub-issue is no longer needed. Posted as a comment on it, because it has no other place to say so."),
+  issue: positiveInt("Sub-issue number."),
+  reason: z.string().describe("Why it is no longer needed (posted as a comment on it)."),
 });
 
 /**

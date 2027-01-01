@@ -17,24 +17,14 @@ import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { EXTERNAL_REPO_ARG, fail, restGet } from "./read.ts";
 
 export const SEARCH_PUBLIC_ISSUES_DESCRIPTION =
-  "Search ANOTHER repository's issues and pull requests by keyword. This is the search to reach for when the " +
-  "repository is not the one this run is working on: `search_issues` and `search_remote_code` answer for this " +
-  "repository only. Results are summaries — `number`, `title`, `kind`, `state`, `url` — and `kind` is \"issue\" or " +
-  "\"pull_request\", because the two share one number space and a thread is read differently depending on which " +
-  "it is. GitHub's search syntax works in `query`, so `is:issue`, `is:pr`, `label:x`, `-word` and quoted phrases " +
-  "all narrow it. `total` is GitHub's count of the same query and `returned` is how many are in `results`, so a " +
-  "`total` above `returned` means this is one page of them. Reads only: nothing here writes to that repository.";
+  "Search ANOTHER repository's issues and PRs by keyword (read-only; use `search_issues`/`search_remote_code` for this repo). " +
+  "Supports GitHub issue-search syntax (`is:issue`, `is:pr`, `label:x`, `-word`, quotes). " +
+  "Returns `{total, returned, results}` where each item is `{number, title, kind, state, url}` (`kind`: `issue` or `pull_request`).";
 
 export const SEARCH_PUBLIC_ISSUES_SCHEMA = z.object({
   repo: EXTERNAL_REPO_ARG,
-  query: z
-    .string()
-    .min(1)
-    .describe(
-      "What to look for, in GitHub's issue-search syntax: words, `\"a quoted phrase\"`, `is:issue`, `is:pr`, " +
-        "`label:bug`, `-excluded`.",
-    ),
-  limit: positiveInt("Maximum results to return. Defaults to 20; maximum 100.").max(100).optional(),
+  query: z.string().min(1).describe("GitHub issue-search query (words, quotes, `is:issue`/`is:pr`, `label:x`, `-word`)."),
+  limit: positiveInt("Max results (default 20, max 100).").max(100).optional(),
 });
 
 /** What one search returns when the caller named no limit: a screenful of titles. */
