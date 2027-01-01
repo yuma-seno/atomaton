@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-31T23:59:19.828Z",
+  "generatedAt": "2027-01-01T00:11:40.612Z",
   "fullReadAt": "2026-12-31T23:10:11.532Z",
-  "runNumber": "2353",
+  "runNumber": "5051",
   "truncated": [],
   "issues": [
     {
@@ -983,11 +983,13 @@
               "title": "段 3: 書き手を直す（書き込み直前の組み立て直し・起動の場所を 1 つに・終わりの印は起きたことだけ・古い読み手の削除） (#2475)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2544",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "NONE",
-              "labels": [],
-              "updatedAt": "2026-12-31T23:58:46Z",
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2027-01-01T00:11:22Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
