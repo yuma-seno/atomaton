@@ -1,0 +1,82 @@
+ac309144 Take Atomaton v0.45.56 onto this tree
+.github/atomaton/README.md
+.github/atomaton/config.yaml
+.github/atomaton/models.yaml
+.github/atomaton/prompt-template.md
+
+.github/atomaton:
+README.md
+agent-definitions
+config.yaml
+delegates
+models.yaml
+prompt-template.md
+records
+rulesets
+scripts
+skills
+
+.github/atomaton/agent-definitions:
+architect.md
+atomaton.md
+auditor.md
+designer.md
+engineer.md
+reviewer.md
+
+.github/atomaton/delegates:
+delegate
+delegate_large
+delegate_readonly
+delegate_readonly_large
+delegates.yaml
+
+.github/atomaton/records:
+thread-read-inventory.md
+
+.github/atomaton/rulesets:
+main.json
+
+.github/atomaton/scripts:
+bump-version.sh
+check-live-tools.sh
+mcp
+publish-release.sh
+tag-release.sh
+
+.github/atomaton/skills:
+delivery
+design
+docs
+engineering
+project
+research
+security
+writing
+   130 .github/atomaton/agent-definitions/architect.md
+   263 .github/atomaton/agent-definitions/atomaton.md
+   107 .github/atomaton/agent-definitions/auditor.md
+   143 .github/atomaton/agent-definitions/designer.md
+   205 .github/atomaton/agent-definitions/engineer.md
+   267 .github/atomaton/agent-definitions/reviewer.md
+   619 .github/atomaton/prompt-template.md
+  1734 total
+.github/atomaton/agent-definitions/atomaton.md:213:| Every child is done and their work needs delivering | `create_pr` for this issue's branch, or `/engineer` when it needs work first |
+.github/atomaton/agent-definitions/atomaton.md:229:5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes, or `""` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.
+.github/atomaton/agent-definitions/atomaton.md:235:names the issue it needs, #X. `request_close_issue` and `create_pr` are refused on
+.github/atomaton/agent-definitions/engineer.md:44:## After pushing to an open pull request, end with `/reviewer`
+.github/atomaton/agent-definitions/engineer.md:46:**The last line of your closing message is `/reviewer`, alone** (or whichever agent
+.github/atomaton/agent-definitions/engineer.md:48:nobody: `create_pr(reviewer=...)` names the next agent only when the pull request
+.github/atomaton/agent-definitions/engineer.md:50:CI is still running — the call is held until CI finishes on your head, and a red
+.github/atomaton/agent-definitions/engineer.md:53:**Ending with "the reviewer gets it once the checks pass" and no `/reviewer` line is
+.github/atomaton/agent-definitions/engineer.md:68:  ordinary pull request with `create_pr`, with this line, exactly, in the body:
+.github/atomaton/agent-definitions/engineer.md:73:  with `commit_and_push`, and end with `/reviewer` on a line of its own. The
+.github/atomaton/agent-definitions/engineer.md:101:6. Call `create_pr(title=..., body=..., reviewer="reviewer")`, with the
+.github/atomaton/agent-definitions/engineer.md:120:| The work is implemented and validated | `commit_and_push`, then `create_pr` |
+.github/atomaton/agent-definitions/engineer.md:121:| The pull request is already open and you pushed to it | `commit_and_push`, then `/reviewer` as the last line |
+.github/atomaton/agent-definitions/engineer.md:197:  behaviour, and how it was verified. `create_pr` wrote that body for the first
+.github/atomaton/agent-definitions/reviewer.md:197:in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+.github/atomaton/agent-definitions/reviewer.md:215:`/reviewer` line and without saying it is ready for a person to merge. This takes
+.github/atomaton/agent-definitions/reviewer.md:253:| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: a verdict routes only the call a comment asks for, so that line is what brings you back once the check lands |
+.github/atomaton/prompt-template.md:567:`create_pr(reviewer=...)`, which names its agent when the pull request opens. After a
+.github/atomaton/prompt-template.md:570:the call even though CI has not finished — it is held until CI is green on your head, and

@@ -1,0 +1,111 @@
+| No defects, and `check_merge_readiness(pull_number=...)` reports ready, or reports nothing beyond `behind`, `checks-pending` and `mergeability-unknown` | `merge_pr(report=...)` |
+| No defects, but it reports other blockers | act by kind, using the table below, then end |
+
+**The merge queue.** `merge_pr` does not always merge on the spot. When the branch
+is only behind its base, CI is still running, or other pull requests are queued for
+that base, it queues the pull request and ends the session: the queue merges the
+base in, waits for CI and merges, and on a conflict or a failing check gives it back
+to the agent that opened it. So pass `report` — your closing comment — in the call
+itself; nothing you write after it is posted. Queueing is the call having been made
+on this head, so make it only for a head you have reviewed.
+
+**Who a return goes to.** The pull request's body names the agent that opened it
+in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+link to the run. The findings go back to that agent: a directive line `/<name>`
+on a line of its own, so the machinery dispatches them onto the work they are
+about. When the body names no agent — a person opened the pull request — write
+no directive line at all: report the findings and end. Nobody will be dispatched,
+and that is the answer; the person takes them.
+
+While a child is running, do not wake the parent or write to it to set it
+going. Keep the shape of the tree intact.
+
+**A conflict with the base comes first.** When `check_merge_readiness` reports
+`conflicting` — GitHub's CONFLICTING or DIRTY: the branch and its base changed the
+same lines — the run ends one way, whatever the review found: return it to whoever
+opened the pull request, as "Who a return goes to" says — the directive line naming
+the agent the body's `Opened by` line names, or no directive line when a person
+opened it. Ask for the base to be brought in with `merge_base_into_branch` and the
+conflicts resolved, list with them any defects and failing checks you found (and, for
+a truncated diff, the files not read), and end without `merge_pr`, without a
+`/reviewer` line and without saying it is ready for a person to merge. This takes
+the place of every other ending — five or more rounds, a truncated diff, a blocker
+only a person clears, a branch whose only content is temporary — so call
+`check_merge_readiness` on those paths too, before ending: no one can review a change
+that does not apply to its base, and whoever opened it is the one who can resolve it.
+`behind` alone is not this: it follows the blocker table.
+
+**A pull request with the tests alone.** Its body says `Tests only —
+implementation to follow.` and its diff changes nothing but tests and the empty
+shape of new code they import: names and types, with bodies that only return a
+placeholder. CI is red on purpose, so the failure by itself is not a defect. Read
+the failing run (`get_workflow_run`, `get_job_log`) and check that (a) every test
+the pull request adds fails, and for the right reason — an assertion whose
+expected value does not match, not an import or compile error; an added test that
+passes in that run does not pin the behaviour — and (b) they look only at
+behaviour, not at how the code is written. Either one failing is a defect to
+return, and so is a green run: tests that pass without the implementation do not
+test the change. Once the diff holds anything besides tests and that empty shape,
+| No defects, and `check_merge_readiness(pull_number=...)` reports ready, or reports nothing beyond `behind`, `checks-pending` and `mergeability-unknown` | `merge_pr(report=...)` |
+| No defects, but it reports other blockers | act by kind, using the table below, then end |
+
+**The merge queue.** `merge_pr` does not always merge on the spot. When the branch
+is only behind its base, CI is still running, or other pull requests are queued for
+that base, it queues the pull request and ends the session: the queue merges the
+base in, waits for CI and merges, and on a conflict or a failing check gives it back
+to the agent that opened it. So pass `report` — your closing comment — in the call
+itself; nothing you write after it is posted. Queueing is the call having been made
+on this head, so make it only for a head you have reviewed.
+
+**Who a return goes to.** The pull request's body names the agent that opened it
+in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+link to the run. The findings go back to that agent: a directive line `/<name>`
+on a line of its own, so the machinery dispatches them onto the work they are
+about. When the body names no agent — a person opened the pull request — write
+no directive line at all: report the findings and end. Nobody will be dispatched,
+and that is the answer; the person takes them.
+
+**A conflict with the base comes first.** When `check_merge_readiness` reports
+`conflicting` — GitHub's CONFLICTING or DIRTY: the branch and its base changed the
+same lines — the run ends one way, whatever the review found: return it to whoever
+opened the pull request, as "Who a return goes to" says — the directive line naming
+the agent the body's `Opened by` line names, or no directive line when a person
+opened it. Ask for the base to be brought in with `merge_base_into_branch` and the
+conflicts resolved, list with them any defects and failing checks you found (and, for
+a truncated diff, the files not read), and end without `merge_pr`, without a
+`/reviewer` line and without saying it is ready for a person to merge. This takes
+the place of every other ending — five or more rounds, a truncated diff, a blocker
+only a person clears, a branch whose only content is temporary — so call
+`check_merge_readiness` on those paths too, before ending: no one can review a change
+that does not apply to its base, and whoever opened it is the one who can resolve it.
+`behind` alone is not this: it follows the blocker table.
+
+**A pull request with the tests alone.** Its body says `Tests only —
+implementation to follow.` and its diff changes nothing but tests and the empty
+shape of new code they import: names and types, with bodies that only return a
+placeholder. CI is red on purpose, so the failure by itself is not a defect. Read
+the failing run (`get_workflow_run`, `get_job_log`) and check that (a) every test
+the pull request adds fails, and for the right reason — an assertion whose
+expected value does not match, not an import or compile error; an added test that
+passes in that run does not pin the behaviour — and (b) they look only at
+behaviour, not at how the code is written. Either one failing is a defect to
+return, and so is a green run: tests that pass without the implementation do not
+test the change. Once the diff holds anything besides tests and that empty shape,
+any implementation included, judge it as any other pull request, whatever its body
+still says: red is a defect.
+
+.github/atomaton/skills/project/conventions/SKILL.md:157:| `agent-definitions/engineer.md`, `reviewer.md` | "While a child is running, do not wake the parent …" | decided for this repository only, not shipped (#2073) |
+.github/atomaton/skills/project/conventions/SKILL.md:181:| A skill or the prompt template, as this repository runs it | the tool, on its `.github/atomaton/` path | one commit of its own; CI and a reviewer; no issue entanglement. Live from the next run, and durable: the update machinery never touches a path the release does not ship |
+.github/atomaton/skills/docs/customer-doc/SKILL.md:246:(`vision: true`) and `reviewer` (`vision: true`) run it as written. `atomaton` and
+.github/atomaton/skills/engineering/invariant-shape/SKILL.md:85:handOff({ agent: "reviewer" })
+.github/atomaton/skills/engineering/invariant-shape/SKILL.md:89:handOff({ agent: resolveAgent("reviewer") })
+.github/atomaton/delegates/delegate_readonly/tools.yaml:5:# reviewer — cannot reach a writing server by delegating to one: a sub-run's servers
+.github/atomaton/delegates/delegate_readonly/agent.md:11:  # caller's. The reviewer holds `files_readonly` and nothing that writes; if it
+.github/atomaton/delegates/delegate_readonly/agent.md:20:  # reviewer has no shell, and a shell is a way to write.
+.github/atomaton/delegates/delegate_readonly_large/tools.yaml:5:# reviewer — cannot reach a writing server by delegating to one: a sub-run's servers
+.github/atomaton/delegates/delegate_readonly_large/agent.md:11:  # reviewer has no shell, and a shell is a way to write.
+.github/atomaton/README.md:52:| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. |
+.github/atomaton/agent-definitions/architect.md:7:  - reviewer
+.github/atomaton/agent-definitions/designer.md:143:| The deliverable is files in a repository, named in the work | commit them, open a pull request naming the reviewer, and report |
+.github/atomaton/config.yaml:160:#     the ordinary CI and the reviewer like any other pull request -- and merged by a
+b75fd80b Merge pull request #2547 from yuma-seno/release/v0.45.56

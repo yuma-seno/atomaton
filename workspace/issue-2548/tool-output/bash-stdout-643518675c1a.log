@@ -1,0 +1,36 @@
+a truncated diff, the files not read), and end without `merge_pr`, without a
+`/reviewer` line and without saying it is ready for a person to merge. This takes
+the place of every other ending — five or more rounds, a truncated diff, a blocker
+only a person clears, a branch whose only content is temporary — so call
+`check_merge_readiness` on those paths too, before ending: no one can review a change
+253:| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: a verdict routes only the call a comment asks for, so that line is what brings you back once the check lands |
+src/domain/work/turn.ts:12: * `domain/work/serialization-guard.ts` held one of those answers, and its header
+src/domain/work/turn.ts:112:   * run was started on, or a pull request — so the node is held rather than handed back,
+src/domain/work/turn.ts:127:   * hand-off moves this node to the next agent, while a park leaves it held by
+src/domain/work/turn.ts:134:   * Destination: the machinery. Why: the merge this turn was asked to make is held by
+src/domain/work/turn.ts:152:   * The guard is held, exactly as for `parked` and `handed-off`: the node is still
+src/domain/work/turn.ts:155:  | "awaiting-checks"
+src/domain/work/turn.ts:268:   * dispatch that really died is released rather than held forever.
+src/domain/work/turn.ts:292:   * The turn is parked on it — the node is held rather than released under work that
+src/domain/work/turn.ts:351:  heldForChecks?: boolean;
+src/domain/work/turn.ts:385:  const held = workOpenUnder(signals) ? ({ openUnder: true } as const) : {};
+src/domain/work/turn.ts:393:  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed", ...held };
+src/domain/work/turn.ts:394:  if (signals.endedBecause === "loop") return { ended: "looped", ...held };
+src/domain/work/turn.ts:395:  if (signals.endedBecause === "stopped") return { ended: "stopped", ...held };
+src/domain/work/turn.ts:401:    return { ended: "spent", ...held };
+src/domain/work/turn.ts:406:    return { ended: "chain-over", ...(next ? { next } : {}), ...held };
+src/domain/work/turn.ts:416:  // stacked on a held node.
+src/domain/work/turn.ts:423:  if (next && signals.heldForChecks === true && !signals.merged) return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
+src/domain/work/turn.ts:448:    return { ended: "awaiting-checks", ...continues };
+src/domain/work/turn.ts:457: * after the run that held it stopped. `parked` is work going on UNDER this node —
+src/domain/work/turn.ts:459: * continues the turn (#208). `awaiting-checks` is the machinery holding the node
+src/domain/work/turn.ts:485:  return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
+src/domain/work/turn.ts:494: * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
+src/domain/work/turn.ts:534:  return ending.ended === "awaiting-checks";
+src/domain/work/turn.ts:538:export function nextToDispatch(ending: TurnEnding): NextTurn | undefined {
+src/domain/work/turn.ts:545: * Separate from `nextToDispatch` because the two are what a person reads the
+src/entrypoints/machinery/post-result-comment.ts:548:  // yours"), and an `awaiting-checks` park holds it for the verdict flow the runner
+src/entrypoints/machinery/post-result-comment.ts:577:  const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
+src/entrypoints/machinery/post-result-comment.ts:604:    const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
+src/entrypoints/machinery/post-result-comment.ts:618:      // withheld" and "posting this comment failed" both leave `comment_id` empty, and
+src/entrypoints/machinery/post-result-comment.ts:685:  // `claim-turn.ts` — the write this machinery already held to that standard.

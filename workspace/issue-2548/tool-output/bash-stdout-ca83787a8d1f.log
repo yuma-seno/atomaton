@@ -1,0 +1,144 @@
+=== agent-definitions/atomaton.md
+15,17d14
+< # The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+< extras:
+<   - media
+229c226
+< 5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes, or `""` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.
+---
+> 5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=..., on_red=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes (with `on_red` naming who is dispatched when it does not), or `""` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.
+=== agent-definitions/engineer.md
+7,9d6
+< # The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+< extras:
+<   - media
+44c41
+< ## After pushing to an open pull request, end with `/reviewer`
+---
+> ## After pushing to an open pull request, call `hand_off_after_ci`
+46,51c43,55
+< **The last line of your closing message is `/reviewer`, alone** (or whichever agent
+< `Opened by` and the review name). A push to an existing pull request schedules
+< nobody: `create_pr(reviewer=...)` names the next agent only when the pull request
+< opens, and taking it out of draft starts no agent either. Write the line even while
+< CI is still running — the call is held until CI finishes on your head, and a red
+< result returns to you.
+---
+> **End a pull request run that pushed with
+> `hand_off_after_ci(on_green="reviewer", on_red="engineer", report=...)`** (`on_green`
+> being whichever agent the review names).
+> A push to an existing pull request schedules
+> nobody: `create_pr` names the next agents only when the pull request opens, and
+> taking it out of draft starts no agent either. The call starts `on_green` once CI
+> passes on your head and `on_red` once it fails, and your closing report goes in
+> `report`. While the pull request still holds the tests
+> alone, its red is intended: pass `on_red="reviewer"`.
+> 
+> A closing `/reviewer` line does not wait for CI: it starts the reviewer at once.
+> Use it only when there is nothing for CI to judge, such as an answer to a review
+> that pushed nothing.
+53c57
+< **Ending with "the reviewer gets it once the checks pass" and no `/reviewer` line is
+---
+> **Ending with "the reviewer gets it once the checks pass" and neither call is
+73,74c77,80
+<   with `commit_and_push`, and end with `/reviewer` on a line of its own. The
+<   reviewer is started once CI is green; on red the work comes back to you.
+---
+>   with `commit_and_push`, and call `hand_off_after_ci` with
+>   `on_green="reviewer"` and `on_red="engineer"`. On the first pull request, the
+>   tests-only one, pass `on_red="reviewer"` to `create_pr`, so that its red
+>   reaches the reviewer.
+101,105c107,112
+< 6. Call `create_pr(title=..., body=..., reviewer="reviewer")`, with the
+<    behaviour and the verification in the body. `reviewer` is required, and it is
+<    one value: an existing agent's name — that agent is dispatched once CI passes —
+<    or `""` to hand the pull request to a person, told so on it and given the turn
+<    once CI is green. Then read `validation_dispatched` in the result — when it is
+---
+> 6. Call `create_pr(title=..., body=..., reviewer="reviewer", on_red="engineer")`,
+>    with the behaviour and the verification in the body. `reviewer` is required,
+>    and it is one value: an existing agent's name — that agent is dispatched once
+>    CI passes — or `""` to hand the pull request to a person, told so on it and
+>    given the turn once CI is green. With a name, `on_red` is required too: the
+>    agent dispatched when CI does not pass. Then read `validation_dispatched` in the result — when it is
+121c128
+< | The pull request is already open and you pushed to it | `commit_and_push`, then `/reviewer` as the last line |
+---
+> | The pull request is already open and you pushed to it | `commit_and_push`, then `hand_off_after_ci` |
+188d194
+< - While a child is running, do not wake the parent or write to it to set it going. Keep the shape of the tree intact.
+=== agent-definitions/reviewer.md
+204,206d203
+< While a child is running, do not wake the parent or write to it to set it
+< going. Keep the shape of the tree intact.
+< 
+=== prompt-template.md
+569,571c569,572
+< agent, nobody is called, and once CI finishes the pull request waits for a person. Write
+< the call even though CI has not finished — it is held until CI is green on your head, and
+< a red result comes back to you.
+---
+> agent, nobody is called, and once CI finishes the pull request waits for a person. That
+> line starts the agent at once, without waiting for CI. When who goes next depends on CI's
+> answer on your push, call `hand_off_after_ci` instead: it names one agent for green and
+> one for red, takes your report, and ends the run.
+134:    ".github/atomaton/README.md",
+135:    ".github/atomaton/agent-definitions/architect.md",
+136:    ".github/atomaton/agent-definitions/atomaton.md",
+137:    ".github/atomaton/agent-definitions/auditor.md",
+138:    ".github/atomaton/agent-definitions/designer.md",
+139:    ".github/atomaton/agent-definitions/engineer.md",
+140:    ".github/atomaton/agent-definitions/reviewer.md",
+141:    ".github/atomaton/config.yaml",
+142:    ".github/atomaton/delegates/delegate/agent.md",
+143:    ".github/atomaton/delegates/delegate/tools.yaml",
+144:    ".github/atomaton/delegates/delegate_large/agent.md",
+145:    ".github/atomaton/delegates/delegate_large/tools.yaml",
+146:    ".github/atomaton/delegates/delegate_readonly/agent.md",
+147:    ".github/atomaton/delegates/delegate_readonly/tools.yaml",
+148:    ".github/atomaton/delegates/delegate_readonly_large/agent.md",
+149:    ".github/atomaton/delegates/delegate_readonly_large/tools.yaml",
+150:    ".github/atomaton/delegates/delegates.yaml",
+151:    ".github/atomaton/models.yaml",
+152:    ".github/atomaton/prompt-template.md",
+153:    ".github/atomaton/rulesets/main.json",
+154:    ".github/atomaton/skills/delivery/pipeline-setup/SKILL.md",
+155:    ".github/atomaton/skills/design/diagram/LICENSE.txt",
+156:    ".github/atomaton/skills/design/diagram/SKILL.md",
+157:    ".github/atomaton/skills/design/diagram/scripts/render.mjs",
+158:    ".github/atomaton/skills/design/diagram/scripts/spec.schema.md",
+159:    ".github/atomaton/skills/design/explainer-video/LICENSE.txt",
+160:    ".github/atomaton/skills/design/explainer-video/NOTICE.md",
+161:    ".github/atomaton/skills/design/explainer-video/SKILL.md",
+162:    ".github/atomaton/skills/design/explainer-video/scripts/check.mjs",
+163:    ".github/atomaton/skills/design/explainer-video/scripts/deps.mjs",
+164:    ".github/atomaton/skills/design/explainer-video/scripts/doctor.mjs",
+165:    ".github/atomaton/skills/design/explainer-video/scripts/make-video.mjs",
+166:    ".github/atomaton/skills/design/explainer-video/scripts/preview-plan.mjs",
+167:    ".github/atomaton/skills/design/explainer-video/template.html",
+168:    ".github/atomaton/skills/design/screenshot/SKILL.md",
+169:    ".github/atomaton/skills/design/screenshot/scripts/shot.mjs",
+170:    ".github/atomaton/skills/design/screenshot/templates/comparison-table.html",
+171:    ".github/atomaton/skills/design/screenshot/templates/steps.html",
+172:    ".github/atomaton/skills/design/screenshot/templates/summary-card.html",
+173:    ".github/atomaton/skills/design/vector-design/SKILL.md",
+174:    ".github/atomaton/skills/design/visual-design/SKILL.md",
+175:    ".github/atomaton/skills/docs/customer-doc/SKILL.md",
+176:    ".github/atomaton/skills/docs/customer-doc/assets/templates/book.fods",
+177:    ".github/atomaton/skills/docs/customer-doc/assets/templates/deck.fodp",
+178:    ".github/atomaton/skills/docs/customer-doc/assets/templates/report.fodt",
+179:    ".github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs",
+180:    ".github/atomaton/skills/docs/customer-doc/scripts/deps.mjs",
+181:    ".github/atomaton/skills/engineering/environment/SKILL.md",
+182:    ".github/atomaton/skills/engineering/invariant-shape/SKILL.md",
+183:    ".github/atomaton/skills/engineering/object-design/SKILL.md",
+184:    ".github/atomaton/skills/engineering/project-bootstrap/SKILL.md",
+185:    ".github/atomaton/skills/engineering/secrets-in-a-check/SKILL.md",
+186:    ".github/atomaton/skills/engineering/testing/SKILL.md",
+187:    ".github/atomaton/skills/research/reference-repos/SKILL.md",
+188:    ".github/atomaton/skills/research/web-search/SKILL.md",
+189:    ".github/atomaton/skills/security/agent-prompt-surface/SKILL.md",
+190:    ".github/atomaton/skills/security/gh-actions-surface/SKILL.md",
+191:    ".github/atomaton/skills/security/on-demand-audit/SKILL.md",
+192:    ".github/atomaton/skills/writing/japanese/SKILL.md",
