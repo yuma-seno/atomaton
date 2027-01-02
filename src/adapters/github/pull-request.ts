@@ -75,9 +75,26 @@ export type PullRequestRead<T> =
   | { readonly known: true; readonly value: T }
   | { readonly known: false; readonly why: string };
 
+/** Counts of entries whose diff GitHub did not supply in the per-file fallback. */
+export interface PullRequestDiffOmissions {
+  readonly omittedPatches: number;
+  readonly unreadableEntries: number;
+}
+
+/** Line counts reported by `pulls/<n>/files`, including files whose patch was omitted. */
+export interface PullRequestDiffLineCounts {
+  readonly insertions: number;
+  readonly deletions: number;
+}
+
 /** The pull request's diff, or why it could not be read. */
 export type PullRequestDiffRead =
-  | { readonly known: true; readonly diff: string }
+  | {
+      readonly known: true;
+      readonly diff: string;
+      readonly omitted?: PullRequestDiffOmissions;
+      readonly lineCounts?: PullRequestDiffLineCounts;
+    }
   | { readonly known: false; readonly why: string };
 
 function viewArgs(repo: string, number: number, fields: PullRequestFields): string[] {
@@ -166,6 +183,8 @@ interface ChangedFile {
   previous_filename?: string;
   /** Absent for a binary, and for a file too large for GitHub to render. */
   patch?: string;
+  additions?: number;
+  deletions?: number;
 }
 
 /** Said in place of a patch GitHub did not send, so the file is named and not dropped. */

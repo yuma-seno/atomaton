@@ -24,6 +24,7 @@
  * and one path is the whole of what a caller has to remember.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
+import type { PullRequestDiffLineCounts, PullRequestDiffOmissions } from "../../../../../adapters/github/pull-request.ts";
 import { WORKSPACE_PATH } from "../../../../../domain/work/workspace.ts";
 import { capText } from "../../../../../shared/tool-output.ts";
 
@@ -48,6 +49,12 @@ export interface PrDiffSummary {
   deletions: number;
 }
 
+/** Optional metadata from the per-file fallback when GitHub refused the whole diff. */
+export interface SavePrDiffOptions {
+  readonly omitted?: PullRequestDiffOmissions;
+  readonly lineCounts?: PullRequestDiffLineCounts;
+}
+
 /** What one call to `get_pr_diff` answered, and what it left on disk. */
 export interface SavedPrDiff extends PrDiffSummary {
   saved_to: string;
@@ -55,6 +62,10 @@ export interface SavedPrDiff extends PrDiffSummary {
   truncated: boolean;
   /** Characters of the diff that are not in the file. */
   dropped: number;
+  /** Present when GitHub omitted `patch` for one or more entries in `pulls/<n>/files`. */
+  omitted_patches?: number;
+  /** Present when one or more entries in `pulls/<n>/files` could not be parsed. */
+  unreadable_entries?: number;
 }
 
 /**
@@ -92,7 +103,12 @@ export function prDiffSummary(diff: string): PrDiffSummary {
  * being told the result is a path is the failure this file exists to end. The error
  * names the path and the reason, which is what a caller can act on.
  */
-export function savePrDiff(repo: string, number: number, diff: string): SavedPrDiff {
+export function savePrDiff(
+  repo: string,
+  number: number,
+  diff: string,
+  _options?: SavePrDiffOptions,
+): SavedPrDiff {
   const saved_to = `${PR_DIFF_DIR}/${repo.split("/").join("-")}-pr-${number}.diff`;
   const kept = capText(diff, PR_DIFF_FILE_BUDGET, "head");
   try {

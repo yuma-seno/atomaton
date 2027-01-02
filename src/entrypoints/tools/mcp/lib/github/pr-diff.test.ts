@@ -109,4 +109,72 @@ describe("saving a diff", () => {
       expect(saved.insertions).toBe(200_000);
     });
   }, 30_000);
+
+  test("omitted patches and unreadable entries mark a diff that fits as truncated", () => {
+    withSaved(771934, (path) => {
+      const saved = savePrDiff("owner/repo", 771934, TWO_FILES, {
+        omitted: { omittedPatches: 2, unreadableEntries: 1 },
+      });
+      expect(saved).toEqual({
+        saved_to: path,
+        files_changed: 2,
+        insertions: 2,
+        deletions: 2,
+        truncated: true,
+        dropped: 0,
+        omitted_patches: 2,
+        unreadable_entries: 1,
+      });
+    });
+  }, 20_000);
+
+  test("only omitted patches sets omitted_patches and leaves out unreadable_entries", () => {
+    withSaved(771935, (path) => {
+      const saved = savePrDiff("owner/repo", 771935, TWO_FILES, {
+        omitted: { omittedPatches: 1, unreadableEntries: 0 },
+      });
+      expect(saved).toEqual({
+        saved_to: path,
+        files_changed: 2,
+        insertions: 2,
+        deletions: 2,
+        truncated: true,
+        dropped: 0,
+        omitted_patches: 1,
+      });
+    });
+  }, 20_000);
+
+  test("only unreadable entries sets unreadable_entries and leaves out omitted_patches", () => {
+    withSaved(771936, (path) => {
+      const saved = savePrDiff("owner/repo", 771936, TWO_FILES, {
+        omitted: { omittedPatches: 0, unreadableEntries: 3 },
+      });
+      expect(saved).toEqual({
+        saved_to: path,
+        files_changed: 2,
+        insertions: 2,
+        deletions: 2,
+        truncated: true,
+        dropped: 0,
+        unreadable_entries: 3,
+      });
+    });
+  }, 20_000);
+
+  test("line counts override parsed insertions and deletions while keeping files_changed", () => {
+    withSaved(771937, (path) => {
+      const saved = savePrDiff("owner/repo", 771937, TWO_FILES, {
+        lineCounts: { insertions: 121, deletions: 31 },
+      });
+      expect(saved).toEqual({
+        saved_to: path,
+        files_changed: 2,
+        insertions: 121,
+        deletions: 31,
+        truncated: false,
+        dropped: 0,
+      });
+    });
+  }, 20_000);
 });
