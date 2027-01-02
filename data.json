@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T00:25:10.701Z",
+  "generatedAt": "2027-01-02T00:38:03.421Z",
   "fullReadAt": "2027-01-02T00:22:00.798Z",
-  "runNumber": "5100",
+  "runNumber": "5101",
   "truncated": [],
   "issues": [
     {
@@ -1366,11 +1366,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T00:23:11Z",
+          "updatedAt": "2027-01-02T00:37:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -26862,6 +26862,47 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2574,
+      "title": "release: v0.46.4",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2574",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2027-01-02T00:36:03Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
+      "number": 2573,
+      "title": "Raise the Atoma pin to v0.12.18",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2573",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2027-01-02T00:32:43Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2572,
       "title": "Take Atomaton v0.46.3 onto this tree",
