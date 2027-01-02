@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T18:48:29.010Z",
+  "generatedAt": "2027-01-02T19:01:04.355Z",
   "fullReadAt": "2027-01-02T18:10:04.283Z",
-  "runNumber": "522",
+  "runNumber": "5141",
   "truncated": [],
   "issues": [
     {
@@ -40,11 +40,13 @@
           "title": "docs: agents.md の github_public 記載漏れと tools.md の atomaton_env 説明を修正",
           "url": "https://github.com/yuma-seno/atomaton/pull/2592",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2027-01-02T18:47:05Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-02T19:00:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -18724,59 +18726,6 @@
           "agent": "reviewer",
           "issues": [
             1770
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1757,
-      "title": "機械の既定 models.yaml 同梱をやめ、無ければ止まる形に戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1757",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T18:59:56Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T19:00:12Z",
-      "prs": [
-        {
-          "number": 1761,
-          "title": "models.yaml が無ければ止まる形に戻す（既定の同梱をやめる）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1761",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T18:47:23Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1757
           ]
         }
       ]
