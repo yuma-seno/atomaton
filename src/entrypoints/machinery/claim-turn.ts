@@ -397,6 +397,42 @@ function requestOfAsk(comments: readonly { id: number; body: string; human?: boo
   return link?.kind === "comment" ? link.id : ask;
 }
 
+/** The agent a body-dispatch marker (`atomaton:dispatches=0`) names, or undefined. */
+function bodyMarkerAgent(comment: { body: string; human?: boolean }): string | undefined {
+  if (comment.human === true || !DISPATCH_TAG.hasProse(comment.body)) return undefined;
+  if (DISPATCHES_TAG.readProse(comment.body)?.kind !== "body") return undefined;
+  return DISPATCH_TAG.readProse(comment.body);
+}
+
+/**
+ * Whether another body-dispatch marker (`atomaton:dispatches=0`) for `agent` beats this run.
+ *
+ * When `mine` is omitted, this run has not claimed yet, so any answered or live/unreadable
+ * earlier claim blocks it. When `mine` is given, an unanswered claim beats this run when it
+ * was written earlier, or in the same second on a smaller comment id.
+ */
+function bodyMarkerBlocks(
+  comments: readonly { id: number; body: string; human?: boolean; updatedAt?: string }[],
+  agent: string,
+  mine: { id: number; updatedAt: string } | undefined,
+  runFinished: (run: number) => boolean,
+): boolean {
+  for (const comment of comments) {
+    if (mine !== undefined && comment.id === mine.id) continue;
+    if (bodyMarkerAgent(comment) !== agent) continue;
+    const claim = TOOK_TAG.readProse(comment.body);
+    if (claim === undefined) continue;
+    if (answeredOn(comments, claim.ask, claim.run)) return true;
+    if (mine !== undefined) {
+      const otherAt = comment.updatedAt ?? "";
+      if (otherAt > mine.updatedAt || (otherAt === mine.updatedAt && comment.id > mine.id)) continue;
+    }
+    if (claim.run > 0 && runFinished(claim.run)) continue;
+    return true;
+  }
+  return false;
+}
+
 /**
  * Whether this run holds the turn for its ask: the claim is posted, visible, and
  * no older claim on the same ask exists.
@@ -432,7 +468,8 @@ export function raceOutcome(
     // claim came first, and taking it over would do it again (#1194). It is looked for
     // anywhere on the thread.
     if (!answeredOn(comments, claim.ask, claim.run)) {
-      if (!sameAsk && (comment.updatedAt ?? "") > myClaimAt) continue;
+      const otherAt = comment.updatedAt ?? "";
+      if (!sameAsk && (otherAt > myClaimAt || (otherAt === myClaimAt && comment.id > mine.id))) continue;
       if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) continue;
     }
     return "backed-off";
@@ -544,6 +581,16 @@ async function main(): Promise<void> {
   };
 
   if (!Number.isInteger(number) || number <= 0) throw new Error("--number must be a positive number");
+  const agent = (values.agent ?? "").trim();
+  const isEntryIssue = ask <= 0 && process.env.GITHUB_EVENT_NAME === "issues";
+  const runFinishedCache = new Map<number, boolean>();
+  const runFinished = (run: number): boolean => {
+    const cached = runFinishedCache.get(run);
+    if (cached !== undefined) return cached;
+    const finished = runFinishedOn(repo, run);
+    runFinishedCache.set(run, finished);
+    return finished;
+  };
   // Ahead of the claim itself, which is a write. The ask stays open, and naming none
   // keeps the run from moving a label.
   const freeze = freezeOn(repo, number);
@@ -551,6 +598,13 @@ async function main(): Promise<void> {
     recordStoppedByFreeze(repo, number, freeze.node, values.agent ?? "");
     record(false, 0);
     return;
+  }
+  if (isEntryIssue && agent !== "") {
+    const existing = readComments(repo, number);
+    if (bodyMarkerBlocks(existing.comments, agent, undefined, runFinished)) {
+      record(false, 0);
+      return;
+    }
   }
   // Whether the ask was minted here rather than arriving in `--ask` — the only
   // arrival that needs the visibility poll above.
@@ -560,10 +614,11 @@ async function main(): Promise<void> {
     // else that is not a comment. It mints the ask it needs — the dispatch marker a
     // machinery-dispatched run would have had — and claims that. See "The minted
     // ask" in the module comment.
-    ask = await mintMarker(repo, number, (values.agent ?? "").trim(), values.type ?? "");
+    ask = await mintMarker(repo, number, agent, values.type ?? "");
     minted = true;
   }
   if (!Number.isInteger(runId) || runId <= 0) throw new Error("--run-id must be a positive number");
+  let visibleComments: ReturnType<typeof readComments> | undefined;
   if (minted) {
     // GitHub does not guarantee read-after-write: until the listing shows the
     // marker this run just POSTed, the read below has not caught up, and an
@@ -572,7 +627,11 @@ async function main(): Promise<void> {
     // claim does; one that never becomes visible is a read the race check cannot
     // be trusted on.
     for (let attempt = 0; attempt <= READ_DELAYS_MS.length; attempt += 1) {
-      if (readComments(repo, number).comments.some((comment) => comment.id === ask)) break;
+      const read = readComments(repo, number);
+      if (read.comments.some((comment) => comment.id === ask)) {
+        visibleComments = read;
+        break;
+      }
       const delay = READ_DELAYS_MS[attempt];
       if (delay === undefined) {
         throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
@@ -582,7 +641,7 @@ async function main(): Promise<void> {
   }
 
   const head = headOf(repo, number, values.type ?? "");
-  const comments = readComments(repo, number);
+  const comments = visibleComments ?? readComments(repo, number);
   const askComment = comments.comments.find((comment) => comment.id === ask);
   if (askComment?.human === true) askedByPerson = Date.parse(askComment.createdAt);
   else if (minted) askedByPerson = openedByPersonAt(repo, number);
@@ -591,6 +650,10 @@ async function main(): Promise<void> {
   // than answered with a second comment — see the module comment.
   const isMarker = askComment !== undefined && !askComment.human && DISPATCH_TAG.hasProse(askComment.body);
   if (askComment !== undefined && isMarker) {
+    const markerAgent = bodyMarkerAgent(askComment);
+    // Manual workflow_dispatch runs mint a dispatches=0 marker too; do not match them
+    // against earlier finished body markers or a person could not restart a body request.
+    const matchBody = markerAgent !== undefined && (!minted || isEntryIssue);
     const original = askComment.body;
     const existing = TOOK_TAG.readProse(original);
     if (existing !== undefined) {
@@ -617,7 +680,7 @@ async function main(): Promise<void> {
       // An answered ask is the other side of it (#1194): the run took this ask and
       // wrote its ending, so the work a duplicate dispatch would do here is the work
       // already reported. Neither the line nor the ask is this run's to take.
-      if (answeredOn(comments.comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {
+      if (answeredOn(comments.comments, ask, existing.run) || !runFinished(existing.run)) {
         record(false, ask);
         return;
       }
@@ -635,7 +698,15 @@ async function main(): Promise<void> {
         throw new Error(`the takeover of the claim on #${number} did not read back as this run's`);
       }
       const thread = readComments(repo, number);
-      const outcome = raceOutcome(thread.comments, { id: ask, ask }, (run) => runFinishedOn(repo, run));
+      if (matchBody) {
+        const myUpdatedAt = thread.comments.find((comment) => comment.id === ask)?.updatedAt ?? "";
+        if (bodyMarkerBlocks(thread.comments, markerAgent, { id: ask, updatedAt: myUpdatedAt }, runFinished)) {
+          mustSucceed(deleteCommentFromView(thread, ask), `delete duplicate body marker on #${number}`);
+          record(false, 0);
+          return;
+        }
+      }
+      const outcome = raceOutcome(thread.comments, { id: ask, ask }, runFinished);
       if (outcome === "held") {
         claimHeld(thread, (seen) => mustSucceed(updateCommentFromView(seen, ask, original), `release the claim on #${number}`));
         return;
@@ -643,6 +714,12 @@ async function main(): Promise<void> {
       const restored = updateCommentFromView(thread, ask, original);
       mustSucceed(restored, `take back the claim on #${number}`);
       record(false, ask);
+      return;
+    }
+
+    if (!minted && matchBody && bodyMarkerBlocks(comments.comments, markerAgent, undefined, runFinished)) {
+      mustSucceed(deleteCommentFromView(comments, ask), `delete duplicate body marker on #${number}`);
+      record(false, 0);
       return;
     }
 
@@ -676,12 +753,21 @@ async function main(): Promise<void> {
       return;
     }
 
+    if (matchBody) {
+      const myUpdatedAt = thread.comments.find((comment) => comment.id === ask)?.updatedAt ?? "";
+      if (bodyMarkerBlocks(thread.comments, markerAgent, { id: ask, updatedAt: myUpdatedAt }, runFinished)) {
+        mustSucceed(deleteCommentFromView(thread, ask), `delete duplicate body marker on #${number}`);
+        record(false, 0);
+        return;
+      }
+    }
+
     // The separate-claim comparison still runs: a claim posted on this ask
     // BEFORE the marker could carry one (the shape this replaced, or a claim
     // somebody wrote) is older and holds, and this run takes its line back —
     // unless that older claim's run is finished and never answered, which the
     // heal inside `raceOutcome` ignores.
-    const outcome = raceOutcome(thread.comments, { id: ask, ask }, (run) => runFinishedOn(repo, run));
+    const outcome = raceOutcome(thread.comments, { id: ask, ask }, runFinished);
     if (outcome === "held") {
       claimHeld(thread, (seen) => mustSucceed(updateCommentFromView(seen, ask, original), `release the claim on #${number}`));
       return;

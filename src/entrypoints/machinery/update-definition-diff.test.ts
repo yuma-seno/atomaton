@@ -6,7 +6,7 @@ import { DEFINITION_DIFF_PART_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, proseOn
 import type { Session } from "../../domain/work/session.ts";
 import type { GithubEvent } from "./fetch-events.ts";
 import { reconcileGithubSession } from "./reconcile-github-session.ts";
-import { commentWrites, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { commentWrites, ghBodyOf, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { BASE_FILES, CHECK, cleanupTemps, fixtureRepo, rules, type Tree } from "./testing/update-fixture.ts";
 
 /**
@@ -51,8 +51,9 @@ function update(openPr?: number, extraRules: FakeGhRule[] = []) {
     env: { ATOMATON_UPDATE_TOKEN: "tok" },
   });
   const bodies = r.ghCalls
-    .filter((call) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))
-    .map((call) => call[call.indexOf("--body") + 1] ?? "");
+    .map((call, index) => ({ call, body: ghBodyOf(call, r.ghBodies[index]) }))
+    .filter(({ call }) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))
+    .map(({ body }) => body);
   return { ...r, firstBody: bodies[0] ?? "", body: bodies.at(-1) ?? "", parts: commentWrites(r.ghCalls).map((w) => w.body).filter((body) => DEFINITION_DIFF_PART_TAG.hasProse(body)) };
 }
 
@@ -169,8 +170,10 @@ describe("a definitions' diff too long for the body", () => {
       ],
       env: { ATOMATON_UPDATE_TOKEN: "tok" },
     });
-    const body = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit").at(-1);
-    expect(DEFINITION_DIFF_TAG.readProse(body?.[body.indexOf("--body") + 1] ?? "")).toBe("incomplete");
+    const edits = r.ghCalls
+      .map((call, index) => ({ call, body: ghBodyOf(call, r.ghBodies[index]) }))
+      .filter(({ call }) => call[0] === "pr" && call[1] === "edit");
+    expect(DEFINITION_DIFF_TAG.readProse(edits.at(-1)?.body ?? "")).toBe("incomplete");
   });
 
   test("a pull request missing part of a diff is not marked for the machinery to merge", () => {

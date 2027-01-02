@@ -178,6 +178,12 @@ function runAnswers(opts: {
   claim?: "comment" | "body";
   /** What GitHub answers the start call with; accepted when omitted. */
   start?: Partial<FakeGhRule>;
+  /** What GitHub answers the marker POST with; `{ stdout: "900" }` when omitted. */
+  marker?: Partial<FakeGhRule>;
+  /** Refusal ending identity passed to `dispatchRunner` (as `dispatch-agent.ts` does for comment claims). */
+  refusalEnding?: { answers: number; run: number };
+  /** Notify login passed to `dispatchRunner`. */
+  notify?: string;
 }): { outcome: string; stderr: string; ghCalls: string[][] } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-"));
   const opsLog = join(dir, "ops.log");
@@ -194,15 +200,18 @@ const outcome = dispatchRunner({
   claim: ${opts.claim === "body" ? `{ kind: "body", agent: ${JSON.stringify(opts.agent ?? "reviewer")} }` : `{ kind: "comment", id: ${opts.ask ?? 1} }`},
   ${opts.probeId !== undefined ? `freshnessProbeId: ${opts.probeId},` : ""}
   ${opts.verdictPassed !== undefined ? `verdictPassed: ${opts.verdictPassed},` : ""}
+  ${opts.notify !== undefined ? `notify: ${JSON.stringify(opts.notify)},` : ""}
+  ${opts.refusalEnding !== undefined ? `refusalEnding: { answers: ${opts.refusalEnding.answers}, run: ${opts.refusalEnding.run} },` : ""}
 });
 console.log(outcome);
 `,
   );
   const rules: FakeGhRule[] = [
     // The dispatch's marker, ahead of the thread's rules so its id is not answered by one.
-    { match: ["comments", "POST"], stdout: "900" },
+    { match: ["comments", "POST"], stdout: "900", ...opts.marker },
     ...opts.thread,
     { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: "open" }) },
+    { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
     { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "", ...opts.start },
     { match: ["api", "DELETE"], stdout: "" },
   ];
@@ -1754,6 +1763,58 @@ console.log(outcome);
     // is started with no ask and mints its own at claim time (#636) — the shape a
     // body-started run has always had.
     expect(dispatch.join(" ")).toContain("ask= ");
+  });
+});
+
+describe("marker POST failure on the claim path (#2565)", () => {
+  const bodyNames = (target: number, agent: string): FakeGhRule => ({
+    match: ["api", `repos/owner/repo/issues/${target}`, "--jq"],
+    stdout: `/${agent}\n\nPart of #219`,
+  });
+
+  test("a comment claim whose marker POST fails permanently is refused as unconfirmed without starting a run", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "comment",
+      ask: 1,
+      notify: "alice",
+      thread: [threadRule(300, [WAITING])],
+      marker: { code: 1, stderr: "HTTP 403: Resource not accessible by integration" },
+    });
+    expect(outcome).toBe("unconfirmed");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+    expect(notice).toContain("was not started");
+    expect(notice).toContain("could not be confirmed");
+  });
+
+  test("a comment claim with refusalEnding whose marker POST fails transiently is deferred without closing the request", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "comment",
+      ask: 1,
+      refusalEnding: { answers: 1, run: 42 },
+      thread: [threadRule(300, [WAITING])],
+      marker: { code: 1, stderr: "API rate limit exceeded" },
+    });
+    expect(outcome).toBe("deferred");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+  });
+
+  test("a body claim whose marker POST fails is refused as unconfirmed without starting an ask-less run", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      notify: "alice",
+      thread: [bodyNames(300, "reviewer"), threadRule(300, [])],
+      marker: { code: 1, stderr: "HTTP 502: Bad Gateway" },
+    });
+    expect(outcome).toBe("unconfirmed");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+    expect(notice).toContain("was not started");
+    expect(notice).toContain("could not be confirmed");
   });
 });
 
