@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T02:38:19.686Z",
+  "generatedAt": "2027-01-02T02:42:24.384Z",
   "fullReadAt": "2027-01-02T02:13:53.371Z",
   "runNumber": "5111",
   "truncated": [],
@@ -26,14 +26,14 @@
         }
       ],
       "lastHumanComment": null,
-      "agent": "engineer",
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T02:37:40Z",
+      "updatedAt": "2027-01-02T02:40:38Z",
       "prs": [
         {
           "number": 2569,
@@ -42,11 +42,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2027-01-02T01:44:20Z",
+          "updatedAt": "2027-01-02T02:39:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1393,7 +1393,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -26484,12 +26484,12 @@
       "number": 2570,
       "title": "feat(codex): support ChatGPT subscription login via CODEX_AUTH_JSON",
       "url": "https://github.com/yuma-seno/atomaton/pull/2570",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2027-01-02T02:36:10Z",
+      "updatedAt": "2027-01-02T02:41:04Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
