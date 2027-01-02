@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T19:14:39.532Z",
-  "fullReadAt": "2027-01-02T19:07:28.809Z",
+  "generatedAt": "2027-01-02T20:08:37.890Z",
+  "fullReadAt": "2027-01-02T20:08:37.890Z",
   "truncated": [],
   "issues": [
     {
@@ -18675,59 +18675,6 @@
       },
       "updatedAt": "2026-12-19T23:02:38Z",
       "prs": []
-    },
-    {
-      "number": 1770,
-      "title": "生成した workflow の文法の誤りを公開前に CI で見つける（if: の書き方の誤りが警告で初めて分かった）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1770",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T20:05:02Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T20:05:18Z",
-      "prs": [
-        {
-          "number": 1774,
-          "title": "Catch an if: that mixes ${{ }} with bare text before publication (#1770)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1774",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T20:02:12Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1770
-          ]
-        }
-      ]
     },
     {
       "number": 1586,
