@@ -1,17 +1,16 @@
 /**
  * parked-issue-result.e2e.test.ts — the result comment of an issue parked on its open,
- * launched child is a park, not a hold on the required checks (#1701).
+ * launched child is not a hold on the required checks (#1701).
  *
- * The real `post-result-comment.ts` runs against the fake `gh`. A `waiting` ending beside
- * `atomaton:changed` is what the thread reads as a validation's hold
- * (`isResultComment`), and it removed a person's `!resume` with "the required checks
- * run" on an issue that has no checks.
+ * The real `post-result-comment.ts` runs against the fake `gh`. A park read as a check
+ * wait removed a person's `!resume` with "the required checks run" on an issue that has
+ * no checks.
  */
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isResultComment } from "../../src/adapters/github/tags.ts";
+import { ENDED_TAG, parksTurn } from "../../src/adapters/github/tags.ts";
 import { postedBody, runWithFakeGh, scriptPath, linkHistoryRule, type FakeGhRule } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 /** One open child, started by an agent: the work a parent parks on. */
@@ -50,7 +49,7 @@ const OPEN_LAUNCHED_CHILD: FakeGhRule[] = [
 ];
 
 describe("E2E: result comment of an issue parked on an open child", () => {
-  test("says `waiting`, and is not a result comment a check wait is read from", () => {
+  test("says `done`, and nothing in it is read as a check wait", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-result-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Merged the parent branch in.");
@@ -68,8 +67,9 @@ describe("E2E: result comment of an issue parked on an open child", () => {
       );
       expect(r.status).toBe(0);
       const body = postedBody(r.ghCalls.find((call) => postedBody(call).includes("_run by")));
-      expect(body).toContain("atomaton:ended=waiting");
-      expect(isResultComment(body), "a park is not a validation's hold").toBe(false);
+      expect(body).toContain("atomaton:ended=done");
+      expect(ENDED_TAG.readProse(body)?.checksSha, "a park is not a validation's hold").toBeUndefined();
+      expect(parksTurn(body)).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

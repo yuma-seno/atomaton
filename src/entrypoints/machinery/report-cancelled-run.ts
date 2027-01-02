@@ -71,7 +71,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { postCommentVerified } from "./lib/posted-comment.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+import { restandRecordStanding } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { endingWalkReaders, leftForPatrolBy } from "../../adapters/github/thread.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
@@ -132,8 +133,11 @@ async function main(): Promise<void> {
   const askId = Number(values.ask ?? 0) || 0;
   const runId = Number(values["run-id"] ?? 0) || 0;
   const repo = process.env.GITHUB_REPOSITORY ?? "";
+  let view: Fresh<NodeRef> | undefined;
   if (askId > 0) {
-    const standing = threadStandingOn({ repo, number: values.number });
+    const judged = restandRecordStanding({ repo, number: values.number });
+    view = judged;
+    const { standing } = judged;
     if (!standing.readable) {
       // Nothing is written (see "The judgment before the ending posts"), and the run is
       // marked for the job's last step to turn red, so the run watch reads it later.
@@ -214,8 +218,7 @@ async function main(): Promise<void> {
   // anything, and that run then reported success with the claim standing and no comment
   // anywhere — the state this module exists to remove.
   const posted = await postCommentVerified({
-    repo,
-    number: values.number,
+    ...(view ? { view } : { repo, number: values.number }),
     body,
     what: `the cancelled run's ending on #${values.number}`,
   }).catch((e: unknown) => {

@@ -25,7 +25,8 @@ import { createPrBase, resolveBranch } from "../../../../../adapters/github/bran
 import { unfinishedChildren, unfinishedRefusal } from "../../../../../adapters/github/unfinished.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
-import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+import { restandPullRequest } from "../../../../../adapters/github/pull-request.ts";
+import { editPullBodyFromView } from "../../../../../adapters/github/node-writes.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { agentResolver, unresolvedAddresseeRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
 import { acceptedAddressee, writtenName } from "../../../../../domain/work/addressee.ts";
@@ -429,7 +430,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     const posted = postTurnCommentDetailed({
       number: String(node),
       repo: REPO,
-      body: turnCommentBody({ ended: "waiting", audience: "person", body: text, ...endingIdentity() }),
+      body: turnCommentBody({ ended: "launched", audience: "person", body: text, ...endingIdentity() }),
     });
     waitingCommentId = posted.commentId;
     if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
@@ -479,7 +480,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
             ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
             NEXT_TAG.write(reviewer),
             NEXT_ON_RED_TAG.write(onRed),
-            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
           ];
     const holdBody = withLLMContext(
       "exclude",
@@ -501,8 +502,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     }
     // The turn is PARKED: this session ends inside this call, the work it started runs
     // on the pull request, and the node keeps its `atomaton/in-progress` label — the
-    // same treatment `launch_sub_agent`'s children get, and the reason
-    // `shouldReleaseGuard` holds for a parked turn (`domain/work/turn.ts`). The runner
+    // same treatment `launch_sub_agent`'s children get. The runner
     // reads it back out of this run's own ops log by grepping for the op name
     // `logDispatch` writes with `elsewhere`; without the entry, this run's ending was
     // read as `finished` and the node went to `atomaton/waiting-for-person` while a
@@ -688,10 +688,12 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
       "kept from the body being replaced.",
   );
   refuseFurniture(text);
-  const current = readPullRequestOrThrow<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
+  const view = restandPullRequest<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
+  if (!view.read.known) mcpFail(view.read.why);
+  const current = view.read.value;
   const furniture = prBodyFurniture(typeof current.body === "string" ? current.body : "");
   const body = composePrBody(withCheckedMentions(text), furniture);
-  const { code, stdout, stderr } = editPullRequest(REPO, number, { body });
+  const { code, stdout, stderr } = editPullBodyFromView(view, body);
   log(`updatePr: gh pr edit rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });

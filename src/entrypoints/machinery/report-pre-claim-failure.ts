@@ -86,7 +86,7 @@
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
@@ -95,8 +95,8 @@ import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handove
 import { restartDecision } from "../../domain/work/patrol-restart.ts";
 import { askStanding } from "../../domain/work/thread.ts";
 import { standingComments } from "../../domain/work/thread-standing.ts";
-import { restartFactsForAsk } from "./patrol-turns.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { restartFactsForAsk } from "./lib/stranded-retry.ts";
+import { restandRecordStanding } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { SETUP_FAILURE_VAR } from "./lib/setup-failure.ts";
 
@@ -146,7 +146,8 @@ function main(): void {
   // record's own judgment answer from that one reading. A failed read is the one thing this
   // script refuses to guess past: "no run took this ask" drawn from an unreadable thread
   // would post a settlement beside a run that may be holding it.
-  const standing = threadStandingOn({ repo, number });
+  const view = restandRecordStanding({ repo, number });
+  const { standing } = view;
   if (!standing.readable) {
     console.error(
       `::error::could not read #${number}'s thread, so its handover was not settled and nothing was posted. Re-running this step retries the read.`,
@@ -234,7 +235,7 @@ function main(): void {
       .concat(reason ? ["", `The step that stopped it reported: \`${reason}\``] : [])
       .join("\n"),
   );
-  const posted = commentOnDetailed(repo, number, body);
+  const posted = commentFromView(view, body);
   if (!posted.ok) {
     // The thread is the only record this step owns, and it now has none. Red, so the
     // run's own log says why, since the node will not.

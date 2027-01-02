@@ -38,8 +38,9 @@
  * and it is about the tree rather than about the merge.
  */
 
+import type { Fresh, NodeRef } from "./fresh.ts";
+import { deleteBranchFromView } from "./node-writes.ts";
 import { ghRead, splitConcatenatedJson } from "./gh.ts";
-import { deleteBranch } from "./ops/branch.ts";
 import { createCommitStatus } from "./ops/commit-status.ts";
 import { mergeAtHead } from "./ops/pull-request.ts";
 import { AUTO_MERGE_TAG } from "./tags.ts";
@@ -120,6 +121,8 @@ export interface MergeExecution {
   /** The project's own declarations, and the tree facts the same read produced. */
   declared: MergeDeclaration;
   refs: PullRequestRefs;
+  /** The pull request as this call read it. */
+  view: Fresh<NodeRef>;
   /** With `merged`: the comments the verdict read, for the hand-off not to read them again. */
   comments?: MergeInput["comments"];
   readiness: MergeReadiness;
@@ -165,7 +168,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // Read at this call, once: the thread, and the pull request beside it. The judgment
   // cannot be reached without it, and nothing here reads either half separately — which
   // is the whole of #1149 for this path.
-  const { standing, declared, refs, comments } = mergeInputOn(repo, number, request.throwOnFailure);
+  const { standing, declared, refs, comments, view } = mergeInputOn(repo, number, request.throwOnFailure);
   const verdict = verdictOn(standing);
   const readiness = decideMergeReadiness(standing, declared, actor);
   // Ahead of every other answer: the callers write on each of them.
@@ -173,13 +176,13 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   if (freeze.kind === "frozen") {
     const detail = `#${freeze.node} is frozen, so #${number} is not merged`;
     log(`refusing #${number} (as ${actor}): ${detail}`);
-    return { standing, declared, refs, readiness, stage: "frozen", detail };
+    return { standing, declared, refs, view, readiness, stage: "frozen", detail };
   }
   // Ahead of the verdict, which would be about a commit the caller did not ask for.
   if (request.expectedHead !== undefined && refs.headRefOid !== request.expectedHead) {
     const detail = `#${number} is at ${refs.headRefOid}, not ${request.expectedHead}`;
     log(`refusing #${number} (as ${actor}): ${detail}`);
-    return { standing, declared, refs, readiness, stage: "refused", headMoved: true, detail };
+    return { standing, declared, refs, view, readiness, stage: "refused", headMoved: true, detail };
   }
   const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
   const validationInFlight = signals?.validationInFlight === true;
@@ -200,17 +203,17 @@ export function executeMerge(request: MergeRequest): MergeExecution {
     );
     if (!permission.ok) {
       log(`refusing #${number} for the machinery: ${permission.detail}`);
-      return { standing, declared, refs, readiness, stage: "refused", detail: permission.detail };
+      return { standing, declared, refs, view, readiness, stage: "refused", detail: permission.detail };
     }
   }
 
   if (request.hold?.({ blockers: queueBlockers, refs, validationInFlight })) {
     log(`holding #${number} for the merge queue`);
-    return { standing, declared, refs, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
+    return { standing, declared, refs, view, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
   }
   if (!readiness.ready) {
     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+    return { standing, declared, refs, view, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
   }
 
   // Here and not beside the freeze check: a pull request that is not ready is refused for
@@ -218,7 +221,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   if (freeze.kind === "unknown") {
     const detail = `whether a freeze holds #${number} could not be read, so it is not merged: ${freeze.why}`;
     log(`refusing #${number} (as ${actor}): ${detail}`);
-    return { standing, declared, refs, readiness, stage: "refused", detail };
+    return { standing, declared, refs, view, readiness, stage: "refused", detail };
   }
 
   // A merge commit, so the commit that is released is the commit that was reviewed.
@@ -237,6 +240,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
       standing,
       declared,
       refs,
+      view,
       readiness,
       stage: "refused",
       detail: `gh pr merge failed (rc=${result.code}): ${result.stderr || result.stdout}`,
@@ -249,7 +253,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // plain name of. See `deleteMergedBranch`.
   let branchRemains: string | undefined;
   if (actor === "agent") {
-    if (!deleteMergedBranch(repo, refs.headRefName)) branchRemains = refs.headRefName;
+    if (!deleteMergedBranch(view, refs.headRefName)) branchRemains = refs.headRefName;
   }
   // Nothing else will: a merge made with the workflow's own token produces no `push`
   // event, because GitHub starts no workflow run for events that token triggered. That
@@ -258,7 +262,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // token IS a push and needs no bridge — dispatching there would deploy twice.
   if (token === undefined) dispatchCd(refs.baseRefName);
 
-  return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(comments ? { comments } : {}), ...(branchRemains ? { branchRemains } : {}) };
+  return { standing, declared, refs, view, readiness, stage: "merged", detail: "", ...(comments ? { comments } : {}), ...(branchRemains ? { branchRemains } : {}) };
 }
 
 /**
@@ -380,9 +384,9 @@ export function writeProvenance(repo: string, sha: string, description: string):
  * Never fails the merge. The merge is the outcome the agent was asked for. A branch
  * that outlives it keeps its issue from closing, so the answer says whether it is gone.
  */
-function deleteMergedBranch(repo: string, branch: string): boolean {
+function deleteMergedBranch(view: Fresh<NodeRef>, branch: string): boolean {
   if (!branch) return true;
-  const { code, stderr, stdout } = deleteBranch(repo, branch);
+  const { code, stderr, stdout } = deleteBranchFromView(view, branch);
   if (code) {
     // The merge is done and this does not undo it, but a token that cannot delete
     // a ref is an environment fault -- and this repository accumulated 72 stray

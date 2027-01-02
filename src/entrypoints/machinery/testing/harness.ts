@@ -105,14 +105,16 @@ export interface RunWithFakeGhResult {
   ghCalls: string[][];
 }
 
+const readsThread = (call: readonly string[]): boolean =>
+  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
+
 /**
  * Whether the thread was read before `write` was made — the one order a handover's
  * judgment depends on (#1066).
  *
- * The read the canonical read makes is `readRunWatchThread`'s: the paginated comments
- * call, and the only `--paginate` in a machinery script. `write` picks the write the
- * test is about (a comment post, a label edit). Both are compared at their LAST
- * occurrence: a path that polled earlier (the dispatch's record poll) or wrote a receipt
+ * A thread read is the `NodeThread` query or the paginated comments call. `write` picks
+ * the write the test is about (a comment post, a label edit). Both are compared at their
+ * LAST occurrence: a path that polled earlier (the dispatch's record poll) or wrote a receipt
  * earlier (the stop's) cannot pass on a call that came before the judgment's own read or
  * after the handover's own write.
  */
@@ -121,7 +123,7 @@ export function threadReadPrecedes(
   write: (call: readonly string[]) => boolean,
 ): boolean {
   const lastRead = ghCalls.reduce(
-    (last, call, index) => (call.includes("--paginate") && call.join(" ").includes("/comments") ? index : last),
+    (last, call, index) => (readsThread(call) ? index : last),
     -1,
   );
   const lastWrite = ghCalls.reduce((last, call, index) => (write(call) ? index : last), -1);
@@ -550,6 +552,79 @@ export function unlinkedIssue(number: number): FakeGhRule[] {
     },
     linkHistoryRule(number, null),
   ];
+}
+
+export interface NodeThreadComment {
+  id: number;
+  body: string;
+  created_at?: string;
+  user?: { login?: string; type?: string };
+}
+
+/**
+ * `rules` with the one-query read of `#number` in front, made from what they already answer:
+ * the thread from the comment list (empty when no rule lists it, as an unmatched read is),
+ * closed from a state rule saying so. A list that answers with an error, or not with a
+ * comment list, stays unanswered, so the thread reads as unreadable both ways.
+ */
+export function withNodeThread(number: number, rules: readonly FakeGhRule[]): FakeGhRule[] {
+  const list = rules.find(
+    (rule) =>
+      !rule.match.includes("--jq") &&
+      !rule.match.includes("POST") &&
+      rule.match.some((part) => part === "comments" || part.endsWith("/comments")) &&
+      rule.match.every((part) => !/issues\/\d+\/comments/.test(part) || part.endsWith(`issues/${number}/comments`)),
+  );
+  let comments: unknown = [];
+  if (list !== undefined) {
+    if (list.code || list.stdout === undefined) return [...rules];
+    try {
+      comments = JSON.parse(list.stdout);
+    } catch {
+      return [...rules];
+    }
+  }
+  if (!Array.isArray(comments)) return [...rules];
+  const closed = rules.some((rule) => /"state": ?"closed"/.test(rule.stdout ?? "") && rule.match.some((part) => part.endsWith(`issues/${number}`)));
+  return [nodeThreadRule(number, comments as NodeThreadComment[], { closed }), ...rules];
+}
+
+/**
+ * The answer to the one GraphQL read of a node (`NodeThread`), from the comments as the REST
+ * list would give them. GraphQL names a bot without REST's `[bot]` suffix, so it is taken off.
+ */
+export function nodeThreadRule(
+  number: number,
+  comments: readonly NodeThreadComment[],
+  node: { pullRequest?: { head: string; base: string }; closed?: boolean } = {},
+): FakeGhRule {
+  const state = node.closed ? "CLOSED" : "OPEN";
+  const fields =
+    node.pullRequest === undefined
+      ? { __typename: "Issue", issueState: state }
+      : { __typename: "PullRequest", prState: state, headRefOid: node.pullRequest.head, baseRefName: node.pullRequest.base };
+  const nodes = comments.map((comment) => ({
+    fullDatabaseId: String(comment.id),
+    body: comment.body,
+    createdAt: comment.created_at ?? new Date(Date.now() - 5 * 60_000).toISOString(),
+    author:
+      comment.user === undefined
+        ? null
+        : {
+            __typename: comment.user.type === "Bot" ? "Bot" : "User",
+            login: (comment.user.login ?? "").replace(/\[bot\]$/, ""),
+          },
+  }));
+  return {
+    match: ["graphql", "NodeThread", `number=${number}`],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: { ...fields, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } },
+        },
+      },
+    }),
+  };
 }
 
 /**

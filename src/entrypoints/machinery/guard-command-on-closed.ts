@@ -28,9 +28,9 @@
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
-import { readTargetState } from "../../adapters/github/target-state.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { commandOnClosedNotice, mayStartWorkOn } from "../../domain/work/closed-target.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -62,7 +62,8 @@ function main(): void {
   const number = Number(values.number);
   const command = (values.command ?? "").trim() || "the command";
 
-  const state = readTargetState(number, repo);
+  const view = restandWear(repo, number);
+  const { state } = view;
   if (command === "!unfreeze" || mayStartWorkOn(state)) {
     writeStepOutput({ blocked: false });
     return;
@@ -72,9 +73,8 @@ function main(): void {
   // A run may still be going on a closed issue — an agent can close its own — and an
   // untagged copy would be read by that agent as an instruction, when what it says is
   // that somebody else's command was refused.
-  const posted = commentOnDetailed(
-    repo,
-    number,
+  const posted = commentFromView(
+    view,
     withLLMContext("exclude", commandOnClosedNotice(values.commenter ?? "", command, state, number)),
   );
   if (!posted.ok) {

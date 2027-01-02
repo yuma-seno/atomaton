@@ -260,8 +260,11 @@ export function commitCiStranded(repo: string, sha: string, nowMs: number = Date
  * --workflow` passes the value straight into `/actions/workflows/{workflow}/runs`, which
  * resolves a file name or a numeric id and not a display name.
  */
-const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
-const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
+export const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
+/** The workflow that passes a comment on to the agent it calls. */
+export const ROUTER_WORKFLOW = "atomaton-manual-comment.yml";
+
+const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", ROUTER_WORKFLOW, VALIDATION_WORKFLOW] as const;
 
 /**
  * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the
@@ -417,6 +420,12 @@ interface LiveRun {
   readonly id: number | undefined;
   readonly number: number | undefined;
   readonly createdAt: string;
+  /** The workflow's file name. */
+  readonly workflow: string;
+  /** The agent the run's title names, when it names one. */
+  readonly agent: string | undefined;
+  /** GitHub's status word: `queued`, `in_progress`, ... */
+  readonly status: string;
 }
 
 /**
@@ -466,6 +475,7 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
       if (runFinished(run.status)) {
         ended.push({
+          ...(typeof run.databaseId === "number" ? { id: run.databaseId } : {}),
           workflow,
           number: parseRunTitle(run.displayTitle)?.number,
           createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
@@ -475,7 +485,8 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
         continue;
       }
       const id = typeof run.databaseId === "number" ? run.databaseId : undefined;
-      const number = parseRunTitle(run.displayTitle)?.number;
+      const title = parseRunTitle(run.displayTitle);
+      const number = title?.number;
       const createdAt = typeof run.createdAt === "string" ? run.createdAt : "";
       // GitHub cannot cancel or delete a jobless queued run, and counting it would answer "a
       // run is coming" for ever. Only a dead verdict drops it: unknown stays live.
@@ -483,7 +494,7 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
         const verdict = judgeRun({ status: run.status, conclusion: "", createdAt }, () => runHasJobs(repo, id));
         if (verdict.kind === "dead") continue;
       }
-      found.push({ id, number, createdAt });
+      found.push({ id, number, createdAt, workflow, agent: title?.agent, status: run.status });
     }
   }
   return { read: true, runs: found, ended };
@@ -498,7 +509,10 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
 export function runOutcomeFor(listing: LiveRunListing, number: number, sinceMs: number): RunOutcome | undefined {
   if (!listing.read) return undefined;
   return runOutcomeSince(
-    listing.ended.filter((run) => run.workflow !== VALIDATION_WORKFLOW),
+    // A router that succeeded only passed a comment on: it was never going to claim.
+    listing.ended.filter(
+      (run) => run.workflow !== VALIDATION_WORKFLOW && !(run.workflow === ROUTER_WORKFLOW && run.conclusion === "success"),
+    ),
     number,
     sinceMs,
     RUNNER_WORKFLOW,

@@ -73,6 +73,8 @@ export function treeRules({ threads, children, closed = {} }: FakeTree): FakeGhR
       },
     ]),
     { match: ["pr", "list"], stdout: "[]" },
+    { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) },
+    { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
     { match: ["run", "list"], stdout: "[]" },
     { match: ["issue", "comment"], stdout: "" },
     { match: ["workflow", "run"], stdout: "" },

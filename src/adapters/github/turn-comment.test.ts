@@ -3,7 +3,11 @@ import { turnCommentBody, turnHeader } from "./turn-comment.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "./tags.ts";
 import { mostRecentAgent } from "./agent-on-issue.ts";
 import { readers, type Comment } from "./thread.ts";
-import { runComing, turnEvents } from "../../domain/work/thread.ts";
+import { runComing, shapedThread } from "../../domain/work/thread.ts";
+
+/** The turn events a thread folds to, from its comment bodies oldest first (a `/` command is a person's). */
+const eventsOf = (bodies: string[]) =>
+  shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
 
 /**
  * The rule, and the bug it comes from.
@@ -26,9 +30,9 @@ describe("turnCommentBody", () => {
     expect(forPerson).toContain(ENDED_TAG.write({ verb: "done", answers: 0, run: 0 }));
     expect(forPerson.endsWith("Ask them to close it.")).toBe(true);
 
-    const forModel = turnCommentBody({ ended: "waiting", audience: "model", body: "Report." });
+    const forModel = turnCommentBody({ ended: "launched", audience: "model", body: "Report." });
     expect(forModel).toContain(LLM_CONTEXT_TAG.write("include"));
-    expect(forModel).toContain(ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0 }));
+    expect(forModel).toContain(ENDED_TAG.write({ verb: "launched", answers: 0, run: 0 }));
   });
 
   test("the two tags lead, in the one order every comment here uses", () => {
@@ -47,25 +51,25 @@ describe("turnCommentBody", () => {
       body: "**This issue was opened by a person, so please close it yourself.**",
     });
     // The thread is: a person asked for an agent, then the agent's turn ended here.
-    const events = turnEvents(["/engineer", askToClose], readers);
+    const events = eventsOf(["/engineer", askToClose]);
     expect(runComing(events)).toBe(false);
     // Without the ending, the same thread reads as the agent's — which is exactly what
     // deleted the person's agreement to close the issue.
     const withoutEnding = [LLM_CONTEXT_TAG.write("exclude"), "**...please close it yourself.**"].join("\n");
-    expect(runComing(turnEvents(["/engineer", withoutEnding], readers))).toBe(true);
+    expect(runComing(eventsOf(["/engineer", withoutEnding]))).toBe(true);
   });
 
-  // #208, 案1: a `waiting` comment PARKS the turn with the machinery, so a person's
+  // #208, 案1: a `launched` comment PARKS the turn with the machinery, so a person's
   // comment made during the wait is an interruption the guard removes — with a
   // notice naming the resume moment — rather than a turn the person holds.
-  test("waiting parks the turn with the machinery, so a comment on it does not survive", () => {
-    const awaitingChildren = turnCommentBody({ ended: "waiting", audience: "person", body: "Launched: #7, #8" });
-    expect(runComing(turnEvents(["/atomaton", awaitingChildren], readers))).toBe(true);
+  test("launched parks the turn with the machinery, so a comment on it does not survive", () => {
+    const awaitingChildren = turnCommentBody({ ended: "launched", audience: "person", body: "Launched: #7, #8" });
+    expect(runComing(eventsOf(["/atomaton", awaitingChildren]))).toBe(true);
   });
 
   test("handoff keeps the node with the agent, because the next one is on this node", () => {
     const restartedHere = turnCommentBody({ ended: "handoff", audience: "person", body: "Restarting." });
-    expect(runComing(turnEvents(["/engineer", restartedHere], readers))).toBe(true);
+    expect(runComing(eventsOf(["/engineer", restartedHere]))).toBe(true);
   });
 
   test("turnHeader is the same two lines, for a caller building a body itself", () => {
@@ -82,7 +86,7 @@ describe("turnCommentBody", () => {
    */
   test("names the agent that ended the turn, where the aggregation reads it", () => {
     const body = turnCommentBody({
-      ended: "waiting",
+      ended: "launched",
       audience: "person",
       agent: "atomaton",
       body: "Atomaton: Launched sub-agent(s):\n- #7→engineer",
@@ -91,7 +95,7 @@ describe("turnCommentBody", () => {
     // The two tags every turn comment carries keep their places; the agent goes between.
     expect(lines[0]).toBe(LLM_CONTEXT_TAG.write("exclude"));
     expect(lines[1]).toBe(AGENT_TAG.write("atomaton"));
-    expect(lines[2]).toBe(ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0 }));
+    expect(lines[2]).toBe(ENDED_TAG.write({ verb: "launched", answers: 0, run: 0 }));
     // The whole point: the same reader the aggregation gate and `/resume` use answers.
     const asked: Comment = { id: 1, body: "/atomaton", user: { type: "User" } };
     const wrote: Comment = { id: 2, body, user: { type: "Bot" } };

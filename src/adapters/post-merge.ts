@@ -14,17 +14,16 @@
 
 import { dispatchPostMergeAgent } from "./actions/dispatch-targets.ts";
 import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention } from "./aggregation.ts";
-import { actorOfIsBot } from "./github/actor.ts";
-import { commentOnDetailed } from "./github/ops/comment.ts";
-import { closeIssue as closeOnGitHub, readIssueAuthorOnce } from "./github/ops/issue.ts";
+import { commentFromView } from "./github/ops/comment.ts";
 import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";
 import type { Comment } from "./github/comment-list.ts";
+import { closeIssueFromView } from "./github/node-writes.ts";
+import { restandAuthor } from "./github/node-snapshot.ts";
 import { resolveNotify } from "./github/notify.ts";
 import { remainingIssueBranches } from "./github/remaining-branches.ts";
 import { reportSubIssueToParent } from "./github/sub-issue-report.ts";
 import { readTargetState } from "./github/target-state.ts";
 import { turnCommentBody } from "./github/turn-comment.ts";
-import type { GhIssueAuthor } from "./github/wire-types.ts";
 import { agentResolver } from "./runner/agent-definitions.ts";
 import { logOp } from "./runner/ops-log.ts";
 import { acceptedAddressee, addresseeName } from "../domain/work/addressee.ts";
@@ -198,10 +197,8 @@ function closeIssue(request: PostMergeRequest, num: number): CloseOutcome {
   // there is NO `.type` field (that only exists on the REST
   // `gh api repos/OWNER/REPO/issues/N` endpoint, as `.user.type`). Use the
   // reliable `.author.is_bot` boolean instead.
-  const view = readIssueAuthorOnce(repo, num);
-  if (view.code) throw new Error(view.stderr || view.stdout);
-  const author = view.stdout ? (JSON.parse(view.stdout) as GhIssueAuthor) : undefined;
-  const isBot = actorOfIsBot(author?.author?.is_bot) === "machinery";
+  const view = restandAuthor(repo, num);
+  const isBot = view.actor === "machinery";
   log(`closeIssue: author.is_bot=${isBot}`);
   if (!isBot) {
     const { comment, ask } = conclusionComment({
@@ -223,8 +220,8 @@ function closeIssue(request: PostMergeRequest, num: number): CloseOutcome {
     // all — and the missing ending is what let the guard delete the person's agreement to
     // close the issue. See `conclude-issue.ts`, which has the same bug, and
     // `turn-comment.ts`.
-    const posted = commentOnDetailed(
-      repo, num,
+    const posted = commentFromView(
+      view,
       turnCommentBody({ ended: "done", audience: "person", body: comment, ...ending }),
     );
     // The one failure still worth an error. Saying nothing here would leave an
@@ -234,7 +231,7 @@ function closeIssue(request: PostMergeRequest, num: number): CloseOutcome {
     logOp("close_issue", { number: num, closed: false, close_request: ask });
     return ask;
   }
-  const { code, stdout, stderr } = closeOnGitHub(repo, num);
+  const { code, stdout, stderr } = closeIssueFromView(view);
   if (code) throw new Error(stderr || stdout);
   logOp("close_issue", { number: num, closed: true });
   request.onClosed(num);

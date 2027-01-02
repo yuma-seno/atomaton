@@ -20,12 +20,12 @@ export function requestEntryOf(comment: Comment): RequestEntry {
   return entryOfComment(comment);
 }
 
-function entryOfComment(comment: Comment, repo?: string): RequestEntry {
+export function entryOfComment(comment: Comment, repo?: string): RequestEntry {
   const isHuman = actorOfUserType(comment.user?.type) === "person";
   return requestEntryOfBody(comment.id, comment.body ?? "", isHuman, comment.user?.login, repo);
 }
 
 /** The newest request on the node's thread. Throws when the thread cannot be read. */
-export function readRequest(repo: string, number: number | string): Request | undefined {
-  return requestOf(listComments(repo, number).map((comment) => entryOfComment(comment, repo)));
+export function readRequest(repo: string, number: number | string, list = listComments): Request | undefined {
+  return requestOf(list(repo, number).map((comment) => entryOfComment(comment, repo)));
 }

@@ -29,12 +29,13 @@ function fake(
     approve(n);
   }
   const claimed = new Map<number, number>();
+  const view = (n: number) => ({ repo: "o/r", number: String(n), fresh: true }) as const;
   const frozen = new Set<number>();
   const ports: QueuePorts = {
     openPulls: () => [...pulls.values()].filter((p) => p.state === "open"),
     thread: (n) => ({ records: records.get(n) ?? [], turnTakenAt: claimed.get(n) }),
-    record: (n, record, note) => {
-      write(n, record);
+    record: ({ number }, record, note) => {
+      write(Number(number), record);
       notes.push(note);
     },
     frozen: (n) => frozen.has(n),
@@ -48,17 +49,19 @@ function fake(
       if (kinds) {
         return {
           kind: "not-ready",
+          view: view(n),
           blockers: kinds.map((kind) => ({ kind, detail: kind }) as never),
           validationInFlight: log.includes(`validate ${n}`),
         };
       }
       pulls.set(n, { ...pulls.get(n)!, state: "closed" });
       log.push(`merge ${n}`);
-      return { kind: "merged" };
+      return { kind: "merged", view: view(n) };
     },
     afterMerge: async (n) => void log.push(`after ${n}`),
     mergeBase: () => answer,
-    validate: (n, head) => {
+    validate: ({ number }, head) => {
+      const n = Number(number);
       pulls.set(n, { ...pulls.get(n)!, head });
       blockers[n] = ["checks-missing"];
       log.push(`validate ${n}`);
@@ -67,7 +70,7 @@ function fake(
       log.push(`author ${p.number}`);
       return "dispatched";
     },
-    handToPerson: (n) => void log.push(`person ${n}`),
+    handToPerson: ({ number }) => void log.push(`person ${number}`),
   };
   /** Leaves only `numbers` approved. */
   const approveOnly = (...numbers: number[]) => {
@@ -147,7 +150,7 @@ describe("merge queue", () => {
   test("a merge GitHub keeps refusing goes to a person, and the next one is merged", async () => {
     const { ports, log, records } = fake(2);
     const merge = ports.merge;
-    ports.merge = (n, head) => (n === 1 ? { kind: "refused", detail: "not allowed" } : merge(n, head));
+    ports.merge = (n, head) => (n === 1 ? { kind: "refused", view: { repo: "o/r", number: "1", fresh: true }, detail: "not allowed" } : merge(n, head));
     await advance(ports, "main");
     expect(log).toEqual(["person 1", "merge 2", "after 2"]);
     expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
@@ -157,7 +160,7 @@ describe("merge queue", () => {
     const { ports, log } = fake(1);
     const merge = ports.merge;
     let refusals = 1;
-    ports.merge = (n, head) => (refusals-- > 0 ? { kind: "refused", detail: "base branch was modified" } : merge(n, head));
+    ports.merge = (n, head) => (refusals-- > 0 ? { kind: "refused", view: { repo: "o/r", number: String(n), fresh: true }, detail: "base branch was modified" } : merge(n, head));
     await advance(ports, "main");
     expect(log).toEqual(["merge 1", "after 1"]);
   });
@@ -227,7 +230,7 @@ describe("merge queue", () => {
     const merge = ports.merge;
     ports.merge = (n, head) => {
       asked.push(head);
-      return n === 1 ? { kind: "moved" } : merge(n, head);
+      return n === 1 ? { kind: "moved", view: { repo: "o/r", number: "1", fresh: true } } : merge(n, head);
     };
     await advance(ports, "main");
     expect(asked).toEqual([sha(1), sha(2)]);
@@ -296,13 +299,14 @@ describe("a pull request the machinery merges, in the queue", () => {
     const merge = ports.merge;
     ports.merge = (n, head) =>
       stale.has(n)
-        ? { kind: "not-ready", blockers: [{ kind: "behind", detail: "behind" }] as never, validationInFlight: false }
+        ? { kind: "not-ready", view: { repo: "o/r", number: String(n), fresh: true }, blockers: [{ kind: "behind", detail: "behind" }] as never, validationInFlight: false }
         : merge(n, head);
-    ports.mergeBase = (branch) => {
+    ports.mergeBase = (_, branch) => {
       const n = Number(branch.slice(1));
       return { kind: "merged", sha: sha(n + 4), parents: [pulls.get(n)!.head] };
     };
-    ports.validate = (n, head) => {
+    ports.validate = ({ number }, head) => {
+      const n = Number(number);
       stale.delete(n);
       pulls.set(n, { ...pulls.get(n)!, head });
       log.push(`validate ${n}`);

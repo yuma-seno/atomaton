@@ -17,16 +17,11 @@
  * way anything outside a job reaches it — `/stop` and the issue close both work that way.
  * This is one more writer of the same tag.
  *
- * ## Why the gate is the claim, and not `runInFlight`
+ * ## Why only `on: "run"`
  *
- * Whether a run is in flight here is asked of the thread's open CLAIM
- * (`openClaimStopState`), not of `work-tree.ts`'s `runningOn`. That reader is right for
- * the tree and wrong for this: it is handed `merged`, and a merged pull request answers
- * "no run" by design (#449) — nothing can ever be started on one, so the "a request is
- * the newest word" half stops being evidence. That is exactly the node this has to reach:
- * the reviewer that merged its own pull request and is still watching its own thread. The
- * claim is written by a run that actually started, and a merge cannot invalidate it.
- *
+ * A stop reaches a run that is watching the thread, and a run watches from its own start:
+ * one that is only coming, or checks alone, would never see the tag. A merge does not end
+ * a claim, so the reviewer that merged its own pull request is still reached.
  * ## Why a bot is not refused here, unlike an issue's close
  *
  * `stop-on-close.ts` no-ops a bot's close because an agent closing its own issue is how it
@@ -64,8 +59,10 @@
  */
 import { parseArgs } from "node:util";
 import { STOP_BY_MERGE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
-import { openClaimStopState } from "../../adapters/github/thread.ts";
-import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+import type { Fresh } from "../../adapters/github/fresh.ts";
+import { restandNode, restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
+import { stopAskedSinceClaim } from "../../adapters/github/thread.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import { looksTransient } from "../../adapters/github/gh.ts";
 import { requesterLookup } from "../../adapters/github/notify.ts";
 import { stopOnPullRequestCloseNotice } from "../../domain/work/closed-target.ts";
@@ -128,19 +125,18 @@ function main(): void {
   // A failed read is not "nothing is running" — the rule `guard-comment-during-run.ts`
   // follows for the same reason: the answer this could not determine must not be the one
   // that stays quiet.
-  let state: { claimed: boolean; requested: boolean };
-  try {
-    state = openClaimStopState(repo, number);
-  } catch (e) {
-    console.error(`::error::Could not read the thread on #${number}: ${(e as Error).message}`);
+  const view = restandNode(repo, number);
+  const { read, standing } = view;
+  if (!read.read || standing.kind === "unreadable") {
+    console.error(`::error::Could not read the thread on #${number}: ${standing.kind === "unreadable" ? standing.why : ""}`);
     process.exit(1);
   }
 
-  if (!state.claimed) {
+  if (standing.turn.holder !== "machine" || standing.turn.on !== "run") {
     console.error(`No run is holding #${number}, so nothing here has to be stopped.`);
     return;
   }
-  if (state.requested) {
+  if (stopAskedSinceClaim(read.found.thread)) {
     console.error(`#${number} has already been asked to stop since the run claimed it. Nothing to add.`);
     return;
   }
@@ -165,26 +161,36 @@ function main(): void {
   // `pull_request_target` cascade (see the header), so this is the person who acted in
   // every run that reaches this line.
   const actor = (process.env.GITHUB_ACTOR ?? "").trim();
-  const requester = requesterLookup(repo, actor);
+  // The pull request was just read, so the walk up from it does not ask for it again.
+  const { body: description, author, isPullRequest } = read.found;
+  const requester = requesterLookup(repo, actor, {
+    number,
+    body: description,
+    login: author?.login,
+    type: author?.type,
+    is_pr: isPullRequest,
+  });
   const receipt = !receiptRepeatsRunReport({ actor, requester: requester(number), aRunReports: true });
   const body = stopOnPrCloseBody({ number, merged, receipt });
 
-  let posted = commentOnDetailed(repo, number, body);
+  let posted = commentFromView(view, body);
   if (!posted.ok) {
-    let state2;
+    let again: Fresh<NodeThread>;
+    let asked: boolean;
     try {
-      state2 = openClaimStopState(repo, number);
+      again = restandThread(repo, number);
+      asked = stopAskedSinceClaim(again.comments);
     } catch (e) {
       console.error(`::error::Could not re-read the thread on #${number} after a failed stop post: ${(e as Error).message}`);
       process.exit(1);
     }
-    if (state2.requested) {
+    if (asked) {
       console.error(`#${number} has a stop newer than its claim, so the run will stop despite the failed post.`);
       return;
     }
     if (looksTransient({ code: 1, stdout: posted.stdout, stderr: posted.stderr })) {
       console.error(`::warning::the stop post failed transiently, retrying once: ${posted.stderr || posted.stdout}`);
-      posted = commentOnDetailed(repo, number, body);
+      posted = commentFromView(again, body);
     }
   }
   if (!posted.ok) {

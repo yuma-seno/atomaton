@@ -17,6 +17,7 @@ import {
   type QueueCandidate,
   type QueueRecord,
 } from "../../domain/delivery/merge-queue.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import type { OpenPull, QueueThread } from "../../adapters/github/merge-queue-thread.ts";
 import type { DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import type { Blocker } from "../../domain/delivery/merge-readiness.ts";
@@ -26,14 +27,16 @@ export const ref = defineScript<{ repo: string; base: string }>(import.meta.url)
 
 export type { OpenPull };
 
-export type MergeAttempt =
+/** `view` is the pull request as the attempt read it; what follows from the answer is written to it. */
+export type MergeAttempt = { readonly view: Fresh<NodeRef> } & (
   | { readonly kind: "merged" }
   /** The head is no longer the approved one, so nothing was merged. */
   | { readonly kind: "moved" }
   | { readonly kind: "frozen" }
   /** The gate allowed the merge and GitHub did not make it. */
   | { readonly kind: "refused"; readonly detail: string }
-  | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
+  | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean }
+);
 
 export interface QueuePorts {
   openPulls(base: string): readonly OpenPull[];
@@ -41,7 +44,7 @@ export interface QueuePorts {
   frozen(number: number): boolean;
   thread(number: number): QueueThread | undefined;
   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
-  record(number: number, record: QueueRecord, note: string): void;
+  record(view: Fresh<NodeRef>, record: QueueRecord, note: string): void;
   /** The auto-merge kind, when the machinery may merge this head on its own; throws when that is unreadable. */
   vouched(pull: OpenPull): string | undefined;
   /** Carries the provenance status to the head made by merging the base in; why not, else undefined. */
@@ -49,12 +52,12 @@ export interface QueuePorts {
   /** Merges `head` and no other. */
   merge(number: number, head: string): MergeAttempt;
   afterMerge(number: number): Promise<void>;
-  mergeBase(branch: string, base: string): BaseMerge;
+  mergeBase(view: Fresh<NodeRef>, branch: string, base: string): BaseMerge;
   /** Leaves the validation hold, then dispatches validation. Throws when either fails. */
-  validate(number: number, head: string, branch: string): void;
+  validate(view: Fresh<NodeRef>, head: string, branch: string): void;
   /** Asks the agent that opened it to take the pull request up again. */
   startAuthor(pull: Pick<OpenPull, "number" | "body">, why: string): DispatchOutcome | "no-author";
-  handToPerson(number: number, why: string): void;
+  handToPerson(view: Fresh<NodeRef>, why: string): void;
 }
 
 export async function advance(ports: QueuePorts, base: string): Promise<void> {
@@ -86,9 +89,10 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
   // Frozen since it was asked above.
   if (attempt.kind === "frozen") return true;
   // Left in the queue, a pull request GitHub keeps refusing would stop everything behind it.
-  if (attempt.kind === "refused") return leaveToPerson(ports, pull.number, attempt.detail);
+  if (attempt.kind === "refused") return leaveToPerson(ports, attempt.view, attempt.detail);
+  const { view } = attempt;
   if (attempt.kind === "moved") {
-    return leaveToPerson(ports, pull.number, "the branch moved after it was queued");
+    return leaveToPerson(ports, view, "the branch moved after it was queued");
   }
   if (attempt.kind === "merged") {
     await ports.afterMerge(pull.number);
@@ -97,10 +101,10 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
   // Merged or closed since the queue was read, by an overlapping run or a person.
   if (attempt.blockers.some((b) => b.kind === "not-open")) return true;
   const why = attempt.blockers.map((b) => b.kind).join(", ");
-  const toPerson = (reason: string): true => leaveToPerson(ports, pull.number, reason);
+  const toPerson = (reason: string): true => leaveToPerson(ports, view, reason);
   // A pull request the machinery merges has no author to start.
   const sendBack = (reason: string): true =>
-    ports.vouched(pull) === undefined ? returnToAuthor(ports, pull, reason) : toPerson(reason);
+    ports.vouched(pull) === undefined ? returnToAuthor(ports, view, pull, reason) : toPerson(reason);
   switch (headAction(attempt.blockers, attempt.validationInFlight)) {
     case "wait":
       return false;
@@ -111,7 +115,7 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
     case "update": {
       // Asked of the head being left behind: the new one carries no status yet.
       const kind = ports.vouched(pull);
-      const next = afterBaseMerge(approval, pull.head, ports.mergeBase(pull.branch, pull.base));
+      const next = afterBaseMerge(approval, pull.head, ports.mergeBase(view, pull.branch, pull.base));
       switch (next.kind) {
         case "return-to-author":
           return sendBack("the base branch could not be merged in");
@@ -125,8 +129,8 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
           if (notCarried !== undefined) {
             return toPerson(`${notCarried}; start "Atomaton Validate PR" on the new head before merging`);
           }
-          ports.record(pull.number, { kind: "entered", ...next.approval }, "Atomaton: the base branch was merged in; still queued.");
-          ports.validate(pull.number, next.approval.head, pull.branch);
+          ports.record(view, { kind: "entered", ...next.approval }, "Atomaton: the base branch was merged in; still queued.");
+          ports.validate(view, next.approval.head, pull.branch);
           return false;
         }
       }
@@ -134,24 +138,29 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
   }
 }
 
-const leave = (ports: QueuePorts, number: number, reason: string): void =>
-  ports.record(number, { kind: "left" }, `Atomaton: this pull request left the merge queue (${reason}).`);
+const leave = (ports: QueuePorts, view: Fresh<NodeRef>, reason: string): void =>
+  ports.record(view, { kind: "left" }, `Atomaton: this pull request left the merge queue (${reason}).`);
 
 /** The turn is given first: if that fails, the record still stands and the pull request is still the queue's. */
-export function returnToAuthor(ports: QueuePorts, pull: Pick<OpenPull, "number" | "body">, reason: string): true {
+export function returnToAuthor(
+  ports: QueuePorts,
+  view: Fresh<NodeRef>,
+  pull: Pick<OpenPull, "number" | "body">,
+  reason: string,
+): true {
   const started = ports.startAuthor(pull, reason);
   // Anything but a run known to be coming would leave it in nobody's turn once it is out of the
   // queue. A peer's dispatch is that run.
   if (started !== "dispatched" && started !== "refused-peer") {
-    ports.handToPerson(pull.number, `${reason}; its author was not started (${started})`);
+    ports.handToPerson(view, `${reason}; its author was not started (${started})`);
   }
-  leave(ports, pull.number, reason);
+  leave(ports, view, reason);
   return true;
 }
 
-function leaveToPerson(ports: QueuePorts, number: number, reason: string): true {
-  ports.handToPerson(number, reason);
-  leave(ports, number, reason);
+function leaveToPerson(ports: QueuePorts, view: Fresh<NodeRef>, reason: string): true {
+  ports.handToPerson(view, reason);
+  leave(ports, view, reason);
   return true;
 }
 

@@ -23,7 +23,8 @@ import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
 import { judgeReopen } from "../lib/reopen-unfinished.ts";
 import { refuseCommandLines, withCheckedMentions } from "./lib/github/bodies.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
-import { listComments } from "../../../adapters/github/thread.ts";
+import { commentFromView } from "../../../adapters/github/ops/comment.ts";
+import { restandThread } from "../../../adapters/github/node-snapshot.ts";
 import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
 import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
 import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
@@ -101,10 +102,13 @@ function liveHoldDeps(repo: string, parent: number): HoldDeps {
     branchHead: () => (head ??= { value: readBranchHead(repo, parentBranch(parent)) }).value,
     runs: () => listCiRuns(repo, workflow),
     workflow,
-    standing: () => gateStanding(gateEntries(listComments(repo, parent))),
-    writeRecord: (record) => {
+    standing: () => {
+      const thread = restandThread(repo, parent);
+      return { ...thread, standing: gateStanding(gateEntries(thread.comments)) };
+    },
+    writeRecord: (view, record) => {
       const sentence = `Launch held until CI is green on \`${record.sha.slice(0, 7)}\`, the head of the branch the children are cut from.`;
-      if (!commentOn(repo, parent, recordBody(record, sentence))) {
+      if (!commentFromView(view, recordBody(record, sentence)).ok) {
         throw new Error(`could not write the launch record on #${parent}`);
       }
     },
@@ -160,7 +164,7 @@ function holdOrStart(
 
   const list = named.map((task) => `- #${task.issue}→${task.agent}`);
   const bodyLines = [
-    ...turnHeader({ ended: "waiting", audience: "person", agent: runAgent(), ...endingIdentity() }),
+    ...turnHeader({ ended: "done", audience: "person", agent: runAgent(), checksSha: result.sha, ...endingIdentity() }),
     `Atomaton: Launch held until CI is green on \`${result.sha.slice(0, 7)}\`:`,
     ...list,
     // The launch job does not run for a project's own CI, on a private repository where the
@@ -361,19 +365,19 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
   // summary with no dispatch line above it, and read as a conclusion the next comment
   // then contradicted.
   // The session ends only when every task was dispatched -- see below. Written here
-  // because the `waiting` tag means exactly that: the run is over and a child carries
-  // it. A partial dispatch keeps the session OPEN, so it is not waiting and must not
+  // because the `launched` tag means exactly that: the run is over and a child carries
+  // it. A partial dispatch keeps the session OPEN, so it must not
   // carry the tag.
   const complete = errors.length === 0;
   if (parentIssue && dispatched.length) {
     // The ending goes on through `turnHeader`, and only when the session really ends.
     // `launch_sub_agent` ends the session on a COMPLETE dispatch and posts no result
-    // comment then, so without `waiting` the node's last event reverts to the `asked`
+    // comment then, so without `launched` the node's last event reverts to the `asked`
     // that started the run — and the aggregation gate reads that as a request nobody
-    // took up, refusing to re-invoke the parent with `parent-busy`. `waiting` says the
+    // took up, refusing to re-invoke the parent with `parent-busy`. `launched` says the
     // request was taken up and the next work is on a child. See `domain/work/thread.ts`.
     //
-    // A partial dispatch keeps the session OPEN, so it is not waiting and must not carry
+    // A partial dispatch keeps the session OPEN, so it must not carry
     // the tag, which is why the header is built from `complete` and the tags are not
     // baked into the body below.
     //
@@ -383,7 +387,7 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
     // `workflow_dispatch` — a route that writes no dispatch marker — had no name to
     // re-invoke.
     const bodyLines = complete
-      ? turnHeader({ ended: "waiting", audience: "person", agent: runAgent(), ...endingIdentity() })
+      ? turnHeader({ ended: "launched", audience: "person", agent: runAgent(), ...endingIdentity() })
       : [LLM_CONTEXT_TAG.write("exclude")];
     if (dispatched.length) {
       bodyLines.push("Atomaton: Launched sub-agent(s):", ...dispatched.map((d) => `- ${d}`));
@@ -511,6 +515,7 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
     number: String(number),
     body: turnCommentBody({
       ended: "handoff",
+      to: "agent",
       audience: "person",
       body:
         `Atomaton: rebuilding the environment and restarting \`${agent}\` ` +

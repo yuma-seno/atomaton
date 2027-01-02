@@ -47,9 +47,11 @@
  */
 import { describeNeeds } from "./unfinished.ts";
 import type { IssueLinks } from "../../domain/work/issue-links.ts";
-import { commentOnDetailed, updateCommentDetailed } from "./ops/comment.ts";
+import { commentOnDetailed, updateCommentDetailed, updateCommentFromView } from "./ops/comment.ts";
 import { issueLinks } from "./issue-links.ts";
-import { listComments } from "./thread.ts";
+import { listComments, type Comment } from "./thread.ts";
+import type { Fresh } from "./fresh.ts";
+import { restandThread, type NodeThread } from "./node-snapshot.ts";
 import { LLM_CONTEXT_TAG, withoutTags } from "./tags.ts";
 import { actorOfUserType } from "./actor.ts";
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
@@ -211,15 +213,11 @@ function reportedChildOf(body: string): number | undefined {
 }
 
 /**
- * `child`'s report on its parent, if the child's closing run has posted it yet.
- *
- * Throws when the thread cannot be read, like every other reader of it: "there is no
- * report" and "the report could not be looked for" lead to the same fallback here, and
- * the caller reports that in the log rather than deciding on a read that failed.
+ * `child`'s report among its parent's `comments`, if the child's closing run has posted it.
  */
-export function findSubIssueReport(repo: string, parent: number, child: number): SubIssueComment | undefined {
+export function findSubIssueReport(comments: readonly Comment[], child: number): SubIssueComment | undefined {
   const header = subIssueReportHeaderLines(child).join("\n");
-  for (const comment of listComments(repo, parent)) {
+  for (const comment of comments) {
     const body = comment.body ?? "";
     // A person's words are their own, even when they quote this shape.
     if (actorOfUserType(comment.user?.type) === "person") continue;
@@ -229,37 +227,44 @@ export function findSubIssueReport(repo: string, parent: number, child: number):
   return undefined;
 }
 
+/** Whether the line went into the report, and the parent's thread as read for it. */
+export interface ProgressMerge {
+  /** The thread has no second comment for this completion to make. */
+  readonly merged: boolean;
+  /** Absent when the thread could not be read. */
+  readonly parent?: Fresh<NodeThread>;
+}
+
 /**
- * `child`'s report comment on `parent`, edited to carry `line`. True when the thread
- * has no second comment for this completion to make.
+ * `child`'s report comment on `parent`, edited to carry `line`.
  *
- * False when there is no report to edit yet, or the edit did not land, and the gate then
- * posts the line as its own comment exactly as it did before. Losing the race costs a
- * comment and never information: the line says the same thing either way, and no
- * decision anywhere reads it.
+ * Not merged when there is no report to edit yet, or the edit did not land, and the gate
+ * then posts the line as its own comment. Losing the race costs a comment and never
+ * information: the line says the same thing either way, and no decision anywhere reads it.
  */
-export function mergeProgressIntoReport(repo: string, parent: number, child: number, line: string): boolean {
-  let found: SubIssueComment | undefined;
+export function mergeProgressIntoReport(repo: string, parent: number, child: number, line: string): ProgressMerge {
+  let thread: Fresh<NodeThread>;
   try {
-    found = findSubIssueReport(repo, parent, child);
+    thread = restandThread(repo, parent);
   } catch (error) {
     console.error(`[atomaton-report] could not look for #${child}'s report on #${parent}: ${(error as Error).message}`);
-    return false;
+    return { merged: false };
   }
-  if (found === undefined) return false;
+  const found = findSubIssueReport(thread.comments, child);
+  if (found === undefined) return { merged: false, parent: thread };
 
   const body = withProgressLine(found.body, line);
   // Already carrying this exact line (the second run over the same completion).
-  if (body === found.body) return true;
+  if (body === found.body) return { merged: true, parent: thread };
 
-  const { code, stdout, stderr } = updateCommentDetailed(repo, found.id, body);
+  const { code, stdout, stderr } = updateCommentFromView(thread, found.id, body);
   if (code !== 0) {
     console.error(
       `[atomaton-report] WARN could not add the progress line to #${child}'s report on #${parent}: ${stderr || stdout}`,
     );
-    return false;
+    return { merged: false, parent: thread };
   }
-  return true;
+  return { merged: true, parent: thread };
 }
 
 /**

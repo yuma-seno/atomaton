@@ -35,7 +35,8 @@
  * comment throws, and the step goes red: the thread is then empty where the machinery
  * promised something, and red is the only signal left that says so.
  */
-import { commentOnVerified } from "../../../adapters/github/ops/comment.ts";
+import { commentOnVerified, commentOnVerifiedFromView } from "../../../adapters/github/ops/comment.ts";
+import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 
 export interface PostedComment {
   /** The new comment's id, as GitHub handed it back. */
@@ -44,17 +45,27 @@ export interface PostedComment {
   readonly body: string;
 }
 
-export interface PostCommentArgs {
-  /** `owner/name`. Required: there is no path to read the comment back on without it. */
-  repo: string;
-  number: number | string;
+export type PostCommentArgs = PostTarget & {
   body: string;
   /**
    * What is being written, as the failure sentence names it: "the result comment on
    * #42", "the limit notice on #42". It completes "could not post …".
    */
   what: string;
-}
+};
+
+/**
+ * The view the write was decided from, or the node by name where the caller read nothing
+ * to decide it.
+ */
+type PostTarget =
+  | { view: Fresh<NodeRef>; repo?: never; number?: never }
+  | {
+      view?: never;
+      /** `owner/name`. Required: there is no path to read the comment back on without it. */
+      repo: string;
+      number: number | string;
+    };
 
 /**
  * Post one comment, read it back, and return it only once the thread holds it whole.
@@ -65,12 +76,13 @@ export interface PostCommentArgs {
  * step names the write that was lost rather than the function that lost it.
  */
 export async function postCommentVerified(args: PostCommentArgs): Promise<PostedComment> {
-  const repo = args.repo.trim();
+  const repo = (args.view ?? args).repo.trim();
+  const number = (args.view ?? args).number;
   if (repo === "") {
     throw new Error(`could not post ${args.what}: no repository to post to`);
   }
 
-  const posted = commentOnVerified(repo, args.number, args.body);
+  const posted = args.view ? commentOnVerifiedFromView(args.view, args.body) : commentOnVerified(repo, number, args.body);
   if (posted.ok) {
     if (posted.id === null) {
       // Unreachable — `ok` means a read showed the body, which needs an id — and a
@@ -85,7 +97,7 @@ export async function postCommentVerified(args: PostCommentArgs): Promise<Posted
   }
   if (!posted.readOk) {
     throw new Error(
-      `${args.what} never read back on #${args.number} (comment ${posted.id}): ${posted.readError}`,
+      `${args.what} never read back on #${number} (comment ${posted.id}): ${posted.readError}`,
     );
   }
   // The comment exists and holds a different body — a write that landed somewhere other

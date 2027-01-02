@@ -9,7 +9,7 @@
  * node is the agent's, and a comment a person makes then would reach the agent
  * mid-turn as though it had been part of the conversation all along.
  *
- * `guard-comment-during-run.ts` is what acts on the answer. It used to read the
+ * `guard-comment-during-run.ts` acts on the answer, as `standNode` gives it. It used to read the
  * `atomaton/in-progress` label, which the runner sets — so between a person's command
  * and the runner starting, the label is absent and the guard is off. That window is
  * minutes long on a pull request, where a command goes through validation and CI
@@ -298,9 +298,8 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
   /** The turn-changing events those comments are, oldest first. */
   events: TurnEvent[];
   /**
-   * Whether a person's comment arriving after the whole thread would be removed: a claim is
-   * open, or `requestOf` says the newest request waits for an agent within the stale-ask
-   * grace. Nothing but those two decides the guard.
+   * Whether the thread alone leaves the turn with an agent: a claim is open, or `requestOf`
+   * says the newest request waits for an agent within the stale-ask grace.
    */
   agentTurn: boolean;
   /**
@@ -326,9 +325,8 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    * it is removed with a notice saying whose the turn is. Before #965 this read as the
    * person's, and the comment was kept with no run to reach.
    *
-   * The guard is the reader of this answer (`commentWouldBeRemoved`), and the answer is
-   * the whole rule: a comment is removed exactly when the holder is not a person. The
-   * claim outranks the newest event — a claim still open under an ending that answered
+   * This is the thread's word alone: it does not ask whether the claim's run is still
+   * there, which `standNode` does before the guard acts. The claim outranks the newest event — a claim still open under an ending that answered
    * another ask is the agent's — and the event rule decides the rest.
    *
    * One ending does not hand the ball back while answering: `waiting` PARKS the
@@ -382,22 +380,6 @@ export function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: Tu
 }
 
 /**
- * The turn-changing events in a thread, oldest first.
- *
- * A body that is neither an agent's result nor a request for one is not an event:
- * ordinary discussion does not move the turn, and reading it as though it did would
- * hand the node back to a person every time somebody said anything.
- */
-export function turnEvents(bodies: readonly string[], readers: TurnReaders): TurnEvent[] {
-  const events: TurnEvent[] = [];
-  for (const body of bodies) {
-    const event = eventOf({ body }, readers);
-    if (event !== undefined) events.push(event);
-  }
-  return events;
-}
-
-/**
  * The newest comment that is a turn event, or nothing.
  *
  * `shapedThread`'s events say what happened and in what order, but not whose each one
@@ -419,14 +401,6 @@ export function newestEventEntry<T extends Pick<ThreadEntry, "body" | "quoted">>
     if (eventOf(entry, readers) !== undefined) return entry;
   }
   return undefined;
-}
-
-/** The body of the newest comment that is a turn event, or nothing. */
-export function newestEventBody(
-  entries: readonly (Pick<ThreadEntry, "body" | "quoted">)[],
-  readers: TurnReaders,
-): string | undefined {
-  return newestEventEntry(entries, readers)?.body;
 }
 
 /**
@@ -457,6 +431,13 @@ export function isRequest(
   readers: Pick<TurnReaders, "requestedAgent" | "isDispatchMarker">,
 ): boolean {
   return readers.requestedAgent(body) !== "" || readers.isDispatchMarker(body);
+}
+
+/** The comment a dispatch marker records dispatching for, or undefined when this is no such marker. */
+export function dispatchedFor(entry: ThreadEntry, readers: Pick<TurnReaders, "isDispatchMarker" | "dispatches">): number | undefined {
+  if (entry.isHuman || !readers.isDispatchMarker(entry.body)) return undefined;
+  const link = readers.dispatches(entry.body);
+  return link?.kind === "comment" ? link.id : undefined;
 }
 
 /**
@@ -582,8 +563,12 @@ export function askSuperseded(
   const answeredAsks = new Set<number>();
   const claimedAsks = new Set<number>();
   const asks: { id: number; marker: boolean }[] = [];
+  // The markers that dispatched this agent for the quoted ask. The run claims and answers
+  // the marker, so what answers one of them has answered the ask (#2478).
+  const carriers = new Set<number>();
   for (const entry of comments) {
     if (entry.quoted) continue;
+    if (dispatchedFor(entry, readers) === askId && readers.requestedAgent(entry.body) === agent) carriers.add(entry.id);
     if (isRequest(entry.body, readers)) {
       asks.push({ id: entry.id, marker: readers.isDispatchMarker(entry.body) });
     }
@@ -592,7 +577,7 @@ export function askSuperseded(
     const answer = readers.answeredAsk(entry.body);
     if (answer !== undefined && answer > 0) {
       answeredAsks.add(answer);
-      if (answer === askId) {
+      if (answer === askId || carriers.has(answer)) {
         answeredHere = readers.ending(entry.body) || undefined;
         answeredBy = readers.endingAgent(entry.body);
       }
@@ -606,6 +591,7 @@ export function askSuperseded(
   // keeps the fix cycle (the engineer's claimed-and-answered marker) going.
   const quoted = asks.find((ask) => ask.id === askId);
   if (quoted?.marker === true && !claimedAsks.has(askId)) return "run-coming";
+  if ([...carriers].some((id) => !claimedAsks.has(id) && !answeredAsks.has(id))) return "run-coming";
 
   if (answeredHere === "handed-off") return "handed-off";
   if (answeredHere === "waiting") return "waiting";
@@ -697,6 +683,8 @@ export function askStanding(
     const superseded = readers.supersededAsk(entry.body);
     if (superseded !== undefined) supersededAsks.add(superseded);
     if (entry.quoted) continue;
+    // A dispatched request was taken up: its run claims the marker, not the request.
+    if (dispatchedFor(entry, readers) === askId) claimedAsks.add(askId);
     const claim = readers.claim(entry.body);
     if (claim !== undefined) claimedAsks.add(claim.ask);
     const answer = readers.answeredAsk(entry.body);
@@ -836,9 +824,9 @@ export function shapedThread<T extends ThreadEntry>(
   return {
     comments: kept,
     events,
-    // A claim outranks the newest event. The guard does not read this — it reads `agentTurn`.
+    // A claim outranks the newest event.
     holder: openClaim !== undefined ? "agent" : runComing(events) ? "machine" : "person",
-    // The guard's answer for a comment arriving now: a claim is open, or the newest request
+    // A claim is open, or the newest request
     // waits for an agent inside the grace.
     agentTurn: openClaim !== undefined || waitingAsk !== undefined,
     waitingAsk,

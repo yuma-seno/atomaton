@@ -30,7 +30,9 @@
 import { parseArgs } from "node:util";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { doneBody, gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../adapters/github/launch-gate-thread.ts";
-import { commentOn } from "../../adapters/github/ops/comment.ts";
+import { commentFromView, commentOn } from "../../adapters/github/ops/comment.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCH_TAG, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
@@ -77,7 +79,7 @@ function log(message: string): void {
 
 /** What the settling needs from outside, so every branch can be run without GitHub. */
 export interface GateDeps {
-  readonly comments: () => Comment[];
+  readonly thread: () => Fresh<NodeThread>;
   readonly branchHead: () => string | undefined;
   /** Why the parent may not launch at all (`launchRefusal`), if so. */
   readonly parentRefusal: () => string | undefined;
@@ -87,9 +89,9 @@ export interface GateDeps {
   readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;
   /** Starts one child, unless a launch's run is already on it. Throws with the reason when it cannot. */
   readonly launch: (task: LaunchTask, by: string) => "already-started" | void;
-  readonly post: (body: string) => void;
+  readonly post: (seen: Fresh<NodeRef>, body: string) => void;
   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
-  readonly startAgent: (agent: string, text: string) => boolean;
+  readonly startAgent: (seen: Fresh<NodeRef>, agent: string, text: string) => boolean;
   /** Tells a person. */
   readonly tellPerson: (text: string) => void;
   /** What failed, for the red comment. */
@@ -116,7 +118,8 @@ export type SettleOutcome =
  * the caller looked), so calling it twice for one run, or from two places, is safe.
  */
 export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
-  const standing = gateStanding(gateEntries(deps.comments()));
+  const seen = deps.thread();
+  const standing = gateStanding(gateEntries(seen.comments));
   // The branch head is read only when a launch is actually waiting: this runs at the end of
   // every CI run of a parent's head, and a run with nothing to settle must not depend on an
   // API read that can fail.
@@ -130,14 +133,14 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
   if (action.kind === "ignore") return { kind: "ignored", why: action.why };
   const { record, recordedAt } = standing!;
   const settle = (outcome: LaunchGateDoneFields["outcome"], reds: number, text: string): void =>
-    deps.post(doneBody({ id: record.id, outcome, reds }, text));
+    deps.post(seen, doneBody({ id: record.id, outcome, reds }, text));
   // The settled mark is written first, so a failed start would leave nobody holding the
   // launch. Nothing was launched on these paths, so the request is written down again as a
   // new record: the patrol finds it unsettled, starts CI again and, after enough tries,
   // hands it to a person (`unsettledTail`).
   const wakeOrRetry = (text: string): void => {
-    if (deps.startAgent(record.by, text)) return;
-    deps.post(recordBody({ ...record, id: newGateId() }, "The parent's agent could not be started to take up the last result; the launch is held again."));
+    if (deps.startAgent(seen, record.by, text)) return;
+    deps.post(seen, recordBody({ ...record, id: newGateId() }, "The parent's agent could not be started to take up the last result; the launch is held again."));
   };
 
   if (action.kind === "no-conclusion") {
@@ -202,7 +205,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
     // Not `wakeOrRetry`: a new record would put the children that did start back among the
     // ones a launch may still make, so a failed wake-up here goes to a person instead.
     const text = `CI is green on \`${run.sha.slice(0, 7)}\`, but ${reason} Launch the rest with \`launch_sub_agent\`.`;
-    if (!deps.startAgent(record.by, text)) {
+    if (!deps.startAgent(seen, record.by, text)) {
       deps.tellPerson(`${text}\nThe parent's agent could not be started to take it up.`);
     }
     return { kind: "refused", reason };
@@ -235,7 +238,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
   const notify = (): string => resolveNotify(repo, parent);
   const resolveAgent = agentResolver();
   return {
-    comments: () => listComments(repo, parent),
+    thread: () => restandThread(repo, parent),
     branchHead: () => readBranchHead(repo, parentBranch(parent)),
     parentRefusal: () => launchRefusal(repo, parent),
     childProblem: ({ issue, reopenNote }) => {
@@ -270,11 +273,11 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${task.agent}`);
       if (dispatchSubAgent(task.issue, addressee, notify(), by, task.reopenNote).alreadyStarted) return "already-started";
     },
-    post: (body) => {
-      if (!commentOn(repo, parent, body)) throw new Error(`could not write the settled record on #${parent}`);
+    post: (seen, body) => {
+      if (!commentFromView(seen, body).ok) throw new Error(`could not write the settled record on #${parent}`);
     },
-    startAgent: (agent, text) => {
-      commentOn(repo, parent, withLLMContext("include", text));
+    startAgent: (seen, agent, text) => {
+      commentFromView(seen, withLLMContext("include", text));
       const outcome = dispatchRunner({
         context: `${agent} was to be told the launch on #${parent} was not carried out`,
         agent,
@@ -318,7 +321,8 @@ export function patrolLaunchGate(
   now: number = Date.now(),
   io: PatrolIo = livePatrolIo(repo, parent),
 ): string | undefined {
-  const entries = gateEntries(io.deps.comments());
+  const seen = io.deps.thread();
+  const entries = gateEntries(seen.comments);
   const standing: GateStanding | undefined = gateStanding(entries);
   if (standing === undefined || standing.done !== undefined) return undefined;
   const recordedAt = standing.recordedAt === undefined ? NaN : Date.parse(standing.recordedAt);
@@ -350,17 +354,17 @@ export function patrolLaunchGate(
 
   const tries = unsettledTail(entries);
   if (tries >= attemptLimit) {
-    deps.post(doneBody({ id: record.id, outcome: "escalated", reds: record.reds }, "CI could not be started or settled for this launch, and the patrol stopped trying."));
+    deps.post(seen, doneBody({ id: record.id, outcome: "escalated", reds: record.reds }, "CI could not be started or settled for this launch, and the patrol stopped trying."));
     deps.tellPerson(`The launch held for CI was tried ${tries} times by the patrol and nothing settled it. Start CI on the parent's branch, or call \`launch_sub_agent\` again.`);
     return "escalated";
   }
   if (head === undefined) {
-    deps.post(doneBody({ id: record.id, outcome: "refused", reds: record.reds }, `The parent branch ${parentBranch(parent)} no longer exists, so the launch was dropped.`));
+    deps.post(seen, doneBody({ id: record.id, outcome: "refused", reds: record.reds }, `The parent branch ${parentBranch(parent)} no longer exists, so the launch was dropped.`));
     const text = `The launch was held for CI, but ${parentBranch(parent)} no longer exists on origin. Launch again once it does.`;
-    if (!deps.startAgent(record.by, text)) deps.tellPerson(`${text}\nThe parent's agent could not be started to take it up.`);
+    if (!deps.startAgent(seen, record.by, text)) deps.tellPerson(`${text}\nThe parent's agent could not be started to take it up.`);
     return "branch gone";
   }
-  deps.post(recordBody({ ...record, id: newGateId(), sha: head }, `CI is started again on \`${head.slice(0, 7)}\`${head === record.sha ? "" : " (the branch moved)"}; the children launch when it is green.`));
+  deps.post(seen, recordBody({ ...record, id: newGateId(), sha: head }, `CI is started again on \`${head.slice(0, 7)}\`${head === record.sha ? "" : " (the branch moved)"}; the children launch when it is green.`));
   const started = io.startCi(head);
   return started.started ? "CI started again" : `CI could not be started: ${started.reason}`;
 }

@@ -4,7 +4,7 @@
  * `domain/work/thread-standing.ts` is the shape and the fold; this is the same entry
  * with real readers behind it. Every person-ward judgment asks this one function at the
  * moment of the act, so "the path re-read the thread immediately before it judged" is a
- * grep for `threadStandingOn` rather than eight call sites each assembling its own view
+ * grep for `threadStandingOn` and `recordStandingOn` rather than eight call sites each assembling its own view
  * of the node — a snapshot from the top of the script, a read folded into its own shape,
  * or its word about what it had just written.
  *
@@ -31,8 +31,11 @@
  *   - `siblings` — `issueLinks`, for the children and pull requests under the node and
  *     whether each is open.
  */
+import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
+import type { Standing } from "../../../domain/work/node-standing.ts";
+import { readNodeSnapshot, standFound, type NodeSnapshotRead } from "../../../adapters/github/node-snapshot.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
 import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
 import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
@@ -105,13 +108,74 @@ export interface ThreadStandingSource {
  * residue #1066 removes.
  */
 export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
+  return standingFrom(source, () => threadOrUnreadable(source.repo, source.number), () => nodeIsClosed(source.repo, String(source.number)));
+}
+
+/** `threadStandingOn`, as a view a write may be decided from. */
+export function restandThreadStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
+  return { repo: source.repo, number: String(source.number), standing: threadStandingOn(source), fresh: true };
+}
+
+/**
+ * The same facts, with the thread and whether the node is closed both from the one query
+ * `standNode`'s snapshot is read by, which is one call less. A node that could not be read
+ * is an unreadable thread.
+ *
+ * What is judged from them is the record, not whose turn it is: a pull request in the merge
+ * queue is the machinery's turn, and a run stopped on it still has its own claim to close.
+ */
+export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
+  return recordFrom(source, readNodeSnapshot(source.repo, Number(source.number)));
+}
+
+/** `recordStandingOn`, as a view a write may be decided from. */
+export function restandRecordStanding(source: ThreadStandingSource): Fresh<NodeRef & { readonly standing: ThreadStanding }> {
+  return { repo: source.repo, number: String(source.number), standing: recordStandingOn(source), fresh: true };
+}
+
+/**
+ * `recordStandingOn`, and whose turn the node is by `standNode`, from the one query. For a
+ * run writing or watching an ending: `endingRun` counts as over, not as a run that is coming.
+ * `turn` is judged when first read, because judging may read runs and children.
+ */
+export function recordAndTurnOn(
+  source: ThreadStandingSource,
+  endingRun: number,
+): Fresh<NodeRef & { readonly standing: ThreadStanding; readonly turn: Standing }> {
+  const read = readNodeSnapshot(source.repo, Number(source.number));
+  let turn: Standing | undefined;
+  return {
+    repo: source.repo,
+    number: String(source.number),
+    fresh: true,
+    standing: recordFrom(source, read),
+    get turn() {
+      return (turn ??= standFound(source.repo, read.read ? read.found : { why: read.why }, { endingRun }));
+    },
+  };
+}
+
+function recordFrom(source: ThreadStandingSource, read: NodeSnapshotRead): ThreadStanding {
+  const thread = () =>
+    threadOrUnreadable(source.repo, source.number, () => {
+      if (!read.read) throw new Error(read.why);
+      return read.found.thread;
+    });
+  return standingFrom(source, thread, () => read.read && !read.found.open);
+}
+
+function standingFrom(
+  source: ThreadStandingSource,
+  thread: ThreadStandingReads["thread"],
+  closed: () => boolean,
+): ThreadStanding {
   const number = String(source.number);
   const sessions = source.sessions;
   return readThreadStanding({
     readers,
-    thread: () => threadOrUnreadable(source.repo, number),
+    thread,
     hold: holdSource(source.repo, Number(source.number)),
-    ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
+    ...(source.nodeClosed === false ? {} : { nodeClosed: closed }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...besideReads(source),
     ...(sessions !== undefined ? { sessions: () => sessionsOn(sessions, number) } : {}),

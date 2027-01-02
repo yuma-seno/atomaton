@@ -58,6 +58,10 @@ function rulesFor(comments: Record<string, unknown>[]): FakeGhRule[] {
     { match: ["issue", "comment"], stdout: "" },
     { match: ["label", "create"], stdout: "" },
     { match: ["api", "labels"], stdout: "" },
+    {
+      match: ["run", "list", "atomaton-runner.yml"],
+      stdout: JSON.stringify([{ databaseId: RUN, displayTitle: `engineer on #${NUMBER}`, status: "completed", conclusion: "cancelled", createdAt: AT }]),
+    },
     { match: ["run", "list"], stdout: "[]" },
     // The run the claim names, as GitHub reports it once it is over — whatever way it ended.
     ...[RUN, 9].map((id) => ({ match: ["api", `actions/runs/${id}`], stdout: JSON.stringify({ status: "completed", conclusion: "cancelled" }) })),

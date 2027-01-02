@@ -21,8 +21,9 @@
  */
 import { parseArgs } from "node:util";
 import type { WorkNode } from "../../domain/work/work-tree.ts";
-import { commentOn } from "../../adapters/github/ops/comment.ts";
+import { commentFromView, commentOn } from "../../adapters/github/ops/comment.ts";
 import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+import type { Fresh } from "../../adapters/github/fresh.ts";
 import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
 import { startBlocker } from "../../domain/work/start-blocker.ts";
@@ -33,6 +34,7 @@ import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandThread, restandWear, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 
 export interface ResumeSubtreeArgs {
   number: string | number;
@@ -58,16 +60,32 @@ function waitsOn(repo: string, nodes: readonly WorkNode[], node: WorkNode): Wait
   }
 }
 
+/** The node's thread as a view, or `undefined` when it could not be read. */
+function threadView(repo: string, number: number): Fresh<NodeThread> | undefined {
+  try {
+    return restandThread(repo, number);
+  } catch (error) {
+    console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
+/** The record is owed even when the thread is unread: the person asked for the stop to be lifted. */
+function record(repo: string, number: number, view: Fresh<NodeThread> | undefined, body: string): boolean {
+  return view ? commentFromView(view, body).ok : commentOn(repo, number, body);
+}
+
 /**
- * Put a node back into waiting on the work under it. No claim goes with the `waiting`
+ * Put a node back into waiting on the work under it. No claim goes with the
  * ending: the ending alone holds the node, and a claim beside it is not read.
  * False when the record did not land; the labels are then left as they are.
  */
 function park(repo: string, number: number, ask: number): boolean {
+  const view = threadView(repo, number);
   const body = turnCommentBody({
-    ended: "waiting",
+    ended: "launched",
     audience: "person",
-    agent: mostRecentAgentOn(repo, number),
+    agent: view ? mostRecentAgentOn(repo, number, () => view.comments) : "",
     answers: ask,
     run: Number(process.env.GITHUB_RUN_ID ?? 0),
     body:
@@ -75,8 +93,8 @@ function park(repo: string, number: number, ask: number): boolean {
       "This node waits for it again, and its agent is started when the last of it closes. " +
       "A sub-issue that nothing is running on needs its own `/<agent>`, and one that carries its own `!stop` needs `!resume` there.",
   });
-  if (!commentOn(repo, number, body)) return false;
-  applyTurnLabels("running", repo, String(number));
+  if (!record(repo, number, view, body)) return false;
+  applyTurnLabels("running", restandWear(repo, number));
   return true;
 }
 

@@ -17,6 +17,7 @@ import { readWorkTree, type ReceiptOutcome } from "../../../adapters/github/work
 import { receiptRepeatsRunReport, sameLogin } from "../../../domain/work/stop-receipt.ts";
 import { descendants, stopReachedNotice, subtree, type RunHolding, type WorkNode } from "../../../domain/work/work-tree.ts";
 import { resumeWaiters } from "../resume-waiting-issue.ts";
+import { restandWear } from "../../../adapters/github/node-snapshot.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
 
 /** How many times the tree is read again for nodes that appeared while it was being closed. */
@@ -163,7 +164,7 @@ export function stopAndClose(repo: string, root: number, request: StopCloseReque
       }
       result.closed.push(node.number);
       try {
-        applyTurnLabels("closed", repo, String(node.number));
+        applyTurnLabels("closed", restandWear(repo, node.number));
         if (node.kind === "issue" && !resumeWaiters(repo, node.number)) result.released = false;
       } catch (e) {
         console.error(`::error::could not finish closing #${node.number}: ${e}`);

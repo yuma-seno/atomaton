@@ -64,6 +64,7 @@ import {
   HOLD_TAG,
   RESUMED_BY_TAG,
   withLLMContext,
+  MERGED_DIRECTIVE_OPENING,
 } from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../github/ops/comment.ts";
 import { validationRefusalLines } from "../github/validation-refusal.ts";
@@ -78,7 +79,7 @@ import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../d
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW,
   MERGE_QUEUE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { heldFromAutoWake } from "../github/awaited-issues.ts";
-import { readStartChain } from "../github/start-chain.ts";
+import { restandStartChain } from "../github/start-chain.ts";
 import { startBlocker } from "../../domain/work/start-blocker.ts";
 import { readTargetState } from "../github/target-state.ts";
 import { leftFrozen } from "../github/freeze-gate.ts";
@@ -406,7 +407,7 @@ export function dispatchPostMergeAgent(
     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
     notify: recipient,
     directive:
-      "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
+      `${MERGED_DIRECTIVE_OPENING} Decide whether what merged satisfies what ` +
       "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
       "issue when they are met, and carry on with the work when they are not.",
     // This dispatch is the merging run's own conclusion. The run sits on the pull
@@ -1015,8 +1016,8 @@ function dispatchDirective(
 ): DispatchOutcome {
   // Judged before the directive is written, so that a refused start leaves no request on the
   // thread. An unreadable node is left to `dispatchRunner`.
-  const chain = readStartChain(repo, number);
-  const verdict = startBlocker(chain, Number.NEGATIVE_INFINITY);
+  const started = restandStartChain(repo, number);
+  const verdict = startBlocker(started.chain, Number.NEGATIVE_INFINITY);
   if (verdict.kind === "blocked") {
     log(`${request.context}: #${verdict.node} is ${verdict.reason}, so ${agent} was not started on #${number}`);
     return verdict.reason === "frozen" ? "refused-frozen" : "refused-closed";
@@ -1041,7 +1042,7 @@ function dispatchDirective(
     notify: request.notify ?? "",
     repo,
     markerCommentId,
-    chain,
+    chain: started,
     directive: request.directive,
     ...(request.continuesChain === true ? { continuesChain: true } : {}),
     log,
