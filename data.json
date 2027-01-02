@@ -1,10 +1,40 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T20:08:37.890Z",
+  "generatedAt": "2027-01-02T20:58:29.607Z",
   "fullReadAt": "2027-01-02T20:08:37.890Z",
+  "runNumber": "523",
   "truncated": [],
   "issues": [
+    {
+      "number": 2593,
+      "title": "atoma ピンを v0.12.20 へ更新し、docs/reference/tools.md に github の未記載 7 ツールを追記する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2593",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T20:58:11Z",
+      "prs": []
+    },
     {
       "number": 2545,
       "title": "run を終了するツールのスレッドの積み方を見直す",
