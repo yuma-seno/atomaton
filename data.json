@@ -1,11 +1,40 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T05:24:29.944Z",
+  "generatedAt": "2027-01-02T05:25:55.598Z",
   "fullReadAt": "2027-01-02T05:09:57.202Z",
-  "runNumber": "5118",
+  "runNumber": "520",
   "truncated": [],
   "issues": [
+    {
+      "number": 2583,
+      "title": "update.ts が Windows で PR 本文をコマンドライン引数に載せ、ENAMETOOLONG で取り込み PR を作れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2583",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T05:25:34Z",
+      "prs": []
+    },
     {
       "number": 2565,
       "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
@@ -82,28 +111,6 @@
         "total": 0
       },
       "updatedAt": "2027-01-02T05:19:53Z",
-      "prs": []
-    },
-    {
-      "number": 2583,
-      "title": "update.ts が Windows で PR 本文をコマンドライン引数に載せ、ENAMETOOLONG で取り込み PR を作れない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2583",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-02T05:18:49Z",
       "prs": []
     },
     {
