@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T18:45:24.846Z",
+  "generatedAt": "2027-01-02T18:48:29.010Z",
   "fullReadAt": "2027-01-02T18:10:04.283Z",
   "runNumber": "522",
   "truncated": [],
@@ -26,14 +26,36 @@
         }
       ],
       "lastHumanComment": null,
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T18:45:01Z",
-      "prs": []
+      "updatedAt": "2027-01-02T18:47:07Z",
+      "prs": [
+        {
+          "number": 2592,
+          "title": "docs: agents.md の github_public 記載漏れと tools.md の atomaton_env 説明を修正",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2592",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2027-01-02T18:47:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2591
+          ]
+        }
+      ]
     },
     {
       "number": 2545,
@@ -18755,62 +18777,6 @@
           "agent": "reviewer",
           "issues": [
             1757
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1740,
-      "title": "Make Atomaton act on issues from private org members",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1740",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T18:46:48Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T18:47:07Z",
-      "prs": [
-        {
-          "number": 1741,
-          "title": "Ask the permission API who may start a run, not author_association",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1741",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T13:10:30Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-19T12:04:37Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            1740
           ]
         }
       ]
