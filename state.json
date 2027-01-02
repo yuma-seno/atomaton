@@ -54047,7 +54047,10 @@
       "readAt": "2027-01-02T04:27:41.914Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-02T04:42:26Z"
+      },
       "number": 2581,
       "title": "Take Atomaton v0.46.5 onto this tree",
       "state": "OPEN",
