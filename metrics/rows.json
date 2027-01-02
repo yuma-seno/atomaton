@@ -162036,6 +162036,19 @@
       ]
     },
     {
+      "path": "sessions/issue-2565/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 4,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-2565/atomaton.json",
       "agent": "atomaton",
       "messages": 111,
@@ -162075,6 +162088,49 @@
             }
           },
           "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2565/engineer.json",
+      "agent": "engineer",
+      "messages": 4,
+      "calls": 1,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {
+        "edit": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2027-01-02T03:52:40Z",
+          "ended": "2027-01-02T03:55:25Z",
+          "seconds": 165,
+          "ended_because": "failed",
+          "messages": 4,
+          "compactions": 1,
+          "iterations": 21,
+          "server_calls": {
+            "files": {
+              "edit": 1,
+              "grep": 26,
+              "read": 50
+            },
+            "github": {
+              "get_issue": 3,
+              "get_issue_comments": 2
+            },
+            "shell": {
+              "bash": 1
+            }
+          },
+          "loop_recoveries": 0,
+          "inference_failure": {
+            "kind": "quota"
+          }
         }
       ]
     },
