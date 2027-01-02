@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { RunResult } from "../../adapters/github/gh.ts";
 import { baseBranch, branchRange, scanSecrets, type BaseRead, type ScanDeps } from "./scan-secrets.ts";
 import { hermeticEnv } from "./testing/harness.ts";
@@ -219,6 +219,76 @@ describe("the scan", () => {
   });
 });
 
+interface WorkTreeState {
+  readonly config: string;
+  readonly shallow: string | null;
+}
+
+const readOptionalFile = (path: string): string | null => (existsSync(path) ? readFileSync(path, "utf8") : null);
+
+function snapshotWorkTree(at: string): WorkTreeState {
+  return {
+    config: readFileSync(join(at, ".git", "config"), "utf8"),
+    shallow: readOptionalFile(join(at, ".git", "shallow")),
+  };
+}
+
+function promisorFiles(at: string): string[] {
+  const packDir = join(at, ".git", "objects", "pack");
+  if (!existsSync(packDir)) return [];
+  return readdirSync(packDir).filter((name) => name.endsWith(".promisor"));
+}
+
+function expectWorkTreeUntouched(at: string, before: WorkTreeState): void {
+  const after = snapshotWorkTree(at);
+  expect(after.config).toBe(before.config);
+  expect(after.config).not.toContain("promisor");
+  expect(after.config).not.toContain("partialclonefilter");
+  expect(after.shallow).toBe(before.shallow);
+  expect(existsSync(join(at, ".git", "objects", "info", "alternates"))).toBe(false);
+  expect(promisorFiles(at)).toEqual([]);
+  const fsck = spawnSync("git", ["fsck", "--full"], { cwd: at, encoding: "utf8", env: hermeticEnv() });
+  expect(fsck.status, (fsck.stderr || fsck.stdout).trim()).toBe(0);
+}
+
+/** Run `git -C <target> log -p` the way gitleaks does, inheriting the env gitleaks received. */
+function readGitleaksLog(
+  at: string,
+  cmd: string[],
+  env: NodeJS.ProcessEnv | undefined,
+  format: string,
+): RunResult {
+  expect(cmd[0]).toBe("/tmp/gitleaks");
+  expect(cmd[1]).toBe("git");
+  const logOpts = cmd.find((arg) => arg.startsWith("--log-opts="));
+  expect(logOpts).toBeDefined();
+  const range = logOpts!.slice("--log-opts=".length);
+  const target = cmd.at(-1)!;
+  expect(realpathSync(resolve(at, target))).toBe(realpathSync(at));
+  const result = spawnSync("git", ["-C", target, "log", `--format=${format}`, "-p", range], {
+    cwd: at,
+    encoding: "utf8",
+    env: { ...hermeticEnv(), ...env },
+  });
+  return { code: result.status ?? 1, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
+}
+
+function expectNoTokenStored(root: string, token: string): void {
+  if (!existsSync(root)) return;
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory()) {
+      expectNoTokenStored(path, token);
+    } else if (entry.isFile() && !entry.name.endsWith(".sample")) {
+      const text = readFileSync(path, "utf8");
+      expect(text, path).not.toContain(basic);
+      expect(text, path).not.toContain(token);
+      expect(text.toLowerCase(), path).not.toContain("authorization");
+    }
+  }
+}
+
 // The check job checks out one commit, and on a private repository the scan has no
 // token: what it reads has to be fetched before origin goes out of reach. Real
 // repositories, because what matters is what git itself holds after each step.
@@ -265,7 +335,10 @@ describe("from a real checkout", () => {
     return at;
   }
 
-  const cutOff = (at: string) => git(at, "remote", "set-url", "origin", join(dir, "gone"));
+  const cutOff = (at: string) => {
+    git(at, "remote", "set-url", "origin", join(dir, "gone"));
+    rmSync(join(dir, "remote"), { recursive: true, force: true });
+  };
 
   /** A checkout of `work` whose origin is then gone. */
   function checkout(...cloneArgs: string[]): { at: string; base: string } {
@@ -277,11 +350,28 @@ describe("from a real checkout", () => {
 
   function scanIn(
     at: string,
-    options: { env?: NodeJS.ProcessEnv; projectBase?: () => BaseRead; fetchOnly?: boolean } = {},
+    options: {
+      env?: NodeJS.ProcessEnv;
+      projectBase?: () => BaseRead;
+      fetchOnly?: boolean;
+      onGitleaks?: (cmd: string[], env: NodeJS.ProcessEnv | undefined) => void;
+    } = {},
   ) {
-    const run = scan({ projectBase: () => ({ known: true, branch: "trunk" }), curl: [RELEASE], ...options });
-    const status = scanSecrets({ ...run.deps, git: (...args) => git(at, ...args) }, options);
-    return { status, out: run.out.join("\n"), err: run.err.join("\n"), commands: run.commands.calls };
+    const { onGitleaks, env: optionEnv, ...scanOptions } = options;
+    const tmp = join(dir, "tmp");
+    mkdirSync(tmp, { recursive: true });
+    const base = scan({
+      projectBase: () => ({ known: true, branch: "trunk" }),
+      curl: [RELEASE],
+      ...scanOptions,
+      env: { TMPDIR: tmp, ...optionEnv },
+    });
+    const run: ScanDeps["run"] = (cmd, env) => {
+      if (cmd[0] === "/tmp/gitleaks") onGitleaks?.(cmd, env);
+      return base.deps.run(cmd, env);
+    };
+    const status = scanSecrets({ ...base.deps, git: (...args) => git(at, ...args), run }, options);
+    return { status, out: base.out.join("\n"), err: base.err.join("\n"), commands: base.commands.calls };
   }
 
   /** The commits a range names, and their changes, as the checkout can show them. */
@@ -301,27 +391,50 @@ describe("from a real checkout", () => {
     expect(merged).not.toBe(base);
 
     const at = clone(url, "--depth", "1");
-    const result = scanIn(at);
+    const before = snapshotWorkTree(at);
+    let afterCutOff: WorkTreeState | undefined;
+    let log: RunResult | undefined;
+    const result = scanIn(at, {
+      onGitleaks: (cmd, env) => {
+        expectWorkTreeUntouched(at, before);
+        cutOff(at);
+        afterCutOff = snapshotWorkTree(at);
+        log = readGitleaksLog(at, cmd, env, "%H %s");
+      },
+    });
     expect(result.status).toBe(0);
     expect(result.out).toContain(`Scanning ${merged}..HEAD`);
-    cutOff(at);
-    expect(changes(at, `${merged}..HEAD`).stdout).toBe(expected.stdout);
+    expectWorkTreeUntouched(at, afterCutOff ?? before);
+    expect(log).toBeDefined();
+    expect(log!.code, log!.stderr).toBe(0);
+    expect(log!.stdout).toBe(expected.stdout);
   });
 
   test("what was fetched beforehand is enough once origin is out of reach", () => {
     const { url, remote, base } = origin();
     const expected = changes(remote, `${base}..work`);
     const at = clone(url, "--depth", "1");
+    const before = snapshotWorkTree(at);
 
     const fetched = scanIn(at, { fetchOnly: true });
     expect(fetched.status).toBe(0);
     expect(fetched.commands).toEqual([]);
+    expectWorkTreeUntouched(at, before);
 
     cutOff(at);
-    const result = scanIn(at);
+    const beforeSecondScan = snapshotWorkTree(at);
+    let log: RunResult | undefined;
+    const result = scanIn(at, {
+      onGitleaks: (cmd, env) => {
+        log = readGitleaksLog(at, cmd, env, "%H %s");
+      },
+    });
     expect(result.status).toBe(0);
     expect(result.out).toContain(`Scanning ${base}..HEAD`);
-    expect(changes(at, `${base}..HEAD`).stdout).toBe(expected.stdout);
+    expectWorkTreeUntouched(at, beforeSecondScan);
+    expect(log).toBeDefined();
+    expect(log!.code, log!.stderr).toBe(0);
+    expect(log!.stdout).toBe(expected.stdout);
   });
 
   test("a complete checkout is scanned against its own copy of the base", () => {
@@ -343,9 +456,11 @@ describe("from a real checkout", () => {
 
   test("a shallow checkout nothing could deepen is a scan that did not run", () => {
     const { at } = checkout("--depth", "1", "--no-single-branch");
+    const before = snapshotWorkTree(at);
     const result = scanIn(at);
     expect(result.status).toBe(1);
     expect(result.err).toContain("did not run");
+    expectWorkTreeUntouched(at, before);
   });
 
   test("so is a range whose contents cannot be fetched", () => {
@@ -441,12 +556,14 @@ describe("--fetch-only against an origin that requires the token", () => {
     return at;
   }
 
-  async function fetchOnly(at: string, env: Record<string, string>): Promise<number> {
+  async function fetchOnly(at: string, env: Record<string, string>, tmp = join(dir, "tmp")): Promise<number> {
+    mkdirSync(tmp, { recursive: true });
     const script = join(import.meta.dir, "scan-secrets.ts");
     return Bun.spawn(["bun", "--config=/dev/null", "--no-env-file", "run", script, "--fetch-only"], {
       cwd: at,
       env: {
         ...hermeticEnv(),
+        TMPDIR: tmp,
         GIT_TERMINAL_PROMPT: "0",
         GITHUB_BASE_REF: "trunk",
         GITHUB_SERVER_URL: server.url.origin,
@@ -459,16 +576,45 @@ describe("--fetch-only against an origin that requires the token", () => {
 
   test("the range is readable afterwards, with origin gone and no token left behind", async () => {
     const at = checkout();
-    expect(await fetchOnly(at, { ATOMATON_FETCH_TOKEN: TOKEN })).toBe(0);
+    const scanTmp = join(dir, "tmp");
+    const before = snapshotWorkTree(at);
+    expect(await fetchOnly(at, { ATOMATON_FETCH_TOKEN: TOKEN }, scanTmp)).toBe(0);
+    expectWorkTreeUntouched(at, before);
+    expectNoTokenStored(dir, TOKEN);
     server.stop(true);
 
-    const range = git(at, "log", "--format=%s", "-p", "refs/remotes/origin/trunk..HEAD");
-    expect(range.status).toBe(0);
-    expect(range.stdout).toContain("-one\n+two");
-    expect(range.stdout).toContain("-two\n+three");
-    const config = readFileSync(join(at, ".git", "config"), "utf8");
-    expect(config.toLowerCase()).not.toContain("authorization");
-    expect(config).not.toContain(Buffer.from(`x-access-token:${TOKEN}`).toString("base64"));
+    const prevTmpdir = process.env.TMPDIR;
+    process.env.TMPDIR = scanTmp;
+    let log: RunResult | undefined;
+    let status: number;
+    let err: string[];
+    try {
+      const s = scan({
+        env: { GITHUB_BASE_REF: "trunk", TMPDIR: scanTmp },
+        projectBase: () => ({ known: true, branch: "trunk" }),
+        curl: [RELEASE],
+      });
+      const run: ScanDeps["run"] = (cmd, env) => {
+        if (cmd[0] === "/tmp/gitleaks") log = readGitleaksLog(at, cmd, env, "%s");
+        return s.deps.run(cmd, env);
+      };
+      const localGit = (...args: string[]): RunResult => {
+        const result = git(at, ...args);
+        return { code: result.status ?? 1, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
+      };
+      status = scanSecrets({ ...s.deps, git: localGit, run });
+      err = s.err;
+    } finally {
+      if (prevTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prevTmpdir;
+    }
+    expect(status, err.join("\n")).toBe(0);
+    expectWorkTreeUntouched(at, before);
+    expect(log).toBeDefined();
+    expect(log!.code, log!.stderr).toBe(0);
+    expect(log!.stdout).toContain("-one\n+two");
+    expect(log!.stdout).toContain("-two\n+three");
+    expectNoTokenStored(dir, TOKEN);
   });
 
   test("without the token it fails", async () => {

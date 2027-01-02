@@ -60,10 +60,10 @@ Its working tree is a checkout of one commit (`fetch-depth: 1`), with no tags an
 
 | | Public repository | Private repository |
 |---|---|---|
-| Before your command | one commit | history of HEAD and of the base branch; file contents only for HEAD and this branch's commits |
+| Before your command | one commit | one commit |
 | Fetching more | `git fetch --tags --unshallow origin` in the command | not possible: the job holds no token |
 
-On a private repository the job fetches that history before any of the pull request's code runs, for the secret scan, with a token that only that step holds. A command that needs tags, other branches or old file contents there (`git describe`, `git blame`) belongs in [`your_workflow`](#your_workflow), where your own checkout decides the depth.
+On a private repository the job fetches the history for the secret scan before any of the pull request's code runs, with a token that only that step holds, into a temporary git directory outside the work tree; the checkout itself stays one commit. A command that reads history there (`git log`, `git merge-base`, `git describe`, `git blame`) belongs in [`your_workflow`](#your_workflow), where your own checkout decides the depth.
 
 The check commands themselves are read from the default branch, so a pull request cannot add a check, rename one or widen what one reaches. A deployment's `secrets` work the same way: the entry receives its own and no others. Inside a deployment, `$ATOMATON_DEPLOY_TARGET` holds the entry's name, so one script can serve several entries. For a check that needs a real credential, see [config.md](config.md#checks).
 
