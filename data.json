@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T01:07:38.940Z",
+  "generatedAt": "2027-01-02T01:11:06.587Z",
   "fullReadAt": "2027-01-02T00:22:00.798Z",
   "runNumber": "5103",
   "truncated": [],
@@ -29,7 +29,7 @@
         "login": "yuma-seno",
         "at": "2027-01-01T23:45:42Z"
       },
-      "agent": "engineer",
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -1327,8 +1327,29 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-02T01:06:25Z",
-      "prs": []
+      "updatedAt": "2027-01-02T01:09:32Z",
+      "prs": [
+        {
+          "number": 2576,
+          "title": "誰の番か・何を待つかを standNode に一本化し、全ワークフロー・道具を移行する (#1974)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2576",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2027-01-02T01:09:29Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            1974
+          ]
+        }
+      ]
     },
     {
       "number": 2568,
