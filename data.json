@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T19:01:04.355Z",
+  "generatedAt": "2027-01-02T19:05:50.570Z",
   "fullReadAt": "2027-01-02T18:10:04.283Z",
   "runNumber": "5141",
   "truncated": [],
@@ -33,26 +33,25 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T18:47:07Z",
+      "updatedAt": "2027-01-02T19:03:26Z",
       "prs": [
         {
           "number": 2592,
           "title": "docs: agents.md の github_public 記載漏れと tools.md の atomaton_env 説明を修正",
           "url": "https://github.com/yuma-seno/atomaton/pull/2592",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-02T19:00:27Z",
+          "labels": [],
+          "updatedAt": "2027-01-02T19:05:11Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2591
           ]
