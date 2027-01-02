@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T07:06:57.921Z",
-  "fullReadAt": "2027-01-02T06:14:06.879Z",
+  "generatedAt": "2027-01-02T07:09:47.966Z",
+  "fullReadAt": "2027-01-02T07:09:47.966Z",
   "truncated": [],
   "issues": [
     {
@@ -10,7 +10,7 @@
       "title": "説明動画のスキルに、冒頭のゴール宣言・現物の指差し・選択肢の説明・シンプルな構成を足す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2587",
       "state": "running",
-      "subtreeState": "needs",
+      "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -39,13 +39,13 @@
           "title": "explainer-video スキルに冒頭のゴール・現物の指差し・選択肢比較・シンプルな動き・音声解説の決まりを追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2588",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T07:05:22Z",
+          "updatedAt": "2027-01-02T07:08:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -170,10 +170,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-02T06:52:36Z",
+          "labels": [],
+          "updatedAt": "2027-01-02T07:09:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -225,10 +223,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-02T06:45:35Z",
+          "labels": [],
+          "updatedAt": "2027-01-02T07:08:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
