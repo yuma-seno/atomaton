@@ -23929,7 +23929,10 @@
       "parentReadAt": "2027-01-02T08:11:29.127Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-02T08:19:30Z"
+      },
       "number": 2587,
       "title": "説明動画のスキルに、冒頭のゴール宣言・現物の指差し・選択肢の説明・シンプルな構成を足す",
       "labels": [
