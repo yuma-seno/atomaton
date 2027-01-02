@@ -1,74 +1,17 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T02:42:24.384Z",
+  "generatedAt": "2027-01-02T02:54:02.535Z",
   "fullReadAt": "2027-01-02T02:13:53.371Z",
-  "runNumber": "5111",
+  "runNumber": "5112",
   "truncated": [],
   "issues": [
-    {
-      "number": 2568,
-      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-02T02:40:38Z",
-      "prs": [
-        {
-          "number": 2569,
-          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2027-01-02T02:39:43Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2027-01-01T23:45:44Z"
-          },
-          "agent": "engineer",
-          "issues": [
-            2568
-          ]
-        }
-      ]
-    },
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
       "state": "running",
-      "subtreeState": "needs",
+      "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -1384,20 +1327,18 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-02T01:09:32Z",
+      "updatedAt": "2027-01-02T02:51:48Z",
       "prs": [
         {
           "number": 2576,
           "title": "誰の番か・何を待つかを standNode に一本化し、全ワークフロー・道具を移行する (#1974)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2576",
-          "state": "OPEN",
-          "turnState": "needs",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2027-01-02T02:34:04Z",
+          "labels": [],
+          "updatedAt": "2027-01-02T02:51:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1407,6 +1348,63 @@
           "agent": "reviewer",
           "issues": [
             1974
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2568,
+      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T02:40:38Z",
+      "prs": [
+        {
+          "number": 2569,
+          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-02T02:53:43Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2027-01-01T23:45:44Z"
+          },
+          "agent": "engineer",
+          "issues": [
+            2568
           ]
         }
       ]
@@ -19411,59 +19409,6 @@
       ]
     },
     {
-      "number": 1726,
-      "title": "atoma の pin を v0.12.2 に上げる（#1682 経路 A の修正を取り込む）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1726",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T02:44:19Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T02:44:48Z",
-      "prs": [
-        {
-          "number": 1729,
-          "title": "atoma の pin を v0.12.2 に上げる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1729",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T02:41:36Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1726
-          ]
-        }
-      ]
-    },
-    {
       "number": 1586,
       "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
@@ -30199,52 +30144,6 @@
       "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-19T05:40:54Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 1733,
-      "title": "bun のキャッシュをランナーの配置ごとに分ける（setup-bun のキャッシュを使わない）",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1733",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-19T02:52:15Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 1732,
-      "title": "plan-checks・plan-deploy も ATOMATON_RUNS_ON のランナーで動かす",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1732",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-19T02:51:41Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
