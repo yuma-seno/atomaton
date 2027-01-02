@@ -287,5 +287,13 @@
  * `provider`. `read-run-ending.ts` publishes it, and only `transient` is left for the
  * patrol to resume. An older binary writes no such field, so under one no failed run is
  * resumed and every failure goes to a person.
+ *
+ * **An ACP compaction asks the running session for its summary and counts the
+ * provider's share outside the messages.** Written by the core from v0.12.18
+ * (yuma-seno/atoma#398): an older binary sends the summary to a separate session
+ * with no prefix cache hit and omits the CLI's own instructions and tools from the
+ * kept-turns share, so compactions pay cold-cache input and re-trigger after a few
+ * turns. Each ACP turn also logs `ATOMA_INFERENCE_USAGE` with `kind=acp_turn` and
+ * `session_turn`.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.17";
+export const ATOMA_DEFAULT_VERSION = "v0.12.18";

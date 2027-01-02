@@ -446,29 +446,14 @@ const DELEGATE_RUN_SCHEMA = z.object({
     .string()
     .min(1)
     .describe(
-      "What to do, as an instruction to the delegate. One small piece of work: read and report, " +
-        "search and report. Whether this delegate can also change files or run a command is said " +
-        "in its own description, not here — every delegate this server offers reads this text, " +
-        "and they do not all have the same reach. It cannot reach GitHub, cannot open " +
-        "an issue or a pull request, and cannot delegate further. " +
-        "It CAN look around on its own, so a task that is a question rather than a file is " +
-        "delegatable too — and that is often the better call, because the searching is what fills " +
-        "this session with transcripts. Write four things: WHAT you want to know, in the words of " +
-        "the answer you are hoping for; WHERE it may be (a directory, a file, the whole tree) if " +
-        "you know, and say so when you do not; WHAT counts as an answer, so a partial one is not " +
-        "mistaken for a complete one; and WHEN to stop — for a search, say outright that finding " +
-        "nothing is a useful report, because a delegate that has not found something will " +
-        "otherwise keep looking until its ten minutes are gone.",
+      "Task instruction: read and report, or search and report (see description for write/command access). " +
+        "Cannot reach GitHub or delegate. State: what to find, where to look (or that it is unknown), " +
+        "what counts as done, and when to stop (e.g. 'nothing found' is valid).",
     ),
   context: z
     .string()
     .optional()
-    .describe(
-      "What the delegate should start from: files and line numbers you already know are " +
-        "relevant, what is already known, what has been ruled out, and anything about the " +
-        "repository it would otherwise have to rediscover. It starts with no memory of this " +
-        "conversation, so anything you do not write here it has to find or do without.",
-    ),
+    .describe("Starting context: known paths/lines, settled facts, ruled-out paths. No conversation memory."),
 });
 
 /**
@@ -748,28 +733,19 @@ async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DEL
  */
 function delegateDescription(def: ResolvedDelegate, shared: string): string {
   return (
-    "Do one small piece of work in a separate run and return what it found. Use it for the " +
-    "reading you will not use again — the transcript you do not want in this session. It is for " +
-    "a large file, or several, opened for one thing you will not edit (a signature, a config " +
-    "value, a line); for candidate files opened in turn to narrow down, when only the last one " +
-    "is kept; for grep hits you would otherwise read one by one, when the few that match are " +
-    "enough; and for a question whose answer is one line, such as whether something still " +
-    "exists. What it saves is the transcript: what you read here is resent on every later turn, " +
-    "and one report comes back. The file you are about to edit, and anything you will consult " +
-    "again during this run, stay here. " +
-    "It has its own `grep`, `glob` and `read`, and no memory of this conversation: put everything " +
-    "it needs in `task` and `context`, name the files you know and the ground to cover, and say " +
-    "what a useful answer looks like. " +
-    "It CANNOT reach GitHub, dispatch an agent, or delegate again. " +
+    "Separate run for reading you will not use again: a large file opened for one thing you will " +
+    "not edit, candidate files opened in turn to narrow down, grep hits you would otherwise read " +
+    "one by one, or a question whose answer is one line. What it saves is the transcript. The file " +
+    "you are about to edit and anything you consult again during this run stay here. " +
+    "Has `grep`, `glob`, `read`; no memory of this chat—put everything in `task`/`context`. " +
+    "CANNOT reach GitHub, dispatch, or delegate. " +
     (def.canWrite
-      ? "It can also change files in the same tree, so what it writes is what you commit. "
-      : "It CANNOT change anything: a change it was asked to make comes back as a description, " +
-        "not an edit. ") +
+      ? "Can edit files in this tree. "
+      : "CANNOT change anything: returns a description instead. ") +
     (def.hasShell
-      ? "It can also run one command to answer a question — a measurement no reading can give you. "
-      : "It CANNOT run commands: no shell, so a measurement — stdout, an exit code, a test run — " +
-        "comes back as a reading. Ask a run with a shell, or a person, for that. ") +
-    "Ten minutes, one report, no session: if the task is larger, or needs a decision, do it here." +
+      ? "Can run one command to answer a question. "
+      : "CANNOT run commands (no shell); measurements come back as a reading. ") +
+    "Ten minutes, one report, no session." +
     shared
   );
 }
@@ -801,18 +777,14 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
 function tierText(row: ModelRow, hasFreeInRoster: boolean): string {
   if (isFree(row)) {
     return (
-      " This one is FREE, and its request limit is shared with every other agent using that tier " +
-      "— so the way to find out whether a task fits is to try it. A refusal before you get an " +
-      "answer means the task was too large for the tier, not that the task was wrong: ask for " +
-      "less, or do the work here instead. When the shared allowance itself is used up, the " +
-      "refusal says so (a 402 that names the exhausted free allowance) and no task fits: send " +
-      "the task to one of the paid delegates in your tool list instead, or do the work here."
+      " FREE tier (limit shared with every other agent on it). Try it: a refusal before an answer " +
+      "means too large—shrink the task or do it here. On 402 (allowance exhausted), no task fits: " +
+      "use paid delegates in your tool list or do it here."
     );
   }
   return hasFreeInRoster
-    ? " This one is PAID, so reach for the free delegate first and come here when it has said the " +
-        "task is too large or its allowance is used up — or when the task is obviously big enough " +
-        "that the refusal is certain."
+    ? " This one is PAID; reach for the free delegate first unless the task is clearly too large " +
+        "or its allowance is exhausted."
     : " This one is PAID.";
 }
 

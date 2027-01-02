@@ -43,35 +43,22 @@ import { MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET, capText } from "../../../../../
 import { EXTERNAL_REPO_ARG, fail, restGet } from "./read.ts";
 
 export const READ_PUBLIC_THREAD_DESCRIPTION =
-  "Read one issue or pull request from ANOTHER repository in full: the object itself — title, state, URL, author, " +
-  "whether a pull request was merged — and its conversation. A pull request carries its reviews as well. `repo` is " +
-  "`owner/name` and `number` shares one number space between the two kinds, so `kind` in the answer says which one " +
-  "the number named. `from` and `to` select comments exactly as `get_issue_comments` selects them — `from` alone " +
-  "reads that one comment, `to` alone the window ending there — and naming neither reads the beginning of the " +
-  "thread as far as one result's budget carries; `showing` always says which comments those were and of how many, " +
-  "so pass `from` to read the rest. A comment longer than its share comes back as a marked segment naming the " +
-  "`body_offset` that reads the rest, which needs `from` naming that one comment. Reads only: nothing here writes " +
-  "to that repository.";
+  "Read one issue or PR (including reviews) from ANOTHER repository (read-only). `kind` tells whether `number` is an issue or PR. " +
+  "`from`/`to` select 1-based comments (omitting both starts at the beginning, unlike `get_issue_comments`; `showing` reports the range). " +
+  "Truncated comments include a `body_offset` marker (requires `from` selecting one comment).";
 
 export const READ_PUBLIC_THREAD_SCHEMA = z.object({
   repo: EXTERNAL_REPO_ARG,
-  number: positiveInt("Positive issue or pull request number in `repo`, without a leading '#'."),
-  from: positiveInt(
-    "First comment to return, counting from 1 in the order they were posted. " +
-      "Omit to start at the beginning of the thread.",
-  ).optional(),
-  to: positiveInt("Last comment to return, inclusive. Defaults to `from`, so passing only `from` reads one comment.").optional(),
+  number: positiveInt("Issue or PR number (no `#`)."),
+  from: positiveInt("First comment (1-based; omit to start at beginning).").optional(),
+  to: positiveInt("Last comment, inclusive (default: `from`).").optional(),
   // A character offset, not a comment number, so it is not `positiveInt`: 0 is a valid
   // offset and means the beginning.
   body_offset: z.coerce
     .number()
     .int()
     .min(0)
-    .describe(
-      "Character offset into ONE comment's body, 0-based. Set it to the offset a cut body's marker named to read " +
-        "the rest. Only valid when the range selects exactly one comment: pass `from` naming that comment, and `to` " +
-        "equal to it or omitted.",
-    )
+    .describe("0-based char offset into ONE truncated comment (`from` required, `to` equal or omitted).")
     .optional(),
 });
 

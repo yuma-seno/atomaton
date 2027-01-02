@@ -19,25 +19,18 @@ export const FETCH_ATTACHMENT_SCHEMA = z.object({
     .string()
     .min(1)
     .describe(
-      "The attachment URL to fetch: `https://github.com/user-attachments/files/<id>/<name>`, or a " +
-        "`private-user-images.githubusercontent.com` URL. Every other host is refused.",
+      "Attachment URL (`github.com/user-attachments/files/...` or `private-user-images.githubusercontent.com`); other hosts refused.",
     ),
   filename: z
     .string()
     .min(1)
     .optional()
-    .describe(
-      "What to save it as, such as `ペダル.docx`. Defaults to the URL's last segment, which is often a generic " +
-        "`default.docx` rather than the name the comment shows. A file name, not a path.",
-    ),
+    .describe("Output file name only (not a path); defaults to URL's last segment."),
   dir: z
     .string()
     .min(1)
     .optional()
-    .describe(
-      `The directory to save into. Defaults to \`${ATTACHMENT_DIR}\`, which survives into the next run on this ` +
-        `issue; an absolute path under ${TMP_ROOT} only.`,
-    ),
+    .describe(`Save dir under ${TMP_ROOT} (default: \`${ATTACHMENT_DIR}\`, persists across runs).`),
 });
 
 /**
@@ -253,16 +246,8 @@ export async function fetchAttachment(a: z.infer<typeof FETCH_ATTACHMENT_SCHEMA>
 }
 
 export const FETCH_ATTACHMENT_DESCRIPTION =
-  "Fetch one file a person attached to an issue and save it under /tmp, so a document can be opened, edited and " +
-  "delivered (`publish_draft`) instead of pasted into the conversation. It reads " +
-  "`https://github.com/user-attachments/files/<id>/<name>` and `https://private-user-images.githubusercontent.com/...` " +
-  "and refuses every other host. It carries no credential — what it fetches is what an anonymous reader gets — and " +
-  "the 302 GitHub answers is followed inside this call, because the signed URL it points at expires in five minutes " +
-  "and a Location kept for a second call would already be dead. Returns the saved `path`, the decoded `bytes`, the " +
-  "`content_type` and the `source_url`. A body over 25MB — the attachment ceiling — is refused and nothing is " +
-  "written: `content-length` is checked first and the count is kept as the body streams, so up to the ceiling is held " +
-  "in memory and the read is abandoned at the first chunk past it. A 200 carrying HTML is refused the same way — a " +
-  "page rather than a document, and a path to it would be a path to a web page. `filename` names the saved file, since " +
-  "an asset URL's last segment is often a generic `default.docx` while the comment shows the name it was attached as. " +
-  "An attachment on a private repository is not measured: no credential is sent, so it comes back refused, and whether " +
-  "GitHub answers a 404 or a page is unknown.";
+  "Fetch one issue attachment to /tmp (no credentials; follows GitHub's 302 internally since the signed URL expires in 5 min). " +
+  "Allows only `https://github.com/user-attachments/files/<id>/<name>` and `private-user-images.githubusercontent.com`; other hosts, " +
+  "bodies >25MB (checked by content-length and stream), and 200 HTML responses are refused with nothing written. " +
+  "Private-repo attachments are unmeasured and fail without credentials. Use `filename` to override generic URL segments (e.g. `default.docx`). " +
+  "Returns `{path, bytes, content_type, source_url}`.";

@@ -13,23 +13,11 @@ import { concludeIssue, type ConcludeIssueResult } from "../../../lib/conclude-i
 import { log, mcpFail } from "./plumbing.ts";
 
 export const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
-  summary: z
-    .string()
-    .min(1)
-    .describe(
-      "The body of the comment this call posts: what you concluded, and why the issue's work is " +
-        "complete. The parent's aggregation reads this too, so it is the one place the conclusion " +
-        "is written.",
-    ),
+  summary: z.string().min(1).describe("Closing comment read by parent aggregation."),
   force: z
     .boolean()
     .optional()
-    .describe(
-      "Set it only when the branch still holds work you know is unwanted or has landed another way. " +
-        "The tool checks the issue's branch and refuses the close while a merged pull request has " +
-        "not landed its tip; force does not close either — it warns a person on the issue and asks " +
-        "them to decide.",
-    ),
+    .describe("Use only if remaining branch work is unwanted or landed elsewhere; asks a person instead of closing when a merged PR lacks the tip."),
 });
 
 export async function requestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_SCHEMA>): Promise<McpToolResult> {
