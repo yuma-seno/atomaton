@@ -1,11 +1,35 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T05:25:55.598Z",
+  "generatedAt": "2027-01-02T05:27:06.385Z",
   "fullReadAt": "2027-01-02T05:09:57.202Z",
-  "runNumber": "520",
+  "runNumber": "5120",
   "truncated": [],
   "issues": [
+    {
+      "number": 2584,
+      "title": "20,000 行超の PR で get_pr_diff が後半ファイルの patch 欠落時も truncated: false を返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2584",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T05:26:38Z",
+      "prs": []
+    },
     {
       "number": 2583,
       "title": "update.ts が Windows で PR 本文をコマンドライン引数に載せ、ENAMETOOLONG で取り込み PR を作れない",
@@ -78,40 +102,19 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T05:14:26Z",
+          "updatedAt": "2027-01-02T05:26:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2565
           ]
         }
       ]
-    },
-    {
-      "number": 2584,
-      "title": "20,000 行超の PR で get_pr_diff が後半ファイルの patch 欠落時も truncated: false を返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2584",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-02T05:19:53Z",
-      "prs": []
     },
     {
       "number": 2545,
