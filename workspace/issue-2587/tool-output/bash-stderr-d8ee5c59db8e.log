@@ -1,0 +1,38 @@
+
+tests/contract/skill-catalog.test.ts:
+(pass) skill catalog > has valid, unique metadata and non-empty instructions [0.85ms]
+(pass) skill catalog > every skill is named after its own directory, in the form the loader accepts [0.74ms]
+(pass) skill catalog > a description fits in the catalog's own limit [0.49ms]
+(pass) skill catalog > a skill does not write a shipped server's tool as `server__tool` [1.78ms]
+(pass) skill catalog > the shipped README names every skill in the catalog [0.63ms]
+(pass) this repository's own skill tree > no skill sits in a loose file the loader ignores [0.44ms]
+(pass) this repository's own skill tree > every skill in this repository's own tree is named after its own directory [0.58ms]
+
+tests/contract/design-scripts.test.ts:
+(pass) diagram render.mjs > a decision spec with two nodes of one id is refused [8.22ms]
+(pass) diagram render.mjs > a sequence message to the sender itself is drawn with an arrow that has length [6.97ms]
+(pass) explainer-video preview-plan.mjs > the last frame keeps its own entry when a segment's preview lands on the same frame [0.46ms]
+(pass) explainer-video preview-plan.mjs > every preview frame is inside the video [0.13ms]
+(pass) screenshot shot.mjs > an input path becomes a file URL that keeps #, ? and % as part of the name [1.30ms]
+(pass) screenshot shot.mjs > --help exits 0 and prints the usage [8.20ms]
+(pass) screenshot shot.mjs > Hangul exits 1 and is named when no font draws it, and exits 0 when one does [12760.61ms]
+(pass) screenshot shot.mjs > Arabic exits 1 and is named when no font draws it, and exits 0 when one does [1463.99ms]
+(pass) screenshot shot.mjs > Hebrew exits 1 and is named when no font draws it, and exits 0 when one does [1486.70ms]
+(pass) screenshot shot.mjs > Thai exits 1 and is named when no font draws it, and exits 0 when one does [1512.97ms]
+(pass) screenshot shot.mjs > Devanagari exits 1 and is named when no font draws it, and exits 0 when one does [1482.32ms]
+(pass) screenshot shot.mjs > Arabic at the end of a long page with more than 64 distinct Japanese characters is still found [757.34ms]
+(pass) customer-doc deps.mjs cjkFonts > whether to fetch fonts follows what fontconfig lists for Japanese, wherever the files are [20.66ms]
+(pass) an adopter's run can start the screenshot script > the shipped package list installs playwright-core with no tools.packages [0.12ms]
+(pass) an adopter's run can start the screenshot script > a missing package is reported by the script, even where bun cannot write its cache [10.60ms]
+
+tests/contract/external-claims.test.ts:
+(pass) a claim about a system outside this repository > src/entrypoints/tools/mcp/web.ts names the signal the reader will see [0.20ms]
+(pass) a claim about a system outside this repository > src/content/skills/research/web-search/SKILL.md names the signal the reader will see [0.08ms]
+(pass) a claim about a system outside this repository > src/content/skills/engineering/secrets-in-a-check/SKILL.md names the signal the reader will see [0.06ms]
+(pass) the delegate tools a page names > docs/reference/tools.md names only names the roster has [0.17ms]
+(pass) the delegate tools a page names > src/content/README.md names only names the roster has [0.05ms]
+
+ 27 pass
+ 0 fail
+ 400 expect() calls
+Ran 27 tests across 3 files. [19.54s]
