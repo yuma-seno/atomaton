@@ -1,0 +1,29 @@
+
+tests/contract/tool-definition-size.test.ts:
+(pass) MCP tool definition size > stays within the context budget ceilings [666.91ms]
+
+tests/contract/agent-definitions.test.ts:
+(pass) agent definitions > the fixture set is non-empty [0.59ms]
+(pass) agent definitions > auditor.md declares only servers that tools.yaml defines [0.38ms]
+(pass) agent definitions > atomaton.md declares only servers that tools.yaml defines [0.21ms]
+(pass) agent definitions > engineer.md declares only servers that tools.yaml defines [0.17ms]
+(pass) agent definitions > architect.md declares only servers that tools.yaml defines [0.18ms]
+(pass) agent definitions > reviewer.md declares only servers that tools.yaml defines [0.21ms]
+(pass) agent definitions > designer.md declares only servers that tools.yaml defines [0.17ms]
+(pass) a server that exists for a call an agent must make > `attachments` is named by a definition, or its tools are uncallable [0.36ms]
+(pass) the delegate's definitions are not in the agent namespace > no delegate folder is under agent-definitions/ [0.06ms]
+(pass) the delegate's definitions are not in the agent namespace > the roster names folders that exist, each holding agent.md and tools.yaml [0.37ms]
+(pass) the delegate's definitions are not in the agent namespace > each delegate's mcp_servers are the servers its tools file declares [0.36ms]
+(pass) the delegate's definitions are not in the agent namespace > a writing folder and its read-only sibling declare the same servers [0.29ms]
+(pass) every agent's delegate stays inside what the agent itself holds > each delegate server an agent names offers only servers that agent holds [0.80ms]
+(pass) the reviewer's handoff rule > names no fixed agent in its routing instructions [0.03ms]
+(pass) the reviewer's handoff rule > routes on the `Opened by` line the pull request body carries [0.02ms]
+(pass) a conclusion is judged in its own scope > the prompt names the child's scope, the owner of the merged tree, and forbids deferring to a person [0.09ms]
+(pass) a run ending on a pull request names who goes next > the shared prompt says to end with a call, and that only create_pr names one itself [0.07ms]
+(pass) a run ending on a pull request names who goes next > the engineer is told a push schedules nobody and to call hand_off_after_ci [0.08ms]
+(pass) a run ending on a pull request names who goes next > the engineer meets that rule first, with the ending that calls nobody named as wrong [0.08ms]
+
+ 20 pass
+ 0 fail
+ 106 expect() calls
+Ran 20 tests across 2 files. [685.00ms]
