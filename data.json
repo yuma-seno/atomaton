@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T01:45:22.345Z",
+  "generatedAt": "2027-01-02T01:48:55.093Z",
   "fullReadAt": "2027-01-02T01:11:05.074Z",
-  "runNumber": "5105",
+  "runNumber": "5107",
   "truncated": [],
   "issues": [
     {
@@ -1415,9 +1415,11 @@
       "number": 2577,
       "title": "tests/e2e/atoma-summary-images.e2e.test.ts が atoma v0.12.18 のセッション内要約で必ず失敗する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2577",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1430,7 +1432,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T01:41:24Z",
+      "updatedAt": "2027-01-02T01:48:29Z",
       "prs": []
     },
     {
