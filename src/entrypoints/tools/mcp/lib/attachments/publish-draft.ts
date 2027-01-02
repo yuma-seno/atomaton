@@ -65,22 +65,13 @@ function commitIdentity(): string[] {
  * branch (which is a URL a person reads).
  */
 const DRAFT_FILE_SCHEMA = z.object({
-  path: z
-    .string()
-    .min(1)
-    .describe("A local draft file: a path inside this run's checkout, or an absolute one under /tmp."),
-  target: z
-    .string()
-    .min(1)
-    .describe("Where it goes on the branch, such as `designs/12/overview.md`. A relative path; no leading slash and no `..`."),
+  path: z.string().min(1).describe("Local file path (in checkout or absolute under /tmp)."),
+  target: z.string().min(1).describe("Relative branch path (no leading `/` or `..`), e.g. `designs/12/overview.md`."),
 });
 
 export const PUBLISH_DRAFT_SCHEMA = z.object({
-  files: z
-    .array(DRAFT_FILE_SCHEMA)
-    .min(1)
-    .describe("The drafts to publish, each as a local `path` and the `target` it takes on the branch."),
-  message: z.string().min(1).describe("Commit message for this publication."),
+  files: z.array(DRAFT_FILE_SCHEMA).min(1).describe("Files to publish as `{path, target}` pairs."),
+  message: z.string().min(1).describe("Commit message."),
 });
 
 /**
@@ -846,24 +837,9 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
 }
 
 export const PUBLISH_DRAFT_DESCRIPTION =
-  "Publish documents onto an orphan branch and report the branch, the commit and a blob URL per file. An IMAGE " +
-  `(${INLINE_IMAGE_EXTENSIONS.join(", ")}) also gets ` +
-  "`raw_url` and `markdown`: a comment renders " +
-  "`![alt](raw_url)` in place, so the picture shows the way a native attachment does — where the blob URL is a link " +
-  "labelled with itself. Paste that markdown, not the blob one. A VIDEO " +
-  `(${VIDEO_EXTENSIONS.join(", ")}) also gets ` +
-  "`thumbnail_target` and `markdown`: its first frame is published in the same commit as " +
-  "`<target>.thumb.png` with a play button composited on it, and `[![alt](thumbnail raw URL)](video blob URL)` shows " +
-  "the thumbnail and opens the video — the blob view plays it, where the raw host refuses a reader of a private " +
-  "repository. The thumbnail is made with ffmpeg, which the runner installs with the other shipped packages; " +
-  "where it is missing the video is published alone and its entry carries `notice` saying why there is no " +
-  "thumbnail, so link the blob URL as before rather than pasting nothing. " +
-  "A raw URL is not as stable as a native attachment: the same path always resolves to what the branch holds now, so " +
-  "replacing the file changes what an old comment shows and rewriting the branch breaks the link. " +
-  "The branch is this repository's own setting — `tools.servers.attachments.settings.branch` in config.yaml, " +
-  "default `business-docs` — and is deliberately not an argument: naming a branch from the outside is what let a " +
-  "publish land on somebody's work branch. " +
-  "The branch is created as a root commit the first time and appended to by fast-forward afterwards, so a document's " +
-  "history accumulates and a diff can be read. Nothing is checked out: the commit is built from objects and pushed as " +
-  "a refspec, so the run's work tree, HEAD and index are untouched. Publishing onto the remote's default branch is " +
-  "refused — an orphan branch is safe because it is not the reviewed one.";
+  "Publish files onto the orphan docs branch (`tools.servers.attachments.settings.branch`, default `business-docs`; " +
+  "default branch refused) via fast-forward without touching checkout/HEAD/index. Returns branch, commit, blob URL. " +
+  `Images (${INLINE_IMAGE_EXTENSIONS.join(", ")}) add \`raw_url\`/\`markdown\` (\`![alt](raw_url)\`; paste that, not blob URL). ` +
+  `Videos (${VIDEO_EXTENSIONS.join(", ")}) add \`thumbnail_target\` (\`<target>.thumb.png\`, made via ffmpeg which the runner installs) ` +
+  "and `markdown` (`[![alt](thumb raw)](video blob)`); without ffmpeg, publishes video alone with `notice`. " +
+  "Overwriting a path updates what old comments show.";

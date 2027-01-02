@@ -167,10 +167,7 @@ const PR_NUMBER_ARG = "pull_number";
  * exists for.
  */
 export const ISSUE_CONTEXT_NUMBER_ARG_SCHEMA = z.object({
-  [ISSUE_NUMBER_ARG]: positiveInt(
-    "Positive GitHub issue number, without a leading '#'. " +
-      "Omit to use the node this run is already on (an issue's number, or the pull request's on a pull request run).",
-  ).optional(),
+  [ISSUE_NUMBER_ARG]: positiveInt("Issue number (no `#`). Omit to use this run's node (issue or PR).").optional(),
 });
 
 /**
@@ -185,33 +182,21 @@ export const ISSUE_CONTEXT_NUMBER_ARG_SCHEMA = z.object({
  * tool rather than a missing argument.
  */
 export const PR_CONTEXT_NUMBER_ARG_SCHEMA = z.object({
-  [PR_NUMBER_ARG]: positiveInt(
-    "Positive pull request number, without a leading '#'. " +
-      "Omit only on a pull request run, to use the pull request this run is reviewing; " +
-      "on an issue run, pass the number of the pull request that closes it.",
-  ).optional(),
+  [PR_NUMBER_ARG]: positiveInt("PR number (no `#`). Omit only on a PR run; required on an issue run.").optional(),
 });
 
 
 export const ISSUE_COMMENTS_SCHEMA = z.object({
-  [ISSUE_NUMBER_ARG]: positiveInt(
-    "Positive GitHub issue number, without a leading '#'. Omit to use the issue this run is already operating on.",
-  ).optional(),
-  from: positiveInt(
-    "First comment to return, counting from 1 in the order they were posted. " +
-      "This is the number `search_issues` reports as `comment`, so a match can be read directly.",
-  ).optional(),
-  to: positiveInt("Last comment to return, inclusive. Defaults to `from`, so passing only `from` reads one comment.").optional(),
+  [ISSUE_NUMBER_ARG]: positiveInt("Issue number (no `#`). Omit for this run's issue.").optional(),
+  from: positiveInt("First comment (1-based, matches `search_issues`'s `comment`).").optional(),
+  to: positiveInt("Last comment, inclusive (default: `from`).").optional(),
   // A character offset, not a comment number, so it is not `positiveInt`: 0 is a
   // valid offset and means the beginning.
   body_offset: z.coerce
     .number()
     .int()
     .min(0)
-    .describe(
-      "Character offset into ONE comment's body, 0-based. Set it to the offset a cut body's marker named to read the rest. " +
-        "Only valid when the range selects exactly one comment: pass `from` naming that comment, and `to` equal to it or omitted.",
-    )
+    .describe("0-based char offset into ONE truncated comment (`from` required, `to` equal or omitted).")
     .optional(),
 });
 
@@ -276,15 +261,8 @@ export function prContextNumber(args: { pull_number?: number }): number {
  */
 export const ISSUE_ARGS_SCHEMA = z.object({
   title: z.string().min(1).describe("Concise issue title."),
-  body: z
-    .string()
-    .optional()
-    .describe(
-      "Issue body in GitHub-flavored Markdown. Required in substance: an issue with no body -- omitted, " +
-        "empty, or whitespace only -- is refused rather than created, because the body is the work the " +
-        "issue exists to carry.",
-    ),
-  labels: stringArray("Existing repository label names to apply. Defaults to no extra labels.").optional(),
+  body: z.string().optional().describe("Markdown body (required; empty/whitespace refused)."),
+  labels: stringArray("Existing repo labels to apply.").optional(),
 });
 
 /**
@@ -299,53 +277,38 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
     .min(1)
     .nullable()
     .describe(
-      "Repository path of the file the defect is in, or `null` when the issue is about no file (a decision, a " +
-        "missing tool). Required. Outside yuma-seno/atomaton, a file a release delivered here is refused: nothing " +
-        "is filed, and the text for yuma-seno/atomaton is posted on this run's issue for a person to file.",
+      "Defect file path or `null` (decision/missing tool). Outside yuma-seno/atomaton, release-delivered files error and post upstream text.",
     ),
   defect: z
     .object({
       source: z.string().min(1).describe(
-        "Where the defect showed. The MCP server's name when a tool call showed it (`shell`, `github`, ...); " +
-          `otherwise one of ${NON_SERVER_SOURCES.map((s) => `\`${s}\``).join(", ")}.`,
+        `Server name (e.g. \`shell\`, \`github\`) or ${NON_SERVER_SOURCES.map((s) => `\`${s}\``).join(", ")}.`,
       ),
       kind: z.enum(DEFECT_KINDS).describe(
-        "`no_answer`: no result came back (timed out, hung, crashed, stopped responding). " +
-          "`error`: a result came back saying it failed or was refused. " +
-          "`wrong_result`: it reported success, but the answer was wrong or degraded. " +
-          "`missing`: a feature, tool or dependency the work needs is not there.",
+        "`no_answer` (timeout/crash), `error` (failed/refused), `wrong_result` (bad output), `missing` (absent tool/dep).",
       ),
     })
     .nullable()
-    .describe(
-      "The key of a defect report: an open issue filed with the same key gets this report as a comment " +
-        "instead of a second issue. `null` when this is not a defect report, such as a decision to be made " +
-        "or a `security-finding:`.",
-    ),
+    .describe("Dedup key for defects, or `null` otherwise."),
   waiting_issue: z
     .number()
     .int()
     .positive()
     .optional()
     .describe(
-      "This run's own issue (on a pull request run, the issue it delivers), when it cannot go on until the " +
-        "new one is fixed. It starts waiting as it would for a child and THIS SESSION ENDS, so " +
-        "commit_and_push anything worth keeping first. Once the new one is closed, an agent is " +
-        "started on it again and told whether it was completed. Omit it when nothing waits, and on a " +
-        "sub-issue that needs a fix that has to land on this repository's default branch: call " +
-        "return_to_parent instead.",
+      "This run's issue if blocked (ends session; `commit_and_push` first). Sub-issues needing default-branch fixes omit and call `return_to_parent`.",
     ),
 });
 
 export const LIST_ISSUES_SCHEMA = z.object({
-  state: z.enum(["open", "closed", "all"]).optional().describe("Issue state filter. Defaults to 'open'."),
-  labels: stringArray("Return only issues matching these repository labels.").optional(),
-  limit: positiveInt("Maximum issues to return. Defaults to 30; maximum 100.").max(100).optional(),
+  state: z.enum(["open", "closed", "all"]).optional().describe("State filter (default: 'open')."),
+  labels: stringArray("Filter by existing repo labels.").optional(),
+  limit: positiveInt("Max issues (default 30, max 100).").max(100).optional(),
 });
 
 export const CREATE_PR_SCHEMA = z.object({
-  title: z.string().min(1).describe("Concise pull request title."),
-  body: z.string().optional().describe("Pull request body in GitHub-flavored Markdown. Atomaton adds issue traceability metadata automatically."),
+  title: z.string().min(1).describe("Concise PR title."),
+  body: z.string().optional().describe("Markdown body (traceability metadata added automatically)."),
   // Required, and one value (#1107): every pull request has a next holder, and the
   // caller names it -- an agent's name, or `""` for a person. Left optional, the two
   // ways of saying nobody (an omitted argument and `""`) produced the same pull
@@ -355,29 +318,18 @@ export const CREATE_PR_SCHEMA = z.object({
   // the dispatch and the label all read.
   reviewer: z
     .string()
-    .describe(
-      "The pull request's next holder, as one value -- required, because there is no way to open a " +
-        "pull request without saying who takes it next. Pass an existing agent's name (for example " +
-        "'reviewer') and that agent is dispatched once CI passes. Pass \"\" to hand the pull request to " +
-        "a person: nobody is dispatched, a notice is left on the pull request, and it is labelled as " +
-        "waiting for a person once CI is green. A name with no agent definition under " +
-        "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
-    ),
+    .describe('Required next holder: existing agent name (e.g. `reviewer`, dispatched on green CI) or `""` (hands PR to a person).'),
   on_red: z
     .string()
     .optional()
-    .describe(
-      "The agent dispatched when CI does not pass, required when `reviewer` names an agent and refused when " +
-        "it is \"\". Name `reviewer`'s own value when the red is intended (tests committed before the " +
-        "implementation), and the agent that fixes it otherwise.",
-    ),
+    .describe('Agent dispatched on red CI (required when `reviewer` is an agent; refused when `""`). Use `reviewer` if red is intended.'),
 });
 
 /** Schema for `hand_off_after_ci`. */
 export const HAND_OFF_AFTER_CI_SCHEMA = z.object({
-  on_green: z.string().describe("The agent dispatched when CI passes: an existing agent's name."),
-  on_red: z.string().describe("The agent dispatched when CI does not pass: an existing agent's name."),
-  report: z.string().describe("Your closing report. Posted as the run's comment, which ends the session."),
+  on_green: z.string().describe("Agent dispatched on green CI."),
+  on_red: z.string().describe("Agent dispatched on red CI."),
+  report: z.string().describe("Closing report posted as the run's comment (ends session)."),
 });
 
 /**
@@ -391,115 +343,69 @@ export const HAND_OFF_AFTER_CI_SCHEMA = z.object({
  * this run's node, whose number on an issue run names a different object entirely.
  */
 export const UPDATE_PR_SCHEMA = z.object({
-  [PR_NUMBER_ARG]: positiveInt(
-    "Positive pull request number, without a leading '#'. Required: the body of any pull request can be " +
-      "replaced, so the target is never inferred from this run.",
-  ),
+  [PR_NUMBER_ARG]: positiveInt("PR number (no `#`). Required."),
   body: z
     .string()
-    .describe(
-      "The whole new body, in GitHub-flavored Markdown. Atomaton keeps the `/<agent>` reviewer line, its " +
-        "own tags, the `Part of #N` line and the `Opened by` footnote from the body being replaced and " +
-        "writes them around this text, so write none of those yourself.",
-    ),
+    .describe("New Markdown prose only; omit `/<agent>`, tags, `Part of #N`, `Opened by`, and closing keywords (preserved automatically)."),
 });
 
 export const LIST_PRS_SCHEMA = z.object({
-  state: z.enum(["open", "closed", "merged", "all"]).optional().describe("Pull request state filter. Defaults to 'open'."),
-  limit: positiveInt("Maximum pull requests to return. Defaults to 30; maximum 100.").max(100).optional(),
+  state: z.enum(["open", "closed", "merged", "all"]).optional().describe("State filter (default: 'open')."),
+  limit: positiveInt("Max PRs (default 30, max 100).").max(100).optional(),
 });
 
 export const SEARCH_CODE_SCHEMA = z.object({
-  query: z.string().min(1).describe("GitHub code-search query scoped automatically to the current repository."),
+  query: z.string().min(1).describe("GitHub code-search query (scoped to this repo)."),
 });
 export const GET_BRANCH_SCHEMA = z.object({
   // `branch`, not `name`, so this and `sync_branch` call one thing by one name.
-  branch: z.string().min(1).describe("Repository branch name, for example 'main' or 'atomaton/issue-42'."),
+  branch: z.string().min(1).describe("Branch name (e.g. 'main')."),
 });
 export const GET_CHECK_RUNS_SCHEMA = z.object({
-  ref: z.string().min(1).describe("Commit SHA, branch name, or tag whose GitHub check runs should be returned."),
+  ref: z.string().min(1).describe("Commit SHA, branch, or tag."),
 });
 export const LIST_WORKFLOW_RUNS_SCHEMA = z.object({
-  workflow: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("Workflow file name (for example 'atomaton-check.yml') or numeric workflow id. Omit for every workflow."),
-  branch: z.string().min(1).optional().describe("Only runs whose head branch is this."),
+  workflow: z.string().min(1).optional().describe("Workflow filename (e.g. 'atomaton-check.yml') or numeric id."),
+  branch: z.string().min(1).optional().describe("Head branch filter."),
   status: z
     .enum([
       "queued", "in_progress", "completed", "waiting", "requested", "pending",
       "success", "failure", "cancelled", "skipped", "timed_out", "action_required", "neutral", "stale",
     ])
     .optional()
-    .describe("A run status (queued, in_progress, completed ...) or a conclusion (success, failure, cancelled ...)."),
-  limit: positiveInt("Maximum runs to return, newest first. Defaults to 10; maximum 50.").max(50).optional(),
+    .describe("Run status or conclusion filter."),
+  limit: positiveInt("Max runs, newest first (default 10, max 50).").max(50).optional(),
 });
 export const GET_WORKFLOW_RUN_SCHEMA = z.object({
-  run_id: positiveInt("Workflow run id, as `list_workflow_runs` returns it as `id`."),
-  from: positiveInt(
-    "First job to return, counting from 1 in the order this tool lists them (failed jobs first). " +
-      "A cut result's `note` names the value that reads the rest.",
-  ).optional(),
+  run_id: positiveInt("Workflow run id (from `list_workflow_runs`)."),
+  from: positiveInt("1-based start job (failed jobs first; see `note` when truncated).").optional(),
 });
 export const GET_JOB_LOG_SCHEMA = z.object({
-  job_id: positiveInt("Job id, as `get_workflow_run` returns it in `jobs[].id`."),
-  end_line: positiveInt(
-    "Read the window that ENDS at this log line (1-based, inclusive) instead of at the end of the log. " +
-      "A truncated result names the value that reads the part before it.",
-  ).optional(),
+  job_id: positiveInt("Job id (from `get_workflow_run`)."),
+  end_line: positiveInt("1-based inclusive end line (reads window ending here).").optional(),
 });
 export const SYNC_BRANCH_SCHEMA = z.object({
-  branch: z.string().optional().describe("Branch to synchronize. Defaults to the current Atomaton branch."),
+  branch: z.string().optional().describe("Branch to sync (default: current branch)."),
 });
 
 export const COMMIT_AND_PUSH_SCHEMA = z.object({
   message: z.string().describe("Commit message."),
-  resolved_paths: stringArray(
-    "Paths whose conflict you have resolved, to be staged before the commit. Required for every path git " +
-      "still holds unmerged; a path declared while it still holds git's conflict markers is refused. " +
-      "One path or a list.",
-  ).optional(),
+  resolved_paths: stringArray("Conflicted path(s) resolved in the worktree (no conflict markers); required for every unmerged path.").optional(),
 });
 
 const BASE_FILE_EDIT_SCHEMA = z.object({
-  path: z
-    .string()
-    .min(1)
-    .describe(
-      `Repository path of a file on the base branch, under \`.github/atomaton/\`. \`config.yaml\` is refused: it ` +
-        "decides which credentials a run may reach and is read from a ref of its own, not from a branch tip.",
-    ),
-  old: z
-    .string()
-    .optional()
-    .describe("Text to replace. It must appear exactly once in the file as the base branch holds it now."),
-  new: z.string().optional().describe("What `old` becomes."),
-  content: z
-    .string()
-    .optional()
-    .describe("The whole new file, instead of `old`/`new`. Give one or the other, never both."),
+  path: z.string().min(1).describe("Path under `.github/atomaton/` on the base branch (`config.yaml` refused)."),
+  old: z.string().optional().describe("Unique exact text to replace on the base branch."),
+  new: z.string().optional().describe("Replacement for `old`."),
+  content: z.string().optional().describe("Whole new file (mutually exclusive with `old`/`new`)."),
 });
 
 export const OPEN_BASE_EDIT_PR_SCHEMA = z.object({
-  title: z.string().min(1).describe("Pull request title."),
-  message: z.string().min(1).describe("Commit message for the single commit this tool builds on the base branch."),
-  files: z.array(BASE_FILE_EDIT_SCHEMA).min(1).describe("The files to amend, each with `old`/`new` or `content`."),
-  body: z
-    .string()
-    .optional()
-    .describe(
-      "Why the change is right, in your own words, appended to the pull request body below the list of files. " +
-        "The tool writes the header, the reviewer line and the file list itself.",
-    ),
-  reviewer: z
-    .string()
-    .optional()
-    .describe(
-      "Which agent reviews this pull request once CI passes. Defaults to 'reviewer'; an empty name writes no " +
-        "reviewer line, and a person is then told the pull request is waiting. A name with no agent definition " +
-        "is refused, and the error lists the agents that have one.",
-    ),
+  title: z.string().min(1).describe("PR title."),
+  message: z.string().min(1).describe("Commit message."),
+  files: z.array(BASE_FILE_EDIT_SCHEMA).min(1).describe("Files to amend (`old`/`new` or `content`)."),
+  body: z.string().optional().describe("Explanation appended below the generated header, reviewer line, and file list."),
+  reviewer: z.string().optional().describe('Reviewer agent (default: `reviewer`; `""` leaves it for a person).'),
 });
 
 /**

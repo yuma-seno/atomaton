@@ -7,11 +7,8 @@ import { runIssue } from "./issues.ts";
 import { REPO, log, mcpFail } from "./plumbing.ts";
 
 export const RETURN_TO_PARENT_SCHEMA = z.object({
-  needs: positiveInt("The number of the issue that has to be completed before this one can be."),
-  summary: z
-    .string()
-    .min(1)
-    .describe("What was done, what is left, and why it needs that issue. The parent reads this as the sub-issue's report."),
+  needs: positiveInt("Root issue number that must finish first."),
+  summary: z.string().min(1).describe("Status report for the parent (done, remaining, why blocked)."),
 });
 
 export async function returnToParentTool(args: z.infer<typeof RETURN_TO_PARENT_SCHEMA>): Promise<McpToolResult> {
