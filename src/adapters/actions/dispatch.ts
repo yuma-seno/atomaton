@@ -228,6 +228,13 @@ export interface RunnerDispatch {
    */
   fulfils?: number;
   /**
+   * This dispatch fulfils the node's own body (`atomaton:dispatches=0`) without using
+   * `claim: { kind: "body" }`. Used by the patrol for an untaken issue whose body it
+   * already read, so the marker keeps the body-request identity without re-reading the
+   * body or posting an unidentified-request notice when entry wins the race.
+   */
+  fulfilsBody?: boolean;
+  /**
    * When a person's command asked for this start, in epoch milliseconds, for a command
    * written on ANOTHER node's thread (`!resume` reaching descendants, #2084). A stop older
    * than it was withdrawn by it, the same as for a command on the target itself.
@@ -805,8 +812,12 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
 /** The request a dispatch serves, for its marker to record; undefined when the caller named none. */
 function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
   if (d.claim !== undefined) return d.claim.kind === "comment" ? { kind: "comment", id: d.claim.id } : { kind: "body" };
-  return d.fulfils === undefined ? undefined : { kind: "comment", id: d.fulfils };
+  if (d.fulfils !== undefined) return { kind: "comment", id: d.fulfils };
+  return d.fulfilsBody === true ? { kind: "body" } : undefined;
 }
+
+/** Whether posting the dispatch marker succeeded, carrying the failure text when it did not. */
+type MarkerPost = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly cause: string };
 
 /**
  * Post the marker that says this node has been handed to an agent, and return its id.
@@ -828,7 +839,7 @@ function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
  * `DISPATCHED_BY_TAG`. Only a run another agent started gets the tag, which in practice
  * is every child a parent launched.
  */
-function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): string | undefined {
+function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): MarkerPost {
   const log = d.log ?? ((message: string) => console.error(message));
   const served = servedBy(d);
   const startedBy = (d.dispatchedBy ?? "").trim();
@@ -853,10 +864,11 @@ function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): string | u
   );
   const { code, stdout, stderr } = commentFromViewWithId(seen, body);
   if (code !== 0) {
-    log(`${d.context}: could not post the dispatch marker on #${d.number}: ${stderr || stdout}`);
-    return undefined;
+    const cause = (stderr || stdout).trim();
+    log(`${d.context}: could not post the dispatch marker on #${d.number}: ${cause}`);
+    return { ok: false, cause };
   }
-  return stdout.trim();
+  return { ok: true, id: stdout.trim() };
 }
 
 /** Whether one of `runs` other than the asking run is not over. */
@@ -1031,9 +1043,9 @@ function refuseOutstandingRequest(
     // write, and re-posting would put a second comment where the caller wrote one.
     if (ownMarker) {
       const reposted = postDispatchMarker(check ?? started, d);
-      if (reposted !== undefined) {
+      if (reposted.ok) {
         try {
-          const again = restandDispatchMarker(repoPath, d.number, reposted, undefined, d.fulfils, d.restart?.judgedThrough);
+          const again = restandDispatchMarker(repoPath, d.number, reposted.id, undefined, d.fulfils, d.restart?.judgedThrough);
           if (again.markerVisible) {
             // The repost is visible, so the thread has caught up. The first marker, if it
             // exists at all, is a duplicate of this one -- remove it so the thread does not
@@ -1041,14 +1053,14 @@ function refuseOutstandingRequest(
             removeMarker(again);
             // The first marker carrying the request is this dispatch's own word.
             if (again.carried === undefined || String(again.carried) === markerId) return again;
-            deleteCommentFromView(again, reposted);
+            deleteCommentFromView(again, reposted.id);
             log(`${d.context}: the marker #${again.carried} already dispatched ${d.agent} for this request, so it was not started again`);
             return "refused-peer";
           }
         } catch (e) {
           log(`${d.context}: could not read the thread on #${d.number} after reposting the marker: ${e}`);
         }
-        deleteComment(repoPath, reposted);
+        deleteComment(repoPath, reposted.id);
       }
     }
     // The marker this dispatch posted is taken back even though it never showed: a
@@ -1766,15 +1778,23 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     const verified = verifyClaim(d, d.claim);
     if (typeof verified === "string") return verified;
     seen = verified;
-    markerId = postDispatchMarker(seen, d);
-    // A marker that could not be posted still starts the run: the request it claims is on
-    // record, and refusing would leave it with nobody coming.
-    ask = markerId ?? (d.claim.kind === "comment" ? d.claim.id : undefined);
+    const posted = postDispatchMarker(seen, d);
+    if (!posted.ok) {
+      if (defers(d, posted.cause)) return deferDispatch(d, posted.cause);
+      return refuseUnconfirmed(d, `could not post the dispatch marker on #${d.number}: ${posted.cause}`);
+    }
+    markerId = posted.id;
+    ask = markerId;
   } else {
     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
     // The marker records the person's request, which is what lifts a stop for the run.
     const marked = commandedAt === undefined ? d : { ...d, commandedAt };
-    markerId = provided === "" ? postDispatchMarker(started, marked) : provided;
+    if (provided === "") {
+      const posted = postDispatchMarker(started, marked);
+      markerId = posted.ok ? posted.id : undefined;
+    } else {
+      markerId = provided;
+    }
     const checked = refuseOutstandingRequest(marked, markerId, provided === "", started);
     if (typeof checked === "string") return checked;
     seen = checked;

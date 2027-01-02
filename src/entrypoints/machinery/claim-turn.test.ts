@@ -211,13 +211,13 @@ describe("raceOutcome across a request and the marker that dispatched it", () =>
 });
 
 describe("claim-turn.ts backs off on duplicate body requests (#2565)", () => {
-  function runClaimCli(args: string[], rules: FakeGhRule[], extraEnv: Record<string, string> = {}) {
+  function runClaimCli(args: string[], rules: FakeGhRule[], extraEnv: Record<string, string> = {}, runId = 8) {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
     const outputFile = join(dir, "github_output");
     try {
       const r = runWithFakeGh(
         scriptPath("claim-turn.ts"),
-        ["--number", "5", "--run-id", "8", ...args],
+        ["--number", "5", "--run-id", String(runId), ...args],
         {
           rules,
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile, ...extraEnv },
@@ -351,6 +351,93 @@ describe("claim-turn.ts backs off on duplicate body requests (#2565)", () => {
     expect(r.output).toContain("claimed=false");
     expect(r.output).toContain("ask=0");
     expect(postedComment(r.ghCalls)).toBe(deletedComment(r.ghCalls, 70));
+  });
+
+  test("a manual workflow_dispatch run does not back off against a finished body marker", () => {
+    const first = claimedMarker(60, "atomaton", "issue", 7, "2026-12-31T00:00:01Z");
+    const ending = endingFor(65, 60, 7);
+    const mintedUnclaimed = { id: 70, body: bodyMarker("atomaton", "issue"), user: { type: "Bot" } };
+    const mintedClaimed = claimedMarker(70, "atomaton", "issue", 8, "2026-12-31T00:00:02Z");
+    const r = runClaimCli(
+      ["--agent", "atomaton", "--type", "issue"],
+      [
+        { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "70" },
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, ending, mintedClaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/5/comments", "--method", "POST"], stdout: JSON.stringify([first, ending, mintedUnclaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, ending]) },
+        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "repos/owner/repo/issues/5", "--jq"], stdout: "User 2026-12-31T00:00:00Z" },
+      ],
+      { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=true");
+    expect(r.output).toContain("ask=70");
+    expect(deletedComment(r.ghCalls, 70)).toBe(false);
+  });
+
+  test("a body marker for a different agent does not back off this run", () => {
+    const first = claimedMarker(60, "engineer", "pr", 7, "2026-12-31T00:00:01Z");
+    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
+    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:02Z");
+    const r = runClaimCli(
+      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
+      [
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, secondClaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, secondUnclaimed]) },
+        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
+      ],
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=true");
+    expect(r.output).toContain("ask=70");
+    expect(deletedComment(r.ghCalls, 70)).toBe(false);
+  });
+
+  test("a dead unanswered body marker claim does not block a fresh body marker", () => {
+    const first = claimedMarker(60, "reviewer", "pr", 7, "2026-12-31T00:00:01Z");
+    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
+    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:02Z");
+    const r = runClaimCli(
+      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
+      [
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, secondClaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, secondUnclaimed]) },
+        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+      ],
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=true");
+    expect(r.output).toContain("ask=70");
+    expect(deletedComment(r.ghCalls, 70)).toBe(false);
+  });
+
+  test("in a same-second post-claim race on two body markers, the smaller id holds and the larger id deletes itself", () => {
+    const firstUnclaimed = { id: 60, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
+    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
+    const firstClaimed = claimedMarker(60, "reviewer", "pr", 7, "2026-12-31T00:00:01Z");
+    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:01Z");
+    const baseRules = (ownId: number): FakeGhRule[] => [
+      { match: ["api", "issues/5/comments", "--paginate"], after: [`issues/comments/${ownId}`, "--method", "PATCH"], stdout: JSON.stringify([firstClaimed, secondClaimed]) },
+      { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([firstUnclaimed, secondUnclaimed]) },
+      { match: ["api", `issues/comments/${ownId}`, "--method", "PATCH"], stdout: "" },
+      { match: ["api", `issues/comments/${ownId}`, "--method", "DELETE"], stdout: "" },
+      { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
+      { match: ["api", "repos/owner/repo/actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
+    ];
+    const winner = runClaimCli(["--ask", "60", "--agent", "reviewer", "--type", "pr"], baseRules(60), {}, 7);
+    expect(winner.status).toBe(0);
+    expect(winner.output).toContain("claimed=true");
+    expect(winner.output).toContain("ask=60");
+    expect(deletedComment(winner.ghCalls, 60)).toBe(false);
+
+    const loser = runClaimCli(["--ask", "70", "--agent", "reviewer", "--type", "pr"], baseRules(70));
+    expect(loser.status).toBe(0);
+    expect(loser.output).toContain("claimed=false");
+    expect(loser.output).toContain("ask=0");
+    expect(deletedComment(loser.ghCalls, 70)).toBe(true);
   });
 });
 
