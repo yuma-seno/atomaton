@@ -1,0 +1,540 @@
+ M .github/atomaton-release.json
+ M .github/atomaton-runtime/config-declaration.json
+ M .github/atomaton-runtime/defaults.yaml
+ M .github/atomaton-runtime/local-scripts/update.ts
+ M .github/atomaton-runtime/scripts/aggregate-sub-issues.ts
+ M .github/atomaton-runtime/scripts/ask-again.ts
+ M .github/atomaton-runtime/scripts/auto-merge.ts
+ M .github/atomaton-runtime/scripts/check-ending.ts
+ M .github/atomaton-runtime/scripts/check-live-tools.ts
+ M .github/atomaton-runtime/scripts/check-sub-issue-closure.ts
+ M .github/atomaton-runtime/scripts/checkout-issue-branch.ts
+ M .github/atomaton-runtime/scripts/checkout-pr-branch.ts
+ M .github/atomaton-runtime/scripts/claim-turn.ts
+ M .github/atomaton-runtime/scripts/close-with-remove-branch.ts
+ M .github/atomaton-runtime/scripts/collect-metrics.ts
+ M .github/atomaton-runtime/scripts/decide-reask.ts
+ M .github/atomaton-runtime/scripts/decide-turn-ending.ts
+ M .github/atomaton-runtime/scripts/dispatch-agent.ts
+ M .github/atomaton-runtime/scripts/dispatch-ci.ts
+ M .github/atomaton-runtime/scripts/dispatch-deploy-entry.ts
+ M .github/atomaton-runtime/scripts/dispatch-if-siblings-done.ts
+ M .github/atomaton-runtime/scripts/dispatch-new-tags.ts
+ M .github/atomaton-runtime/scripts/dispatch-post-merge.ts
+ M .github/atomaton-runtime/scripts/dispatch-pr-validation.ts
+ M .github/atomaton-runtime/scripts/dispatch-update.ts
+ M .github/atomaton-runtime/scripts/expire-checks-wait.ts
+ M .github/atomaton-runtime/scripts/fetch-events.ts
+ A .github/atomaton-runtime/scripts/fetch-reranker.ts
+ A .github/atomaton-runtime/scripts/freeze-guard.ts
+ A .github/atomaton-runtime/scripts/freeze-tree.ts
+ M .github/atomaton-runtime/scripts/grant-tool-traversal.ts
+ M .github/atomaton-runtime/scripts/guard-command-on-closed.ts
+ M .github/atomaton-runtime/scripts/guard-comment-during-run.ts
+ M .github/atomaton-runtime/scripts/launch-atoma.ts
+ M .github/atomaton-runtime/scripts/launch-gate-waiting.ts
+ M .github/atomaton-runtime/scripts/launch-gate.ts
+ M .github/atomaton-runtime/scripts/log-rate-limit.ts
+ M .github/atomaton-runtime/scripts/manage-dispatch-loop.ts
+ M .github/atomaton-runtime/scripts/manage-turn-labels.ts
+ M .github/atomaton-runtime/scripts/merge-queue.ts
+ M .github/atomaton-runtime/scripts/merge-tool-packages.ts
+ M .github/atomaton-runtime/scripts/notify-limit-reached.ts
+ M .github/atomaton-runtime/scripts/notify-new-release.ts
+ M .github/atomaton-runtime/scripts/notify-pr-rejected.ts
+ M .github/atomaton-runtime/scripts/parse-comment-command.ts
+ M .github/atomaton-runtime/scripts/parse-pr-metadata.ts
+ M .github/atomaton-runtime/scripts/patrol-runner-health.ts
+ M .github/atomaton-runtime/scripts/patrol-turns.ts
+ M .github/atomaton-runtime/scripts/plan-checks.ts
+ M .github/atomaton-runtime/scripts/plan-deploy.ts
+ M .github/atomaton-runtime/scripts/plan-environment-extras.ts
+ M .github/atomaton-runtime/scripts/post-loop-limit-notice.ts
+ A .github/atomaton-runtime/scripts/post-notice-comment.ts
+ M .github/atomaton-runtime/scripts/post-result-comment.ts
+ M .github/atomaton-runtime/scripts/prune-atomaton-data.ts
+ M .github/atomaton-runtime/scripts/prune-rescue-branches.ts
+ M .github/atomaton-runtime/scripts/read-callees.ts
+ M .github/atomaton-runtime/scripts/read-secret-names.ts
+ M .github/atomaton-runtime/scripts/reconcile-github-session.ts
+ M .github/atomaton-runtime/scripts/reconcile-run-ending.ts
+ M .github/atomaton-runtime/scripts/record-gh-calls.ts
+ M .github/atomaton-runtime/scripts/release-verify-entry.ts
+ M .github/atomaton-runtime/scripts/reopen-if-branch-remains.ts
+ M .github/atomaton-runtime/scripts/report-cancelled-run.ts
+ M .github/atomaton-runtime/scripts/report-config-findings.ts
+ M .github/atomaton-runtime/scripts/report-pre-claim-failure.ts
+ M .github/atomaton-runtime/scripts/report-validation-failure.ts
+ M .github/atomaton-runtime/scripts/request-stop.ts
+ M .github/atomaton-runtime/scripts/rescue-work-tree.ts
+ M .github/atomaton-runtime/scripts/resolve-entry-agent.ts
+ M .github/atomaton-runtime/scripts/resolve-issue-branch.ts
+ M .github/atomaton-runtime/scripts/resolve-notify.ts
+ M .github/atomaton-runtime/scripts/resolve-orchestrator-parent.ts
+ M .github/atomaton-runtime/scripts/resolve-pr-branch.ts
+ M .github/atomaton-runtime/scripts/resolve-reranker.ts
+ M .github/atomaton-runtime/scripts/resolve-resume-agent.ts
+ M .github/atomaton-runtime/scripts/restore-agent-session.ts
+ M .github/atomaton-runtime/scripts/restore-workspace.ts
+ M .github/atomaton-runtime/scripts/resume-subtree.ts
+ M .github/atomaton-runtime/scripts/resume-waiting-issue.ts
+ M .github/atomaton-runtime/scripts/run-environment-setup.ts
+ M .github/atomaton-runtime/scripts/save-agent-session.ts
+ M .github/atomaton-runtime/scripts/save-workspace.ts
+ M .github/atomaton-runtime/scripts/scan-secrets.ts
+ M .github/atomaton-runtime/scripts/signal-validation.ts
+ M .github/atomaton-runtime/scripts/stop-on-close.ts
+ M .github/atomaton-runtime/scripts/stop-on-pr-close.ts
+ A .github/atomaton-runtime/scripts/unfreeze-tree.ts
+ M .github/atomaton-runtime/scripts/update-atomaton.ts
+ M .github/atomaton-runtime/scripts/validate-deliverable.ts
+ M .github/atomaton-runtime/scripts/validate-pull-request.ts
+ M .github/atomaton-runtime/scripts/verify-followed-definitions.ts
+ M .github/atomaton-runtime/scripts/verify-update-overwrite.ts
+ M .github/atomaton-runtime/scripts/warn-runs-on.ts
+ M .github/atomaton-runtime/scripts/watch-for-stop.ts
+ M .github/atomaton-runtime/scripts/write-credentials-file.ts
+ M .github/atomaton-runtime/scripts/write-issue-tree-dashboard.ts
+ M .github/atomaton-runtime/scripts/write-metrics-report.ts
+ M .github/atomaton-runtime/scripts/write-tools-file.ts
+ M .github/atomaton-runtime/tools/hooks/archive-before-compaction.ts
+ M .github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts
+ M .github/atomaton-runtime/tools/hooks/files-guard.ts
+ M .github/atomaton-runtime/tools/hooks/note-file-opened.ts
+ M .github/atomaton-runtime/tools/hooks/shell-guard.ts
+ M .github/atomaton-runtime/tools/hooks/workspace-guard.ts
+ M .github/atomaton-runtime/tools/mcp/atomaton.ts
+ M .github/atomaton-runtime/tools/mcp/attachments.ts
+ M .github/atomaton-runtime/tools/mcp/delegate.ts
+ M .github/atomaton-runtime/tools/mcp/files.ts
+ M .github/atomaton-runtime/tools/mcp/github-public.ts
+ M .github/atomaton-runtime/tools/mcp/github.ts
+ M .github/atomaton-runtime/tools/mcp/search.ts
+ M .github/atomaton-runtime/tools/mcp/shell.ts
+ M .github/atomaton-runtime/tools/mcp/web.ts
+ M .github/atomaton-runtime/tools/run_as_untrusted.sh
+ M .github/atomaton/README.md
+ M .github/atomaton/agent-definitions/atomaton.md
+ M .github/atomaton/agent-definitions/designer.md
+ M .github/atomaton/agent-definitions/engineer.md
+ M .github/atomaton/agent-definitions/reviewer.md
+ M .github/atomaton/config.yaml
+ M .github/atomaton/delegates/delegate/tools.yaml
+ M .github/atomaton/delegates/delegate_large/tools.yaml
+ M .github/atomaton/delegates/delegate_readonly/tools.yaml
+ M .github/atomaton/delegates/delegate_readonly_large/tools.yaml
+ M .github/atomaton/delegates/delegates.yaml
+ M .github/atomaton/models.yaml
+ M .github/atomaton/prompt-template.md
+ M .github/atomaton/scripts/publish-release.sh
+ M .github/atomaton/skills/delivery/pipeline-setup/SKILL.md
+ M .github/atomaton/skills/design/explainer-video/scripts/deps.mjs
+ M .github/atomaton/skills/design/screenshot/SKILL.md
+ M .github/atomaton/skills/design/screenshot/scripts/shot.mjs
+ M .github/atomaton/skills/design/visual-design/SKILL.md
+ M .github/atomaton/skills/docs/customer-doc/scripts/deps.mjs
+ M .github/atomaton/skills/engineering/environment/SKILL.md
+ M .github/atomaton/skills/project/conventions/SKILL.md
+ M .github/workflows/atomaton-check.yml
+ M .github/workflows/atomaton-deploy-entry.yml
+ M .github/workflows/atomaton-deploy.yml
+ M .github/workflows/atomaton-entry.yml
+ M .github/workflows/atomaton-manual-comment.yml
+ M .github/workflows/atomaton-merge-queue.yml
+ M .github/workflows/atomaton-new-release.yml
+ M .github/workflows/atomaton-patrol.yml
+ M .github/workflows/atomaton-pr-closed.yml
+ M .github/workflows/atomaton-pr-entry.yml
+ M .github/workflows/atomaton-run-watch.yml
+ M .github/workflows/atomaton-runner.yml
+ M .github/workflows/atomaton-sub-issue-closed.yml
+ M .github/workflows/atomaton-update.yml
+ M .github/workflows/atomaton-validate-pr.yml
+ M docs/concepts/issue-tree.md
+ M docs/concepts/memory.md
+ M docs/concepts/pull-requests.md
+ M docs/concepts/security.md
+ M docs/contributing/architecture.md
+ M docs/how-to/change-delegates.md
+ M docs/how-to/install-dependencies.md
+ M docs/how-to/run-on-a-self-hosted-runner.md
+ M docs/how-to/set-up-ci-and-deploy.md
+ M docs/how-to/stop-resume-restart.md
+ M docs/reference/agent-definition.md
+ M docs/reference/commands-and-labels.md
+ M docs/reference/config.md
+ M docs/reference/pipeline-entries.md
+ M docs/reference/tools.md
+ M docs/setup/github-settings.md
+ M docs/setup/install.md
+ M docs/setup/update.md
+ A docs/setup/upgrade-notes.md
+ M package.json
+ M src/adapters/actions/ci-run.ts
+ M src/adapters/actions/dispatch-targets.test.ts
+ M src/adapters/actions/dispatch-targets.ts
+ M src/adapters/actions/dispatch.test.ts
+UU src/adapters/actions/dispatch.ts
+UU src/adapters/actions/workflow-change-notice.ts
+ M src/adapters/aggregation.test.ts
+UU src/adapters/aggregation.ts
+UU src/adapters/github/awaited-issues.ts
+ M src/adapters/github/base-edit.ts
+ M src/adapters/github/branch-for-commit.test.ts
+ M src/adapters/github/branch-placement.ts
+ M src/adapters/github/branch-reads.test.ts
+ M src/adapters/github/branch-reads.ts
+ A src/adapters/github/busy-descendants.test.ts
+UU src/adapters/github/busy-descendants.ts
+ M src/adapters/github/comment-list.ts
+UU src/adapters/github/ending-comment.ts
+ A src/adapters/github/freeze-gate.ts
+ M src/adapters/github/gh-conditional.ts
+ M src/adapters/github/gh.ts
+ A src/adapters/github/git-network.test.ts
+ A src/adapters/github/git-network.ts
+ M src/adapters/github/git-tags.ts
+ A src/adapters/github/hold-gate.test.ts
+ A src/adapters/github/hold-gate.ts
+ A src/adapters/github/hold-reads.ts
+ M src/adapters/github/issue-branches.ts
+UU src/adapters/github/link-cleanup.test.ts
+UU src/adapters/github/link-cleanup.ts
+ M src/adapters/github/merge-execution.test.ts
+UU src/adapters/github/merge-execution.ts
+UU src/adapters/github/merge-queue-thread.ts
+ M src/adapters/github/merge-signals.ts
+ A src/adapters/github/merged-branch.ts
+ M src/adapters/github/node-lock.ts
+ M src/adapters/github/node-snapshot.ts
+ M src/adapters/github/node-writes.ts
+ M src/adapters/github/notify.ts
+ A src/adapters/github/ops/branch.ts
+ A src/adapters/github/ops/check-run.ts
+ A src/adapters/github/ops/code-search.ts
+UU src/adapters/github/ops/comment.ts
+ A src/adapters/github/ops/commit-status.ts
+ A src/adapters/github/ops/issue.ts
+ A src/adapters/github/ops/label.ts
+ A src/adapters/github/ops/pull-request.ts
+ A src/adapters/github/ops/sub-issue.ts
+ A src/adapters/github/ops/workflow-run.ts
+ M src/adapters/github/participants.ts
+ M src/adapters/github/pull-request.ts
+ M src/adapters/github/removed-comment.ts
+ M src/adapters/github/request-fields.ts
+ M src/adapters/github/sibling-check.ts
+UU src/adapters/github/start-chain.ts
+UU src/adapters/github/sub-issue-report.ts
+ M src/adapters/github/tags.ts
+UU src/adapters/github/thread.ts
+ M src/adapters/github/turn-comment.ts
+ A src/adapters/github/unfinished.test.ts
+ A src/adapters/github/unfinished.ts
+ A src/adapters/github/work-tree-git.ts
+UU src/adapters/github/work-tree.test.ts
+UU src/adapters/github/work-tree.ts
+UU src/adapters/post-merge.ts
+ M src/adapters/runner/config.ts
+ M src/adapters/runner/ops-log.ts
+ A src/adapters/runner/pause.test.ts
+ A src/adapters/runner/pause.ts
+ A src/adapters/runner/reranker-weights.ts
+ M src/content/agent-definitions/atomaton.md
+ M src/content/agent-definitions/designer.md
+ M src/content/agent-definitions/engineer.md
+ M src/content/agent-definitions/reviewer.md
+ M src/content/config.yaml
+ M src/content/delegates/delegate/tools.yaml
+ M src/content/delegates/delegate_large/tools.yaml
+ M src/content/delegates/delegate_readonly/tools.yaml
+ M src/content/delegates/delegate_readonly_large/tools.yaml
+ M src/content/models.yaml
+ M src/content/prompt-template.md
+ M src/content/skills/delivery/pipeline-setup/SKILL.md
+ M src/content/skills/design/explainer-video/scripts/deps.mjs
+ M src/content/skills/engineering/environment/SKILL.md
+ M src/domain/delivery/declared-config.ts
+ M src/domain/delivery/declared-secrets.ts
+ M src/domain/delivery/deliverable-integrity.ts
+ M src/domain/delivery/environment-extras.ts
+ A src/domain/delivery/setup-lines.test.ts
+ A src/domain/delivery/setup-lines.ts
+ M src/domain/machinery/base-edit.ts
+ A src/domain/machinery/bun-isolation.ts
+ M src/domain/machinery/machinery-layout.ts
+ M src/domain/machinery/tool-hardening.ts
+ M src/domain/record/issue-tree-dashboard.ts
+ M src/domain/work/close-readiness.ts
+ M src/domain/work/closed-target.test.ts
+ M src/domain/work/closed-target.ts
+ M src/domain/work/comment-command.test.ts
+ M src/domain/work/control-commands.ts
+ M src/domain/work/environment-reload.test.ts
+ M src/domain/work/environment-reload.ts
+ A src/domain/work/label-names.ts
+ M src/domain/work/launch-gate.ts
+ A src/domain/work/opened-by.test.ts
+ A src/domain/work/opened-by.ts
+ M src/domain/work/pr-head-branch.ts
+ M src/domain/work/pr-validation.test.ts
+ M src/domain/work/pr-validation.ts
+ M src/domain/work/progress.ts
+ M src/domain/work/reask-decision.test.ts
+ M src/domain/work/request.test.ts
+ M src/domain/work/request.ts
+ M src/domain/work/run-report.ts
+ M src/domain/work/start-blocker.test.ts
+ M src/domain/work/start-blocker.ts
+ M src/domain/work/thread-standing.test.ts
+ M src/domain/work/thread-standing.ts
+ A src/domain/work/tree-hold.test.ts
+ A src/domain/work/tree-hold.ts
+ A src/domain/work/unfreeze.test.ts
+ A src/domain/work/unfreeze.ts
+ M src/domain/work/work-tree.test.ts
+ M src/domain/work/work-tree.ts
+ M src/entrypoints/defaults.yaml
+ M src/entrypoints/local/update.test.ts
+ M src/entrypoints/local/update.ts
+ M src/entrypoints/machinery/ask-again.ts
+ M src/entrypoints/machinery/auto-merge.test.ts
+UU src/entrypoints/machinery/auto-merge.ts
+ M src/entrypoints/machinery/check-live-tools.ts
+ M src/entrypoints/machinery/checkout-branch.test.ts
+ M src/entrypoints/machinery/checkout-issue-branch.ts
+ M src/entrypoints/machinery/checkout-pr-branch.ts
+UU src/entrypoints/machinery/claim-turn.test.ts
+UU src/entrypoints/machinery/claim-turn.ts
+ M src/entrypoints/machinery/close-with-remove-branch.test.ts
+UU src/entrypoints/machinery/close-with-remove-branch.ts
+ M src/entrypoints/machinery/config-failure-modes.test.ts
+ M src/entrypoints/machinery/decide-reask.ts
+ M src/entrypoints/machinery/dispatch-agent.ts
+ M src/entrypoints/machinery/dispatch-post-merge.test.ts
+ M src/entrypoints/machinery/dispatch-post-merge.ts
+ M src/entrypoints/machinery/dispatch-pr-validation.test.ts
+ M src/entrypoints/machinery/dispatch-pr-validation.ts
+UU src/entrypoints/machinery/expire-checks-wait.test.ts
+UU src/entrypoints/machinery/expire-checks-wait.ts
+ M src/entrypoints/machinery/fetch-events.ts
+ A src/entrypoints/machinery/fetch-reranker.test.ts
+ A src/entrypoints/machinery/fetch-reranker.ts
+ A src/entrypoints/machinery/freeze-guard.test.ts
+ A src/entrypoints/machinery/freeze-guard.ts
+ A src/entrypoints/machinery/freeze-tree.test.ts
+ A src/entrypoints/machinery/freeze-tree.ts
+ M src/entrypoints/machinery/grant-tool-traversal.ts
+UU src/entrypoints/machinery/guard-command-on-closed.ts
+UU src/entrypoints/machinery/guard-comment-during-run.test.ts
+UU src/entrypoints/machinery/guard-comment-during-run.ts
+ M src/entrypoints/machinery/launch-gate.test.ts
+UU src/entrypoints/machinery/launch-gate.ts
+ M src/entrypoints/machinery/lib/agent-env.ts
+ M src/entrypoints/machinery/lib/atomaton-data-commit.test.ts
+ M src/entrypoints/machinery/lib/atomaton-data.test.ts
+ M src/entrypoints/machinery/lib/atomaton-data.ts
+UU src/entrypoints/machinery/lib/declined-update.ts
+UU src/entrypoints/machinery/lib/definition-diff-comments.ts
+ M src/entrypoints/machinery/lib/follow-up-issue.ts
+ M src/entrypoints/machinery/lib/fresh-writes.test.ts
+UU src/entrypoints/machinery/lib/lost-wake.ts
+ M src/entrypoints/machinery/lib/merge-queue-ports.test.ts
+UU src/entrypoints/machinery/lib/merge-queue-ports.ts
+ A src/entrypoints/machinery/lib/notice-issue.test.ts
+ M src/entrypoints/machinery/lib/notice-issue.ts
+ M src/entrypoints/machinery/lib/open-pull-request.test.ts
+ M src/entrypoints/machinery/lib/open-pull-request.ts
+ A src/entrypoints/machinery/lib/patrol-frozen.ts
+ M src/entrypoints/machinery/lib/post-result/ending.ts
+ M src/entrypoints/machinery/lib/post-result/footer.ts
+UU src/entrypoints/machinery/lib/posted-comment.ts
+ M src/entrypoints/machinery/lib/pr-head-branch.test.ts
+ M src/entrypoints/machinery/lib/pr-head-branch.ts
+ M src/entrypoints/machinery/lib/rescue.ts
+ A src/entrypoints/machinery/lib/setup-failure.ts
+ A src/entrypoints/machinery/lib/stop-close.ts
+UU src/entrypoints/machinery/lib/superseded-updates.ts
+ A src/entrypoints/machinery/lib/thaw-events.ts
+UU src/entrypoints/machinery/lib/thread-standing.ts
+ A src/entrypoints/machinery/lib/traversal-effects.ts
+ M src/entrypoints/machinery/lib/turn-labels.ts
+UU src/entrypoints/machinery/lib/validation-failure.ts
+ M src/entrypoints/machinery/manage-dispatch-loop.test.ts
+ M src/entrypoints/machinery/manage-dispatch-loop.ts
+UU src/entrypoints/machinery/merge-queue.test.ts
+ M src/entrypoints/machinery/merge-queue.ts
+ A src/entrypoints/machinery/network-isolation.test.ts
+ M src/entrypoints/machinery/notify-new-release.ts
+UU src/entrypoints/machinery/notify-pr-rejected.ts
+ M src/entrypoints/machinery/patrol-lost-wake.test.ts
+ M src/entrypoints/machinery/patrol-runner-health.test.ts
+ M src/entrypoints/machinery/patrol-runner-health.ts
+ M src/entrypoints/machinery/patrol-turns.test.ts
+UU src/entrypoints/machinery/patrol-turns.ts
+ A src/entrypoints/machinery/post-notice-comment.test.ts
+ A src/entrypoints/machinery/post-notice-comment.ts
+UU src/entrypoints/machinery/prune-atomaton-data.test.ts
+UU src/entrypoints/machinery/prune-atomaton-data.ts
+UU src/entrypoints/machinery/prune-rescue-branches.test.ts
+UU src/entrypoints/machinery/prune-rescue-branches.ts
+UU src/entrypoints/machinery/reconcile-run-ending.test.ts
+UU src/entrypoints/machinery/reconcile-run-ending.ts
+ M src/entrypoints/machinery/record-gh-calls.test.ts
+ M src/entrypoints/machinery/reopen-if-branch-remains.test.ts
+UU src/entrypoints/machinery/reopen-if-branch-remains.ts
+ M src/entrypoints/machinery/report-config-findings.ts
+ M src/entrypoints/machinery/report-pre-claim-failure.test.ts
+UU src/entrypoints/machinery/report-pre-claim-failure.ts
+UU src/entrypoints/machinery/request-stop.test.ts
+UU src/entrypoints/machinery/request-stop.ts
+ M src/entrypoints/machinery/rescue-work-tree.test.ts
+ M src/entrypoints/machinery/resolve-issue-branch.test.ts
+ M src/entrypoints/machinery/resolve-pr-branch.test.ts
+ M src/entrypoints/machinery/resolve-pr-branch.ts
+ M src/entrypoints/machinery/resolve-reranker.test.ts
+ M src/entrypoints/machinery/resolve-reranker.ts
+UU src/entrypoints/machinery/resolve-resume-agent.ts
+UU src/entrypoints/machinery/resume-subtree-tree.test.ts
+ M src/entrypoints/machinery/resume-subtree.test.ts
+UU src/entrypoints/machinery/resume-subtree.ts
+ M src/entrypoints/machinery/resume-waiting-issue.test.ts
+UU src/entrypoints/machinery/resume-waiting-issue.ts
+ M src/entrypoints/machinery/run-environment-setup.test.ts
+ M src/entrypoints/machinery/run-environment-setup.ts
+ M src/entrypoints/machinery/save-agent-session.ts
+ M src/entrypoints/machinery/scan-secrets.test.ts
+ M src/entrypoints/machinery/scan-secrets.ts
+ A src/entrypoints/machinery/stop-close.test.ts
+UU src/entrypoints/machinery/stop-on-pr-close.ts
+UU src/entrypoints/machinery/testing/bin/gh
+ M src/entrypoints/machinery/testing/dashboard-writer.ts
+ M src/entrypoints/machinery/testing/fake-gh-env.ts
+ A src/entrypoints/machinery/testing/flaky-remote.ts
+UU src/entrypoints/machinery/testing/harness.ts
+ M src/entrypoints/machinery/testing/label-writes.ts
+ A src/entrypoints/machinery/testing/mcp-server.ts
+ A src/entrypoints/machinery/testing/planted-repo.ts
+ A src/entrypoints/machinery/testing/reranker.ts
+ A src/entrypoints/machinery/testing/work-tree-rules.ts
+ A src/entrypoints/machinery/unfreeze-tree.test.ts
+ A src/entrypoints/machinery/unfreeze-tree.ts
+ M src/entrypoints/machinery/update-atomaton.test.ts
+UU src/entrypoints/machinery/update-atomaton.ts
+ M src/entrypoints/machinery/validate-pull-request.test.ts
+UU src/entrypoints/machinery/validate-pull-request.ts
+ M src/entrypoints/machinery/verify-followed-definitions.ts
+ M src/entrypoints/machinery/watch-for-stop.test.ts
+ M src/entrypoints/machinery/watch-for-stop.ts
+ M src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+ M src/entrypoints/machinery/write-issue-tree-dashboard.ts
+ M src/entrypoints/machinery/write-metrics-report.ts
+ A src/entrypoints/tools/hooks/archive-before-compaction.test.ts
+ M src/entrypoints/tools/hooks/archive-before-compaction.ts
+ M src/entrypoints/tools/hooks/delegate-shell-guard.ts
+ M src/entrypoints/tools/hooks/files-guard.ts
+ M src/entrypoints/tools/hooks/note-file-opened.ts
+ M src/entrypoints/tools/hooks/shell-guard.ts
+ M src/entrypoints/tools/hooks/workspace-guard.ts
+ M src/entrypoints/tools/lib/conclude-issue.calls.test.ts
+UU src/entrypoints/tools/lib/conclude-issue.ts
+ M src/entrypoints/tools/lib/dispatch-sub-agent.ts
+ M src/entrypoints/tools/lib/harden.ts
+ A src/entrypoints/tools/lib/held-writes.ts
+ M src/entrypoints/tools/lib/hold-launch.ts
+ A src/entrypoints/tools/lib/reopen-unfinished.ts
+ A src/entrypoints/tools/lib/return-to-parent.ts
+UU src/entrypoints/tools/mcp/atomaton.ts
+ M src/entrypoints/tools/mcp/attachments.ts
+ M src/entrypoints/tools/mcp/delegate.ts
+ M src/entrypoints/tools/mcp/files.ts
+ M src/entrypoints/tools/mcp/github.ts
+ M src/entrypoints/tools/mcp/lib/attachments/fetch-attachment.ts
+ M src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts
+ M src/entrypoints/tools/mcp/lib/github-public/read-thread.ts
+ M src/entrypoints/tools/mcp/lib/github-public/read.ts
+ M src/entrypoints/tools/mcp/lib/github-public/search-issues.ts
+ M src/entrypoints/tools/mcp/lib/github/conclude.ts
+ M src/entrypoints/tools/mcp/lib/github/family.test.ts
+ M src/entrypoints/tools/mcp/lib/github/family.ts
+ M src/entrypoints/tools/mcp/lib/github/git.ts
+ A src/entrypoints/tools/mcp/lib/github/hand-off.ts
+UU src/entrypoints/tools/mcp/lib/github/issues.ts
+UU src/entrypoints/tools/mcp/lib/github/merge.ts
+ M src/entrypoints/tools/mcp/lib/github/plumbing.ts
+ M src/entrypoints/tools/mcp/lib/github/pr-read.ts
+UU src/entrypoints/tools/mcp/lib/github/pr-write.ts
+ A src/entrypoints/tools/mcp/lib/github/return.ts
+ A src/entrypoints/tools/mcp/lib/github/wait.ts
+ A src/entrypoints/tools/mcp/lib/saved-output.test.ts
+ A src/entrypoints/tools/mcp/lib/saved-output.ts
+ A src/entrypoints/tools/mcp/mcp-servers.test.ts
+UU src/entrypoints/tools/mcp/mcp.test.ts
+ M src/entrypoints/tools/mcp/search.ts
+ M src/entrypoints/tools/mcp/shell.ts
+ M src/entrypoints/tools/mcp/web.ts
+ M src/entrypoints/tools/run_as_untrusted.sh
+ M src/workflows/actions/atoma-cli.ts
+ M src/workflows/actions/base.ts
+ M src/workflows/actions/cache.ts
+ M src/workflows/actions/declared-job.ts
+ M src/workflows/actions/environment-setup.ts
+ M src/workflows/actions/script-arrival.ts
+ M src/workflows/actions/script-call.test.ts
+ M src/workflows/actions/script-call.ts
+ M src/workflows/actions/secret-slots.ts
+ M src/workflows/atomaton-check.wac.ts
+ M src/workflows/atomaton-manual-comment.wac.ts
+ M src/workflows/atomaton-pr-closed.wac.ts
+ M src/workflows/atomaton-runner.test.ts
+ M src/workflows/atomaton-runner.wac.ts
+ M src/workflows/atomaton-sub-issue-closed.wac.ts
+ M src/workflows/runner/branch.ts
+ A src/workflows/runner/caches.ts
+ M src/workflows/runner/context.ts
+ M src/workflows/runner/loop.ts
+ M src/workflows/runner/prepare.ts
+ M src/workflows/runner/rescue.ts
+ M tests/contract/agent-definitions.test.ts
+ M tests/contract/attachments-publish.test.ts
+ M tests/contract/awaiting-checks.test.ts
+ M tests/contract/base-edit.test.ts
+ A tests/contract/bun-isolation.test.ts
+ A tests/contract/cache-access.test.ts
+UU tests/contract/comment-read-sites.test.ts
+ A tests/contract/comment-write-sites.test.ts
+ A tests/contract/declared-commands.test.ts
+ M tests/contract/delegate-live-tools.test.ts
+ M tests/contract/delegate-yaml.test.ts
+ M tests/contract/exact-tool-sets.test.ts
+ A tests/contract/freeze-gates.test.ts
+ M tests/contract/generated-workflows.test.ts
+ M tests/contract/gh-call-steps.test.ts
+ M tests/contract/hardened-servers.test.ts
+ A tests/contract/issue-close-sites.test.ts
+ A tests/contract/issue-write-sites.test.ts
+ A tests/contract/label-write-sites.test.ts
+ M tests/contract/merge-sites.test.ts
+ M tests/contract/new-release-notice.test.ts
+ A tests/contract/pause-cap.test.ts
+ M tests/contract/post-merge-reinvoke.test.ts
+ M tests/contract/pr-checkout.test.ts
+ A tests/contract/pr-find-create-sites.test.ts
+ M tests/contract/pr-read-sites.test.ts
+ M tests/contract/publish-release.test.ts
+ M tests/contract/push-sites.test.ts
+ A tests/contract/read-calls.test.ts
+ A tests/contract/reused-runner.test.ts
+ M tests/contract/runner-layout.test.ts
+ M tests/contract/runner-preflight-and-warnings.test.ts
+ A tests/contract/source-files.ts
+ A tests/contract/tool-definition-size.test.ts
+ A tests/contract/tool-schema-size.test.ts
+ M tests/contract/tools-yaml.test.ts
+ M tests/contract/update-pr-final-verdict.test.ts
+ M tests/contract/workflow-lint-script.test.ts
+ A tests/contract/write-imports.test.ts
+ M tests/e2e/request-close-issue.e2e.test.ts
+ A tests/test-timings.json
+ M tests/workflow-lint/lint-workflows.sh
+ M types/huggingface-transformers.d.ts

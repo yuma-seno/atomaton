@@ -1,0 +1,71 @@
+    console.error(`::warning::could not read the launch record on #${number}: ${e}`);
+  }
+
+  // The park is ended by its own comment, not by a tag on the receipt: a receipt
+  // that quotes the stopped comment carries `atomaton:quotes`, and the thread skips
+  // a quotation whole — an ending inside one would reach no reader. The labels move
+  // with it (#223): the in-progress guard comes off, the waiting-for-person label
+  // goes on — the node the park held is now the person's. When the node closed
+  // meanwhile, `applyTurnLabels` takes both off instead (#352). Verified like every
+  // label write (#1125): a move that does not land fails this run.
+  if (park !== undefined) {
+    // ## The deliberate exception to the shared handover judgment (#998)
+    //
+    // The park exit does NOT pass `handbackStands`. A person's `/stop` is what the
+    // machinery dispatches over: `parkExit` re-read the claim moments ago, the ending
+    // it writes closes the turn the claim holds, and a newer dispatch on the thread is
+    // the very thing a stop exists to overrule. Wiring the judgment here would let a
+    // stale dispatch marker out-prioritize the person's stop, which is backwards. The
+    // call site is where the exception is pinned, and the test that fixes it is the
+    // one with a newer dispatch marker on the thread.
+    //
+    // `repo` is `undefined`, so no `--repo` is passed: `gh` resolves the repository from
+    // the environment here, which is the argv this call has always run with.
+    const ending = commentOnDetailed(undefined, number, parkEndedNotice(park, parkedAgent));
+    if (ending.code !== 0) {
+      // The ending IS the park's exit: without it the thread still reads parked, and the
+      // labels are left where they are because moving them would say the turn is the
+      // person's while nothing on the thread agrees.
+      console.error(
+        `::error::could not post the ending on #${number}, so the park still holds the node: ${ending.stderr || ending.stdout}`,
+      );
+      ok = false;
+    } else {
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+      console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
+    }
+  } else if (stranded !== undefined) {
+    // The same shape as the park's ending and for the same reason: its own comment, so
+    // the receipt's quotation cannot carry it out of every reader's sight. The record
+    // says no run took the request, which is what makes the guard keep the person's next
+    // comment rather than remove it for a run that is not coming.
+    //
+    // ## This one passes the shared handover judgment first (#998)
+    //
+    // "No run ever took the request, so the turn is a person's" was decided on the
+    // read that found the ask stranded — seconds old by the time the notice and the
+    // labels write. A run that claimed the ask in the window, or a newer dispatch
+    // somebody put on the thread, makes both false. The anchor is the stranded ask
+    // itself with run `0`: no run ever took it, so the judgment's in-place claim check
+    // (which reads the marker's one took line, and here reads ANY claim as a takeover
+    // against run 0) is the check that can catch the window, and a newer event is
+    // what the newest-event rule catches. A stand-down posts no notice and moves no
+    // labels — the newer flow will speak for the node.
+    const verdict = handbackStands({
+      // Read at the judgment (#1066): the ask was found stranded on an earlier read,
+      // and a run that claimed it in the window makes "no run ever took it" false.
+      standing: threadStandingOn({ repo, number }),
+      // Nothing machinery-side stands behind the head's checks for a stranded ask.
+      checksScope: "none",
+      anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
+    });
+    if (verdict.stands) {
+      const record = commentOnDetailed(undefined, number, strandedAskNotice(stranded));
+      if (record.code !== 0) {
+        // Same rule as the park's ending: the record is the write that hands the node
+        // back, and labels moved over a record that never landed would leave the guard
+        // and the thread disagreeing about whose turn this is.
+        console.error(
+          `::error::could not post the record on #${number}, so the wait it settles is still standing: ${record.stderr || record.stdout}`,
+        );
+        ok = false;

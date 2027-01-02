@@ -1,0 +1,343 @@
+===== src/entrypoints/machinery/merge-queue.test.ts =====
+--- lines 31-37 ---
+31:   const claimed = new Map<number, number>();
+32: <<<<<<< HEAD
+33:   const view = (n: number) => ({ repo: "o/r", number: String(n), fresh: true }) as const;
+34: =======
+35:   const frozen = new Set<number>();
+36: >>>>>>> refs/remotes/origin/main
+37:   const ports: QueuePorts = {
+===== src/entrypoints/machinery/notify-pr-rejected.ts =====
+--- lines 79-85 ---
+79: 
+80: <<<<<<< HEAD
+81: import { commentFromView } from "../../adapters/github/comments.ts";
+82: =======
+83: import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+84: >>>>>>> refs/remotes/origin/main
+85: import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+===== src/entrypoints/machinery/patrol-turns.ts =====
+--- lines 155-165 ---
+155: import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
+156: <<<<<<< HEAD
+157: import { commentFromView, commentOnDetailed, type CommentPost } from "../../adapters/github/comments.ts";
+158: import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+159: import { cancelRunFromView } from "../../adapters/github/node-writes.ts";
+160: =======
+161: import { commentOn, commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+162: import type { Request } from "../../domain/work/request.ts";
+163: import { readRequest } from "../../adapters/github/request-thread.ts";
+164: >>>>>>> refs/remotes/origin/main
+165: import { resolveNotify } from "../../adapters/github/notify.ts";
+--- lines 222-230 ---
+222: import { stopRequested } from "./watch-for-stop.ts";
+223: <<<<<<< HEAD
+224: import { labelPhase, projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+225: =======
+226: import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+227: import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+228: import { stopMissedByFreeze } from "./lib/patrol-frozen.ts";
+229: >>>>>>> refs/remotes/origin/main
+230: 
+--- lines 280-286 ---
+280:   try {
+281: <<<<<<< HEAD
+282:     applyTurnLabels("closed", restandWear(repo, node.number));
+283: =======
+284:     applyTurnLabels("closed", repo, String(node.number), { unlessFrozen: true });
+285: >>>>>>> refs/remotes/origin/main
+286:   } catch (error) {
+--- lines 486-494 ---
+486:  */
+487: <<<<<<< HEAD
+488: function recorded(number: number, posted: CommentPost): boolean {
+489: =======
+490: function postBody(repo: string, number: number, body: string): boolean {
+491:   if (leftFrozen(repo, number, "posting a patrol record on")) return false;
+492:   const posted = commentOnDetailed(repo, number, body);
+493: >>>>>>> refs/remotes/origin/main
+494:   if (!posted.ok) {
+--- lines 627-635 ---
+627: 
+628: <<<<<<< HEAD
+629:   const cancel = cancelRunFromView(view, runId);
+630: =======
+631:   if (leftFrozen(repo, number, `cancelling run ${runId} of`)) return "skipped";
+632: 
+633:   const cancel = cancelRun(repo, runId);
+634: >>>>>>> refs/remotes/origin/main
+635:   if (cancel.code !== 0) {
+--- lines 1368-1376 ---
+1368:     // Only a difference is written. A write refused (a rate limit among them) is left for
+1369: <<<<<<< HEAD
+1370:     // the next pass, which computes the same phase again: nothing is recorded.
+1371:     if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, restandWear(repo, node.number));
+1372: =======
+1373:     // the next pass, which computes the same projection again: nothing is recorded.
+1374:     if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number), { unlessFrozen: true });
+1375: >>>>>>> refs/remotes/origin/main
+1376:   } catch (error) {
+===== src/entrypoints/machinery/prune-atomaton-data.test.ts =====
+--- lines 5-11 ---
+5: import { join } from "node:path";
+6: <<<<<<< HEAD
+7: import { hermeticEnv, nodeThreadRule, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+8: =======
+9: import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
+10: >>>>>>> refs/remotes/origin/main
+11: 
+===== src/entrypoints/machinery/prune-atomaton-data.ts =====
+--- lines 31-40 ---
+31: import { join } from "node:path";
+32: <<<<<<< HEAD
+33: import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
+34: import { readThreads, rememberingRuns, standFound } from "../../adapters/github/node-snapshot.ts";
+35: =======
+36: import { ghGraphqlReadLookups } from "../../adapters/github/gh.ts";
+37: import { dataRepo } from "../../adapters/github/git-network.ts";
+38: import { runInFlight } from "../../adapters/github/thread.ts";
+39: >>>>>>> refs/remotes/origin/main
+40: import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
+--- lines 114-141 ---
+114:  */
+115: <<<<<<< HEAD
+116: function isClosed(states: Map<number, IssueState>, issue: number): boolean {
+117:   const found = states.get(issue);
+118:   if (found === undefined) log(`#${issue} could not be read; leaving its files alone`);
+119:   return found?.state === "closed";
+120: =======
+121: function isOver(
+122:   states: Map<number, IssueState>,
+123:   isRunning: (issue: number) => boolean,
+124:   isUnfinished: (issue: number) => boolean,
+125:   issue: number,
+126: ): boolean {
+127:   const found = states.get(issue);
+128:   if (found === undefined) {
+129:     log(`#${issue} could not be read; leaving its files alone`);
+130:     return false;
+131:   }
+132:   if (found.state !== "closed") return false;
+133:   // An unfinished sub-issue is picked up again, work files and all.
+134:   if (found.abandoned && isUnfinished(issue)) return false;
+135:   if (isRunning(issue)) {
+136:     log(`#${issue} is closed but a run is still in flight on it; leaving its files alone`);
+137:     return false;
+138:   }
+139:   return true;
+140: >>>>>>> refs/remotes/origin/main
+141: }
+--- lines 170-198 ---
+170:   const states = issueStates(repo, stored);
+171: <<<<<<< HEAD
+172:   // Closed is not yet dead: an agent can close its issue and keep going, and its next
+173:   // save would resurrect what was removed. Whether a run is still going is asked once,
+174:   // just before the delete -- asked any earlier, the answer could be stale by then.
+175:   const closed = prunablePaths(paths, (issue) => isClosed(states, issue));
+176: =======
+177:   // A failed thread read is not "nothing is running": the cautious answer is to leave
+178:   // the files alone, which is what `true` here means to `isOver`.
+179:   const isRunning = (issue: number): boolean => {
+180:     try {
+181:       return runInFlight(repo, issue);
+182:     } catch (e) {
+183:       log(`could not read the thread on #${issue}; leaving its files alone: ${(e as Error).message}`);
+184:       return true;
+185:     }
+186:   };
+187:   // A failed read keeps the files, like the one above.
+188:   const isUnfinished = (issue: number): boolean => {
+189:     try {
+190:       return standingUnfinishedMarker(repo, issue) !== undefined;
+191:     } catch (e) {
+192:       log(`could not read the thread on #${issue}; leaving its files alone: ${(e as Error).message}`);
+193:       return true;
+194:     }
+195:   };
+196:   const decision = prunablePaths(paths, (issue) => isOver(states, isRunning, isUnfinished, issue));
+197: >>>>>>> refs/remotes/origin/main
+198: 
+--- lines 261-269 ---
+261: 
+262: <<<<<<< HEAD
+263:       if ((git("push", "origin", `HEAD:${BRANCH}`).exitCode ?? 1) === 0) {
+264:         log(`deleted ${decision.paths.length} files`);
+265: =======
+266:       if (git("push", "origin", `HEAD:${BRANCH}`).code === 0) {
+267:         log(`deleted ${stillDead.length} files`);
+268: >>>>>>> refs/remotes/origin/main
+269:         return;
+===== src/entrypoints/machinery/prune-rescue-branches.test.ts =====
+--- lines 15-24 ---
+15:           { match: ["DELETE"] },
+16: <<<<<<< HEAD
+17:           { match: ["repos/owner/repo/issues/3"], stdout: JSON.stringify({ state: "closed" }) },
+18:           { match: ["repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open" }) },
+19: =======
+20:           { match: ["repos/owner/repo/issues/3", "--jq"], stdout: "closed" },
+21:           { match: ["repos/owner/repo/issues/3"], stdout: '{"state":"closed","state_reason":"completed"}' },
+22:           { match: ["repos/owner/repo/issues/4"], stdout: "open" },
+23: >>>>>>> refs/remotes/origin/main
+24:           // Unreadable: the branch stays.
+===== src/entrypoints/machinery/prune-rescue-branches.ts =====
+--- lines 14-26 ---
+14:  */
+15: <<<<<<< HEAD
+16: import { ghRead } from "../../adapters/github/gh.ts";
+17: import { restandWear, type NodeWear } from "../../adapters/github/node-snapshot.ts";
+18: import type { Fresh } from "../../adapters/github/fresh.ts";
+19: import { deleteBranchFromView } from "../../adapters/github/node-writes.ts";
+20: =======
+21: import { unfinishedNeeds } from "../../adapters/github/unfinished.ts";
+22: import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+23: import { ghRead } from "../../adapters/github/gh.ts";
+24: import { deleteBranch } from "../../adapters/github/ops/branch.ts";
+25: >>>>>>> refs/remotes/origin/main
+26: import { RESCUE_PREFIX, rescueNodeOf } from "../../domain/work/rescue.ts";
+--- lines 52-68 ---
+52:     if (number === undefined) continue;
+53: <<<<<<< HEAD
+54:     const node = nodes.get(number) ?? restandWear(repo, number);
+55:     nodes.set(number, node);
+56:     if (!node.state.known || node.state.state === "open") continue;
+57:     const deleted = deleteBranchFromView(node, branch);
+58: =======
+59:     if (!states.has(number)) {
+60:       const read = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".state");
+61:       states.set(number, read.code === 0 ? read.stdout.trim() : "");
+62:     }
+63:     if (states.get(number) !== "closed") continue;
+64:     if (leftFrozen(repo, number, "deleting the rescue branch of")) continue;
+65:     if (mayGoOn(repo, number)) continue;
+66:     const deleted = deleteBranch(repo, branch);
+67: >>>>>>> refs/remotes/origin/main
+68:     if (deleted.code !== 0) console.log(`::warning::could not delete ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
+===== src/entrypoints/machinery/reconcile-run-ending.test.ts =====
+--- lines 2-8 ---
+2: import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
+3: <<<<<<< HEAD
+4: import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes, withNodeThread, nodeThreadRule } from "./testing/harness.ts";
+5: =======
+6: import { githubWrites, linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+7: >>>>>>> refs/remotes/origin/main
+8: import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+--- lines 393-404 ---
+393:     // the gates and the judgment answer from the same reading, so no word can land between
+394: <<<<<<< HEAD
+395:     // them). A second read would be the path's own snapshot back by another door.
+396:     const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
+397:     expect(threadReads).toHaveLength(1);
+398: =======
+399:     // them). A second JUDGING read would be that snapshot back
+400:     // by another door. The one more allowed is the freeze check's.
+401:     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+402:     expect(threadReads.length).toBeLessThanOrEqual(2);
+403: >>>>>>> refs/remotes/origin/main
+404:     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
+--- lines 422-447 ---
+422:     expect(postedNotice(r)).toBeDefined();
+423: <<<<<<< HEAD
+424:     const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
+425:     expect(threadReads).toHaveLength(1);
+426: =======
+427:     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+428:     // One for the judgment, and at most one more for the freeze check.
+429:     expect(threadReads.length).toBeLessThanOrEqual(2);
+430:   });
+431: 
+432:   test("a node frozen by its own mark gets no notice and no label write", () => {
+433:     // The freeze gate ahead of the post (`frozen` → `leftFrozen`): the node carries the
+434:     // Bot's freeze mark, so nothing is written to GitHub at all.
+435:     const FREEZE = { id: 2, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" }, created_at: PLACED_AT };
+436:     const comments = [
+437:       apiComment(ending("done", 41, 9, "engineer"), 41),
+438:       command("/engineer\ndo the thing", ASK),
+439:       apiComment(claim()),
+440:       FREEZE,
+441:     ];
+442:     const r = run(argv(), rulesFor({ comments }));
+443:     expect(r.status).toBe(0);
+444:     expect(postedNotice(r)).toBeUndefined();
+445:     expect(githubWrites(r.ghCalls)).toEqual([]);
+446: >>>>>>> refs/remotes/origin/main
+447:   });
+===== src/entrypoints/machinery/reconcile-run-ending.ts =====
+--- lines 163-170 ---
+163: import { parseArgs } from "node:util";
+164: <<<<<<< HEAD
+165: import { commentFromView } from "../../adapters/github/comments.ts";
+166: import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+167: =======
+168: import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+169: >>>>>>> refs/remotes/origin/main
+170: import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+--- lines 199-206 ---
+199: import { runUrlOf } from "./lib/run-url.ts";
+200: <<<<<<< HEAD
+201: import { standingBeside, recordAndTurnOn } from "./lib/thread-standing.ts";
+202: =======
+203: import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
+204: import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+205: >>>>>>> refs/remotes/origin/main
+206: 
+--- lines 483-490 ---
+483:   );
+484: <<<<<<< HEAD
+485:   const posted = commentFromView(view, body);
+486: =======
+487:   if (frozen(repo, number)) return false;
+488:   const posted = commentOnDetailed(repo, number, body);
+489: >>>>>>> refs/remotes/origin/main
+490:   if (!posted.ok) {
+--- lines 624-631 ---
+624:   );
+625: <<<<<<< HEAD
+626:   const posted = commentFromView(view, body);
+627: =======
+628:   if (frozen(repo, number)) return false;
+629:   const posted = commentOnDetailed(repo, number, body);
+630: >>>>>>> refs/remotes/origin/main
+631:   if (!posted.ok) {
+--- lines 703-718 ---
+703:     const handedBack = standingBeside(standing, { repo, number, siblings: true });
+704: <<<<<<< HEAD
+705:     applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, restandWear(repo, number));
+706:     return;
+707:   }
+708:   const move = reconciledMove(repo, number, watchRunId, standing, turn, runs);
+709:   if (move.write) applyTurnLabels(move.phase, restandWear(repo, number));
+710: =======
+711:     // No freeze question: the notice above was posted, so it has been answered.
+712:     applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, repo, String(number));
+713:     return;
+714:   }
+715:   const move = reconciledMove(repo, number, standing, runs);
+716:   if (move.write) applyTurnLabels(move.phase, repo, String(number), { unlessFrozen: true });
+717: >>>>>>> refs/remotes/origin/main
+718:   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
+===== src/entrypoints/machinery/reopen-if-branch-remains.ts =====
+--- lines 19-27 ---
+19:  */
+20: <<<<<<< HEAD
+21: import { commentFromView } from "../../adapters/github/comments.ts";
+22: import { reopenFromView } from "../../adapters/github/node-writes.ts";
+23: =======
+24: import { commentOn } from "../../adapters/github/ops/comment.ts";
+25: import { reopenIssue } from "../../adapters/github/ops/issue.ts";
+26: >>>>>>> refs/remotes/origin/main
+27: import { resolveNotify } from "../../adapters/github/notify.ts";
+--- lines 51-64 ---
+51: 
+52: <<<<<<< HEAD
+53:   const reopen = reopenFromView(left);
+54: =======
+55:   // An unfinished sub-issue keeps its branch on purpose.
+56:   if (unfinishedNeeds(repo, number) !== undefined) {
+57:     console.error(`#${number} is unfinished. Not reopened.`);
+58:     writeStepOutput({ reopened: false });
+59:     return;
+60:   }
+61: 
+62:   const reopen = reopenIssue(repo, number);
+63: >>>>>>> refs/remotes/origin/main
+64:   if (reopen.code !== 0) {

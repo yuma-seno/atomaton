@@ -1,0 +1,67 @@
+=== itself stopped after the ask ===
+bun test v1.4.2 (744846f84)
+
+
+src/entrypoints/machinery/claim-turn._dbg.test.ts:
+470 |       ]);
+471 |     }
+472 | 
+473 |     const noAgentNoComment = (r: ReturnType<typeof chainRun>) => {
+474 |       expect(r.status).toBe(0);
+475 |       expect(r.output).toContain("claimed=false");
+                             ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=false"
+Received: "claimed=true\nask=55\n"
+
+      at noAgentNoComment (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn._dbg.test.ts:475:24)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/m
+=== says the turn could not be read again ===
+bun test v1.4.2 (744846f84)
+
+
+src/entrypoints/machinery/guard-comment-during-run._dbg.test.ts:
+1753 |           },
+1754 |         );
+1755 |         expect(r.status, r.stderr).toBe(0);
+1756 |         expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
+1757 |         const notice = noticeOf(r.ghCalls);
+1758 |         expect(notice).toContain("The thread could not be read again before this notice was written");
+                              ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "The thread could not be read again before this notice was written"
+Received: "<!-- atomaton:llm-context=ex
+=== does not hide the wait ===
+bun test v1.4.2 (744846f84)
+DBG_STDERR: ::warning::could not read whose turn #905 is: repos/o/r/actions/runs?created=%3E%3D2026-01-02T01%3A00%3A00Z&per_page=100 could not be read: fake gh: no matching rule for: gh api repos/o/r/actions/runs?created=%3E%3D2026-01-02T01%3A00%3A00Z&per_page=100 --paginate
+[gh-calls] total=18 api graphql=6 api repos/:repo/issues/:n/comments=6 issue comment=2 api repos/:repo/actions/runs=1 api repos/:repo/collaborators/someone/permission=1 api repos/:repo/issues/:n=1 pr list=1
+
+DBG_OUT: 
+DBG_CALLS: [["api","repos/o/r/issues/900/comments","--paginate"],["api","repos/o/r/issues/900/comments","--paginate"],["api","graphql","-f","query=\nquery NodeThread($owner:String!, $name:String!, $number:Int!, $endCursor:String) {\n  repository(owner:$owner, name:$name) {\n    issueOrPullRequest(number:$number) {\n      __typename\n  ... on Issue { issueState: state stateReason body author { __typename login } comments(first:100, after:$endCursor) { pageInfo { hasNextPage endCursor }\n  nodes { fullDatabaseId body createdAt author { __typename login } } } }\n  ... on PullRequest { prState: state merged headRefOid baseRefName body author { __typename login } comments(first:100, after:$endCursor) { pageInfo { hasNextPage endCursor }\n  nodes { fullDatabaseId body createdAt author { __typename login } } } }\n    }\n  }\n}"],["api","graphql","-f","query=\nquery($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {\n  repository(owner:$owner, name:$name) {\n    n900: issueOrPullRequest(number: 900) { ...History }\n  }\n}\nfragment History on IssueOrPullRequest {\n  __typename\n  ... on Issue {\n    number title state stateReason closedAt\n    labels(first: $labelLimit) { nodes { name } }\n    linkEvents: timelineItems(first: $limit, itemTypes: [PARENT_ISSUE_ADDED_EVENT, PARENT_ISSUE_REMOVED_EVENT, SUB_ISSUE_ADDED_EVENT, SUB_ISSUE_REMOVED_EVENT]) { pageInfo { hasNextPage endCursor } nodes {\n  __typename\n  ... on ParentIssueAddedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on ParentIssueRemovedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on SubIssueAddedEvent { createdAt actor { __typename login } subIssue { number } }\n  ... on SubIssueRemovedEvent { createdAt actor { __typename login } subIssue { number } }\n} }\n    comments(first: $limit) { pageInfo { hasNextPage endCursor } nodes { createdAt body author { __typename login } } }\n  }\n}"],["pr","list","--repo","o/r"],["api","graphql","-f","query=\nquery($owner:String!, $name:String!, $number:Int!, $limit:Int!) {\n  repository(owner:$owner, name:$name) {\n    issueOrPullRequest(number:$number) {\n      __typename\n      ... on Issue {\n        subIssues(first:$limit) { nodes { number } }\n        closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {\n          nodes { number title state merged mergedAt closedAt body }\n        }\n        timelineItems(last:$limit, itemTypes:[CROSS_REFERENCED_EVENT]) {\n          nodes { ... on CrossReferencedEvent { source { ... on PullRequest { number title state merged mergedAt closedAt body } } } }\n        }\n      }\n      ... on PullRequest {\n        closingIssuesReferences(first:$limit) { nodes { number title state stateReason } }\n      }\n    }\n    pullRequests(states:OPEN, first:100) { pageInfo { hasNextPage endCursor } nodes { number title state merged mergedAt closedAt body } }\n  }\n}"],["api","graphql","-f","query=\nquery($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {\n  repository(owner:$owner, name:$name) {\n    n900: issueOrPullRequest(number: 900) { ...History }\n  }\n}\nfragment History on IssueOrPullRequest {\n  __typename\n  ... on Issue {\n    number title state stateReason closedAt\n    labels(first: $labelLimit) { nodes { name } }\n    linkEvents: timelineItems(first: $limit, itemTypes: [PARENT_ISSUE_ADDED_EVENT, PARENT_ISSUE_REMOVED_EVENT, SUB_ISSUE_ADDED_EVENT, SUB_ISSUE_REMOVED_EVENT]) { pageInfo { hasNextPage endCursor } nodes {\n  __typename\n  ... on ParentIssueAddedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on ParentIssueRemovedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on SubIssueAddedEvent { createdAt actor { __typename login } subIssue { number } }\n  ... on SubIssueRemovedEvent { createdAt actor { __typename login } subIssue { number } }\n} }\n    comments(first: $limit) { pageInfo { hasNextPage endCursor } nodes { createdAt body author { __typename login } } }\n  }\n}"],["api","graphql","-f","query=\nquery NodeThread($owner:String!, $name:String!, $number:Int!, $endCursor:String) {\n  repository(owner:$owner, name:$name) {\n    issueOrPullRequest(number:$number) {\n      __typename\n  ... on Issue { issueState: state stateReason body author { __typename login } comments(first:100, after:$endCursor) { pageInfo { hasNextPage endCursor }\n  nodes { fullDatabaseId body createdAt author { __typename login } } } }\n  ... on PullRequest { prState: state merged headRefOid baseRefName body author { __typename login } comments(first:100, after:$endCursor) { pageInfo { hasNextPage endCursor }\n  nodes { fullDatabaseId body createdAt author { __typename login } } } }\n    }\n  }\n}"],["api","repos/o/r/collaborators/someone/permission","--jq",".permission"],["api","repos/o/r/actions/runs?created=%3E%3D2026-01-02T01%3A00%3A00Z&per_page=100","--paginate"],["api","repos/o/r/issues/900/comments","--paginate"],["issue","comment","900","--repo"],["api","repos/o/r/issues/900/comments","--paginate"],["api","repos/o/r/issues/900"],["api","graphql","-f","query=\nquery($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {\n  repository(owner:$owner, name:$name) {\n    n900: issueOrPullRequest(number: 900) { ...History }\n  }\n}\nfragment History on IssueOrPullRequest {\n  __typename\n  ... on Issue {\n    number title state stateReason closedAt\n    labels(first: $labelLimit) { nodes { name } }\n    linkEvents: timelineItems(first: $limit, itemTypes: [PARENT_ISSUE_ADDED_EVENT, PARENT_ISSUE_REMOVED_EVENT, SUB_ISSUE_ADDED_EVENT, SUB_ISSUE_REMOVED_EVENT]) { pageInfo { hasNextPage endCursor } nodes {\n  __typename\n  ... on ParentIssueAddedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on ParentIssueRemovedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on SubIssueAddedEvent { createdAt actor { __typename login } subIssue { number } }\n  ... on SubIssueRemovedEvent { createdAt actor { __typename login } subIssue { number } }\n} }\n    comments(first: $limit) { pageInfo { hasNextPage endCursor } nodes { createdAt body author { __typename login } } }\n  }\n}"],["api","repos/o/r/issues/900/comments","--paginate"],["api","repos/o/r/issues/900/comments","--paginate"],["issue","comment","900","--repo"]]
+
+
+src/entrypoints/machinery/unfreeze-tree._dbg.test.ts:
+148 |     ]);
+149 | 
+150 |     console.log("DBG_STDERR:", r.stderr);
+151 | console.log("DBG_OUT:", r.output ?? "");
+152 | console.log("DBG_CALLS:", JSON.stringify(r.ghCalls?.filter(c => c[0] !== "graphql").map(c => c.slice(0,4))));
+153 | expect(r.ghCalls.filter((call) => call[0] === "workflow" && call.join(" ").includes("905")).map((call) => call.join(" "))).toEqual([
+                                                                                                                                 ^
+error: expect(received).toEqual(expected)
+
+
+=== what it could not start ===
+bun test v1.4.2 (744846f84)
+
+
+src/entrypoints/machinery/unfreeze-tree._dbg.test.ts:
+160 |     const stillRunning = [...running, bot(7001, "<!-- atomaton:freeze-stop=7000 agent=engineer -->")];
+161 |     const r = unfreeze({ threads: { 900: [...waiting, freezeMark], 901: stillRunning }, children: { 900: [901] } });
+162 | 
+163 |     expect(r.dispatched).toEqual([]);
+164 |     const report = r.written.find((write) => write.body.includes("again to finish"));
+165 |     expect([Number(report?.number), report?.body.includes("#901"), report?.body.includes("`!unfreeze` on #900")]).toEqual([900, true, true]);
+                      

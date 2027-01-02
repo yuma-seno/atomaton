@@ -1,0 +1,92 @@
+
+src/entrypoints/machinery/request-stop-dead-run.test.ts:
+(pass) a !stop on a parent waiting for a child whose run died > the patrol would restart the child without the stop [440.45ms]
+143 |     expect(patrolStarts(901, threads[901])).toBe(true);
+144 |   });
+145 | 
+146 |   test("leaves the stop on the child, and the patrol does not restart it", () => {
+147 |     const r = stop(threads);
+148 |     expect(r.status, r.stderr).toBe(0);
+                                     ^
+error: 548 | 
+549 |   return ok;
+550 | }
+551 | 
+552 | function main(): void {
+553 |   const { values } = parseArgs({
+                           ^
+TypeError: Unknown option '--comment-id'
+ code: "ERR_PARSE_ARGS_UNKNOWN_OPTION"
+
+      at main (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop.ts:553:22)
+      at /home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop.ts:616:23
+
+Bun v1.4.2 (Linux x64)
+
+
+Expected: 0
+Received: 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop-dead-run.test.ts:148:32)
+(fail) a !stop on a parent waiting for a child whose run died > leaves the stop on the child, and the patrol does not restart it [27.69ms]
+156 |       // The marker the dispatch posts, and the listing it is read back from.
+157 |       { match: ["api", "issues/901/comments", "POST"], stdout: "9001" },
+158 |       { match: ["api", "issues/901/comments"], stdout: JSON.stringify([...stopped[901]!, bot(9001, "a notice", 0)]) },
+159 |       ...treeRules(stopped),
+160 |     ]);
+161 |     expect(r.status, r.stderr).toBe(0);
+                                     ^
+error: 113 |     ),
+114 |   );
+115 | }
+116 | 
+117 | function main(): void {
+118 |   const { values } = parseArgs({
+                           ^
+TypeError: Unknown option '--notify'
+ code: "ERR_PARSE_ARGS_UNKNOWN_OPTION"
+
+      at main (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resume-subtree.ts:118:22)
+      at /home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resume-subtree.ts:164:23
+
+Bun v1.4.2 (Linux x64)
+
+
+Expected: 0
+Received: 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop-dead-run.test.ts:161:32)
+(fail) a !stop on a parent waiting for a child whose run died > a !resume on the parent counts the child as held by the stop [56.12ms]
+167 | describe("a !stop by the requester on a parent whose own run died while the child's is working", () => {
+168 |   const threads = { 900: claimed(100, 7), 901: claimed(200, 8) };
+169 | 
+170 |   test("leaves the stop on the parent, and the patrol does not restart it", () => {
+171 |     const r = stop(threads);
+172 |     expect(r.status, r.stderr).toBe(0);
+                                     ^
+error: 548 | 
+549 |   return ok;
+550 | }
+551 | 
+552 | function main(): void {
+553 |   const { values } = parseArgs({
+                           ^
+TypeError: Unknown option '--comment-id'
+ code: "ERR_PARSE_ARGS_UNKNOWN_OPTION"
+
+      at main (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop.ts:553:22)
+      at /home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop.ts:616:23
+
+Bun v1.4.2 (Linux x64)
+
+
+Expected: 0
+Received: 1
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop-dead-run.test.ts:172:32)
+(fail) a !stop by the requester on a parent whose own run died while the child's is working > leaves the stop on the parent, and the patrol does not restart it [27.01ms]
+
+ 1 pass
+ 3 fail
+ 5 expect() calls
+Ran 4 tests across 1 file. [560.00ms]

@@ -1,0 +1,77 @@
+  // a quotation whole — an ending inside one would reach no reader. The labels move
+  // with it (#223): the in-progress guard comes off, the waiting-for-person label
+  // goes on — the node the park held is now the person's. When the node closed
+  // meanwhile, `applyTurnLabels` takes both off instead (#352). Verified like every
+  // label write (#1125): a move that does not land fails this run.
+  if (park !== undefined) {
+    // ## The deliberate exception to the shared handover judgment (#998)
+    //
+    // The park exit does NOT pass `handbackStands`. A person's `/stop` is what the
+    // machinery dispatches over: `parkExit` re-read the claim moments ago, the ending
+    // it writes closes the turn the claim holds, and a newer dispatch on the thread is
+    // the very thing a stop exists to overrule. Wiring the judgment here would let a
+    // stale dispatch marker out-prioritize the person's stop, which is backwards. The
+    // call site is where the exception is pinned, and the test that fixes it is the
+    // one with a newer dispatch marker on the thread.
+    //
+    // `repo` is `undefined`, so no `--repo` is passed: `gh` resolves the repository from
+    // the environment here, which is the argv this call has always run with.
+    const ending = commentOnDetailed(undefined, number, parkEndedNotice(park, parkedAgent));
+    if (ending.code !== 0) {
+      // The ending IS the park's exit: without it the thread still reads parked, and the
+      // labels are left where they are because moving them would say the turn is the
+      // person's while nothing on the thread agrees.
+      console.error(
+        `::error::could not post the ending on #${number}, so the park still holds the node: ${ending.stderr || ending.stdout}`,
+      );
+      ok = false;
+    } else {
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+      console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
+    }
+  } else if (stranded !== undefined) {
+    // The same shape as the park's ending and for the same reason: its own comment, so
+    // the receipt's quotation cannot carry it out of every reader's sight. The record
+    // says no run took the request, which is what makes the guard keep the person's next
+    // comment rather than remove it for a run that is not coming.
+---
+376--  const list = () => (view ??= restandThread(repo, number)).comments;
+377-   let park: { ask: number; run: number } | undefined;
+378-   let claim: ReturnType<typeof openClaimOn> = undefined;
+379-   try {
+380--    claim = openClaimOn(repo, number, list);
+381-+    claim = openClaimOn(repo, number);
+382-     park = parkExit(claim);
+383-   } catch (e) {
+384:     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
+385-@@ -526,7 +329,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+386-   // the stop and its receipt stand either way.
+387-   let waiting: Request | undefined;
+388-   try {
+389--    const request = claim === undefined || park !== undefined ? readRequest(repo, number, list) : undefined;
+390-+    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
+391-     waiting = request?.state === "waiting" ? request : undefined;
+392-   } catch (e) {
+393:     console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
+394-@@ -535,7 +338,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+395-   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
+396-   // name a person left out, and `""` — nothing named one, or the thread could not be read
+397-   // — is the wording that names no command.
+398--  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number, list);
+399-+  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number);
+400- 
+401-   // And the other shape: a request no run ever took up (#987), read through #985's
+--
+403-@@ -545,7 +348,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+404-   let stranded: WrappedUpHandover | undefined;
+405-   if (park === undefined) {
+406-     try {
+407--      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns()), undefined, undefined, list));
+408-+      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns())));
+409-     } catch (e) {
+410-       console.error(
+411:         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
+412-@@ -554,12 +357,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+413-     }
+414-   }
+415- 

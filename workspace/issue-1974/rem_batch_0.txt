@@ -1,0 +1,426 @@
+===== src/entrypoints/machinery/auto-merge.ts =====
+--- lines 28-35 ---
+28: import { dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
+29: <<<<<<< HEAD
+30: import { commentFromView } from "../../adapters/github/comments.ts";
+31: import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+32: =======
+33: import { commentOn } from "../../adapters/github/ops/comment.ts";
+34: >>>>>>> refs/remotes/origin/main
+35: import { executeMerge } from "../../adapters/github/merge-execution.ts";
+===== src/entrypoints/machinery/claim-turn.test.ts =====
+--- lines 7-15 ---
+7: import { readers } from "../../adapters/github/thread.ts";
+8: <<<<<<< HEAD
+9: import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+10: import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+11: =======
+12: import { FREEZE_STOP_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+13: import { commentWrites, githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+14: >>>>>>> refs/remotes/origin/main
+15: 
+--- lines 418-425 ---
+418:       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+419: <<<<<<< HEAD
+420:       { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+421: =======
+422:       { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+423:       { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
+424: >>>>>>> refs/remotes/origin/main
+425:       {
+--- lines 468-475 ---
+468:         { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
+469: <<<<<<< HEAD
+470:         { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+471: =======
+472:         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+473:         { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
+474: >>>>>>> refs/remotes/origin/main
+475:         { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
+--- lines 683-690 ---
+683:         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, ...failed },
+684: <<<<<<< HEAD
+685:         { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+686: =======
+687:         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+688:         { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
+689: >>>>>>> refs/remotes/origin/main
+690:         {
+===== src/entrypoints/machinery/claim-turn.ts =====
+--- lines 214-236 ---
+214:  */
+215: <<<<<<< HEAD
+216: function readComments(repo: string, number: number) {
+217:   const view = restandThread(repo, number);
+218:   return {
+219:     ...view,
+220:     comments: view.comments.map((comment) => ({
+221:       id: comment.id,
+222:       body: comment.body ?? "",
+223:       human: actorOfUserType(comment.user?.type) === "person",
+224:       updatedAt: comment.updated_at ?? "",
+225:     })),
+226:   };
+227: =======
+228: function readComments(repo: string, number: number): { id: number; body: string; human: boolean; createdAt: string }[] {
+229:   return listComments(repo, number).map((comment) => ({
+230:     id: comment.id,
+231:     createdAt: comment.created_at ?? "",
+232:     body: comment.body ?? "",
+233:     human: actorOfUserType(comment.user?.type) === "person",
+234:   }));
+235: >>>>>>> refs/remotes/origin/main
+236: }
+--- lines 355-364 ---
+355: 
+356: <<<<<<< HEAD
+357: =======
+358: /** Write a comment's body in place, as the footer append does. */
+359: function patchCommentBody(repo: string, commentId: number, body: string): { code: number; stdout: string; stderr: string } {
+360:   return updateCommentDetailed(repo, commentId, body);
+361: }
+362: 
+363: >>>>>>> refs/remotes/origin/main
+364: /**
+--- lines 513-520 ---
+513:     // `dispatchRunner`. Nothing is posted: a notice on a merged pull request is the defect.
+514: <<<<<<< HEAD
+515:     const started = restandStartChain(repo, number, runId);
+516:     const verdict = startBlocker(started.chain, askTime(repo, ask));
+517: =======
+518:     const verdict = startBlocker(readStartChain(repo, number), askedByPerson ?? Number.NEGATIVE_INFINITY);
+519: >>>>>>> refs/remotes/origin/main
+520:     if (verdict.kind === "blocked") {
+--- lines 523-531 ---
+523:       );
+524: <<<<<<< HEAD
+525:       release(started);
+526: =======
+527:       // The freeze may have read the tree before this claim was on it (`freeze-tree.ts`).
+528:       if (verdict.reason === "frozen") recordStoppedByFreeze(repo, number, verdict.node, values.agent ?? "");
+529:       release();
+530: >>>>>>> refs/remotes/origin/main
+531:       record(false, ask);
+--- lines 550-556 ---
+550:       mustSucceed(
+551: <<<<<<< HEAD
+552:         commentFromViewWithId(started, withLLMContext("exclude", notice)),
+553: =======
+554:         commentOnWithIdDetailed(repo, number, withLLMContext("exclude", notice)),
+555: >>>>>>> refs/remotes/origin/main
+556:         `post the refusal on #${number}`,
+--- lines 614-622 ---
+614:   const comments = readComments(repo, number);
+615: <<<<<<< HEAD
+616:   const askComment = comments.comments.find((comment) => comment.id === ask);
+617: =======
+618:   const askComment = comments.find((comment) => comment.id === ask);
+619:   if (askComment?.human === true) askedByPerson = Date.parse(askComment.createdAt);
+620:   else if (minted) askedByPerson = openedByPersonAt(repo, number);
+621: >>>>>>> refs/remotes/origin/main
+622:   // The machinery's own dispatch marker: it is not a person's comment, and its
+--- lines 662-668 ---
+662:         .join("\n");
+663: <<<<<<< HEAD
+664:       const takenOver = updateCommentFromView(comments, ask, claimOnMarkerBody(stripped, { ask, run: runId, head }));
+665: =======
+666:       const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId, head, askedByPerson }));
+667: >>>>>>> refs/remotes/origin/main
+668:       mustSucceed(takenOver, `claim the dispatch marker on #${number}`);
+--- lines 685-691 ---
+685: 
+686: <<<<<<< HEAD
+687:     const edited = updateCommentFromView(comments, ask, claimOnMarkerBody(original, { ask, run: runId, head }));
+688: =======
+689:     const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId, head, askedByPerson }));
+690: >>>>>>> refs/remotes/origin/main
+691:     mustSucceed(edited, `claim the dispatch marker on #${number}`);
+--- lines 740-746 ---
+740: 
+741: <<<<<<< HEAD
+742:   const posted = commentFromViewWithId(comments, claimCommentBody({ ask, run: runId, head }));
+743: =======
+744:   const posted = commentOnWithIdDetailed(repo, number, claimCommentBody({ ask, run: runId, head, askedByPerson }));
+745: >>>>>>> refs/remotes/origin/main
+746:   mustSucceed(posted, `post the claim on #${number}`);
+--- lines 768-774 ---
+768:   if (outcome === "held") {
+769: <<<<<<< HEAD
+770:     claimHeld(thread, (seen) => mustSucceed(deleteCommentFromView(seen, claimId), `release the claim on #${number}`));
+771: =======
+772:     claimHeld(thread, () => mustSucceed(deleteComment(repo, claimId), `release the claim on #${number}`));
+773: >>>>>>> refs/remotes/origin/main
+774:     return;
+--- lines 777-783 ---
+777:   // Another run's claim is older: it holds the turn. Take this one back.
+778: <<<<<<< HEAD
+779:   const removed = deleteCommentFromView(thread, claimId);
+780: =======
+781:   const removed = deleteComment(repo, claimId);
+782: >>>>>>> refs/remotes/origin/main
+783:   // The claim staying up would name a run that never worked the ask — the
+===== src/entrypoints/machinery/close-with-remove-branch.ts =====
+--- lines 25-37 ---
+25:  *
+26: <<<<<<< HEAD
+27:  * Refused, with a comment saying why and nothing touched: on a pull request, and while any
+28:  * node in the tree is on the machine's turn or cannot be read (`standNode`): a branch
+29:  * deleted under a running agent comes back with its next push. Who may type the command is the parse step's: it reads nothing from
+30: =======
+31:  * Refused, with a comment saying why and nothing touched: on a pull request, over a tree
+32:  * with a freeze in it, and while a
+33:  * run is working anywhere in the tree (a branch deleted under a running agent comes back
+34:  * with its next push). A closed node counts only while the run holding its claim has not
+35:  * finished (`closedNodeRun`). Who may type the command is the parse step's: it reads nothing from
+36: >>>>>>> refs/remotes/origin/main
+37:  * a person who cannot write to the repository.
+--- lines 44-60 ---
+44: import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
+45: <<<<<<< HEAD
+46: import { commentOn } from "../../adapters/github/comments.ts";
+47: import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
+48: import { closeNotPlannedFromView, deleteBranchFromView } from "../../adapters/github/node-writes.ts";
+49: import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+50: import { restandWorkTree } from "../../adapters/github/work-tree.ts";
+51: =======
+52: import { commentOn } from "../../adapters/github/ops/comment.ts";
+53: import { deleteBranch } from "../../adapters/github/ops/branch.ts";
+54: import { closeIssueAsNotPlannedByRest } from "../../adapters/github/ops/issue.ts";
+55: import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
+56: import { closedNodeRun } from "../../adapters/github/node-lock.ts";
+57: import { LLM_CONTEXT_TAG, UNFINISHED_LIFTED_TAG } from "../../adapters/github/tags.ts";
+58: import { readWorkTree } from "../../adapters/github/work-tree.ts";
+59: >>>>>>> refs/remotes/origin/main
+60: import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
+--- lines 106-130 ---
+106: 
+107: <<<<<<< HEAD
+108:   const running = tree.filter((node) => node.running).map((node) => node.number);
+109: =======
+110:   // The workflow asked about this issue and what is above it. Ahead of the running check,
+111:   // whose way out is a `!stop`, and a newer stop lifts a freeze.
+112:   const frozen: number[] = [];
+113:   for (const node of tree) {
+114:     const freeze = freezeOnThread(repo, node.number);
+115:     if (freeze.kind === "unknown") refuse({ kind: "unreadable", detail: freeze.why }, true);
+116:     else if (freeze.kind === "frozen") frozen.push(node.number);
+117:   }
+118:   if (frozen.length > 0) refuse({ kind: "frozen", nodes: frozen }, false);
+119: 
+120:   const running: number[] = [];
+121:   for (const node of tree.filter((candidate) => candidate.running)) {
+122:     if (node.state !== "open") {
+123:       const run = closedNodeRun(repo, node.number);
+124:       if (run.kind === "unreadable") refuse({ kind: "unreadable", detail: run.why }, true);
+125:       if (run.kind === "idle") continue;
+126:     }
+127:     running.push(node.number);
+128:   }
+129: >>>>>>> refs/remotes/origin/main
+130:   if (running.length > 0) refuse({ kind: "running", nodes: running }, false);
+--- lines 142-148 ---
+142:     // `-X DELETE` on the ref, as the merge's own cleanup does (`merge-execution.ts`).
+143: <<<<<<< HEAD
+144:     (deleteBranchFromView(view, name).code === 0 ? deleted : kept).push(name);
+145: =======
+146:     (deleteBranch(repo, name).code === 0 ? deleted : kept).push(name);
+147: >>>>>>> refs/remotes/origin/main
+148:   }
+--- lines 152-170 ---
+152: 
+153: <<<<<<< HEAD
+154:   const close = closeNotPlannedFromView(view);
+155: =======
+156:   // With the branches gone nothing under it can be picked up, so nothing stays unfinished.
+157:   for (const node of tree.filter((candidate) => candidate.kind === "issue")) {
+158:     try {
+159:       if (node.number !== number && standingUnfinishedMarker(repo, node.number) === undefined) continue;
+160:       if (!commentOn(repo, node.number, `${LLM_CONTEXT_TAG.write("exclude")}\n${UNFINISHED_LIFTED_TAG.write("withdrawn")}`)) {
+161:         console.error(`::warning::could not withdraw #${node.number}`);
+162:       }
+163:     } catch (e) {
+164:       console.error(`::warning::could not withdraw #${node.number}: ${(e as Error).message}`);
+165:     }
+166:   }
+167: 
+168:   const close = closeIssueAsNotPlannedByRest(repo, number);
+169: >>>>>>> refs/remotes/origin/main
+170:   if (close.code !== 0) {
+===== src/entrypoints/machinery/expire-checks-wait.test.ts =====
+--- lines 21-27 ---
+21: import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite, type WaitClaim } from "./expire-checks-wait.ts";
+22: <<<<<<< HEAD
+23: import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule, withNodeThread } from "./testing/harness.ts";
+24: =======
+25: import { githubWrites, parentChain, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+26: >>>>>>> refs/remotes/origin/main
+27: import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+===== src/entrypoints/machinery/expire-checks-wait.ts =====
+--- lines 167-174 ---
+167: import { parseArgs } from "node:util";
+168: <<<<<<< HEAD
+169: import { commentFromView } from "../../adapters/github/comments.ts";
+170: =======
+171: import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+172: import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+173: >>>>>>> refs/remotes/origin/main
+174: import { resolveNotify } from "../../adapters/github/notify.ts";
+===== src/entrypoints/machinery/guard-command-on-closed.ts =====
+--- lines 30-36 ---
+30: import { parseArgs } from "node:util";
+31: <<<<<<< HEAD
+32: import { commentFromView } from "../../adapters/github/comments.ts";
+33: =======
+34: import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+35: >>>>>>> refs/remotes/origin/main
+36: import { withLLMContext } from "../../adapters/github/tags.ts";
+--- lines 68-77 ---
+68: 
+69: <<<<<<< HEAD
+70:   const view = restandWear(repo, number);
+71:   const { state } = view;
+72:   if (mayStartWorkOn(state)) {
+73: =======
+74:   const state = readTargetState(number, repo);
+75:   if (command === "!unfreeze" || mayStartWorkOn(state)) {
+76: >>>>>>> refs/remotes/origin/main
+77:     writeStepOutput({ blocked: false });
+===== src/entrypoints/machinery/guard-comment-during-run.test.ts =====
+--- lines 62-99 ---
+62: 
+63: <<<<<<< HEAD
+64: const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => {
+65:   const listed = comments.map((comment, i) =>
+66:     typeof comment === "string"
+67:       ? { id: 100 + i, body: comment }
+68:       : { id: 100 + i, body: comment.body, user: { login: "github-actions[bot]", type: "Bot" } },
+69:   );
+70:   return [
+71:     { match: ["api", "/issues/9", "--jq"], stdout: body },
+72:     { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
+73:     nodeThreadRule(9, listed),
+74:     { match: ["collaborators/owner/permission"], stdout: "write" },
+75:   ];
+76: };
+77: =======
+78: /** Node 9 is an open issue with no parent, as the freeze check reads it before a deletion. */
+79: const openRoot = [
+80:   { match: ["api", "repos/owner/repo/issues/9"], notMatch: ["comments", "labels", "--method", "--jq"], stdout: '{"state":"open"}' },
+81:   linkHistoryRule(9, null),
+82: ];
+83: 
+84: const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => [
+85:   ...openRoot,
+86:   { match: ["api", "/issues/9", "--jq"], stdout: body },
+87:   {
+88:     match: ["api", "/issues/9/comments"],
+89:     stdout: JSON.stringify(
+90:       comments.map((comment, i) =>
+91:         typeof comment === "string"
+92:           ? { id: 100 + i, body: comment }
+93:           : { id: 100 + i, body: comment.body, user: { type: "Bot" } },
+94:       ),
+95:     ),
+96:   },
+97: ];
+98: >>>>>>> refs/remotes/origin/main
+99: 
+--- lines 106-137 ---
+106:  */
+107: <<<<<<< HEAD
+108: const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => {
+109:   const listed = specs.map(([body, human, at], i) => ({
+110:     id: 100 + i,
+111:     body,
+112:     user: human ? { login: "owner", type: "User" } : { login: "github-actions[bot]", type: "Bot" },
+113:     ...(at === undefined ? {} : { created_at: at }),
+114:   }));
+115:   return [
+116:     { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
+117:     nodeThreadRule(9, listed),
+118:     { match: ["collaborators/owner/permission"], stdout: "write" },
+119:   ];
+120: };
+121: =======
+122: const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => [
+123:   ...openRoot,
+124:   {
+125:     match: ["api", "/issues/9/comments"],
+126:     stdout: JSON.stringify(
+127:       specs.map(([body, human, at], i) => ({
+128:         id: 100 + i,
+129:         body,
+130:         user: { type: human ? "User" : "Bot" },
+131:         ...(at === undefined ? {} : { created_at: at }),
+132:       })),
+133:     ),
+134:   },
+135: ];
+136: >>>>>>> refs/remotes/origin/main
+137: 
+--- lines 1079-1087 ---
+1079:       expect(deletes, "the comment was not deleted, so this test proves nothing").toBeGreaterThanOrEqual(0);
+1080: <<<<<<< HEAD
+1081:       const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("NodeThread"));
+1082:       expect(beforeDelete.length, "the decision and its gate ride one read of the thread").toBe(1);
+1083: =======
+1084:       const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("/issues/9/comments"));
+1085:       expect(beforeDelete.length, "the decision and its gate ride one read of the thread; only the freeze check may read it again").toBeLessThanOrEqual(2);
+1086: >>>>>>> refs/remotes/origin/main
+1087:       // The canonical fact has two halves, and the presence half is a listing by design:
+--- lines 1781-1787 ---
+1781:               // guard is the thing under test rather than `ghRead`.
+1782: <<<<<<< HEAD
+1783:               { match: ["graphql", "NodeThread"], attempt: 2, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+1784: =======
+1785:               { match: ["api", "/issues/9/comments"], attempt: 3, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+1786: >>>>>>> refs/remotes/origin/main
+1787:               readBack(123, REMOVED),
+===== src/entrypoints/machinery/guard-comment-during-run.ts =====
+--- lines 57-67 ---
+57: import { parseArgs } from "node:util";
+58: <<<<<<< HEAD
+59: import { gh, ghRead } from "../../adapters/github/gh.ts";
+60: import { commentFromView, commentOnDetailed, deleteCommentFromView } from "../../adapters/github/comments.ts";
+61: import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+62: =======
+63: import { freezeOn } from "../../adapters/github/freeze-gate.ts";
+64: import { ghRead } from "../../adapters/github/gh.ts";
+65: import { commentOnDetailed, deleteComment } from "../../adapters/github/ops/comment.ts";
+66: >>>>>>> refs/remotes/origin/main
+67: import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
+--- lines 314-326 ---
+314: 
+315: <<<<<<< HEAD
+316:   // With no turn read, the command count alone decided the removal, so there is no view.
+317:   const { code: delCode, stdout: delOut, stderr: delErr } = arrived
+318:     ? deleteCommentFromView(arrived, values["comment-id"])
+319:     : gh("api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`);
+320: =======
+321:   const { code: delCode, stdout: delOut, stderr: delErr } =
+322:     freeze.kind === "unknown"
+323:       ? { code: 1, stdout: "", stderr: `whether a freeze holds it could not be read: ${freeze.why}` }
+324:       : deleteComment(repo, values["comment-id"]);
+325: >>>>>>> refs/remotes/origin/main
+326:   const deleted = delCode === 0;
+===== src/entrypoints/machinery/launch-gate.ts =====
+--- lines 32-40 ---
+32: import { doneBody, gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../adapters/github/launch-gate-thread.ts";
+33: <<<<<<< HEAD
+34: import { commentFromView, commentOn } from "../../adapters/github/comments.ts";
+35: import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+36: import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
+37: =======
+38: import { commentOn } from "../../adapters/github/ops/comment.ts";
+39: >>>>>>> refs/remotes/origin/main
+40: import { listComments, type Comment } from "../../adapters/github/thread.ts";
+--- lines 94-102 ---
+94:   /** Starts one child, unless a launch's run is already on it. Throws with the reason when it cannot. */
+95: <<<<<<< HEAD
+96:   readonly launch: (task: { issue: number; agent: string }, by: string) => "already-started" | void;
+97:   readonly post: (seen: Fresh<NodeRef>, body: string) => void;
+98: =======
+99:   readonly launch: (task: LaunchTask, by: string) => "already-started" | void;
+100:   readonly post: (body: string) => void;
+101: >>>>>>> refs/remotes/origin/main
+102:   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */

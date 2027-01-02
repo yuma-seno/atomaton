@@ -1,0 +1,84 @@
+210-import { defineScript } from "./lib/script-ref.ts";
+211-import { threadStandingOn } from "./lib/thread-standing.ts";
+212-import { applyTurnLabels } from "./lib/turn-labels.ts";
+213-import { stopRequested } from "./watch-for-stop.ts";
+214-import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+215:import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+216:import { stopMissedByFreeze } from "./lib/patrol-frozen.ts";
+217-
+218-/** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
+219-export interface PatrolTurnsArgs {
+220-  repo: string;
+221-}
+--
+321-}
+322-
+323-/** Strips the turn labels off a closed node. A refused write is left for the next pass. */
+324-function stripClosedNode(node: OpenNode, repo: string): void {
+325-  try {
+326:    applyTurnLabels("closed", repo, String(node.number), { unlessFrozen: true });
+327-  } catch (error) {
+328-    console.error(`[patrol-turns] #${node.number}: closed node's labels not stripped, left for the next pass: ${(error as Error).message}`);
+329-  }
+330-}
+331-
+--
+522- * A failure is logged with GitHub's own words and does not fail the pass: the dispatch
+523- * either happened or did not, and the record is bookkeeping about a run that is already
+524- * under way.
+525- */
+526-function postBody(repo: string, number: number, body: string): boolean {
+527:  if (leftFrozen(repo, number, "posting a patrol record on")) return false;
+528-  const posted = commentOnDetailed(repo, number, body);
+529-  if (!posted.ok) {
+530-    console.error(
+531-      `[patrol-turns] could not record on #${number}, so the patrol cannot count this attempt: ` +
+532-        `${(posted.stderr || posted.stdout).trim().split("\n")[0] || "no reason given by gh"}`,
+--
+651-  const startedAt = new Date(run.startedAt ?? "");
+652-  if (run.status === "completed" || Number.isNaN(startedAt.getTime())) return undefined;
+653-  const overdue = listComments(repo, number).filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
+654-  if (!stopRequested(overdue, startedAt)) return undefined;
+655-
+656:  if (leftFrozen(repo, number, `cancelling run ${runId} of`)) return "skipped";
+657-
+658-  const cancel = cancelRun(repo, runId);
+659-  if (cancel.code !== 0) {
+660-    console.error(`::warning::could not cancel run ${runId} for #${number}: ${cancel.stderr || cancel.stdout}`);
+661-    return "skipped";
+--
+1227-  if (!standing.readable) return "skipped";
+1228-
+1229-  const cancelled = cancelUnstoppedRun(repo, number, standing);
+1230-  if (cancelled !== undefined) return cancelled;
+1231-
+1232:  if (stopMissedByFreeze(repo, number, standing.openClaim?.run ?? 0, standing.comments)) return "skipped";
+1233-
+1234-  const untaken = patrolUntakenIssue(repo, node, runs);
+1235-  if (untaken !== undefined) return untaken;
+1236-
+1237-  // Whose turn the thread says it is, decided before anything is spent on the node. A
+--
+1356-
+1357-  // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
+1358-  // came of it, which is what the limit counts. The thread having moved under the decision
+1359-  // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
+1360-  if (overdue && (outcome === "deferred" || outcome === "refused-unreadable")) return stalled(refusal);
+1361:  if (outcome === "superseded" || outcome === "refused-frozen" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
+1362-    log(`#${number}: ${agent} was not started — ${outcome}`);
+1363-    return "refused";
+1364-  }
+1365-  // A refusal that can pass (a rate limit, a 5xx) writes nothing more: the request stays as
+1366-  // it is, and `dispatchRunner` has already decided whether the restart's marker may go.
+--
+1529-    const retry = standing.readable ? strandedRetryFacts(repo, node, standing, runs) : undefined;
+1530-    const move = projectTurnLabels(standing, "reconciling", retry);
+1531-    if (!move.write) return;
+1532-    // Only a difference is written. A write refused (a rate limit among them) is left for
+1533-    // the next pass, which computes the same projection again: nothing is recorded.
+1534:    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number), { unlessFrozen: true });
+1535-  } catch (error) {
+1536-    console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
+1537-  }
+1538-}
+1539-

@@ -1,0 +1,100 @@
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index ec24f151..c7cd94aa 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -1,109 +1,22 @@
+ #!/usr/bin/env bun
+ /**
+- * request-stop.ts — Act on a `/stop` comment: remove it, and post the request the
+- * running job polls for.
++ * request-stop.ts — Act on a `!stop` comment: stop the work on and under an issue, close
++ * what is under it (`lib/stop-close.ts`), and post the receipt.
+  *
+- * ## Why the request is a comment
++ * The request is a comment because nothing outside a workflow job can reach into that
++ * job's filesystem. The running job polls for `STOP_TAG` and, when it finds one newer than
++ * its own start, writes the file `atoma run --stop-file` is watching (`watch-for-stop.ts`).
+  *
+- * Nothing outside a workflow job can reach into that job's filesystem, so a stop has
+- * to be left somewhere both sides can see. A comment is that place, and it is also
+- * the record of who asked and when — a label would have needed a second thing to
+- * carry the same information.
+- *
+- * The running job polls for `STOP_TAG` and, when it finds one newer than its own
+- * start, writes the file `atoma run --stop-file` is watching. See `watch-for-stop.ts`.
+- *
+- * ## Why the human's comment is deleted, and why it is deleted LAST
+- *
+- * A stop must not become the next run's context. The whole point is that the run is
+- * paused rather than told something; a `/stop` sitting in the session would be read
+- * by the resumed agent as an instruction it has to account for.
+- *
+- * The notice this posts is tagged `llm-context=exclude`, so it is dropped by
+- * `reconcile-github-session.ts` on the way into a session for the same reason.
+- *
+- * The delete runs AFTER the notice, and only once the notice has been read back. The two
+- * are one order, not two steps: this notice is where the removed comment's own text is
+- * preserved (see `preservedCommentBlock`), so deleting first loses the person's words the
+- * moment the post fails — and the old order did exactly that, going green and leaving
+- * `could not post the stop request` in the log over a comment that was already gone.
+- * `commentOnVerified` is the read-back, and `result.root` being either `failed` (nothing
+- * was posted) or `unverified` (a post answered with an id and the body did not read back)
+- * is what stops the delete rather than merely reporting it.
+- *
+- * ## The rest of the comment (#297)
+- *
+- * The in-progress guard skips a comment whose FIRST command is `/stop`, because a stop
+- * has to reach the running agent. That leaves the second command with no reader: the
+- * parser acts on the first and drops the rest, so `/stop` + `/reviewer` stopped the
+- * run and silently lost the review request. The receipt now names the commands after
+- * the stop and says they were not acted on, and the removed text is preserved under
+- * `<details>` (tagged `quotes`, so the thread readers do not take the quoted command
+- * lines for fresh requests).
+- *
+- * The comment is still deleted. Keeping it would leave `/reviewer` in the thread as a
+- * request that never ran -- the silent outcome this is meant to end, wearing a
+- * different shape.
+- *
+- * ## Ending a park (#208)
+- *
+- * A node whose agent launched children and stopped is PARKED: its thread's newest
+- * event is a `waiting` ending, and the claim it holds open has no run left to answer
+- * it — the run that parked ended, and the aggregation re-invocation is not coming
+- * for a stopped node. The person's `/stop` is what returns the turn, so when the
+- * target's thread is parked the script posts a second comment carrying
+- * `ended=stopped answers=<the open claim's ask> run=0` — no run wrote it, the
+- * person did — and takes the `atomaton/in-progress` label down with it. The ending
+- * is its own comment rather than a line on the receipt: the receipt quotes the
+- * stopped comment when that comment carried more commands, and the thread skips a
+- * quotation whole, so an ending inside one would reach no reader. Without this the
+- * park would hold the node shut forever — the guard would keep removing everything
+- * said there.
+- *
+- * Every release described here and below runs on the nodes under the target too, not
+- * only on the target (#2082).
+- *
+- * ## A wait no run will ever end (#987)
+- *
+- * The park above has a claim on its thread: a run took the turn, ended inside a
+- * child-starting call, and the person's stop answers that claim. The other shape has
+- * no claim at all — a request the machinery put down (a person's command, a dispatch
+- * marker, a hand-off's result comment) that no run ever took up. Nothing is polling
+- * for the stop then, and nothing ever will, so before this the receipt was the last
+- * word: the label kept saying `atomaton/in-progress`, and the guard kept removing what
+- * a person wrote there because the ball was the machinery's and the machinery was not
+- * coming (#984).
+- *
+- * What the stop writes for it is `domain/work/handover.ts`'s `wrapped-up` record, not an
+- * ending: no turn was ever taken, so there is no turn to end, and the ending vocabulary
+- * says a run took one. The record is the fact exactly — `ask` names the request nothing
+- * took, and `run=0` names no run because none existed, the same honest zero `answers=0`
+- * uses. It is also the record the guard already reads as the ball being a person's, so
+- * the label and the guard agree about the node from the moment it lands.
+- *
+- * A person's stop overrules the freshness judgement (#985's `askFreshness`): a marker whose
+- * run was cancelled while queued runs no step, so nothing inside could close it, and
+- * waiting out the grace window would leave the guard removing everything said there. The
+- * stop closes any ask the thread shows nothing took, and cancels the node's unfinished
+- * runs after the record lands. A claimed ask is the park/run path's, not this one's.
+- *
+- * ## Why the notice says the comment is being removed

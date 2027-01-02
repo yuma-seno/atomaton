@@ -1,0 +1,147 @@
+191:(fail) guard-comment-during-run.ts > the turn is read again immediately before the notice (#1050) > says the turn could not be read again rather than picking a side [158.15ms]
+192-(pass) guard-comment-during-run.ts, when a freeze may hold the node > an ordinary comment on a frozen node is neither deleted nor answered [87.25ms]
+193-(pass) guard-comment-during-run.ts, when a freeze may hold the node > a comment with several commands on a frozen node is neither deleted nor answered [86.74ms]
+194-(pass) guard-comment-during-run.ts, when a freeze may hold the node > a comment is not deleted when the parent chain cannot be read [135.73ms]
+195-
+196-src/entrypoints/machinery/prune-atomaton-data.test.ts:
+197-(pass) prune-atomaton-data.ts > asks about the issues it stores, in one lookup, the way gh expects to be asked [88.66ms]
+198-(pass) prune-atomaton-data.ts > keeps the files of a number the lookup does not resolve [85.18ms]
+199-(pass) prune-atomaton-data.ts > takes the closed issue, leaves the open one and the one still running [86.75ms]
+200-(pass) prune-atomaton-data.ts > keeps the files of an unfinished sub-issue, which is picked up again [179.97ms]
+201-(pass) prune-atomaton-data.ts > never takes a session, whatever its issue says [85.46ms]
+202-(pass) prune-atomaton-data.ts > never reaches the search index [84.81ms]
+203-(pass) prune-atomaton-data.ts > --dry-run pushes nothing [90.76ms]
+204-(pass) prune-atomaton-data.ts, a store past one lookup > asks about every stored number, a hundred to a lookup [73.55ms]
+205-(pass) prune-atomaton-data.ts, a closed issue whose thread records something unfinished > takes the files when the request was never taken up [89.69ms]
+206-(pass) prune-atomaton-data.ts, a closed issue whose thread records something unfinished > takes the files once the run that claimed it has finished, and not while it is alive [189.94ms]
+--
+262:(fail) request-stop.ts on a request no run ever took up (#987) > a run that took the ask is the one to wait for, so nothing is settled [296.64ms]
+263-(pass) request-stop.ts on a request no run ever took up (#987) > a run listing nobody could read still settles the ask, and cancels nothing [292.84ms]
+264-(pass) request-stop.ts on a request no run ever took up (#987) > releases what the machinery was waiting on > a pending launch record is settled as stopped, and a receipt says so [254.16ms]
+265-(pass) request-stop.ts on a request no run ever took up (#987) > releases what the machinery was waiting on > a launch record that already ended is left alone [236.48ms]
+266-(pass) request-stop.ts on a request no run ever took up (#987) > releases what the machinery was waiting on > a queued validation run with no jobs does not keep the launch record [248.55ms]
+267-(pass) request-stop.ts on a request no run ever took up (#987) > inside the dispatch window the stop settles the ask [351.92ms]
+268-(pass) request-stop.ts on a request no run ever took up (#987) > a park whose ending could not be posted keeps the node, and fails the step [117.80ms]
+269-(pass) request-stop.ts on a request no run ever took up (#987) > a parked node ends through the park's own exit, and only that [262.61ms]
+270-(pass) request-stop.ts on a request no run ever took up (#987) > a parked node whose thread names no agent gets the wording that names no command [237.62ms]
+271-(pass) request-stop.ts and a park a resumed run took back up (#1210) > the stop reaches the run that holds the node, and writes no ending of its own [358.01ms]
+272-(pass) request-stop.ts and a park a resumed run took back up (#1210) > a node held for its checks is still ended by the stop [239.41ms]
+273-(pass) request-stop.ts and the handover judgment (#998) > the stranded-ask handback posts and moves the labels when nothing newer took the turn [319.58ms]
+274-(pass) request-stop.ts and the handover judgment (#998) > a stop inside the dispatch window closes the marker and cancels the node's queued run [361.80ms]
+275-(pass) request-stop.ts and the handover judgment (#998) > a stand-down cancels nothing: the run that claimed the ask is the one that stops [286.82ms]
+276-(pass) request-stop.ts and the handover judgment (#998) > a run that claimed the ask in the window stands the stranded handback down [253.20ms]
+277-(pass) request-stop.ts and the handover judgment (#998) > a newer dispatch on the thread stands the stranded handback down [261.82ms]
+--
+300:(fail) request-stop.ts and the person who typed it > the person the run will report to is sent the stop request without the receipt [298.06ms]
+301-1075 |     expect(commentWrites(r.ghCalls).map((write) => write.body)).toEqual([stopRequestTagsOnly()]);
+302-1076 |   });
+303-1077 | 
+304-1078 |   test("anybody else still gets the receipt", () => {
+305-1079 |     const r = stop("hubot");
+306-1080 |     expect(r.status).toBe(0);
+307-                            ^
+308-error: expect(received).toBe(expected)
+309-
+310-Expected: 0
+311-Received: 1
+312-
+313-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop.test.ts:1080:22)
+314:(fail) request-stop.ts and the person who typed it > anybody else still gets the receipt [290.89ms]
+315-1084 |   // The deleted comment's other commands are preserved on the receipt and exist nowhere
+316-1085 |   // else, so that receipt is posted even when its reader is the person a run will report
+317-1086 |   // to: suppressing it would delete the person's own words without a copy (#297).
+318-1087 |   test("a stop that also carried commands still says what became of them", () => {
+319-1088 |     const r = stop("octocat", { ATOMATON_COMMENT_BODY: "/stop\n/reviewer" });
+320-1089 |     expect(r.status).toBe(0);
+321-                            ^
+322-error: expect(received).toBe(expected)
+323-
+324-Expected: 0
+325-Received: 1
+326-
+327-      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/request-stop.test.ts:1089:22)
+328:(fail) request-stop.ts and the person who typed it > a stop that also carried commands still says what became of them [281.71ms]
+329-(pass) request-stop.ts, the mark, and the person's comment > the typed issue is marked and read back, and the person's comment stays [208.14ms]
+330-(pass) request-stop.ts, the mark, and the person's comment > a mark that did not land fails the step, and nothing else is written [96.80ms]
+331-(pass) request-stop.ts, the mark, and the person's comment > a mark that did not read back as written is not taken as landed [152.66ms]
+332-1261 |     }
+333-1262 |   }
+334-1263 | 
+335-1264 |   test("ends a descendant's park and gives it back to the person, and leaves a working one to its run", () => {
+336-1265 |     const r = stop();
+337-1266 |     expect(r.status, r.stderr).toBe(0);
+338-                                      ^
+339-error: [atomaton-notify] no requester found for #900; falling back to the repository owner @owner
+340-[atomaton-notify] no requester found for #903; falling back to the repository owner @owner
+341-::warning::.github/atomaton/config.yaml: No agent definitions were found. `.github/atomaton/agent-definitions/*.md` is empty or missing.
+342-::warning::.github/atomaton/config.yaml: `agents.on_config_finding` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to.
+343-::warning::.github/atomaton/config.yaml: `agents.on_agent_issue` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to. Set it to `off` to start nobody.
+--
+357:(fail) request-stop.ts and the waits under the node it was typed on > ends a descendant's park and gives it back to the person, and leaves a working one to its run [985.01ms]
+358-(pass) request-stop.ts and the waits under the node it was typed on > a descendant whose labels could not be moved fails the step, and costs the others nothing [968.23ms]
+359-(pass) request-stop.ts and the waits under the node it was typed on > releases a descendant's launch waiting for CI [1026.76ms]
+360-
+361-src/entrypoints/machinery/dispatch-post-merge.test.ts:
+362-(pass) dispatch-post-merge.ts > a parent with a working sub-issue is left alone [263.67ms]
+363-(pass) dispatch-post-merge.ts > re-invokes the origin agent when the parent is open [223.91ms]
+364-(pass) dispatch-post-merge.ts > does not decide on the payload's copy of the body [68.41ms]
+365-(pass) dispatch-post-merge.ts > an issue waiting for an environment issue is not re-invoked, and is not aggregated [119.96ms]
+366-(pass) dispatch-post-merge.ts > with work under the issue running, says so on the thread and keeps the aggregate job down [296.46ms]
+367-(pass) dispatch-post-merge.ts > with the issue's state unreadable, says so on the thread and keeps the aggregate job down [160.61ms]
+368-(pass) dispatch-post-merge.ts > when the request comment cannot be posted, fails and keeps the aggregate job down [189.32ms]
+369-(pass) dispatch-post-merge.ts > when the thread cannot be read after the request, says so there and fails [239.30ms]
+370-(pass) dispatch-post-merge.ts > re-invokes the agent a tag on the thread names, when the body names none [235.11ms]
+371-(pass) dispatch-post-merge.ts > a person's comment does not decide the handoff [68.02ms]
+372-(pass) dispatch-post-merge.ts > does not re-invoke anyone when the pull request has no parent [66.84ms]
+--
+634:(fail) a !stop on a parent waiting for a child whose run died > leaves the stop on the child, and the patrol does not restart it [580.88ms]
+635-157 |       // The marker the dispatch posts, and the listing it is read back from.
+636-158 |       { match: ["api", "issues/901/comments", "POST"], stdout: "9001" },
+637-159 |       { match: ["api", "issues/901/comments"], stdout: JSON.stringify([...stopped[901]!, bot(9001, "a notice", 0)]) },
+638-160 |       ...treeRules(stopped),
+639-161 |     ]);
+640-162 |     expect(r.status, r.stderr).toBe(0);
+641-                                     ^
+642-error: 113 |     ),
+643-114 |   );
+644-115 | }
+645-116 | 
+646-117 | function main(): void {
+647-118 |   const { values } = parseArgs({
+648-                           ^
+649-TypeError: Unknown option '--notify'
+--
+662:(fail) a !stop on a parent waiting for a child whose run died > a !resume on the parent counts the child as held by the stop [624.62ms]
+663-168 | describe("a !stop by the requester on a parent whose own run died while the child's is working", () => {
+664-169 |   const threads = { 900: claimed(100, 7), 901: claimed(200, 8) };
+665-170 | 
+666-171 |   test("leaves the stop on the parent, and the patrol does not restart it", () => {
+667-172 |     const r = stop(threads);
+668-173 |     expect(r.status, r.stderr).toBe(0);
+669-                                     ^
+670-error: ::warning::.github/atomaton/config.yaml: No agent definitions were found. `.github/atomaton/agent-definitions/*.md` is empty or missing.
+671-::warning::.github/atomaton/config.yaml: `agents.on_config_finding` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to.
+672-::warning::.github/atomaton/config.yaml: `agents.on_agent_issue` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to. Set it to `off` to start nobody.
+673-Stop requested across #900: closed nothing
+674-[gh-calls] total=57 api graphql=22 run list=12 api repos/:repo/actions/runs/:n=7 api repos/:repo/issues/:n/comments=6 pr list=4 api repos/:repo/issues/:n=2 api repos/:repo/issues/comments/:n=2 issue close=1 issue comment=1
+675-
+676-
+677-Expected: 0
+--
+681:(fail) a !stop by the requester on a parent whose own run died while the child's is working > leaves the stop on the parent, and the patrol does not restart it [657.94ms]
+682-
+683-9 tests failed:
+684:(fail) guard-comment-during-run.ts > the turn is read again immediately before the notice (#1050) > says the turn could not be read again rather than picking a side [158.15ms]
+685:(fail) request-stop.ts on a request no run ever took up (#987) > a run that took the ask is the one to wait for, so nothing is settled [296.64ms]
+686:(fail) request-stop.ts and the person who typed it > the person the run will report to is sent the stop request without the receipt [298.06ms]
+687:(fail) request-stop.ts and the person who typed it > anybody else still gets the receipt [290.89ms]
+688:(fail) request-stop.ts and the person who typed it > a stop that also carried commands still says what became of them [281.71ms]
+689:(fail) request-stop.ts and the waits under the node it was typed on > ends a descendant's park and gives it back to the person, and leaves a working one to its run [985.01ms]
+690:(fail) a !stop on a parent waiting for a child whose run died > leaves the stop on the child, and the patrol does not restart it [580.88ms]
+691:(fail) a !stop on a parent waiting for a child whose run died > a !resume on the parent counts the child as held by the stop [624.62ms]
+692:(fail) a !stop by the requester on a parent whose own run died while the child's is working > leaves the stop on the parent, and the patrol does not restart it [657.94ms]
+693-
+694- 490 pass
+695- 9 fail
+696- 1346 expect() calls
+697-Ran 499 tests across 11 files. [119.23s]
