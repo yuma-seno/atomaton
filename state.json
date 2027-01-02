@@ -23803,7 +23803,10 @@
       "parentReadAt": "2027-01-02T03:11:16.029Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-02T03:29:27Z"
+      },
       "number": 2565,
       "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
       "labels": [],
