@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T02:01:04.133Z",
+  "generatedAt": "2027-01-02T02:04:59.503Z",
   "fullReadAt": "2027-01-02T01:11:05.074Z",
   "runNumber": "5108",
   "truncated": [],
@@ -1426,15 +1426,36 @@
       },
       "commenters": [],
       "lastHumanComment": null,
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T02:00:37Z",
-      "prs": []
+      "updatedAt": "2027-01-02T02:03:25Z",
+      "prs": [
+        {
+          "number": 2578,
+          "title": "Fix atoma summary images e2e test for v0.12.18 in-session summary",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2578",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2027-01-02T02:03:20Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2577
+          ]
+        }
+      ]
     },
     {
       "number": 2565,
@@ -30687,32 +30708,6 @@
         }
       ],
       "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 1722,
-      "title": "緊急: main の機構をこのリポに入れ、models.yaml の合成済み定義で起動させる",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1722",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "FAILURE",
-      "labels": [],
-      "updatedAt": "2026-12-19T02:03:42Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T02:03:42Z"
-      },
       "issues": []
     }
   ]
