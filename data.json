@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T02:29:17.498Z",
+  "generatedAt": "2027-01-02T02:32:19.089Z",
   "fullReadAt": "2027-01-02T02:13:53.371Z",
   "runNumber": "5110",
   "truncated": [],
@@ -33,7 +33,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T01:41:22Z",
+      "updatedAt": "2027-01-02T02:30:32Z",
       "prs": [
         {
           "number": 2569,
@@ -1397,7 +1397,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2027-01-02T01:44:54Z",
+          "updatedAt": "2027-01-02T02:31:44Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1407,53 +1407,6 @@
           "agent": "reviewer",
           "issues": [
             1974
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2577,
-      "title": "tests/e2e/atoma-summary-images.e2e.test.ts が atoma v0.12.18 のセッション内要約で必ず失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2577",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-02T02:28:51Z",
-      "prs": [
-        {
-          "number": 2578,
-          "title": "Fix atoma summary images e2e test for v0.12.18 in-session summary",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2578",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2027-01-02T02:22:40Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2577
           ]
         }
       ]
@@ -1545,6 +1498,51 @@
       },
       "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
+    },
+    {
+      "number": 2577,
+      "title": "tests/e2e/atoma-summary-images.e2e.test.ts が atoma v0.12.18 のセッション内要約で必ず失敗する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2577",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T02:31:57Z",
+      "prs": [
+        {
+          "number": 2578,
+          "title": "Fix atoma summary images e2e test for v0.12.18 in-session summary",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2578",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2027-01-02T02:22:40Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2577
+          ]
+        }
+      ]
     },
     {
       "number": 2566,
