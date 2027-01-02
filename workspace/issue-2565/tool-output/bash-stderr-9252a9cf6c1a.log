@@ -1,0 +1,502 @@
+
+src/entrypoints/machinery/claim-turn.test.ts:
+(pass) raceOutcome > a claim with nothing older on the same ask holds the turn [0.55ms]
+(pass) raceOutcome > an older claim on the same ask wins, and this run backs off [0.21ms]
+(pass) raceOutcome > a claim on a DIFFERENT ask does not back this one off [0.10ms]
+(pass) raceOutcome > a claim newer than mine is not consulted — only the older one holds [0.04ms]
+(pass) raceOutcome > the fix cycle: the re-validated run claims the fresh push comment, not the pushing run's ask [0.29ms]
+(pass) raceOutcome > two runs for one push comment race on it the way they race on a command [0.08ms]
+(pass) raceOutcome > only took tags count: a remark that mentions an ask is not a claim [0.04ms]
+(pass) raceOutcome > a took tag quoted in a fenced sample does not back this run off [0.09ms]
+(pass) raceOutcome > an older claim whose run has finished does not back this run off [0.06ms]
+(pass) raceOutcome > an older claim whose run may still be working backs this run off [0.08ms]
+(pass) raceOutcome > a claim that names no run, or a run nobody could ask about, still blocks [0.21ms]
+(pass) raceOutcome > without the lookup the comparison is the strict older-id one [0.06ms]
+(pass) raceOutcome > an older claim whose finished run ANSWERED the ask backs this run off [0.16ms]
+(pass) raceOutcome > an ending for another ask, or from another run, leaves the dead claim dead [0.14ms]
+(pass) raceOutcome > an ending quoted in a fenced sample has answered nothing [0.13ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: the request, then a marker > run 7 first holds it, run 8 second backs off [0.44ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: the request, then a marker > run 8 first holds it, run 7 second backs off [0.10ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: a marker, then the request > run 7 first holds it, run 8 second backs off [0.13ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: a marker, then the request > run 8 first holds it, run 7 second backs off [0.16ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: the older marker, then the newer > run 7 first holds it, run 8 second backs off [0.08ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: the older marker, then the newer > run 8 first holds it, run 7 second backs off [0.09ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: the newer marker, then the older > run 7 first holds it, run 8 second backs off [0.06ms]
+(pass) raceOutcome across a request and the marker that dispatched it > claimed: the newer marker, then the older > run 8 first holds it, run 7 second backs off [0.09ms]
+(pass) raceOutcome across a request and the marker that dispatched it > a first run that finished without answering does not back off the request after a marker [0.15ms]
+(pass) raceOutcome across a request and the marker that dispatched it > a first run that finished without answering does not back off a marker after the request [0.03ms]
+(pass) raceOutcome across a request and the marker that dispatched it > a first run that finished without answering does not back off a second marker [0.05ms]
+(pass) raceOutcome across a request and the marker that dispatched it > a first run that answered its marker backs off the request [0.10ms]
+(pass) raceOutcome across a request and the marker that dispatched it > a first run that answered its marker backs off another marker [0.03ms]
+273 |         { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
+274 |         { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+275 |       ],
+276 |     );
+277 |     expect(r.status).toBe(0);
+278 |     expect(r.output).toContain("claimed=false");
+                           ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=false"
+Received: "claimed=true\nask=70\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:278:22)
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > a second dispatched PR body marker after an answered one backs off with ask=0 and is deleted [115.54ms]
+296 |         { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
+297 |         { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
+298 |       ],
+299 |     );
+300 |     expect(r.status).toBe(0);
+301 |     expect(r.output).toContain("claimed=false");
+                           ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=false"
+Received: "claimed=true\nask=70\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:301:22)
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > a second dispatched PR body marker backs off when the first is still live (claimed earlier) [112.90ms]
+296 |         { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
+297 |         { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
+298 |       ],
+299 |     );
+300 |     expect(r.status).toBe(0);
+301 |     expect(r.output).toContain("claimed=false");
+                           ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=false"
+Received: "claimed=true\nask=70\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:301:22)
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > a second dispatched PR body marker backs off when the first is still live (claimed in the same second with a smaller id) [111.01ms]
+321 |         { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+322 |       ],
+323 |       { GITHUB_EVENT_NAME: "issues" },
+324 |     );
+325 |     expect(r.status).toBe(0);
+326 |     expect(r.output).toContain("claimed=false");
+                           ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=false"
+Received: "claimed=true\nask=70\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:326:22)
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > an atomaton-entry issue run backs off when an earlier body marker for the same agent was already answered [172.84ms]
+346 |         { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
+347 |       ],
+348 |       { GITHUB_EVENT_NAME: "issues" },
+349 |     );
+350 |     expect(r.status).toBe(0);
+351 |     expect(r.output).toContain("claimed=false");
+                           ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=false"
+Received: "claimed=true\nask=70\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:351:22)
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > an atomaton-entry issue run backs off when an earlier body marker for the same agent is still live [176.89ms]
+(pass) claimCommentBody > the claim is machinery bookkeeping: excluded from the model's context [0.07ms]
+(pass) claimCommentBody > the claim also carries a line a person can read, under the tags (#349) [0.04ms]
+(pass) claimCommentBody > the visible line is prose only: it claims the turn and moves nothing else [0.38ms]
+(pass) claimOnMarkerBody > appends the claim under the marker instead of writing a second comment [0.11ms]
+(pass) claimOnMarkerBody > the marker's llm-context stays exactly as its writer set it [0.13ms]
+(pass) claimOnMarkerBody > a claim on one marker does not read as a claim on another ask [0.07ms]
+(pass) claimOnMarkerBody on a patrol restart's marker > keeps the request line and the patrol's record, so one claim leaves one counted attempt [0.22ms]
+(pass) claim-turn.ts on a dispatch marker > a newer marker for the same request, claimed first: this run backs off [110.67ms]
+(pass) claim-turn.ts on a dispatch marker > a newer marker for the same request, claimed later: this run holds [99.13ms]
+(pass) claim-turn.ts on a dispatch marker > appends the claim to the marker and posts no second comment [98.59ms]
+(pass) claim-turn.ts on a dispatch marker > on a pull request the claim records the head it started on > a head that could be read is written on the claim [111.94ms]
+(pass) claim-turn.ts on a dispatch marker > on a pull request the claim records the head it started on > a head that could not be read still leaves the claim, without a head [112.17ms]
+(pass) claim-turn.ts on a dispatch marker > a pull request merged before the claim: the claim is released, no agent turn, nothing is posted [164.53ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself closed: the claim is released and nothing is posted [373.78ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself stopped after the ask: the claim is released and nothing is posted [370.65ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself stopped before a person's ask: the run goes on [365.43ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself stopped before the machinery's own ask: the claim is released and nothing is posted [374.56ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent closed: the claim is released and nothing is posted [373.18ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped after the ask: the claim is released and nothing is posted [371.15ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped before a person's ask: the run goes on [358.08ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped before the machinery's own ask: the claim is released and nothing is posted [370.33ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent closed: the claim is released and nothing is posted [377.44ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped after the ask: the claim is released and nothing is posted [369.64ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped before a person's ask: the run goes on [364.14ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped before the machinery's own ask: the claim is released and nothing is posted [369.56ms]
+(pass) claim-turn.ts on a dispatch marker > backs off without touching a marker another run already claimed [71.67ms]
+(pass) claim-turn.ts on a dispatch marker > leaves an earlier attempt's claim in place when the same run is re-run [73.20ms]
+(pass) claim-turn.ts on a dispatch marker > does not take over a marker whose finished holder answered the ask [58.71ms]
+(pass) claim-turn.ts on a dispatch marker > a re-run whose earlier attempt answered the ask backs off instead of repeating it [59.70ms]
+(pass) claim-turn.ts on a dispatch marker > takes the line over when the holder finished without answering [122.52ms]
+(pass) claim-turn.ts on a dispatch marker > backs off when another run's claim overwrote this one between the edit and the read [84.68ms]
+(pass) claim-turn.ts on a dispatch marker > a person's comment is never edited: the claim is still posted as its own comment [109.59ms]
+(pass) claim-turn.ts on a dispatch marker > a claim on a person's ask records when they made it [110.08ms]
+(pass) claim-turn.ts on a dispatch marker > a take-back of this run's own claim that fails ends the step red, never claimed=false > a claim released because the node closed, whose release fails [167.48ms]
+(pass) claim-turn.ts on a dispatch marker > a take-back of this run's own claim that fails ends the step red, never claimed=false > a lost race on the marker backs off quietly when its line comes back off [112.02ms]
+(pass) claim-turn.ts on a dispatch marker > a take-back of this run's own claim that fails ends the step red, never claimed=false > a lost race on the marker whose line cannot be taken back [111.81ms]
+(pass) claim-turn.ts on a dispatch marker > a take-back of this run's own claim that fails ends the step red, never claimed=false > a lost race on a separate claim backs off quietly when the claim is deleted [124.52ms]
+(pass) claim-turn.ts on a dispatch marker > a take-back of this run's own claim that fails ends the step red, never claimed=false > a lost race on a separate claim that cannot be deleted [125.62ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > mints a dispatch marker and claims it in place; the ask output names the minted id [194.10ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > a pull request run mints a marker that says pull request [125.56ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > refuses to mint without an agent: an ask no reader could route is not minted [45.76ms]
+(pass) claim-turn.ts with no ask comment (a body-started run mints its ask) > a marker that never becomes visible fails the step rather than claiming blind [113.16ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > leaves the command its marker was dispatched for, without reading it again (#2478) [99.79ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older command this claim proves nobody will take up is left, with a notice [204.61ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > a command asking for the agent this run is stays — this run is its execution [99.02ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > the ask being claimed is never removed, whoever wrote it [109.98ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older command another run already took up stays — it is the record of that run [196.27ms]
+(pass) claim-turn.ts sweeps the commands this claim was not for > an older remark with no command in it is left alone [99.60ms]
+(pass) claim-turn.ts on a frozen tree > a claim under a frozen ancestor posts no claim, only the record `!unfreeze` starts it from [205.13ms]
+(pass) claim-turn.ts on a frozen tree > a freeze that lands between the claim and its second look still leaves the record [296.90ms]
+
+src/entrypoints/machinery/patrol-turns.test.ts:
+(pass) escalationBody without a refusal text > says GitHub gave no reason and points at the dispatch workflow [0.14ms]
+(pass) escalationBody without a refusal text > for a validation says no verdict reached the head commit [0.03ms]
+(pass) the patrol's record is not a turn event > the redispatched record is no turn event, and leaves the thread where it was [0.76ms]
+(pass) the patrol's record is not a turn event > the redispatched record carries no command line [0.13ms]
+(pass) the patrol's record is not a turn event > the validation redispatched record is no turn event, and leaves the thread where it was [0.13ms]
+(pass) the patrol's record is not a turn event > the validation redispatched record carries no command line
+(pass) the patrol's record is not a turn event > the validation refusal record is no turn event, and leaves the thread where it was [0.29ms]
+(pass) the patrol's record is not a turn event > the validation refusal record carries no command line [0.02ms]
+(pass) the patrol's notice to a person gives the turn back > after the attempts ran out, nothing is left asking for a run [0.79ms]
+(pass) the patrol's notice to a person gives the turn back > after an unrecorded attempt, nothing is left asking for a run [0.39ms]
+(pass) patrolRecords > counts the re-dispatches since the last thing that made progress [0.13ms]
+(pass) patrolRecords > a person speaking again gives the node a fresh budget [0.03ms]
+(pass) patrolRecords > a run that finished is progress, and one that only took the turn up is not [0.08ms]
+(pass) patrolRecords > a restart's record mentions nobody [0.04ms]
+(pass) patrolRecords > the notice's own ending does not give the chain a fresh budget [0.09ms]
+(pass) patrolRecords > an escalation stands until something moves the thread on [0.05ms]
+(pass) patrolRecords > a quotation of a record is somebody else's words, not the patrol's [0.02ms]
+(pass) a restart's marker is a bot's request > is read as the request for the agent, and counted as one attempt [0.08ms]
+(pass) a restart's marker is a bot's request > is no person's request: it does not reset the count a person's comment resets [0.06ms]
+(pass) a restart's marker is a bot's request > a claim appended to it does not take the attempt away [0.03ms]
+(pass) a restart's marker is a bot's request > a restart's marker mentions nobody
+(pass) a restart's marker is a bot's request > the patrol posts with the workflow's GITHUB_TOKEN and no personal token [0.11ms]
+(pass) a waiting request that expired > is restarted, and the marker is what takes it [490.90ms]
+(pass) a waiting request that expired > is restarted again by the next pass when the restart did not start [1098.21ms]
+(pass) a waiting request that expired > is restarted when the run its marker started died before claiming it [487.07ms]
+(pass) a waiting request that expired > is not restarted over a marker another dispatcher posted after the pass read the thread [501.95ms]
+(pass) a waiting request that expired > is restarted a second time when the first restart's run died too [496.05ms]
+(pass) a waiting request that expired > on a commit's checks is started directly when the run judged for it died before claiming it [464.63ms]
+(pass) a waiting request that expired > is left waiting inside the grace [282.27ms]
+(pass) a waiting request that expired > is not touched once a !stop withdrew it [271.67ms]
+(pass) a waiting request that expired > that waits on children when there are none is not returned: a person is told [497.43ms]
+(pass) a waiting request that expired > that records no launch of children has none to be missing, so nobody is told [349.38ms]
+(pass) a waiting request that expired > that waits on children when there are none is not told again once a person was told [352.35ms]
+(pass) a waiting request that expired > a frozen node is told nothing and returned to nobody [408.20ms]
+(pass) a waiting request that expired > is not returned by a pass that only reads it, when the patrol leaves it alone [373.37ms]
+(pass) a waiting request that expired > waits on an open pull request tagged for it, and only for it [694.38ms]
+(pass) a waiting request that expired > that waits on children that are open is left alone [335.98ms]
+(pass) patrol-turns.ts > a stranded ask is re-dispatched by one comment that is the request line, the mark and the record [496.24ms]
+(pass) patrol-turns.ts > a restart whose run never came is restarted again, counted as the second attempt [491.73ms]
+(pass) patrol-turns.ts > a node the pass started a run on is not said to be free, nor handed to a person [725.93ms]
+(pass) patrol-turns.ts > a person's command the pass re-dispatches is named on the marker too [480.43ms]
+(pass) patrol-turns.ts > a parent waiting on its open pull request is left alone, and the pull request's request is started [598.16ms]
+(pass) patrol-turns.ts > a parent waiting on an open sub-issue is left alone too [339.38ms]
+(pass) patrol-turns.ts > a person's own command on a parent with work under it still starts a run [550.17ms]
+(pass) patrol-turns.ts > a node whose work under it could not be read is not restarted [299.55ms]
+(pass) patrol-turns.ts > an ask younger than the grace is left as it is [282.79ms]
+(pass) patrol-turns.ts > a node the last pass re-dispatched is left alone until that dispatch's own clock runs out [289.95ms]
+(pass) patrol-turns.ts > three attempts end with a person being told [483.86ms]
+(pass) patrol-turns.ts > a re-dispatch refused by a rate limit is not counted and leaves no record [532.59ms]
+(pass) patrol-turns.ts > the marker of a restart refused by a rate limit is taken back, so it is never counted [532.52ms]
+(pass) patrol-turns.ts > the marker of a restart stays when every answer was lost [505.03ms]
+(pass) patrol-turns.ts > the marker of a restart stays when an answer was lost before a rate limit [520.50ms]
+(pass) patrol-turns.ts > a restart refused for now leaves the node waiting for the retry, and no person is asked [513.18ms]
+(pass) patrol-turns.ts > a person's own request after the stranded one is not a decision to leave it [475.19ms]
+(pass) patrol-turns.ts > a request hanging for over six hours goes to a person when its one restart is refused [743.00ms]
+(pass) patrol-turns.ts > a refusal GitHub will repeat goes to a person at once, without a record of an attempt [682.06ms]
+(pass) patrol-turns.ts > a runner that failed to start goes to a person at once [478.20ms]
+(pass) patrol-turns.ts > a run cancelled for the request is not started again, and nobody is told [359.63ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is restarted for the same agent and the same request, with a record that mentions nobody [501.29ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when the run was cancelled [374.89ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when the run succeeded: only a failure is known to be mended by a restart [377.42ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when its ending was written [271.12ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > is left alone when a person commented after the request [375.16ms]
+(pass) patrol-turns.ts > a run that took the request and vanished without an ending > goes to a person after three restarts whose runs vanished the same way [495.01ms]
+(pass) patrol-turns.ts > a run cancelled before the request is another request's [499.66ms]
+(pass) patrol-turns.ts > a stop a person asked for after the request is not undone [366.00ms]
+(pass) patrol-turns.ts > a person's comment after the request is theirs to follow up [369.15ms]
+(pass) patrol-turns.ts > a person's command after a restart marker that no run took up is restarted like any request [479.59ms]
+(pass) patrol-turns.ts > a person's remark after a restart marker starts nothing [276.66ms]
+(pass) patrol-turns.ts > a marker that cannot be posted starts nothing, and the attempt is recorded separately [493.32ms]
+(pass) patrol-turns.ts > a run that took the turn and vanished does not reset the count [206.35ms]
+(pass) patrol-turns.ts > the limit escalates with the last refusal quoted as it arrived [484.45ms]
+(pass) patrol-turns.ts > a refusal the record quotes is read back, and progress clears it [0.17ms]
+(pass) patrol-turns.ts > a record that cannot be posted reaches a person in the same pass [688.85ms]
+(pass) patrol-turns.ts > when no comment can be written at all, the pass says so [618.79ms]
+(pass) patrol-turns.ts > a run that is queued or running is a run that may still come [281.43ms]
+(pass) patrol-turns.ts > a person's /reviewer run on a pull request is the node's live run, so the request is not re-dispatched [283.92ms]
+(pass) patrol-turns.ts > the run listing is read once per workflow however many nodes are open [921.85ms]
+(pass) patrol-turns.ts > a node whose turn a run gave back to a person is not started [357.83ms]
+(pass) patrol-turns.ts > a request from an outside contributor starts nothing [449.52ms]
+(pass) patrol-turns.ts > a member's request is re-dispatched [481.36ms]
+(pass) patrol-turns.ts > a node waiting for an open environment issue is neither restarted nor handed to a person [1030.04ms]
+(pass) patrol-turns.ts > a stale hold on an issue is released to a person [490.19ms]
+(pass) patrol-turns.ts > a recent hold on an issue is left alone [282.48ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a waiting validation whose CI concluded without resuming it is started again with that run [398.89ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a head a failed validation handed to a person is not validated again, over a hold [287.56ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a head a failed validation handed to a person is not validated again, over no hold [423.71ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a head a failed validation handed to a person is not validated again, over a wait record on the head [285.22ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a waiting validation whose CI is still going is left alone [346.23ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a waiting check left on the head does not hold back the next attempt [536.57ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a waiting check is handed to a person after the last attempt, and left there [906.28ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > is validated again for its head commit, and the attempt is recorded [637.66ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a hold whose validation run is queued with no jobs is validated again before its window ends [652.07ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a hold whose validation run is queued with jobs, waiting for a runner, is left alone [272.44ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > an agent's pull request with no hold and no CI is validated again, and the attempt is recorded [495.27ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a pull request with no hold and no origin tag is validated again too [502.12ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a pull request whose PR Entry run was a startup_failure is validated again, and the run is named [502.25ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > the notice to a person names the failed PR Entry run [545.62ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > an agent's pull request whose head was just pushed is left its start-up window [332.76ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > a refused restart puts GitHub's words on the pull request and in the attempt's record [458.27ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > an agent's pull request whose CI already ran still has its unanswered handoff picked up [558.34ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > the same pull request with a run still live starts nothing [295.71ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose hold is fresh is left alone [257.34ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > with a validation still running is left alone [334.89ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose CI finished and left no verdict and no wait record is validated again [611.55ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose head is a fork's is not validated [453.80ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose hold outlived a verdict on the head is validated again [608.69ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > with no hold and a verdict on the head is left alone [295.33ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > with a stale hold, a finished CI run and no check on the head gets attempt 2 [608.03ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > with no hold, a finished CI run and no check on the head gets attempt 2 [493.74ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose CI is still running on the head is waited for [422.96ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose CI has run past six hours is handed to a person [578.06ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > is told to a person once, and the next pass leaves the turn there [875.79ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > whose CI run was re-run to a different conclusion than its mirror is validated again [614.40ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > with no hold, whose mirror agrees with CI's run, is left alone [293.10ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > is not started a fourth time: a person is told instead [587.71ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > when GitHub's API limit (HTTP 403) refused the validation dispatch > a pull request with no hold is dispatched again by the next pass, counted as the next attempt [505.98ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > when GitHub's API limit (HTTP 403) refused the validation dispatch > the third refusal tells a person, with the refusal quoted, through the same escalation as an agent's [547.82ms]
+(pass) patrol-turns.ts > a pull request held for a validation that produced no CI run > when GitHub's API limit (HTTP 403) refused the validation dispatch > a pass deferred for low quota starts nothing, and the next pass does [566.62ms]
+(pass) patrol-turns.ts > after the third re-dispatch a person is told, and the turn moves to them [479.54ms]
+(pass) patrol-turns.ts > an agent's request the patrol gave up on stays with the person on the next pass [763.62ms]
+(pass) patrol-turns.ts > a node that closes after the listing gets no notice and no label move [338.49ms]
+(pass) patrol-turns.ts > a node a person has already been told about is not told again [323.72ms]
+(pass) patrol-turns.ts > a node with no request and a person's last word is left alone [138.85ms]
+(pass) patrol-turns.ts > a node a person holds that still wears in-progress is relabelled, and nothing is started [284.12ms]
+(pass) patrol-turns.ts > a parent waiting on its subtree is not given waiting-for-person by the sweep [352.63ms]
+(pass) patrol-turns.ts > a parent with an open child is not given waiting-for-person by the sweep [208.70ms]
+(pass) patrol-turns.ts > a node with no turn event gets no label, and loses a turn label it wears [431.89ms]
+(pass) patrol-turns.ts > `patrol.mode: off` lists nothing and starts nothing [44.36ms]
+(pass) a closed node that still wears a turn label (#2008) > loses it, found by a closed listing filtered on the label [217.51ms]
+(pass) a frozen closed node that still wears a turn label > keeps it [193.63ms]
+(pass) a low API quota defers the pass > below the default threshold it reads only rate_limit and logs why [59.47ms]
+(pass) a low API quota defers the pass > at the threshold it runs as before [139.85ms]
+(pass) a low API quota defers the pass > an exhausted GraphQL bucket defers too, from the same one read [59.78ms]
+(pass) a low API quota defers the pass > the threshold is the project's to set [197.81ms]
+(pass) the label reconcile reaches only nodes with a turn history > a node with no turn label and no comment is not read again for its labels [290.13ms]
+(pass) the label reconcile reaches only nodes with a turn history > a node with no turn label whose thread shows no turn is read and not written [137.15ms]
+(pass) the label reconcile reaches only nodes with a turn history > a turn label the thread does not support is taken off [227.04ms]
+(pass) the label reconcile reaches only nodes with a turn history > labels that already say what the thread says are not written [197.98ms]
+(pass) the label reconcile reaches only nodes with a turn history > a label write refused by a rate limit is made by the next pass [437.28ms]
+(pass) the label reconcile reaches only nodes with a turn history > a pass deferred for low quota writes no label, and the next pass does [275.64ms]
+(pass) the label reconcile reaches only nodes with a turn history > a write refused by a rate limit is left to the next pass, not raised [215.85ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > is resumed for the same request, with nobody mentioned [505.05ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > is resumed on the last attempt the budget allows [514.63ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > goes to a person, mentioned, when the restarts reach the limit [505.15ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a request past the stall limit that was never restarted is restarted once [513.43ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > when that one restart is refused for a reason that can pass, a person is told [766.05ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > past the stall limit, a request already restarted goes to a person without another [497.15ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a run that was cancelled is left alone [375.14ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a stop that ended the run is not undone [272.63ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > another run's record does not resume it [883.11ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a person's comment after the request is not overridden [884.22ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a run whose runner vanished, ending `failure` with no record, is resumed [508.36ms]
+(pass) a run that failed on a temporary provider fault and left its ask unanswered > a failure that is not temporary carries its ending and mention, and is not resumed [273.31ms]
+(pass) a person's request whose run died before taking it > a failed run after the ask, nothing running: re-dispatched as attempt 1, nobody mentioned [480.18ms]
+(pass) a person's request whose run died before taking it > a run that was cancelled is left alone [352.90ms]
+(pass) a person's request whose run died before taking it > a command written under a wait that died is re-dispatched, not the request before it: its run left no record [482.78ms]
+(pass) a person's request whose run died before taking it > a command written under a wait that died is re-dispatched, not the request before it: its run left a settlement [482.22ms]
+(pass) a person's request whose run died before taking it > a command within the stall limit, after a request that ended waiting, is re-dispatched [480.52ms]
+(pass) a person's request whose run died before taking it > a command past the stall limit, after a request that ended waiting, is the one the notice names [735.40ms]
+(pass) a person's request whose run died before taking it > after three re-dispatches a person is mentioned [467.87ms]
+(pass) a pull request queued to merge (#2190) > has the queue of its base walked when nothing is running [374.83ms]
+(pass) a pull request queued to merge (#2190) > leaves the queue for its author once its head is no longer the queued one [401.15ms]
+(pass) a `!stop` that did not take effect > cancels the claim's run alone and says so on the thread [400.39ms]
+(pass) a `!stop` that did not take effect > a frozen node's overdue run is not cancelled [308.48ms]
+(pass) a `!stop` that did not take effect > cancels nothing when the stop is younger than 15 minutes [358.02ms]
+(pass) a `!stop` that did not take effect > cancels nothing when the stop is older than the run [360.89ms]
+(pass) a `!stop` that did not take effect > cancels nothing when the run is over [397.72ms]
+(pass) a `!stop` that did not take effect > cancels nothing when a person only quoted the tag [348.60ms]
+(pass) a pass over more nodes than one run may reach (#2163) > visits every node once, from the top without a run number [814.51ms]
+(pass) a pass over more nodes than one run may reach (#2163) > starts where the run number says and wraps around [818.09ms]
+(pass) a pass over more nodes than one run may reach (#2163) > out of time, it still strips closed nodes, tallies, and says what it missed [190.41ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the reviewer calls itself back, then the checks wait ran out, the claim answered, wearing atomaton/waiting-for-person [435.68ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the reviewer calls itself back, then the checks wait ran out, the claim answered, wearing atomaton/in-progress [529.12ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the reviewer calls itself back, then the checks wait ran out, no claim, wearing atomaton/waiting-for-person [453.69ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the reviewer calls itself back, then the checks wait ran out, no claim, wearing atomaton/in-progress [547.46ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the reviewer calls itself back, then the validation failed, answering no ask, wearing atomaton/waiting-for-person [451.95ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the reviewer calls itself back, then the validation failed, answering no ask, wearing atomaton/in-progress [539.75ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the engineer hands to the reviewer, then the checks wait ran out, the claim answered, wearing atomaton/waiting-for-person [438.94ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the engineer hands to the reviewer, then the checks wait ran out, the claim answered, wearing atomaton/in-progress [533.98ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the engineer hands to the reviewer, then the checks wait ran out, no claim, wearing atomaton/waiting-for-person [434.69ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the engineer hands to the reviewer, then the checks wait ran out, no claim, wearing atomaton/in-progress [525.83ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the engineer hands to the reviewer, then the validation failed, answering no ask, wearing atomaton/waiting-for-person [437.58ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > the engineer hands to the reviewer, then the validation failed, answering no ask, wearing atomaton/in-progress [527.28ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > a reviewer that called itself back wears the machine's turn > while CI runs, written by patrol [551.43ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > a reviewer that called itself back wears the machine's turn > while CI runs, written by the run's end [392.91ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > a reviewer that called itself back wears the machine's turn > once it is started, written by patrol [604.32ms]
+(pass) a hand-back to a person after a request for an agent shows the person's turn (#1872) > a reviewer that called itself back wears the machine's turn > once it is started, written by the run's end [398.35ms]
+(pass) a request the quota left with no dispatch mark (#2301) > a hand-off written `/reviewer` is started by the patrol [494.98ms]
+(pass) a request the quota left with no dispatch mark (#2301) > a hand-off written `- /reviewer` is started by the patrol [491.78ms]
+(pass) a request the quota left with no dispatch mark (#2301) > a hand-off written ``/reviewer`` is started by the patrol [490.35ms]
+(pass) a request the quota left with no dispatch mark (#2301) > a hand-off written `**/reviewer**` is started by the patrol [495.89ms]
+(pass) a request the quota left with no dispatch mark (#2301) > the entry that could not read a new issue leaves nothing on it [46.59ms]
+(pass) a request the quota left with no dispatch mark (#2301) > the patrol starts the agent the body of an untaken issue names [321.64ms]
+2864 |   });
+2865 | 
+2866 |   test("the patrol marks an untaken issue's dispatch as serving the body so entry cannot duplicate it (#2565)", () => {
+2867 |     const r = pass(untaken());
+2868 |     const marker = r.ghCalls.find((call) => call.includes("POST") && call.join(" ").includes("issues/5/comments")) ?? [];
+2869 |     expect(marker.join(" ")).toContain("<!-- atomaton:dispatches=0 -->");
+                                    ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "<!-- atomaton:dispatches=0 -->"
+Received: "api repos/acme/repo/issues/5/comments --method POST -f body=<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue. --jq .id"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/patrol-turns.test.ts:2869:30)
+(fail) a request the quota left with no dispatch mark (#2301) > the patrol marks an untaken issue's dispatch as serving the body so entry cannot duplicate it (#2565) [324.09ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue written by a bot, whose dispatch is its creator's is not started from its body [142.36ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue written by somebody who cannot write is not started from its body [154.39ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue naming no agent is not started from its body [139.68ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue still inside the entry's start-up time is not started from its body [141.81ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue older than the stall limit is not started from its body [140.85ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue somebody has written on is not started from its body [141.60ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue whose entry run is still going is not started from its body [202.85ms]
+(pass) a request the quota left with no dispatch mark (#2301) > an issue whose entry run is cancelled is not started from its body [201.93ms]
+(pass) the patrol around a freeze > tells a run the freeze missed to stop [346.65ms]
+(pass) the patrol around a freeze > starts nothing for a command typed during the freeze, once `!unfreeze` has refused it [776.31ms]
+
+src/adapters/actions/dispatch.test.ts:
+(pass) dispatchRunner's ops-log classification > a dispatch onto the node this run sits on is `dispatch` [165.76ms]
+(pass) dispatchRunner's ops-log classification > a dispatch onto another node from a pull request run is `dispatch-elsewhere` [164.49ms]
+(pass) dispatchRunner's ops-log classification > continuesChain records the run's own conclusion as `dispatch` wherever it lands [162.60ms]
+(pass) the answers-request check (#285) > a thread still waiting (`waiting`) is dispatched, on a marker recording the ask [126.18ms]
+(pass) the answers-request check (#285) > a start GitHub rejects takes its marker back, leaving the request as it was [139.59ms]
+(pass) the answers-request check (#285) > a start whose answer was lost keeps its marker [154.53ms]
+(pass) the answers-request check (#285) > a reviewer's own verdict on the quoted ask is refused — the #282 repro [101.46ms]
+(pass) the answers-request check (#285) > a green validation after a fix push dispatches the reviewer — the fix cycle (#211) [128.78ms]
+(pass) the answers-request check (#285) > a red validation after a fix push sends the engineer back — the retry [128.04ms]
+(pass) the answers-request check (#285) > a `returned` verdict the caller says nothing about is treated as standing [205.69ms]
+(pass) the answers-request check (#285) > an unclaimed dispatch marker as the quoted ask is refused — a run is already coming [99.54ms]
+(pass) the answers-request check (#285) > a person's command is dispatched — validation is what starts it [135.78ms]
+(pass) the answers-request check (#285) > a quoted ask claimed but unanswered goes — the race separates the runs at claim time [201.08ms]
+(pass) the answers-request check (#285) > a newer ask a run has claimed is refused without closing the older command [169.71ms]
+(pass) the answers-request check (#285) > a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working [178.28ms]
+(pass) the answers-request check (#285) > a thread that cannot be read is refused, not dispatched blind [98.62ms]
+(pass) the answers-request check (#285) > a thread with no turn events yet is dispatched — nothing has moved [125.90ms]
+(pass) the answers-request check (#285) > a thread longer than one page is read whole, not refused as unreadable [130.14ms]
+(pass) the answers-request check (#285) > a probe the read has not caught up with is retried, then judged on what it shows [194.89ms]
+(pass) the answers-request check (#285) > a probe that never becomes visible stands down [138.65ms]
+(pass) a request the pull request's body carries (#1230) > a body-named reviewer is dispatched, on a marker recording the body line [124.73ms]
+(pass) a request the pull request's body carries (#1230) > a body rewritten while CI ran starts nobody, and says so [110.95ms]
+(pass) a request the pull request's body carries (#1230) > a body that asks for nobody at all is unidentified too [112.48ms]
+(pass) a request the pull request's body carries (#1230) > a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent [115.69ms]
+(pass) a request the pull request's body carries (#1230) > a newer comment request stands the dispatch down, quietly [103.00ms]
+(pass) a request the pull request's body carries (#1230) > a turn already handed back to a person is not taken [101.09ms]
+(pass) a request the pull request's body carries (#1230) > a hand-off's marker a run claimed and did not answer is not refused as run-coming [195.38ms]
+(pass) a request the pull request's body carries (#1230) > a thread the body claim depends on cannot be read: nobody starts, and a notice says so [111.36ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a person's command the newer one superseded stays, and its author is told [142.21ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a marker ask is machinery, so nothing is removed [100.47ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > an ask the thread answered stays: the comment is the record of work that started [104.23ms]
+(pass) the dead ask a refusal proves nothing will run (#822) > a dispatch onto a closed target takes the command down after its refusal notice [155.39ms]
+(pass) the refused hand-off (#194) > a closed target's refusal carries the ending when the chain is named [88.50ms]
+(pass) the refused hand-off (#194) > a merged or closed pull request target is refused without any comment (#1688) [146.42ms]
+(pass) the refused hand-off (#194) > a start the machinery began is refused silently when the parent is closed [126.04ms]
+(pass) the refused hand-off (#194) > a start the machinery began is refused silently when the parent has a standing stop [125.41ms]
+(pass) the refused hand-off (#194) > a person's command newer than the parent's stop runs [230.76ms]
+(pass) the refused hand-off (#194) > a person's command older than the parent's stop is refused, and the person is told once [164.22ms]
+(pass) the refused hand-off (#194) > a start the machinery began, with no chain identity, is refused without any comment [74.92ms]
+(pass) the refused hand-off (#194) > a lost answer does not tell a person the run was not started [177.31ms]
+(pass) the refused hand-off (#194) > a state read refused by a rate limit leaves the ask and writes nothing [58.02ms]
+(pass) the refused hand-off (#194) > a start refused by the same rate limit keeps the marker and settles nothing [207.65ms]
+(pass) the refused hand-off (#194) > a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect [57.77ms]
+(pass) the refused hand-off (#194) > a 404 on the state read still ends the turn as refused [58.77ms]
+(pass) the refused hand-off (#194) > a rejected dispatch takes its phantom marker back and settles the handover [189.68ms]
+(pass) the refused hand-off (#194) > a person's prose does not stop the settlement of a refused hand-off [189.39ms]
+(pass) the refused hand-off (#194) > a transiently refused dispatch is retried, and the attempts are in the ops log [179.77ms]
+(pass) the refused hand-off (#194) > a 404 from the start call is settled, with GitHub's own text quoted [191.97ms]
+(pass) the refused hand-off (#194) > a permanent refusal is not retried [187.77ms]
+(pass) the refused hand-off (#194) > an unconfirmable marker is taken back, and its refusal carries the ending [237.51ms]
+(pass) the refused hand-off (#194) > a person's command still inside the grace holds the dispatch [204.61ms]
+(pass) the refused hand-off (#194) > an expired command holds no dispatch, so the dispatch goes and leaves it [154.34ms]
+(pass) the refused hand-off (#194) > a dead ask this dispatch is the run for is left on the thread, and the dispatch goes [153.83ms]
+(pass) the refused hand-off (#194) > the dispatch's own start mark is not counted as a request [259.48ms]
+(pass) the refused hand-off (#194) > the marker records the agent that started the run, and nothing when none did [302.15ms]
+(pass) the refused hand-off (#194) > the marker records the request the dispatch went out for [320.33ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts is started with the marker as its ask [162.57ms]
+(pass) the refused hand-off (#194) > the run this dispatch starts leaves the command it executes alone [293.12ms]
+(pass) the refused hand-off (#194) > a dispatch marker is not an outstanding request, so nothing is settled and the dispatch goes [151.61ms]
+(pass) the refused hand-off (#194) > a person's prose neither holds nor settles the dispatch [154.25ms]
+(pass) the refused hand-off (#194) > an expired command does not refuse the dispatch over a queued run [152.84ms]
+(pass) the refused hand-off (#194) > a dispatch with no --repo goes ahead without reading the node's runs [155.57ms]
+(pass) the refused hand-off (#194) > an ending elsewhere on the thread leaves no settled record at all [152.12ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refused call hands its cause and attempt count to the caller [138.98ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a dispatch that started reports nothing [141.09ms]
+(pass) a rejection reported to the caller that speaks for itself (#1059) > a refusal that never reached the call does not report a rejection [73.63ms]
+(pass) the dispatch's own evidence > a marker that could not be posted, and no ask of its own, dispatches nothing [148.82ms]
+(pass) the dispatch's own evidence > with no request comment on the thread there is nothing for the patrol to restart, so a person is mentioned [149.76ms]
+(pass) the dispatch's own evidence > with a request comment the patrol restarts it, so the notice mentions nobody [161.84ms]
+(pass) the dispatch's own evidence > a dispatch whose caller named the ask still goes out, with the check skipped [161.89ms]
+1779 |       ask: 1,
+1780 |       notify: "alice",
+1781 |       thread: [threadRule(300, [WAITING])],
+1782 |       marker: { code: 1, stderr: "HTTP 403: Resource not accessible by integration" },
+1783 |     });
+1784 |     expect(outcome).toBe("unconfirmed");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "unconfirmed"
+Received: "dispatched"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1784:21)
+(fail) marker POST failure on the claim path (#2565) > a comment claim whose marker POST fails permanently is refused as unconfirmed without starting a run [126.35ms]
+1795 |       ask: 1,
+1796 |       refusalEnding: { answers: 1, run: 42 },
+1797 |       thread: [threadRule(300, [WAITING])],
+1798 |       marker: { code: 1, stderr: "API rate limit exceeded" },
+1799 |     });
+1800 |     expect(outcome).toBe("deferred");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "deferred"
+Received: "dispatched"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1800:21)
+(fail) marker POST failure on the claim path (#2565) > a comment claim with refusalEnding whose marker POST fails transiently is deferred without closing the request [137.81ms]
+1808 |       claim: "body",
+1809 |       notify: "alice",
+1810 |       thread: [bodyNames(300, "reviewer"), threadRule(300, [])],
+1811 |       marker: { code: 1, stderr: "HTTP 502: Bad Gateway" },
+1812 |     });
+1813 |     expect(outcome).toBe("unconfirmed");
+                           ^
+error: expect(received).toBe(expected)
+
+Expected: "unconfirmed"
+Received: "dispatched"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/actions/dispatch.test.ts:1813:21)
+(fail) marker POST failure on the claim path (#2565) > a body claim whose marker POST fails is refused as unconfirmed without starting an ask-less run [124.28ms]
+(pass) a frozen tree is written to by nothing (dispatchRunner's freeze gate) > a dispatch onto a node under a frozen ancestor is refused and writes nothing [126.41ms]
+(pass) a frozen tree is written to by nothing (dispatchRunner's freeze gate) > a person's command on a frozen tree is not answered with a notice either [139.60ms]
+
+9 tests failed:
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > a second dispatched PR body marker after an answered one backs off with ask=0 and is deleted [115.54ms]
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > a second dispatched PR body marker backs off when the first is still live (claimed earlier) [112.90ms]
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > a second dispatched PR body marker backs off when the first is still live (claimed in the same second with a smaller id) [111.01ms]
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > an atomaton-entry issue run backs off when an earlier body marker for the same agent was already answered [172.84ms]
+(fail) claim-turn.ts backs off on duplicate body requests (#2565) > an atomaton-entry issue run backs off when an earlier body marker for the same agent is still live [176.89ms]
+(fail) a request the quota left with no dispatch mark (#2301) > the patrol marks an untaken issue's dispatch as serving the body so entry cannot duplicate it (#2565) [324.09ms]
+(fail) marker POST failure on the claim path (#2565) > a comment claim whose marker POST fails permanently is refused as unconfirmed without starting a run [126.35ms]
+(fail) marker POST failure on the claim path (#2565) > a comment claim with refusalEnding whose marker POST fails transiently is deferred without closing the request [137.81ms]
+(fail) marker POST failure on the claim path (#2565) > a body claim whose marker POST fails is refused as unconfirmed without starting an ask-less run [124.28ms]
+
+ 354 pass
+ 9 fail
+ 1030 expect() calls
+Ran 363 tests across 3 files. [100.05s]
