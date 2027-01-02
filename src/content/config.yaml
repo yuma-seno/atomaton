@@ -62,9 +62,9 @@ checks:
   # `secrets` scan fetches the history it reads by itself. A command of yours that
   # reads history (`git log`, `git blame`, `git describe`, a merge base) has to fetch
   # it: on a public repository, `git fetch --tags --unshallow origin` in the command.
-  # A private repository gives the job no token to fetch with. It holds the history of
-  # HEAD and of the base branch, but no tags, no other branches, and file contents only
-  # for HEAD and this branch's commits. For more, use `your_workflow`.
+  # A private repository gives the job no token to fetch with. The checkout stays one
+  # commit, and the `secrets` scan keeps the history it fetches in a temporary git
+  # directory outside the work tree. For more, use `your_workflow`.
   jobs:
     - name: secrets
       commands:
