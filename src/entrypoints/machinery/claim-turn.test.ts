@@ -208,92 +208,149 @@ describe("raceOutcome across a request and the marker that dispatched it", () =>
     expect(raceOutcome(comments, b.mine, (run) => run === 7)).toBe("backed-off");
   });
 
-  const onBodyMarker = (id: number, agent = "reviewer") => (run: number, second: number) => ({
-    comment: {
-      id,
-      body: claimOnMarkerBody(`${DISPATCH_TAG.write(agent)}\n<!-- atomaton:dispatches=0 -->`, { ask: id, run }),
-      updatedAt: at(second),
-    },
-    mine: { id, ask: id },
-  });
-
-  test("two markers dispatched for the same body agent: the first holds and the second backs off", () => {
-    const a = onBodyMarker(60)(7, 1);
-    const b = onBodyMarker(70)(8, 2);
-    const comments = inIdOrder(a.comment, b.comment);
-    expect(raceOutcome(comments, a.mine, undefined, { matchBodyMarkers: true })).toBe("held");
-    expect(raceOutcome(comments, b.mine, undefined, { matchBodyMarkers: true })).toBe("backed-off");
-  });
-
-  test("two markers dispatched for the same body agent in the same second: smaller id holds and larger id backs off", () => {
-    const a = onBodyMarker(60)(7, 1);
-    const b = onBodyMarker(70)(8, 1);
-    const comments = inIdOrder(a.comment, b.comment);
-    expect(raceOutcome(comments, a.mine, undefined, { matchBodyMarkers: true })).toBe("held");
-    expect(raceOutcome(comments, b.mine, undefined, { matchBodyMarkers: true })).toBe("backed-off");
-  });
-
-  test("a body marker answered by a finished run backs off a second body marker for the same agent", () => {
-    const a = onBodyMarker(60)(7, 1);
-    const b = onBodyMarker(70)(8, 2);
-    const comments = inIdOrder(a.comment, b.comment, ended(60, 7));
-    expect(raceOutcome(comments, b.mine, (run) => run === 7, { matchBodyMarkers: true })).toBe("backed-off");
-  });
 });
 
-describe("claim-turn.ts removes a duplicate body marker when backing off (#2565)", () => {
-  test("a second dispatched body marker backs off with ask=0 and is deleted instead of left unclaimed", () => {
+describe("claim-turn.ts backs off on duplicate body requests (#2565)", () => {
+  function runClaimCli(args: string[], rules: FakeGhRule[], extraEnv: Record<string, string> = {}) {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
     const outputFile = join(dir, "github_output");
-    const firstBody = [
-      LLM_CONTEXT_TAG.write("exclude"),
-      DISPATCH_TAG.write("reviewer"),
-      "<!-- atomaton:dispatches=0 -->",
-      "Atomaton: `reviewer` starting on this pull request.",
-    ].join("\n");
-    const firstClaimed = {
-      id: 60,
-      body: claimOnMarkerBody(firstBody, { ask: 60, run: 7 }),
-      user: { type: "Bot" },
-      updated_at: "2026-12-31T00:00:01Z",
-    };
-    const ending = {
-      id: 65,
-      body: ENDED_TAG.write({ verb: "done", answers: 60, run: 7 }),
-      user: { type: "Bot" },
-    };
-    const secondBody = firstBody;
-    const secondClaimed = {
-      id: 70,
-      body: claimOnMarkerBody(secondBody, { ask: 70, run: 8 }),
-      user: { type: "Bot" },
-      updated_at: "2026-12-31T00:00:02Z",
-    };
-    const before = JSON.stringify([firstClaimed, ending, { id: 70, body: secondBody, user: { type: "Bot" } }]);
-    const after = JSON.stringify([firstClaimed, ending, secondClaimed]);
     try {
       const r = runWithFakeGh(
         scriptPath("claim-turn.ts"),
-        ["--number", "5", "--ask", "70", "--run-id", "8", "--agent", "reviewer", "--type", "pr"],
+        ["--number", "5", "--run-id", "8", ...args],
         {
-          rules: [
-            { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: before },
-            { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
-            { match: ["api", "issues/5/comments", "--paginate"], stdout: after },
-            { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
-            { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
-          ],
-          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+          rules,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile, ...extraEnv },
         },
       );
-      const output = existsSync(outputFile) ? readFileSync(outputFile, "utf8") : "";
-      expect(r.status).toBe(0);
-      expect(output).toContain("claimed=false");
-      expect(output).toContain("ask=0");
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("issues/comments/70"))).toBe(true);
+      return {
+        ...r,
+        output: existsSync(outputFile) ? readFileSync(outputFile, "utf8") : "",
+      };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+
+  const bodyMarker = (agent: string, type: "pr" | "issue") =>
+    [
+      LLM_CONTEXT_TAG.write("exclude"),
+      DISPATCH_TAG.write(agent),
+      "<!-- atomaton:dispatches=0 -->",
+      `Atomaton: \`${agent}\` starting on this ${type === "pr" ? "pull request" : "issue"}.`,
+    ].join("\n");
+
+  const claimedMarker = (id: number, agent: string, type: "pr" | "issue", run: number, updatedAt: string) => ({
+    id,
+    body: claimOnMarkerBody(bodyMarker(agent, type), { ask: id, run }),
+    user: { type: "Bot" },
+    updated_at: updatedAt,
+  });
+
+  const endingFor = (id: number, answers: number, run: number) => ({
+    id,
+    body: ENDED_TAG.write({ verb: "done", answers, run }),
+    user: { type: "Bot" },
+  });
+
+  const deletedComment = (ghCalls: string[][], id: number) =>
+    ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes(`issues/comments/${id}`));
+
+  const postedComment = (ghCalls: string[][]) =>
+    ghCalls.some((c) => c.includes("POST") && c.join(" ").includes("issues/5/comments"));
+
+  test("a second dispatched PR body marker after an answered one backs off with ask=0 and is deleted", () => {
+    const first = claimedMarker(60, "reviewer", "pr", 7, "2026-12-31T00:00:01Z");
+    const ending = endingFor(65, 60, 7);
+    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
+    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:02Z");
+    const r = runClaimCli(
+      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
+      [
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, ending, secondClaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, ending, secondUnclaimed]) },
+        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
+        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+      ],
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=false");
+    expect(r.output).toContain("ask=0");
+    expect(deletedComment(r.ghCalls, 70)).toBe(true);
+  });
+
+  test.each([
+    ["claimed earlier", "2026-12-31T00:00:01Z", "2026-12-31T00:00:02Z"],
+    ["claimed in the same second with a smaller id", "2026-12-31T00:00:01Z", "2026-12-31T00:00:01Z"],
+  ])("a second dispatched PR body marker backs off when the first is still live (%s)", (_, firstAt, secondAt) => {
+    const first = claimedMarker(60, "reviewer", "pr", 7, firstAt);
+    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
+    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, secondAt);
+    const r = runClaimCli(
+      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
+      [
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, secondClaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, secondUnclaimed]) },
+        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
+        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
+      ],
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=false");
+    expect(r.output).toContain("ask=0");
+    expect(deletedComment(r.ghCalls, 70)).toBe(true);
+  });
+
+  test("an atomaton-entry issue run backs off when an earlier body marker for the same agent was already answered", () => {
+    const first = claimedMarker(60, "atomaton", "issue", 7, "2026-12-31T00:00:01Z");
+    const ending = endingFor(65, 60, 7);
+    const mintedUnclaimed = { id: 70, body: bodyMarker("atomaton", "issue"), user: { type: "Bot" } };
+    const mintedClaimed = claimedMarker(70, "atomaton", "issue", 8, "2026-12-31T00:00:02Z");
+    const r = runClaimCli(
+      ["--agent", "atomaton", "--type", "issue"],
+      [
+        { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "70" },
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, ending, mintedClaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/5/comments", "--method", "POST"], stdout: JSON.stringify([first, ending, mintedUnclaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, ending]) },
+        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
+        { match: ["api", "repos/owner/repo/issues/5", "--jq"], stdout: "User 2026-12-31T00:00:00Z" },
+        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+      ],
+      { GITHUB_EVENT_NAME: "issues" },
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=false");
+    expect(r.output).toContain("ask=0");
+    // Whether the implementation avoids minting or mints and deletes, no second marker may remain.
+    expect(postedComment(r.ghCalls)).toBe(deletedComment(r.ghCalls, 70));
+  });
+
+  test("an atomaton-entry issue run backs off when an earlier body marker for the same agent is still live", () => {
+    const first = claimedMarker(60, "atomaton", "issue", 7, "2026-12-31T00:00:01Z");
+    const mintedUnclaimed = { id: 70, body: bodyMarker("atomaton", "issue"), user: { type: "Bot" } };
+    const mintedClaimed = claimedMarker(70, "atomaton", "issue", 8, "2026-12-31T00:00:02Z");
+    const r = runClaimCli(
+      ["--agent", "atomaton", "--type", "issue"],
+      [
+        { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "70" },
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, mintedClaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/5/comments", "--method", "POST"], stdout: JSON.stringify([first, mintedUnclaimed]) },
+        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first]) },
+        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
+        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
+        { match: ["api", "repos/owner/repo/issues/5", "--jq"], stdout: "User 2026-12-31T00:00:00Z" },
+        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
+      ],
+      { GITHUB_EVENT_NAME: "issues" },
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=false");
+    expect(r.output).toContain("ask=0");
+    expect(postedComment(r.ghCalls)).toBe(deletedComment(r.ghCalls, 70));
   });
 });
 

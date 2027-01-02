@@ -416,7 +416,6 @@ export function raceOutcome(
   comments: readonly { id: number; body: string; human?: boolean; updatedAt?: string }[],
   mine: { id: number; ask: number },
   runFinished?: (run: number) => boolean,
-  _options?: { matchBodyMarkers?: boolean },
 ): "held" | "backed-off" {
   const myClaimAt = comments.find((comment) => comment.id === mine.id)?.updatedAt ?? "";
   for (const comment of comments) {
