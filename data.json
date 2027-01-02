@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T05:04:37.034Z",
+  "generatedAt": "2027-01-02T05:09:12.889Z",
   "fullReadAt": "2027-01-02T04:10:45.738Z",
-  "runNumber": "5118",
+  "runNumber": "5119",
   "truncated": [],
   "issues": [
     {
@@ -43,11 +43,13 @@
           "title": "本文の依頼の同時起動と claim 経路の印投稿失敗を防ぐ再現試験を追加 (#2565)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2582",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2027-01-02T05:00:46Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-02T05:08:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
