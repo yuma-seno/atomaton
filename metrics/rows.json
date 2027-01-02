@@ -262936,6 +262936,65 @@
       ]
     },
     {
+      "path": "sessions/pr-2590/engineer.json",
+      "agent": "engineer",
+      "messages": 79,
+      "calls": 37,
+      "failed": 3,
+      "refused": 0,
+      "skills": [
+        "conventions"
+      ],
+      "reported": false,
+      "tools": {
+        "load_skill": 1,
+        "get_issue": 1,
+        "get_issue_comments": 1,
+        "read": 10,
+        "fetch": 1,
+        "bash": 12,
+        "grep": 4,
+        "edit": 5,
+        "commit_and_push": 1,
+        "hand_off_after_ci": 1
+      },
+      "acts": {
+        "other": 10,
+        "verify": 2
+      },
+      "runs": [
+        {
+          "started": "2027-01-02T09:24:38Z",
+          "ended": "2027-01-02T09:32:10Z",
+          "seconds": 452,
+          "ended_because": "completed",
+          "messages": 79,
+          "compactions": 0,
+          "iterations": 17,
+          "server_calls": {
+            "files": {
+              "edit": 5,
+              "grep": 4,
+              "read": 10
+            },
+            "github": {
+              "commit_and_push": 1,
+              "get_issue": 1,
+              "get_issue_comments": 1,
+              "hand_off_after_ci": 1
+            },
+            "shell": {
+              "bash": 12
+            },
+            "web": {
+              "fetch": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/pr-290/reviewer.json",
       "agent": "reviewer",
       "messages": 80,
