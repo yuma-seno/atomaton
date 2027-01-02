@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T06:38:45.262Z",
+  "generatedAt": "2027-01-02T06:42:50.318Z",
   "fullReadAt": "2027-01-02T06:14:06.879Z",
-  "runNumber": "5130",
+  "runNumber": "5133",
   "truncated": [],
   "issues": [
     {
@@ -11,7 +11,7 @@
       "title": "説明動画のスキルに、冒頭のゴール宣言・現物の指差し・選択肢の説明・シンプルな構成を足す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2587",
       "state": "running",
-      "subtreeState": "running",
+      "subtreeState": "needs",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -40,11 +40,13 @@
           "title": "explainer-video スキルに冒頭のゴール・現物の指差し・選択肢比較・シンプルな動き・音声解説の決まりを追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2588",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2027-01-02T06:35:55Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2027-01-02T06:42:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -79,7 +81,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T06:35:49Z",
+      "updatedAt": "2027-01-02T06:42:28Z",
       "prs": [
         {
           "number": 2586,
@@ -140,18 +142,18 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T06:33:57Z",
+          "updatedAt": "2027-01-02T06:40:55Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2583
           ]
@@ -201,14 +203,14 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T06:34:14Z",
+          "updatedAt": "2027-01-02T06:42:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2565
           ]
