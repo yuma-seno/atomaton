@@ -1006,6 +1006,7 @@ function patrolUntakenIssue(repo: string, node: OpenNode, runs: () => LiveRunLis
     number: node.number,
     repo,
     notify: author,
+    fulfilsBody: true,
   });
   log(`#${node.number}: ${agent} from the issue body — ${outcome}`);
   return outcome === "dispatched" ? "redispatched" : "skipped";

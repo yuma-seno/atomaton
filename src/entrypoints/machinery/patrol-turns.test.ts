@@ -2863,6 +2863,12 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
     expect(dispatches(r.ghCalls)[0]).toContain("agent=engineer");
   });
 
+  test("the patrol marks an untaken issue's dispatch as serving the body so entry cannot duplicate it (#2565)", () => {
+    const r = pass(untaken());
+    const marker = r.ghCalls.find((call) => call.includes("POST") && call.join(" ").includes("issues/5/comments")) ?? [];
+    expect(marker.join(" ")).toContain("<!-- atomaton:dispatches=0 -->");
+  });
+
   const left: [string, Record<string, unknown>][] = [
     ["written by a bot, whose dispatch is its creator's", { user: { login: "github-actions[bot]", type: "Bot" } }],
     ["written by somebody who cannot write", { user: { login: "mallory", type: "User" } }],
