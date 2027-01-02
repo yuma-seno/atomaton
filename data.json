@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T03:51:54.452Z",
+  "generatedAt": "2027-01-02T03:57:29.717Z",
   "fullReadAt": "2027-01-02T03:11:16.029Z",
   "runNumber": "5115",
   "truncated": [],
@@ -10,10 +10,10 @@
       "number": 2565,
       "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2565",
-      "state": "running",
-      "subtreeState": "running",
+      "state": "needs",
+      "subtreeState": "needs",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
       "author": {
         "login": "yuma-seno",
@@ -29,14 +29,14 @@
         "login": "yuma-seno",
         "at": "2027-01-02T03:29:27Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T03:51:13Z",
+      "updatedAt": "2027-01-02T03:56:58Z",
       "prs": []
     },
     {
