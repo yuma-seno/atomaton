@@ -716,20 +716,20 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Patrol | `api repos/:repo/compare/main...df3c9fd793a745f4eabe4e3d60ddd817b6a6a455` | 1 |
 | Atomaton Patrol | `api repos/:repo/pulls/:n/files` | 1 |
 | Atomaton Patrol | `api repos/:repo/rules/branches/main` | 1 |
-| **Atomaton Validate PR** | (all) | 330 |
-| Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 60 |
-| Atomaton Validate PR | `pr view` | 37 |
+| **Atomaton Validate PR** | (all) | 350 |
+| Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 67 |
+| Atomaton Validate PR | `pr view` | 39 |
 | Atomaton Validate PR | `run list` | 28 |
-| Atomaton Validate PR | `api repos/:repo/issues/:n` | 25 |
+| Atomaton Validate PR | `api repos/:repo/issues/:n` | 27 |
 | Atomaton Validate PR | `api graphql` | 19 |
-| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 15 |
+| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 16 |
 | Atomaton Validate PR | `release download` | 15 |
-| Atomaton Validate PR | `api repos/:repo/collaborators/yuma-seno/permission` | 11 |
-| Atomaton Validate PR | `api repos/:repo/commits/d205031d174fed6e4d9a42cf11d8fbd38aaab886/check-runs` | 11 |
-| Atomaton Validate PR | `api repos/:repo/actions/runs/:n` | 10 |
-| Atomaton Validate PR | `api repos/:repo/actions/runs/:n/jobs` | 10 |
+| Atomaton Validate PR | `api repos/:repo/commits/d205031d174fed6e4d9a42cf11d8fbd38aaab886/check-runs` | 13 |
+| Atomaton Validate PR | `api repos/:repo/actions/runs/:n/jobs` | 12 |
+| Atomaton Validate PR | `api repos/:repo/collaborators/yuma-seno/permission` | 12 |
+| Atomaton Validate PR | `api repos/:repo/actions/runs/:n` | 11 |
 | Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 10 |
-| Atomaton Validate PR | `api repos/:repo/check-runs/:n` | 9 |
+| Atomaton Validate PR | `api repos/:repo/check-runs/:n` | 10 |
 | Atomaton Validate PR | `workflow run` | 9 |
 | Atomaton Validate PR | `api repos/:repo/commits/4e06e3fad3246d331df41b53040f03a15ed1256a/check-runs` | 6 |
 | Atomaton Validate PR | `api repos/:repo/compare/69e5047e3c9a59bb1291fc5c009d6b84c34c831a...4e06e3fad3246d331df41b53040f03a15ed1256a` | 6 |
@@ -743,6 +743,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Validate PR | `api repos/:repo/actions/runs` | 2 |
 | Atomaton Validate PR | `api repos/:repo/commits/0d3e05513d969d97916a25b8a4ac5041dd9c6130/statuses` | 2 |
 | Atomaton Validate PR | `api repos/:repo/commits/c12d5d615a828506d3d28405a546a4655fc6da32/statuses` | 2 |
+| Atomaton Validate PR | `api repos/:repo/issues/comments/:n` | 2 |
 | Atomaton Validate PR | `api repos/:repo/pulls` | 2 |
 | Atomaton Validate PR | `api repos/:repo/pulls/:n/files` | 2 |
 | Atomaton Validate PR | `issue list` | 2 |
@@ -750,7 +751,6 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Validate PR | `api rate_limit` | 1 |
 | Atomaton Validate PR | `api repos/:repo/compare/main...0d3e05513d969d97916a25b8a4ac5041dd9c6130` | 1 |
 | Atomaton Validate PR | `api repos/:repo/compare/main...c12d5d615a828506d3d28405a546a4655fc6da32` | 1 |
-| Atomaton Validate PR | `api repos/:repo/issues/comments/:n` | 1 |
 | Atomaton Validate PR | `issue comment` | 1 |
 | **Atomaton Merge Queue** | (all) | 81 |
 | Atomaton Merge Queue | `api repos/:repo/issues/:n/comments` | 24 |
@@ -826,7 +826,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | **Atomaton Deploy Entry** | (all) | 1 |
 | Atomaton Deploy Entry | `workflow run` | 1 |
 
-Total: 1999 calls.
+Total: 2019 calls.
 
 ### By hour
 
@@ -837,7 +837,7 @@ Total: 1999 calls.
 | 2027-01-01 22:00 | 17 | 1494 | 284 | Atomaton Validate PR: 120, Atomaton PR Closed: 14, Atomaton Manual Comment: 297, Atomaton Patrol: 434, Atomaton Deploy: 4, Atomaton Check: 21, Atomaton Deploy Entry: 1, Atomaton Runner: 601, Atomaton New Release: 2 |
 | 2027-01-01 23:00 | 8 | 432 | 103 | Atomaton Patrol: 327, Atomaton New Release: 2, Atomaton Manual Comment: 42, Atomaton Validate PR: 47, Atomaton Check: 14 |
 | 2027-01-02 00:00 | 33 | 1680 | 339 | Atomaton Patrol: 470, Atomaton Runner: 475, Atomaton Validate PR: 208, Atomaton PR Closed: 14, Atomaton Check: 41, Atomaton Deploy: 11, Atomaton PR Entry: 7, Atomaton New Release: 6, Atomaton Deploy Entry: 1, Atomaton Update: 22, Atomaton Manual Comment: 425 |
-| 2027-01-02 01:00 | 26 | 1306 | 237 | Atomaton Validate PR: 277, Atomaton PR Closed: 14, Atomaton Check: 54, Atomaton Runner: 509, Atomaton Deploy Entry: 1, Atomaton Deploy: 4, Atomaton Patrol: 364, Atomaton Merge Queue: 81, Atomaton New Release: 2 |
+| 2027-01-02 01:00 | 27 | 1326 | 244 | Atomaton Validate PR: 297, Atomaton PR Closed: 14, Atomaton Check: 54, Atomaton Runner: 509, Atomaton Deploy Entry: 1, Atomaton Deploy: 4, Atomaton Patrol: 364, Atomaton Merge Queue: 81, Atomaton New Release: 2 |
 
 ### Quotas by hour
 
@@ -856,19 +856,6 @@ Lowest `remaining` / `limit` GitHub returned in the hour. Jobs read it now and t
 
 | run | workflow / job | endpoint | calls | 304 | core.used Δ | graphql.used Δ |
 | --- | --- | --- | --- | --- | --- | --- |
-| **53227231887#1** |  |  | 15 | 0 |  |  |
-| 53227231887 | Atomaton Check / atomaton-check | `api repos/:repo/commits/:sha/branches-where-head` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / atomaton-check | `api repos/:repo/issues/:n/comments` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `api repos/:repo/issues/:n` | 3 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `api repos/:repo/issues/:n/comments` | 2 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `api graphql` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `api repos/:repo/actions/runs/:n/jobs` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `api repos/:repo/commits/4e06e3fad3246d331df41b53040f03a15ed1256a/check-runs` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `api repos/:repo/pulls/:n/files` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `pr view` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `run list` | 1 |  |  |  |
-| 53227231887 | Atomaton Check / signal-validation | `workflow run` | 1 |  |  |  |
 | **53227281929#1** |  |  | 14 | 1 |  |  |
 | 53227281929 | Atomaton Validate PR / machinery | `api repos/:repo/compare/69e5047e3c9a59bb1291fc5c009d6b84c34c831a...4e06e3fad3246d331df41b53040f03a15ed1256a` | 1 |  |  |  |
 | 53227281929 | Atomaton Validate PR / machinery | `pr view` | 1 |  |  |  |
@@ -1150,3 +1137,14 @@ Lowest `remaining` / `limit` GitHub returned in the hour. Jobs read it now and t
 | 53230555970 | Atomaton Validate PR / validate | `pr view` | 1 |  |  |  |
 | 53230555970 | Atomaton Validate PR / validate | `workflow run` | 1 |  |  |  |
 | 53230555970 | Atomaton Validate PR / validate | `workflow view` | 1 |  |  |  |
+| **53231079125#1** |  |  | 20 | 7 |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/issues/:n/comments` | 7 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/actions/runs/:n/jobs` | 2 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/commits/d205031d174fed6e4d9a42cf11d8fbd38aaab886/check-runs` | 2 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/issues/:n` | 2 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `pr view` | 2 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/actions/runs/:n` | 1 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/check-runs/:n` | 1 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/issues/comments/:n` | 1 |  |  |  |
+| 53231079125 | Atomaton Validate PR / validate | `api repos/:repo/rules/branches/main` | 1 |  |  |  |
