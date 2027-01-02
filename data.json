@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T05:27:06.385Z",
+  "generatedAt": "2027-01-02T05:29:19.665Z",
   "fullReadAt": "2027-01-02T05:09:57.202Z",
-  "runNumber": "5120",
+  "runNumber": "5119",
   "truncated": [],
   "issues": [
     {
@@ -21,13 +21,14 @@
       },
       "commenters": [],
       "lastHumanComment": null,
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T05:26:38Z",
+      "updatedAt": "2027-01-02T05:29:18Z",
       "prs": []
     },
     {
@@ -50,13 +51,14 @@
         }
       ],
       "lastHumanComment": null,
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T05:25:34Z",
+      "updatedAt": "2027-01-02T05:27:56Z",
       "prs": []
     },
     {
