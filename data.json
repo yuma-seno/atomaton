@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T00:38:03.421Z",
+  "generatedAt": "2027-01-02T00:54:56.455Z",
   "fullReadAt": "2027-01-02T00:22:00.798Z",
   "runNumber": "5101",
   "truncated": [],
@@ -1327,7 +1327,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-01T23:54:15Z",
+      "updatedAt": "2027-01-02T00:53:15Z",
       "prs": []
     },
     {
@@ -1370,7 +1370,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T00:37:32Z",
+          "updatedAt": "2027-01-02T00:52:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1380,7 +1380,7 @@
             "login": "yuma-seno",
             "at": "2027-01-01T23:45:44Z"
           },
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2568
           ]
@@ -26863,15 +26863,33 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2574,
-      "title": "release: v0.46.4",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2574",
+      "number": 2575,
+      "title": "Take Atomaton v0.46.4 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2575",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
       "checks": "PENDING",
       "labels": [],
-      "updatedAt": "2027-01-02T00:36:03Z",
+      "updatedAt": "2027-01-02T00:54:52Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
+      "number": 2574,
+      "title": "release: v0.46.4",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2574",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2027-01-02T00:50:02Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
