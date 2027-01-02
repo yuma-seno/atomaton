@@ -23953,7 +23953,10 @@
       "parentReadAt": "2027-01-02T19:07:28.809Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-02T19:13:48Z"
+      },
       "number": 2591,
       "title": "docs: agents.md の github_public 記載漏れと tools.md の atomaton_env 説明を実態に合わせる",
       "labels": [
