@@ -30,7 +30,7 @@
  * declined. The marker in the body is what the next run finds and stands down on: it
  * names the release, so a later release's decline is its own news on the same thread.
  */
-import { commentFromView } from "../../../adapters/github/comments.ts";
+import { commentFromView } from "../../../adapters/github/ops/comment.ts";
 import type { Fresh } from "../../../adapters/github/fresh.ts";
 import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
 import { shapeComment } from "../../../adapters/github/thread.ts";

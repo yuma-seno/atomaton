@@ -17,11 +17,11 @@ function workflow(file: string): Workflow {
   return Bun.YAML.parse(readFileSync(`dist/.github/workflows/${file}`, "utf8")) as Workflow;
 }
 
-describe("the agent job's first step checks the image", () => {
+describe("the agent job checks the image before its work", () => {
   const steps = workflow("atomaton-runner.yml").jobs.run!.steps!;
 
-  test("it is the first step and lists every missing tool at once", () => {
-    const first = steps[0]!;
+  test("it follows the reused-runner check and lists every missing tool at once", () => {
+    const first = steps[1]!;
     expect(first.run).toContain("command -v");
     for (const tool of ["sudo", "useradd", "visudo", "setfacl", "git", "gh", "jq", "curl", "node", "npm", "pip3"]) {
       expect(first.run, tool).toMatch(new RegExp(`\\b${tool}\\b`));

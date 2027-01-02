@@ -41,7 +41,7 @@
  * Never throws for missing data -- callers treat an empty result as
  * "nobody to notify".
  */
-import { gh } from "./gh.ts";
+import { ghRead } from "./gh.ts";
 import { NOTIFY_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { actorOfUserType } from "./actor.ts";
@@ -92,7 +92,7 @@ function repositoryOwner(repo: string): string {
  * degradation impossible to find afterwards.
  */
 function fetchIssueLookup(repo: string, number: number): IssueLookup {
-  const { code, stderr, stdout } = gh(
+  const { code, stderr, stdout } = ghRead(
     "api", `repos/${repo}/issues/${number}`,
     // `is_pr` decides which way the walk goes up, and this endpoint answers for both
     // kinds, which is why it is asked here rather than guessed from the number.

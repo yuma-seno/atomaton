@@ -2,201 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { COMMENT_READBACK_RULES, commentWrites, importable, linkHistoryRule, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
 import { STOP_TAG } from "./tags.ts";
+import { closeReachedNotice } from "../../domain/work/work-tree.ts";
 
-/**
- * `lastEnding`, as the subtree resume asks it of the real adapter with a fake `gh`
- * answering. The fold over the tag is one line; what this pins is the READ: the
- * comments arrive as whole objects from the shared `listComments` (so a body's end is
- * known), the walk is newest first, the guard's notice quoting a removed comment is
- * stepped over -- the removed text is verbatim, so an `atomaton:ended` tag inside it is
- * the DELETED author's words -- and a read that failed is not a thread that said nothing.
- */
 const SRC = join(import.meta.dir, "work-tree.ts");
-
-/**
- * A page of comments in the shape the API returns: whole objects, bodies inside.
- *
- * `Bot` by default, because the bodies these tests post are the machinery's own: an
- * ending, a sample of the format, the guard's notice. `shapeComment` reads a person's
- * tags as prose, so a fixture that left the author out would be testing something
- * GitHub never sends -- the cases that need a person say so.
- */
-function asComments(bodies: string[], type = "Bot", association?: string): { id: number; body: string; user: { type: string }; author_association?: string }[] {
-  return bodies.map((body, i) => ({
-    id: i + 1,
-    body,
-    user: { type },
-    ...(association === undefined ? {} : { author_association: association }),
-  }));
-}
-
-/**
- * What the read answered, as JSON carries it: `{readable: true, ending?}` or
- * `{readable: false, problem}`. `ending` is absent past JSON rather than `undefined`,
- * which is why these assertions say `{readable: true}` and not `ending: undefined`.
- */
-interface ReadAnswer {
-  readable: boolean;
-  ending?: string;
-  problem?: string;
-}
-
-/** How the last run on #9 ended, through the real adapter with the fake `gh` answering. */
-function lastEnding(bodies: string[]): ReadAnswer {
-  return lastEndingStdout(JSON.stringify(asComments(bodies)));
-}
-
-/** The same, from raw stdout and an exit code -- the shapes `gh` itself writes. */
-function lastEndingStdout(stdout: string, code = 0): ReadAnswer {
-  const script = `
-    const { lastEnding } = await import(${JSON.stringify(SRC)});
-    process.stdout.write(JSON.stringify(lastEnding("o/r", 9)));
-  `;
-  const proc = Bun.spawnSync({
-    cmd: [process.execPath, "-e", script],
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      ...process.env,
-      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
-      FAKE_GH_RESPONSES: JSON.stringify([
-        { match: ["repos/o/r/issues/9/comments"], stdout, code },
-      ]),
-      // Nothing here may reach the real CLI; see `fake-gh-env.ts`.
-      GH_TOKEN: "fake-gh-must-be-used",
-      GITHUB_TOKEN: "fake-gh-must-be-used",
-    },
-  });
-  const out = proc.stdout.toString();
-  if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
-  return JSON.parse(out) as ReadAnswer;
-}
-
-describe("lastEnding", () => {
-  test("a start that failed with no stop on the thread is not held by a stop", () => {
-    // `asComments` numbers from 1, so `ask=1` is the marker.
-    expect(lastEnding(["<!-- atomaton:dispatch=engineer -->", "<!-- atomaton:handover=wrapped-up ask=1 run=0 -->"])).toEqual({
-      readable: true,
-    });
-  });
-
-  test("returns the most recent ending", () => {
-    expect(
-      lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", "<!-- atomaton:ended=waiting answers=0 run=0 -->"]),
-    ).toEqual({ readable: true, ending: "waiting" });
-  });
-
-  test("finds nothing when no comment ends a run", () => {
-    expect(lastEnding([])).toEqual({ readable: true });
-    expect(lastEnding(["just a remark"])).toEqual({ readable: true });
-  });
-
-  // The two answers that used to be one `undefined` (#1047). A read that failed used to
-  // be "nothing interrupted here", so a node a stop held was left stopped with the log
-  // saying nothing held it. The caller now warns; this is where the distinction exists.
-  test("a thread that could not be read is not a thread with no ending", () => {
-    const answer = lastEndingStdout('{"message":"Not Found"}', 1);
-    expect(answer.readable).toBe(false);
-    expect(answer.problem).toContain("could not read the thread on #9");
-  });
-
-  // A person quoting the ending format in a fenced sample is writing ABOUT endings,
-  // not ending anything (#304) -- the same fence rule the quotation skip applies to
-  // the guard's notice, and the reason the walk reads prose.
-  test("an ending quoted in a fenced sample is not the node's ending", () => {
-    const quoted = [
-      "Someone documenting the endings:",
-      "```html",
-      "<!-- atomaton:ended=waiting answers=0 run=0 -->",
-      "```",
-    ].join("\n");
-    expect(lastEnding([quoted])).toEqual({ readable: true });
-    expect(lastEnding([quoted, "<!-- atomaton:ended=stopped answers=0 run=0 -->"])).toEqual({
-      readable: true,
-      ending: "stopped",
-    });
-  });
-
-  // The notice's own line says the comment it replaced will not be acted on; the
-  // quoted text inside it must not act either. The walk steps over the notice and
-  // finds the ending underneath.
-  test("the notice quoting a removed comment is not the node's ending", () => {
-    const notice = [
-      "<!-- atomaton:llm-context=exclude -->",
-      "<!-- atomaton:quotes=5 -->",
-      "@octocat Your comment was removed because the ball is with an agent on this issue/PR.",
-      "<details><summary>Your comment, as you wrote it</summary>",
-      "",
-      "```",
-      "<!-- atomaton:ended=waiting answers=0 run=0 -->",
-      "```",
-      "",
-      "</details>",
-    ].join("\n");
-    expect(lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", notice])).toEqual({
-      readable: true,
-      ending: "stopped",
-    });
-  });
-
-  // A tag is a record only where the machinery wrote it (#972, #1192). A person
-  // explaining the ending format writes prose, and a walk that read it as their node's
-  // ending would report an interruption that never happened.
-  test("a person's own ending tag is not the node's ending", () => {
-    const person = [
-      "The format, for the record:",
-      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
-    ].join("\n");
-    expect(lastEndingStdout(JSON.stringify(asComments([person], "User", "MEMBER")))).toEqual({ readable: true });
-    expect(
-      lastEndingStdout(
-        JSON.stringify([
-          ...asComments([person], "User", "MEMBER"),
-          { id: 9, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->", user: { type: "Bot" } },
-        ]),
-      ),
-    ).toEqual({ readable: true, ending: "waiting" });
-  });
-
-  // #1192: a report that samples the removal notice's marker in a code block is still a
-  // report. Read as a quotation, its ending went with it -- and a node that ended
-  // `stopped` was left looking like nothing had interrupted it.
-  test("a report that samples the quotes marker still names its ending", () => {
-    const report = [
-      "<!-- atomaton:agent=engineer -->",
-      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
-      "The removal notice's marker, for reference:",
-      "```html",
-      "<!-- atomaton:quotes=9 -->",
-      "```",
-    ].join("\n");
-    expect(lastEnding([report])).toEqual({ readable: true, ending: "stopped" });
-  });
-
-  // With `--paginate`, `gh` writes one response body per page back to back: past one
-  // page the stdout is TWO arrays, not one document, and a whole-output `JSON.parse`
-  // throws. A read that parsed it as one document returned `undefined` for a thread
-  // past 100 comments -- which `/resume` reads as "nothing was interrupted here",
-  // silently skipping a stopped node. `listComments` splits the pages, so the answer
-  // survives the boundary; this is the only test whose fake emits it.
-  test("a thread past one page still names its ending", () => {
-    const firstPage = JSON.stringify(asComments(["just a remark", "<!-- atomaton:ended=stopped answers=0 run=0 -->"]));
-    const secondPage = JSON.stringify(asComments(["<!-- atomaton:ended=waiting answers=0 run=0 -->"]));
-    expect(lastEndingStdout(firstPage + secondPage)).toEqual({ readable: true, ending: "waiting" });
-  });
-
-  test("a response with no JSON in it is a thread with no comments", () => {
-    // Exit 0 with something that is not JSON: `listComments` finds no page in it and
-    // answers "no comments", so this function was handed an empty thread and has nothing
-    // to say. That fold is the READER's -- the reader cannot tell an empty listing from
-    // one it could not parse -- and it is the one place this distinction does not reach.
-    // A read that FAILS is the case above.
-    expect(lastEndingStdout("not json at all")).toEqual({ readable: true });
-  });
-});
 
 /**
  * The receipt gate, through the real adapter: who a subtree-wide stop posts its prose
@@ -206,7 +16,7 @@ describe("lastEnding", () => {
  * and "the tags went out instead" are one assertion each rather than a search for a
  * sentence that might have been reworded.
  */
-describe("requestStopAcross", () => {
+describe("closeSubtreeUnder", () => {
   const RECEIPT = "RECEIPT-PROSE";
   const TAGS = join(import.meta.dir, "tags.ts");
 
@@ -256,6 +66,8 @@ describe("requestStopAcross", () => {
   };
   const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
   const POST = { match: ["issue", "comment"] };
+  // Closing a descendant is part of this path: a node left open after the stop is closed.
+  const CLOSE = { match: ["issue", "close"] };
 
   interface StopRun {
     result: { stopped: number[]; suppressed: number[]; root: string; problems: string[] };
@@ -263,7 +75,7 @@ describe("requestStopAcross", () => {
   }
 
   /**
-   * `requestStopAcross("o/r", 9, ...)`, in a child process with the fake `gh` answering.
+   * `closeSubtreeUnder("o/r", 9, ...)`, in a child process with the fake `gh` answering.
    *
    * `receiptExpr` is the body of the receipt callback, as source: a test that judges the
    * receipt against what the propagation achieved has to compose one from `p`, and the one
@@ -280,15 +92,15 @@ describe("requestStopAcross", () => {
       const script = join(dir, "call.ts");
       writeFileSync(
         script,
-        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
-const result = requestStopAcross("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ({ repo: "o/r", number: "9", holding: ${holding}, fresh: true }) });
+        `const { closeSubtreeUnder } = await import(${JSON.stringify(importable(SRC))});
+const result = closeSubtreeUnder("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ({ repo: "o/r", number: "9", holding: ${holding}, fresh: true }) });
 process.stdout.write(JSON.stringify(result));
 `,
       );
       const r = runWithFakeGh(script, [], {
         env: { GITHUB_REPOSITORY: "o/r" },
         // No run has started for a request yet, so a thread that only asks is still waiting.
-        rules: [...COMMENT_READBACK_RULES, ...rules, { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) }, POST],
+        rules: [...COMMENT_READBACK_RULES, ...rules, { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) }, POST, CLOSE],
       });
       if (r.status !== 0) throw new Error(`the adapter failed: ${r.stderr || r.stdout}`);
       return {
@@ -383,7 +195,7 @@ process.stdout.write(JSON.stringify(result));
     expect(posts[0]).not.toContain("reached this work");
     // Somebody else asked for #11 and did not act: the notice is what tells them why a
     // stop arrived on an issue nobody typed on.
-    expect(posts[1]).toContain("reached this work");
+    expect(posts[1]).toContain(closeReachedNotice(9));
   });
 
   /**
@@ -432,8 +244,8 @@ process.stdout.write(JSON.stringify(result));
       const script = join(dir, "call.ts");
       writeFileSync(
         script,
-        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
-const result = requestStopAcross("o/r", 9, {
+        `const { closeSubtreeUnder } = await import(${JSON.stringify(importable(SRC))});
+const result = closeSubtreeUnder("o/r", 9, {
   receipt: () => ${JSON.stringify(RECEIPT)},
   actor: "octocat",
   rootReceiptOnlyRepeats: false,
@@ -451,6 +263,7 @@ process.stdout.write(JSON.stringify(result));
           NO_PRS,
           subIssues(),
           POST,
+          CLOSE,
         ],
       });
       expect(r.status).toBe(0);

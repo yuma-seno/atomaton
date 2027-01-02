@@ -37,7 +37,7 @@
 import { ghRead } from "../github/gh.ts";
 import type { Fresh } from "../github/fresh.ts";
 import { restandThread, type NodeThread } from "../github/node-snapshot.ts";
-import { commentFromView } from "../github/comments.ts";
+import { commentFromView } from "../github/ops/comment.ts";
 import { shapeComment } from "../github/thread.ts";
 import { withLLMContext, WORKFLOW_NOTICE_TAG } from "../github/tags.ts";
 

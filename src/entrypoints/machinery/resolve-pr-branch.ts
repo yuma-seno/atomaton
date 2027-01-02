@@ -27,11 +27,11 @@
  * comment on a pull request, which used to read the name inline and pass it on
  * unchecked (#344).
  *
- * Best-effort, in the same way and for the same reason: nothing here fails the
- * run. An empty `branch` output means this run has no branch it may push to, it
- * stays on the detached checkout, and the tool that needs a branch refuses with a
- * message saying what the run cannot do. Stopping before the agent has said
- * anything would be worse than that.
+ * Without a branch the run cannot push, so this step fails and the agent never starts:
+ * every agent, a reviewer too, has to read the pull request's current head (#301). The
+ * two exceptions are where there is no branch to have, and the run goes on detached: a
+ * fork's pull request, and a closed one whose branch is gone (merged between the dispatch
+ * and this step, or a run re-run from the Actions page).
  *
  * Usage:
  *   resolve-pr-branch.ts --repo owner/name --number 12
@@ -42,6 +42,7 @@ import { parseArgs } from "node:util";
 import { describePrHeadRefusal } from "../../domain/work/pr-head-branch.ts";
 import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { recordSetupFailure } from "./lib/setup-failure.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ResolvePrBranchArgs {
@@ -64,22 +65,25 @@ function main(): void {
   const repo = (values.repo ?? "").trim();
   const number = Number((values.number ?? "").trim());
 
-  // Never exits non-zero. Every path below either resolves a name or resolves
-  // nothing, and says on stderr which of the two happened and why.
   let branch = "";
   if (!repo || !Number.isInteger(number) || number <= 0) {
-    log("missing --repo or --number; this run has no branch to check out");
+    recordSetupFailure("missing --repo or --number; there is no pull request to read");
+    process.exitCode = 1;
   } else {
-    const resolved = resolvePrHeadBranch(repo, number);
-    if (resolved.refusal) log(describePrHeadRefusal(number, resolved.refusal));
-    branch = resolved.branch;
+    const { branch: resolved, refusal } = resolvePrHeadBranch(repo, number);
+    branch = resolved;
+    if (refusal) {
+      const reason = describePrHeadRefusal(number, refusal);
+      if (refusal.kind === "fork" || (refusal.kind === "not-on-origin" && refusal.closed)) {
+        log(`${reason}; staying on the detached checkout`);
+      } else {
+        recordSetupFailure(reason);
+        process.exitCode = 1;
+      }
+    }
   }
 
-  log(
-    branch
-      ? `the pull request's head branch is ${branch}`
-      : "no head branch to check out; staying on the detached checkout",
-  );
+  if (branch) log(`the pull request's head branch is ${branch}`);
   writeStepOutput({ branch });
 }
 

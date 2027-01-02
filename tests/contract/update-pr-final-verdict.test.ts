@@ -30,7 +30,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { checksVerdict, updateMergeVerdict, type ReleaseConfig } from "../../src/domain/machinery/final-verdict.ts";
 import { planUpdate } from "../../src/domain/machinery/update-plan.ts";
-import { doneComment, updateBody, type UpdateReport } from "../../src/entrypoints/machinery/update-atomaton.ts";
+import { OPENED_BY_LINE, openedByAgent, openedByFootnote, openedByValue } from "../../src/domain/work/opened-by.ts";
+import { doneComment, SETUP_LINES_HEADING, updateBody, type UpdateReport } from "../../src/entrypoints/machinery/update-atomaton.ts";
 
 /** The workflow that plans and runs a pull request's checks. */
 const CHECK_WORKFLOW = ".github/workflows/atomaton-check.yml";
@@ -59,6 +60,8 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
     definitionsDiff: "",
     instructionsChanged: false,
     configProblems: [],
+    setupLinesToMove: [],
+    hasEngineer: false,
   };
 }
 
@@ -186,5 +189,45 @@ describe("an update whose release changes the agent instructions", () => {
         expect(text).not.toContain("it can merge");
       }
     }
+  });
+});
+
+describe("setup_commands lines that have to move", () => {
+  const checks = checksVerdict(ships({}), ships({}));
+
+  test("the body names each line and where it goes", () => {
+    const body = updateBody({
+      ...reportFor(checks),
+      setupLinesToMove: [{ command: "sudo apt-get install -y ffmpeg", reason: "sudo を使う" }],
+    });
+    expect(body).toContain(SETUP_LINES_HEADING);
+    expect(body).toContain("`` sudo apt-get install -y ffmpeg `` → `environment.system_commands`");
+  });
+
+  test("there is no section when there is nothing to move", () => {
+    expect(updateBody(reportFor(checks))).not.toContain(SETUP_LINES_HEADING);
+  });
+});
+
+describe("the Opened by footnote on an update pull request body", () => {
+  const checks = checksVerdict(ships({}), ships({}));
+  const longDiff = "+line\n".repeat(20_000);
+  const expected = openedByFootnote(openedByValue("engineer"));
+
+  test("names engineer without origin-agent when engineer exists and the diff is complete", () => {
+    for (const instructionsChanged of [true, false]) {
+      const body = updateBody({ ...reportFor(checks), instructionsChanged, hasEngineer: true });
+      expect(body.endsWith(expected)).toBe(true);
+      expect(OPENED_BY_LINE.exec(body)?.[1]).toBe(openedByValue("engineer"));
+      expect(openedByAgent(body)).toBe("engineer");
+      expect(body).not.toContain("atomaton:origin-agent");
+    }
+  });
+
+  test("is omitted when the project has no engineer definition or when the diff is incomplete", () => {
+    expect(updateBody({ ...reportFor(checks), hasEngineer: false })).not.toContain("Opened by");
+    expect(updateBody({ ...reportFor(checks), hasEngineer: true, definitionsDiff: longDiff })).not.toContain("Opened by");
+    expect(updateBody({ ...reportFor(checks), hasEngineer: true, definitionsDiff: longDiff }, "confirmed").endsWith(expected)).toBe(true);
+    expect(updateBody({ ...reportFor(checks), hasEngineer: true, definitionsDiff: longDiff }, "stale")).not.toContain("Opened by");
   });
 });

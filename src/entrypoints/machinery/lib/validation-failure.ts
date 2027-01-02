@@ -4,11 +4,11 @@
  * person's command stays the machinery's with nothing running, and the guard takes down the
  * comment that would start it again.
  */
-import { commentFromView } from "../../../adapters/github/comments.ts";
+import { commentFromView } from "../../../adapters/github/ops/comment.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import { restandSnapshot, type NodeRead, restandWear } from "../../../adapters/github/node-snapshot.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
-import { STOP_TAG, VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+import { VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { turnHeader } from "../../../adapters/github/turn-comment.ts";
 import { validationRefusalLines } from "../../../adapters/github/validation-refusal.ts";
@@ -93,7 +93,6 @@ function openAsk(repo: string, number: string, comments: NodeRead["thread"]): nu
   const standing = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(repo, number, () => comments),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
   });
   return standing.readable ? standing.openClaim?.ask : undefined;
 }

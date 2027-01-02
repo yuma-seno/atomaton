@@ -146,15 +146,18 @@
  * pass that cannot see the nodes must not read as "nothing is stranded".
  */
 import { parseArgs } from "node:util";
-import { gh, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { cancelRun } from "../../adapters/github/ops/workflow-run.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode } from "../../adapters/github/node-lock.ts";
 import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
-import { commentFromView, commentOnDetailed, type CommentPost } from "../../adapters/github/comments.ts";
+import { commentFromView, commentOnDetailed, type CommentPost } from "../../adapters/github/ops/comment.ts";
 import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { cancelRunFromView } from "../../adapters/github/node-writes.ts";
+import type { Request } from "../../domain/work/request.ts";
+import { readRequest } from "../../adapters/github/request-thread.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
   AGGREGATED_TAG,
@@ -214,6 +217,8 @@ import { patrolRecords, REFUSAL_FENCE, restartFacts, workingUnderOf, type Patrol
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { labelPhase, projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+import { stopMissedByFreeze } from "./lib/patrol-frozen.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -265,7 +270,7 @@ function closedNodesWearingTurnLabels(repo: string): OpenNode[] {
 /** Strips the turn labels off a closed node. A refused write is left for the next pass. */
 function stripClosedNode(node: OpenNode, repo: string): void {
   try {
-    applyTurnLabels("closed", restandWear(repo, node.number));
+    applyTurnLabels("closed", restandWear(repo, node.number), { unlessFrozen: true });
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: closed node's labels not stripped, left for the next pass: ${(error as Error).message}`);
   }
@@ -532,6 +537,7 @@ function escalate(args: {
     log(`#${number}: the escalation stands down — ${verdict.why}`);
     return false;
   }
+  if (leftFrozen(repo, number, "escalating")) return false;
   const posted = recorded(
     number,
     commentFromView(view, escalationBody({
@@ -601,6 +607,8 @@ function cancelUnstoppedRun(view: Fresh<NodeRef>, standing: ReadableStanding, fo
   if (run.status === "completed" || Number.isNaN(startedAt.getTime())) return undefined;
   const overdue = found.thread.filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
   if (!stopRequested(overdue, startedAt)) return undefined;
+
+  if (leftFrozen(repo, number, `cancelling run ${runId} of`)) return "skipped";
 
   const cancel = cancelRunFromView(view, runId);
   if (cancel.code !== 0) {
@@ -791,7 +799,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, { found, thread: folded 
 
   if (approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt })) {
     log(`#${number}: queued, so the queue of ${base} is walked`);
-    return dispatchMergeQueue(repo, base) ? "redispatched" : "refused";
+    return dispatchMergeQueue(repo, base, number) ? "redispatched" : "refused";
   }
   // The queue pushes its merge of the base before it records the new head.
   const commit = ghRead("api", `repos/${repo}/commits/${head}`, "--jq", ".commit.committer.date");
@@ -1019,7 +1027,6 @@ function foldOf(repo: string, found: NodeRead): ReadableStanding {
   const thread = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(repo, String(found.number), () => found.thread),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
   });
   if (!thread.readable) throw new Error(`the thread of #${found.number} could not be folded`);
   return thread;
@@ -1052,6 +1059,8 @@ function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: ()
 
   const cancelled = cancelUnstoppedRun(patrolled.view, thread, found);
   if (cancelled !== undefined) return cancelled;
+
+  if (stopMissedByFreeze(repo, number, thread.openClaim?.run ?? 0, thread.comments)) return "skipped";
 
   const untaken = patrolUntakenIssue(repo, node, runs);
   if (untaken !== undefined) return untaken;
@@ -1216,7 +1225,7 @@ function redispatch(
   // came of it, which is what the limit counts. The thread having moved under the decision
   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
   if (overdue && (outcome === "deferred" || outcome === "refused-unreadable")) return stalled(refusal);
-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
+  if (outcome === "superseded" || outcome === "refused-frozen" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
@@ -1336,7 +1345,7 @@ function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, ver
     }
     // Only a difference is written. A write refused (a rate limit among them) is left for
     // the next pass, which computes the same phase again: nothing is recorded.
-    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, restandWear(repo, node.number));
+    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, restandWear(repo, node.number), { unlessFrozen: true });
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
   }

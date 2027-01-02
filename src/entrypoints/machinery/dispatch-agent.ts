@@ -59,6 +59,7 @@ import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
+import { pause } from "../../adapters/runner/pause.ts";
 
 export interface DispatchAgentArgs {
   /** The agent to start. Validated here, because it usually comes from another agent's output. */
@@ -223,7 +224,7 @@ function refusalHandover(repo: string, number: number, refusal: { answers: numbe
     }
     const delay = READ_DELAYS_MS[attempt];
     if (delay === undefined) return { ask: refusal.answers, run: refusal.run };
-    Bun.sleepSync(delay);
+    pause(delay);
   }
 }
 
@@ -474,6 +475,11 @@ function main(): void {
         `::notice::${agent} was named by the verdict on ${type} #${number} but no run was started: ` +
           "sub-issues of the issue it belongs to are still working.",
       );
+      return;
+    }
+    // Held too: the freeze is meant, and the request stays open for after it.
+    if (outcome === "refused-frozen") {
+      console.error(`::notice::${agent} was named by the verdict on ${type} #${number} but no run was started: it is frozen.`);
       return;
     }
     const why =

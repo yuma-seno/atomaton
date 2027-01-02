@@ -11,6 +11,12 @@ const handoff = (over: Partial<RequestEntry> = {}): RequestEntry => ({
 });
 
 describe("requestOf", () => {
+  test("a command a freeze did not accept leaves the wait before it standing", () => {
+    const held = handoff({ ended: { verb: "handoff", answers: 1, to: "agent", checksSha: SHA } });
+    const thread = [held, { id: 11, command: "engineer" }, { id: 12, frozenCommand: 11, ended: { verb: "refused", answers: 11 } }];
+    expect(waitingForChecks(requestOf(thread), SHA)).toMatchObject({ ask: 10, addressee: "reviewer" });
+  });
+
   test("a thread with no request has none", () => {
     expect(requestOf([])).toBeUndefined();
     expect(requestOf([{ id: 1 }, { id: 2, ended: { verb: "done", answers: 1 } }])).toBeUndefined();

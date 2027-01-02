@@ -197,6 +197,7 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   // the first time it was added here -- which is the whole of what that test is for.
   MACHINERY_ROOT_VAR,
   "GITHUB_REPOSITORY",
+  "GITHUB_SERVER_URL",
   "BRANCH",
   // The node the run sits on: its number, its kind, and the requester on that node
   // to notify. These were `ISSUE_NUMBER` / `ISSUE_NOTIFY` / `ATOMATON_RUN_TYPE`,

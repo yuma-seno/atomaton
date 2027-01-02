@@ -23,6 +23,8 @@ export interface Request {
   readonly to: RequestTarget;
   /** The agent named, when `to` is `agent` and the thread names one (`next=`). */
   readonly addressee?: string;
+  /** The agent to start instead when the checks are red (`next-on-red=`). */
+  readonly onRed?: string;
   readonly when: RequestCondition;
   readonly state: RequestState;
   /** The agent that wrote the ending comment, when it carries an agent tag. */
@@ -42,6 +44,8 @@ export interface RequestEntry {
   readonly command?: string;
   /** `atomaton:next` — the agent a hand-off names. */
   readonly next?: string;
+  /** `atomaton:next-on-red` — the agent a request names for red checks. */
+  readonly nextOnRed?: string;
   readonly ended?: {
     readonly verb: string;
     readonly answers: number;
@@ -52,6 +56,8 @@ export interface RequestEntry {
   readonly dispatches?: true;
   /** The comment id an `atomaton:dispatches` marker says it dispatched for. */
   readonly dispatchedFor?: number;
+  /** The command comment `atomaton:frozen-command` says a freeze did not accept. */
+  readonly frozenCommand?: number;
   /** The ask an `atomaton:took` claim took up. */
   readonly tookAsk?: number;
   /** The ask an `atomaton:handover` record says its run died without claiming (#847). */
@@ -63,9 +69,11 @@ export interface RequestEntry {
  * `entries` are oldest first.
  */
 export function requestOf(entries: readonly RequestEntry[]): Request | undefined {
+  // A command a freeze did not accept is no request, or it would hide the wait before it.
+  const notAccepted = new Set(entries.map((entry) => entry.frozenCommand));
   let index = -1;
   for (let i = entries.length - 1; i >= 0; i--) {
-    if (makesRequest(entries[i]!)) {
+    if (makesRequest(entries[i]!) && !notAccepted.has(entries[i]!.id)) {
       index = i;
       break;
     }
@@ -85,6 +93,7 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
   return {
     to,
     ...(to === "agent" && addressee !== undefined ? { addressee } : {}),
+    ...(to === "agent" && command === undefined && entry.nextOnRed !== undefined ? { onRed: entry.nextOnRed } : {}),
     when: ended?.checksSha === undefined ? { kind: "none" } : { kind: "checks", sha: ended.checksSha },
     state,
     ...(command === undefined ? {} : { command: true as const }),

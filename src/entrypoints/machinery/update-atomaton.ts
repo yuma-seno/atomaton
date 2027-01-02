@@ -108,14 +108,16 @@ import { restandThread, type NodeThread } from "../../adapters/github/node-snaps
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeProvenance } from "../../adapters/github/merge-execution.ts";
-import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { createPullRequest, editPullRequest } from "../../adapters/github/ops/pull-request.ts";
+import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
-import { commentFromView, commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentFromView, commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
-import { readConfigText } from "../../adapters/runner/config.ts";
+import { loadConfig, readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
 import { REFUSED_TRAILER, commitId, committedPaths, treeContents } from "./lib/git-read.ts";
 import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
@@ -129,7 +131,10 @@ import {
 } from "../../domain/machinery/final-verdict.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { setupLinesToMove, type SetupLineToMove } from "../../domain/delivery/setup-lines.ts";
 import { agentNamesIn } from "../../adapters/runner/deliverable-facts.ts";
+import { definedAgents } from "../../adapters/runner/agent-definitions.ts";
+import { openedByFootnote, openedByValue } from "../../domain/work/opened-by.ts";
 import { declarationFromRelease } from "./validate-deliverable.ts";
 import { isOverwrittenByUpdate } from "../../domain/machinery/machinery-code.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -208,6 +213,10 @@ export interface UpdateReport {
   readonly instructionsChanged: boolean;
   /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
   readonly configProblems: readonly string[];
+  /** This repository's `environment.setup_commands` lines that need `system_commands`. */
+  readonly setupLinesToMove: readonly SetupLineToMove[];
+  /** Whether this tree defines an `engineer` agent that review or queue returns can route to. */
+  readonly hasEngineer: boolean;
 }
 
 /** How many of a list a report renders before it counts the rest. */
@@ -294,6 +303,7 @@ export function updateBody(report: UpdateReport, diffComments: DiffComments = "u
   const definitions = definitionsSection(plan, report.definitionsDiff, diffComments);
   lines.push(...definitions);
   lines.push(...configProblemsSection(plan, report.configProblems));
+  lines.push(...setupLinesSection(report.setupLinesToMove));
 
   // While the body carries the diff's missing mark, neither a merge nor `engineer` follows.
   const diffMissing = definitions.includes(DEFINITION_DIFF_TAG.write("incomplete"));
@@ -319,7 +329,10 @@ export function updateBody(report: UpdateReport, diffComments: DiffComments = "u
     "",
     report.checks.basis,
   );
-  return `${lines.join("\n").trimEnd()}\n`;
+  const body = `${lines.join("\n").trimEnd()}\n`;
+  // Omitted when the diff is incomplete (nobody may work from half a diff) or when there
+  // is no `engineer` definition; `atomaton:origin-agent` is deliberately not written here.
+  return report.hasEngineer && !diffMissing ? `${body}${openedByFootnote(openedByValue("engineer"))}` : body;
 }
 
 /**
@@ -392,6 +405,39 @@ function configProblemsSection(plan: UpdatePlan, problems: readonly string[]): s
   ];
 }
 
+export const SETUP_LINES_HEADING = "## `setup_commands` から移す行";
+
+/**
+ * Lines of this repository's `setup_commands` that the split of the setup breaks, and where
+ * each goes. Empty once they have moved.
+ */
+function setupLinesSection(lines: readonly SetupLineToMove[]): string[] {
+  if (lines.length === 0) return [];
+  return [
+    SETUP_LINES_HEADING,
+    "",
+    "`environment.setup_commands` は、エージェントの実行では sudo のないユーザーで動き、`$GITHUB_ENV`・`$GITHUB_PATH`・`$HOME` に書けません。" +
+      "次の行はそのままでは失敗する可能性があります。`.github/atomaton/config.yaml` で、書いた移し先に移してください。" +
+      "`system_commands` は既定ブランチの木で sudo 付きで動き、変更はマージ後に効きます。" +
+      "`system_commands` と `extras` は `setup_commands` より先に動くので、`setup_commands` の結果を使う行は移せません。",
+    "",
+    ...lines.map(({ command, reason }) => `- \`\` ${command.replace(/\s*\n\s*/g, " ⏎ ")} \`\` → \`environment.system_commands\`（${reason}）`),
+    "",
+  ];
+}
+
+/** This repository's own `config.yaml`, or `undefined` where there is none to read. */
+function treeConfig(): ReturnType<typeof loadConfig> | undefined {
+  const onDisk = machineryPath(CONFIG_FILE);
+  if (!existsSync(onDisk)) return undefined;
+  const read = readConfigText(readFileSync(onDisk, "utf8"), CONFIG_FILE);
+  if (read.status !== "read" || read.config === undefined) {
+    log("WARN config.yaml not checked: it could not be read as YAML");
+    return undefined;
+  }
+  return read.config as ReturnType<typeof loadConfig>;
+}
+
 /**
  * Judge the tree's `config.yaml` by the target release's own declaration.
  *
@@ -406,16 +452,10 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
     log(`WARN config.yaml not checked against ${targetTag}: ${judged.why}`);
     return [];
   }
-  const onDisk = machineryPath(CONFIG_FILE);
-  if (!existsSync(onDisk)) return [];
-  const text = readFileSync(onDisk, "utf8");
-  const read = readConfigText(text, CONFIG_FILE);
-  if (read.status !== "read" || read.config === undefined) {
-    log(`WARN config.yaml not checked against ${targetTag}: it could not be read as YAML`);
-    return [];
-  }
+  const config = treeConfig();
+  if (config === undefined) return [];
   return configProblems({
-    config: read.config,
+    config,
     agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
     workflowFiles: [],
     declaration: judged.declaration,
@@ -1042,6 +1082,8 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     definitionsDiff,
     instructionsChanged: changesAgentInstructions(baseRelease.files.files, targetRelease.files.files),
     configProblems: configProblemList,
+    setupLinesToMove: setupLinesToMove([treeConfig()?.environment?.setup_commands ?? []].flat()),
+    hasEngineer: definedAgents().includes("engineer"),
   };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's
@@ -1057,7 +1099,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     // Ambient on purpose: this rewrites the title and body of a pull request that
     // already exists, and the identity making that change starts nothing either way. The
     // token matters for the read above, the create below and the merge later.
-    const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report));
+    const edited = editPullRequest(repo, existing, { title: updateTitle(targetTag), body: updateBody(report) });
     if (edited.code !== 0) {
       console.error(`::error::could not update the pull request #${existing}: ${edited.stderr.trim() || `gh exited ${edited.code}`}`);
       process.exit(1);
@@ -1074,10 +1116,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     // Opened with the workflow's own token, so the author is a bot: the auto-merge job
     // merges only a bot-authored pull request (`autoMergeEligibility`). That token's
     // events start nothing, which is why `main` dispatches the validation itself.
-    const created = gh(
-      "pr", "create", "--repo", repo, "--base", base, "--head", branch,
-      "--title", updateTitle(targetTag), "--body", updateBody(report),
-    );
+    const created = createPullRequest(repo, { title: updateTitle(targetTag), head: branch, base, body: updateBody(report) });
     if (created.code !== 0) {
       console.error(`::error::could not open the pull request: ${created.stderr.trim() || `gh exited ${created.code}`}`);
       process.exit(1);
@@ -1106,7 +1145,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     diffIncomplete = !posted;
     // With no part to post, the body as written says complete; it changes only if that is wrong.
     if (posted ? rest.length > 0 : rest.length === 0) {
-      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
+      const marked = editPullRequest(repo, prNumber, { body: updateBody(report, posted ? "confirmed" : "stale") });
       if (marked.code !== 0) {
         log(`WARN could not rewrite #${prNumber}'s body about its diff: ${marked.stderr.trim()}`);
         diffIncomplete ||= posted;
@@ -1187,8 +1226,9 @@ function main(): void {
   // thread that asked hears where things stand.
   const said = doneComment(plan, prNumber, merging, checks, instructionsChanged, diffIncomplete);
   if (merging && notice !== null && notice !== 0) {
-    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
+    const closed = closeIssue(repo, notice, {
+      comment: `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`,
+    });
     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
   }
   // A pull request standing on a replaced path is the one verdict a person has to act

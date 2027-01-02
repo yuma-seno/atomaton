@@ -1,7 +1,7 @@
 import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { Condition, countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import {
   COMMANDS_VAR,
   matrixJob,
@@ -10,7 +10,7 @@ import {
 } from "./actions/declared-job.ts";
 import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
 import { waveFallbackRun } from "./actions/wave-fallback.ts";
-import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs, WORKTREE_MACHINERY } from "./actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs, scriptFile, WORKTREE_MACHINERY } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
 import { scriptArrivalRun } from "./actions/script-arrival.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliSteps } from "./actions/atoma-cli.ts";
@@ -20,6 +20,7 @@ import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { environmentSetupSteps } from "./actions/environment-setup.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
+import { ref as scanSecretsRef } from "../entrypoints/machinery/scan-secrets.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
 import { ref as launchGateRef } from "../entrypoints/machinery/launch-gate.ts";
@@ -335,17 +336,41 @@ function runCredentialledChecks() {
 /** One check's problem should not hide another's, so no wave stops at the first failure. */
 const CHECK_MATRIX = { failFast: false, permissions: { contents: "read" } } as const;
 
-/** The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`. */
-const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY } as const;
+/**
+ * The secret scan's history, on a repository a tokenless check cannot fetch from.
+ *
+ * A public one needs no step: the scan fetches for itself. The token is this step's
+ * alone, and the flags keep bun from loading the pull request's `bunfig.toml` and `.env`
+ * into a process that holds it.
+ */
+function fetchHistoryOfPrivateRepository() {
+  return new TypedOutputsStep({
+    name: "Fetch the history the secret scan reads",
+    if: Condition.of("github.event.repository.private"),
+    // A job that reads no history must not fail on this; the scan fails by itself without it.
+    "continue-on-error": true,
+    shell: "bash",
+    env: {
+      ATOMATON_FETCH_TOKEN: "${{ github.token }}",
+      ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
+    },
+    run: `bun --config=/dev/null --no-env-file run ${scriptFile(EXPORTED_MACHINERY, scanSecretsRef)} --fetch-only\n`,
+  });
+}
+
+/**
+ * The plain checks move the machinery out of the pull request's tree; see `plainCheckSteps`.
+ * They run its code on the default branch's run, so they may only read the cache (#2503).
+ */
+const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY, cacheMode: "read" } as const;
 
 /** What a check that named no secret runs: the pull request's tree, and no credential slot. */
 function plainCheckSteps(): readonly unknown[] {
   return [
-    // The whole history, because nothing can be fetched afterwards on a private
-    // repository: the secret scan reads the range from what arrives here.
+    // One commit. A command that reads history fetches what it reads (`scan-secrets.ts`).
     new ActionsCheckoutV4({
       name: "Checkout the pull request",
-      with: { ref: PR_HEAD_REF, "fetch-depth": 0, "persist-credentials": false },
+      with: { ref: PR_HEAD_REF, "fetch-depth": 1, "persist-credentials": false },
     }),
     // Two trees, because the two play two parts: the pull request's is where the
     // project's commands run, and the default branch's -- the machinery -- is what
@@ -354,6 +379,8 @@ function plainCheckSteps(): readonly unknown[] {
     // site, so this job cannot read a script out of the tree it is judging.
     ...machinerySteps({ persistCredentials: false }),
     ...setupBunSteps(),
+    // Before the first step that runs the pull request's code, which is the next one.
+    fetchHistoryOfPrivateRepository(),
     ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS, { restoreOnly: true }),
     runWithoutCredentials(),
   ];
@@ -448,6 +475,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     "timeout-minutes": 30,
     permissions: { contents: "read" },
     machinery: EXPORTED_MACHINERY,
+    "cache-mode": "read",
     // Runs the end-to-end suite of the tree under test, as this user; see `DefinedJobProps.keptReads`.
     keptReads: false,
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },

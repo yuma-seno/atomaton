@@ -23,8 +23,10 @@ servers:
     unprefixed: true
     command: bun
     args:
+      - --config=/dev/null
+      - --no-env-file
       - run
-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+      - "${ATOMATON_MACHINERY_ROOT}/.github/atomaton-runtime/tools/mcp/files.ts"
       - --mode
       - readonly
     env: {}
@@ -34,6 +36,7 @@ servers:
 Rules to keep:
 
 - **`--mode` is required on the `files` program.** `readwrite` offers `edit` and `write`; `readonly` does not. Without either it refuses to start. Taking writing away from a delegate changes what its description promises its caller.
+- **Keep both flags before `run`, and give the root no default.** Without them Bun reads `bunfig.toml` and `.env` from the working directory, which is the pull request's tree.
 - **A sub-run's servers must be a subset of its caller's.** This is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating. A folder that holds a server its caller does not hold is refused when it is called.
 - **Never add `github`, `atomaton` or `delegate`.** A delegate that can open an issue is a second agent; one that can dispatch starts work nobody asked for; one that can delegate recurses with no bound but the time limit.
 - **Never put `GH_TOKEN` in `env`**: the sub-run has no server to use it, so it could only leak.

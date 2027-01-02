@@ -17,12 +17,13 @@
  * had to reopen and could not, so no job that needs this one runs over a close nobody
  * checked.
  */
-import { commentFromView } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import { reopenFromView } from "../../adapters/github/node-writes.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { restandRemainingBranches } from "../../adapters/github/remaining-branches.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { reopenedNotice } from "../../domain/work/close-readiness.ts";
+import { unfinishedNeeds } from "../../adapters/github/unfinished.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -39,6 +40,13 @@ function main(): void {
   const left = restandRemainingBranches(repo, number);
   if (!left.remains) {
     console.error(`#${number} has no branch left on the remote. Nothing to reopen.`);
+    writeStepOutput({ reopened: false });
+    return;
+  }
+
+  // An unfinished sub-issue keeps its branch on purpose.
+  if (unfinishedNeeds(repo, number) !== undefined) {
+    console.error(`#${number} is unfinished. Not reopened.`);
     writeStepOutput({ reopened: false });
     return;
   }

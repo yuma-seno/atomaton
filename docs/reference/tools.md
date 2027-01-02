@@ -48,6 +48,7 @@ The `search` server's `search_issues` answers a question from issues and their d
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `reranker_model`, in the `settings` block of the `search` entry under `tools.servers` | `onnx-community/bge-reranker-v2-m3-ONNX` | The reranking model. `none` turns reranking off: nothing is downloaded and results keep their first-stage order. `settings` is read by Atomaton and is not passed to the core. |
+| `reranker_revision`, in the same `settings` block | A pinned commit for the default model; `main` for any other | The commit, tag or branch of the reranking model to download. The runner caches the model under a key that carries this value and never rewrites an entry, so with `main` or another branch the cached files stay as first downloaded, even after the branch moves. Name a commit SHA to pin another model. |
 
 ## Delegates
 
@@ -60,7 +61,7 @@ A delegate is a sub-run of a small model that does one piece of work and reports
 | `delegate_readonly` | `delegate_readonly` | `gemini-helium-medium` | `files_readonly` only |
 | `delegate_readonly` | `delegate_readonly_large` | `gemini-helium-medium` | `files_readonly` only |
 
-All four list `antigravity` first, then `claude-code`, `orcarouter` and `openrouter`. The shipped rows are the same for the plain and `_large` tools; point the plain one at a `/free` model if you want a free tier with a per-request size cap, and keep `_large` for tasks it refuses. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
+All four list `antigravity` first, then `claude-code`, `orcarouter` and `openrouter`. The shipped rows differ between the plain and `_large` tools only on `claude-code` (`haiku` and `sonnet`); point the plain one at a `/free` model if you want a free tier with a per-request size cap, and keep `_large` for tasks it refuses. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
 
 ## Related config keys
 

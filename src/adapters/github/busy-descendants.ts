@@ -15,8 +15,8 @@ import { issueLinks } from "./issue-links.ts";
 import { readNodeSnapshot, rememberingRuns, type LiveRun, type SnapshotOptions } from "./node-snapshot.ts";
 import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, type LiveRunListing } from "./run-status.ts";
 import { heldLaunchTasks } from "./sibling-check.ts";
+import { holdSource } from "./start-chain.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
-import { STOP_TAG } from "./tags.ts";
 import { readers, threadOrUnreadable } from "./thread.ts";
 
 export type Descendants =
@@ -109,7 +109,7 @@ function working(
   const thread = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(repo, number, () => read.found.thread),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    hold: holdSource(repo, number),
   });
   if (!thread.readable) throw new Error(`the thread of #${number} could not be read`);
 

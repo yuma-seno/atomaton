@@ -41,7 +41,22 @@ import type { RunPresenceRead, StandingAsk } from "../../domain/work/stale-lock.
  * `liveRunForNode` from this module, and moving that file is not this issue's to do.
  */
 export { askingRunId, claimLivenessOn, liveRunForNode, runLivenessOn } from "./run-status.ts";
+import { restand } from "./node-snapshot.ts";
 import type { LiveRunListing } from "./run-status.ts";
+
+/** Whether a run is still working a closed node. */
+export type ClosedNodeRun = { kind: "running" } | { kind: "idle" } | { kind: "unreadable"; why: string };
+
+/**
+ * Asked of the claim alone, not of `runInFlight`: a request nobody took up reads there as
+ * a run coming, but `claim-turn.ts` starts no agent on a closed node. For an open node that
+ * reasoning does not hold, so do not ask this about one.
+ */
+export function closedNodeRun(repo: string, number: number): ClosedNodeRun {
+  const standing = restand(repo, number);
+  if (standing.kind === "unreadable") return { kind: "unreadable", why: standing.why };
+  return { kind: standing.turn.holder === "machine" && standing.turn.on === "run" ? "running" : "idle" };
+}
 
 /** The newest request standing on a node's thread, with what became of it (#985). */
 export function standingAskOn(

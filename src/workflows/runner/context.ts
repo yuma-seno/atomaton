@@ -17,6 +17,7 @@ export const restoreSessionStep = new TypedOutputsStep({
   name: "Restore agent session from atomaton-data",
   id: "restore-session",
   shell: "bash",
+  env: { GH_TOKEN: "${{ github.token }}" },
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, restoreAgentSessionRef, {
     type: fetchEventsStep.outputs.session_type,
     number: fetchEventsStep.outputs.session_number,

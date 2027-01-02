@@ -1,12 +1,13 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { PullRequestClosedEvent } from "@octokit/webhooks-types";
-import { countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { isOwnPullRequest, githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
+import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
 import { ref as resolveOrchestratorParentRef } from "../entrypoints/machinery/resolve-orchestrator-parent.ts";
 import { ref as aggregateSubIssuesRef } from "../entrypoints/machinery/aggregate-sub-issues.ts";
 import { ref as parsePrMetadataRef } from "../entrypoints/machinery/parse-pr-metadata.ts";
@@ -14,7 +15,7 @@ import { ref as dispatchPostMergeRef } from "../entrypoints/machinery/dispatch-p
 import { ref as notifyRejectedRef } from "../entrypoints/machinery/notify-pr-rejected.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as stopOnPrCloseRef } from "../entrypoints/machinery/stop-on-pr-close.ts";
-import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+import { ref as postNoticeRef } from "../entrypoints/machinery/post-notice-comment.ts";
 
 // Detect what became of a pull request and act on the two things a close can
 // mean. Uses pull_request_target so the event is seen whoever or whatever
@@ -33,6 +34,9 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 // Three things happen for a merged pull request, and the order between them is the
 // point:
 //
+//   0. Delete the branch it left behind (`adapters/github/merged-branch.ts`), in the
+//      same step as 1 and ahead of it, so it is gone before anybody can try to close
+//      the issue.
 //   1. Re-invoke the agent that opened it, to JUDGE whether what merged satisfies
 //      the issue it delivers. `dispatchPostMergeAgent` posts the trigger comment and
 //      starts the run. This is the same decision `merge_pr` takes for an
@@ -66,18 +70,20 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 // links an issue (#150).
 //
 // Job graph:
+//   freeze-guard (first: every job below needs it, or a job that does, and is skipped
+//          when a freeze holds the pull request)
 //   parse (BOTH outcomes -- it carries no merge gate any more, because the
 //          rejection side reads its output too)
 //     \-> resolve-parent --> notify-parent (merged)
 //                        \-> aggregate-sub-issues (merged)
-//   reinvoke-origin-agent (merged; no `needs` -- it reads the merged node's thread and
+//   reinvoke-origin-agent (merged; needs only freeze-guard -- it reads the merged node's thread and
 //          body itself, and carries its merge gate itself for the reason recorded on it)
 //   dispatch-rejected (NOT merged, and the pull request's head branch is this
 //          repository's -- the membership gate that keeps a fork's forged body
 //          from starting anything)
-//   stop-run (BOTH outcomes; no `needs` -- a closed pull request may still have a run
+//   stop-run (BOTH outcomes; needs only freeze-guard -- a closed pull request may still have a run
 //          working on it, whoever closed it, and that run has to be told)
-//   strip-turn-labels (BOTH outcomes; no `needs` -- a closed pull request carries
+//   strip-turn-labels (BOTH outcomes; needs only freeze-guard -- a closed pull request carries
 //          neither turn label, whoever closed it, #352)
 
 const parseMetadataStep = new TypedOutputsStep(
@@ -93,6 +99,35 @@ const parseMetadataStep = new TypedOutputsStep(
   },
   ["parent_number"] as const,
 );
+
+const freezeGuardStep = new TypedOutputsStep(
+  {
+    name: "Leave a frozen tree alone",
+    id: "freeze",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
+    },
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${PR_NUMBER}" })}\n`,
+  },
+  ["frozen"] as const,
+);
+
+/** Every job below needs this one, or a job that does: a frozen pull request is left alone. */
+const freezeGuardJob = new DefinedJob(
+  "freeze-guard",
+  {
+    ghCalls: "data-branch",
+    "runs-on": runsOn("default"),
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+    outputs: { frozen: freezeGuardStep.outputs.frozen },
+  },
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), freezeGuardStep],
+);
+
+const notFrozen = JobCondition.isNot(freezeGuardJob.rawOutputs.frozen, "true");
 
 const parseJob = new DefinedJob(
   "parse",
@@ -118,6 +153,8 @@ const parseJob = new DefinedJob(
     outputs: {
       parent_issue: parseMetadataStep.outputs.parent_number,
     },
+    if: notFrozen,
+    needs: [freezeGuardJob],
   },
   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), parseMetadataStep],
 );
@@ -212,7 +249,8 @@ const reinvokeJob = new DefinedJob(
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // A merge test of its own, not the one `needs: parse` used to lend it.
-    if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true),
+    if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true).and(notFrozen),
+    needs: [freezeGuardJob],
     outputs: {
       reinvoked: reinvokeStep.outputs.reinvoked,
     },
@@ -363,8 +401,9 @@ const stopRunJob = new DefinedJob(
     ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-    // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
-    // job reads nothing the jobs above it produce.
+    // No outcome test: both outcomes of `closed` can leave a run working.
+    if: notFrozen,
+    needs: [freezeGuardJob],
   },
   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnPrCloseStep],
 );
@@ -401,8 +440,9 @@ const stripTurnLabelsJob = new DefinedJob(
     ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-    // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
-    // whoever closed it, and the job reads nothing the jobs above produce.
+    // No outcome test: both outcomes of `closed` carry the labels off, whoever closed it.
+    if: notFrozen,
+    needs: [freezeGuardJob],
   },
   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
 );
@@ -421,6 +461,7 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
   // pull request; everything else in these jobs writes comments and reads.
   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
 }).addJobs([
+  freezeGuardJob,
   parseJob,
   resolveParentJob,
   new DefinedJob(
@@ -439,8 +480,6 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
       needs: NOTIFY_AND_AGGREGATE_NEEDS,
     },
     [
-      // Not for the comment, which is a bare `gh`: the closing record step needs the
-      // machinery and bun, which this job did not have.
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
       ...setupBunSteps(),
       new TypedOutputsStep({
@@ -448,22 +487,18 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
         shell: "bash",
         env: {
           GH_TOKEN: "${{ github.token }}",
-          REPO: "${{ github.repository }}",
-          PARENT: resolveParentJob.outputs.parent_issue,
-          PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
-          PR_TITLE: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.title),
-          PR_URL: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.html_url),
+          NUMBER: resolveParentJob.outputs.parent_issue,
+          NOTICE:
+            `PR #${githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number)} merged: ` +
+            `${githubEvent<PullRequestClosedEvent>((e) => e.pull_request.title)} ` +
+            `(${githubEvent<PullRequestClosedEvent>((e) => e.pull_request.html_url)})`,
         },
         // Not a turn comment: this is machinery bookkeeping about a merge that happened
         // to a NODE OTHER THAN the one it is posted on (the parent). The parent's own
         // turn is moved by the aggregation dispatch, not by this line, so writing an
         // `ended` tag here would put an ending on the parent's thread that the parent's
-        // run did not produce. It keeps the `llm-context=exclude` tag it always had.
-        run: `${countGhCallLine(["issue", "comment"])}
-gh issue comment "$PARENT" --repo "$REPO" --body \\
-  "${LLM_CONTEXT_TAG.write("exclude")}
-PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
-`,
+        // run did not produce.
+        run: `${scriptCommand(WORKTREE_MACHINERY, postNoticeRef)}\n`,
       }),
     ],
   ),

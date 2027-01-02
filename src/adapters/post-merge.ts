@@ -2,9 +2,10 @@
  * post-merge.ts — what follows a merge for the tree: the issue the merged pull request
  * delivers is judged by the agent that started it, or closed.
  *
- * The other two things that follow a merge — deleting the branch and starting the
- * deploy — belong to the merge itself (`github/merge-execution.ts`). Call this only
- * after `executeMerge` answered `merged`.
+ * Deleting the branch and starting the deploy are not done here. For an agent's merge
+ * both belong to the merge itself (`github/merge-execution.ts`); for a person's, the
+ * caller deletes the branch (`github/merged-branch.ts`) before it gets here. Call this
+ * only for a pull request that has merged.
  *
  * At the layer's root beside `aggregation.ts` because it reaches across `github/`,
  * `actions/` and `runner/`, and outside the MCP server so that a workflow step can do
@@ -13,7 +14,7 @@
 
 import { dispatchPostMergeAgent } from "./actions/dispatch-targets.ts";
 import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention } from "./aggregation.ts";
-import { commentFromView } from "./github/comments.ts";
+import { commentFromView } from "./github/ops/comment.ts";
 import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";
 import type { Comment } from "./github/comment-list.ts";
 import { closeIssueFromView } from "./github/node-writes.ts";

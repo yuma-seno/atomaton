@@ -758,8 +758,8 @@ function withRepos(body: (root: string, git: (dir: string, ...args: string[]) =>
   };
   // `publishDashboard` runs git in this process, where an inherited `GIT_DIR` would
   // beat its `-C` and write the caller's repository.
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in hermeticEnv())));
-  for (const key of Object.keys(inherited)) if (key.startsWith("GIT_")) delete process.env[key];
+  const before = { ...process.env };
+  for (const key of Object.keys(before)) if (key.startsWith("GIT_")) delete process.env[key];
   try {
     git(root, "init", "--bare", "origin.git");
     for (const name of ["ours", "theirs"]) {
@@ -767,9 +767,14 @@ function withRepos(body: (root: string, git: (dir: string, ...args: string[]) =>
       git(join(root, name), "config", "user.email", "t@example.com");
       git(join(root, name), "config", "user.name", "t");
     }
+    // Where the writer pushes: the repository the job names, not a clone's `origin`.
+    process.env.GITHUB_SERVER_URL = root;
+    process.env.GITHUB_REPOSITORY = "origin.git";
     body(root, git);
   } finally {
-    for (const [key, value] of Object.entries(inherited)) process.env[key] = value;
+    // Later test files share this process: what was set here must not reach them.
+    for (const key of ["GITHUB_SERVER_URL", "GITHUB_REPOSITORY"]) if (!(key in before)) delete process.env[key];
+    Object.assign(process.env, before);
     removeTemp(root);
   }
 }
@@ -780,15 +785,15 @@ describe("publishing", () => {
   test("a refused push is rebuilt on the new tip, never written over it", () => {
     withRepos((root, git) => {
       const write = (content: string) => ({ files: { "data.json": content }, message: content });
-      expect(publishDashboard(() => write("first"), join(root, "theirs"), quiet)).toBeUndefined();
+      expect(publishDashboard(() => write("first"), quiet)).toBeUndefined();
 
       const seen: (string | undefined)[] = [];
       const why = publishDashboard((published) => {
         seen.push(published("data.json"));
         // Somebody else publishes while our first collection is under way.
-        if (seen.length === 1) publishDashboard(() => write("newer"), join(root, "theirs"), quiet);
+        if (seen.length === 1) publishDashboard(() => write("newer"), quiet);
         return write(`ours on ${published("data.json")}`);
-      }, join(root, "ours"), quiet);
+      }, quiet);
 
       expect(why).toBeUndefined();
       expect(seen).toEqual(["first", "newer"]);
@@ -798,8 +803,8 @@ describe("publishing", () => {
 
   test("a branch that cannot be asked about is not created", () => {
     withRepos((root, git) => {
-      git(join(root, "ours"), "remote", "set-url", "origin", join(root, "nowhere.git"));
-      const why = publishDashboard(() => ({ files: { "data.json": "x" }, message: "x" }), join(root, "ours"), quiet);
+      process.env.GITHUB_REPOSITORY = "nowhere.git";
+      const why = publishDashboard(() => ({ files: { "data.json": "x" }, message: "x" }), quiet);
       expect(why).toContain("could not ask");
     });
   }, GIT_TIMEOUT);
@@ -814,7 +819,7 @@ describe("writing the branch", () => {
       const repo = repository(issues, [pr({ number: 5, headRefName: "atomaton/issue-2" })], { 2: 1 });
       const ours = join(root, "ours");
       const write = (options: { node?: number; rebuildIfStale?: boolean }, clock: () => number) =>
-        writeDashboard({ repo: "owner/repo", read: repo.read, repoDir: ours, clock, pause: quiet, ...options });
+        writeDashboard({ repo: "owner/repo", read: repo.read, clock, pause: quiet, ...options });
       const show = (path: string) => git(join(root, "origin.git"), "show", `atomaton-dashboard:${path}`);
 
       // No state.json yet: the run reads around its node, and the page holds what it read.
@@ -857,7 +862,7 @@ describe("writing the branch", () => {
     withRepos((root, git) => {
       const closed = [1, 2].map((number) => node({ number, state: "CLOSED", updatedAt: old }));
       const repo = repository([...closed, node({ number: 3 })], [], { 2: 1 });
-      expect(writeDashboard({ repo: "owner/repo", rebuildIfStale: true, read: repo.read, repoDir: join(root, "ours"), clock: at(T0), pause: quiet })).toBeUndefined();
+      expect(writeDashboard({ repo: "owner/repo", rebuildIfStale: true, read: repo.read, clock: at(T0), pause: quiet })).toBeUndefined();
       const show = (path: string) => git(join(root, "origin.git"), "show", `atomaton-dashboard:${path}`);
       expect((JSON.parse(show("data.json")) as DashboardData).issues.map((i) => i.number)).toEqual([3]);
       expect((JSON.parse(show("state.json")) as DashboardState).issues.map((i) => i.number)).toEqual([1, 2, 3]);
@@ -869,9 +874,9 @@ describe("writing the branch", () => {
       const ours = join(root, "ours");
       const gone = node({ number: 99, title: "only on the old page", updatedAt: old });
       const published = `${JSON.stringify(dataOf(collectAll(COORDS, repository([...issues, gone], [], { 2: 1 }).read)))}\n`;
-      expect(publishDashboard(() => ({ files: { "data.json": published }, message: "old" }), ours, quiet)).toBeUndefined();
+      expect(publishDashboard(() => ({ files: { "data.json": published }, message: "old" }), quiet)).toBeUndefined();
       const repo = repository(issues, [], { 2: 1 });
-      expect(writeDashboard({ repo: "owner/repo", node: 3, read: repo.read, repoDir: ours, clock: at(T1), pause: quiet })).toBeUndefined();
+      expect(writeDashboard({ repo: "owner/repo", node: 3, read: repo.read, clock: at(T1), pause: quiet })).toBeUndefined();
       expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
       const data = git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json");
       expect(data).not.toContain("only on the old page");
@@ -884,7 +889,7 @@ describe("writing the branch", () => {
   test("a refused push lands the same reading on the new tip, without reading GitHub again", () => {
     withRepos((root, git) => {
       const seed = repository(issues, [], { 2: 1 });
-      expect(writeDashboard({ repo: "owner/repo", node: 1, read: seed.read, repoDir: join(root, "theirs"), clock: at(T0), pause: quiet })).toBeUndefined();
+      expect(writeDashboard({ repo: "owner/repo", node: 1, read: seed.read, clock: at(T0), pause: quiet })).toBeUndefined();
 
       const ours = repository([...issues, node({ number: 20, updatedAt: later })], [], { 2: 1, 20: 1 });
       const theirs = repository([...issues, node({ number: 30, updatedAt: later })], [], { 2: 1, 30: 2 });
@@ -893,11 +898,11 @@ describe("writing the branch", () => {
         // Another run writes the branch while ours is reading.
         if (!interrupted) {
           interrupted = true;
-          expect(writeDashboard({ repo: "owner/repo", node: 2, read: theirs.read, repoDir: join(root, "theirs"), clock: at(T2), pause: quiet })).toBeUndefined();
+          expect(writeDashboard({ repo: "owner/repo", node: 2, read: theirs.read, clock: at(T2), pause: quiet })).toBeUndefined();
         }
         return ours.read<T>(query, variables);
       }) as GraphqlReader;
-      expect(writeDashboard({ repo: "owner/repo", node: 1, read, repoDir: join(root, "ours"), clock: at(T1), pause: quiet })).toBeUndefined();
+      expect(writeDashboard({ repo: "owner/repo", node: 1, read, clock: at(T1), pause: quiet })).toBeUndefined();
 
       // Read once, though built twice.
       expect(ours.calls.filter((q) => q.includes(`issues(first: ${RECENT}, orderBy`))).toHaveLength(1);
@@ -912,7 +917,11 @@ describe("writing the branch", () => {
 
   test("ten writers at once all land, and the item read last wins", async () => {
     const root = mkdtempSync(join(tmpdir(), "atomaton-ten-writers-"));
-    const env = Object.fromEntries(Object.entries(hermeticEnv()).filter(([key]) => !key.startsWith("GIT_")));
+    const env = {
+      ...Object.fromEntries(Object.entries(hermeticEnv()).filter(([key]) => !key.startsWith("GIT_"))),
+      GITHUB_SERVER_URL: root,
+      GITHUB_REPOSITORY: "origin.git",
+    };
     const git = (dir: string, ...args: string[]) => {
       const result = Bun.spawnSync(["git", "-C", dir, ...args], { env });
       expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -956,10 +965,10 @@ describe("writing a person's comment from its event", () => {
   const tipOf = (root: string, git: (dir: string, ...args: string[]) => string) => git(join(root, "origin.git"), "rev-parse", BRANCH);
   const seed = (root: string, numbers: IssueNode[] = issues) => {
     const repo = repository(numbers, [pr({ number: 5, headRefName: "atomaton/issue-2" })], {});
-    expect(writeDashboard({ repo: "owner/repo", rebuildIfStale: true, read: repo.read, repoDir: join(root, "theirs"), clock: () => Date.parse(T0), pause: quiet })).toBeUndefined();
+    expect(writeDashboard({ repo: "owner/repo", rebuildIfStale: true, read: repo.read, clock: () => Date.parse(T0), pause: quiet })).toBeUndefined();
   };
   const comment = (root: string, number: number, at = AT, login = "yuma-seno") =>
-    writeHumanComment({ repo: "owner/repo", node: number, comment: { login, at }, repoDir: join(root, "ours"), clock: () => Date.parse(T1), pause: quiet });
+    writeHumanComment({ repo: "owner/repo", node: number, comment: { login, at }, clock: () => Date.parse(T1), pause: quiet });
   const onIssue = (data: DashboardData, number: number) => data.issues.find((i) => i.number === number)!.lastHumanComment;
 
   test("the time lands in all three files, on an issue or a pull request, and no item counts as read again", () => {
@@ -1003,7 +1012,7 @@ describe("writing a person's comment from its event", () => {
       expect(comment(root, 1)).toBeUndefined();
       expect(git(join(root, "origin.git"), "branch", "--list", BRANCH)).toBe("");
 
-      expect(publishDashboard(() => ({ files: { "state.json": "not json" }, message: "broken" }), join(root, "theirs"), quiet)).toBeUndefined();
+      expect(publishDashboard(() => ({ files: { "state.json": "not json" }, message: "broken" }), quiet)).toBeUndefined();
       const tip = tipOf(root, git);
       expect(comment(root, 1)).toBeUndefined();
       expect(tipOf(root, git)).toBe(tip);
@@ -1027,7 +1036,7 @@ describe("writing a person's comment from its event", () => {
         return repo.read<T>(query, variables);
       }) as GraphqlReader;
       const began = Date.parse("2026-12-19T23:59:00Z");
-      expect(writeDashboard({ repo: "owner/repo", node: 1, read, repoDir: join(root, "theirs"), clock: () => began, pause: quiet })).toBeUndefined();
+      expect(writeDashboard({ repo: "owner/repo", node: 1, read, clock: () => began, pause: quiet })).toBeUndefined();
 
       expect(onIssue(shown<DashboardData>(root, git, "data.json"), 1)).toEqual({ login: "yuma-seno", at: "2026-12-20T00:00:00Z" });
     });
@@ -1050,7 +1059,11 @@ describe("writing a person's comment from its event", () => {
   // none of ten can be refused more than nine times.
   test("ten comments posted at once all land", async () => {
     const root = mkdtempSync(join(tmpdir(), "atomaton-ten-comments-"));
-    const env = Object.fromEntries(Object.entries(hermeticEnv()).filter(([key]) => !key.startsWith("GIT_")));
+    const env = {
+      ...Object.fromEntries(Object.entries(hermeticEnv()).filter(([key]) => !key.startsWith("GIT_"))),
+      GITHUB_SERVER_URL: root,
+      GITHUB_REPOSITORY: "origin.git",
+    };
     const git = (dir: string, ...gitArgs: string[]) => {
       const result = Bun.spawnSync(["git", "-C", dir, ...gitArgs], { env });
       expect(result.exitCode, result.stderr.toString()).toBe(0);

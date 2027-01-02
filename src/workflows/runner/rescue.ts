@@ -21,6 +21,7 @@ export const restoreRescueStep = new TypedOutputsStep({
   name: "Restore the work an unfinished run left",
   if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
   shell: "bash",
+  env: { GH_TOKEN: "${{ github.token }}" },
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, rescueRef, {
     mode: "restore",
     dir: RESCUE_DIR,

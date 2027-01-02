@@ -25,10 +25,11 @@
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, serveAsRepository } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { FAKE_GH_IMPL } from "../../src/entrypoints/machinery/testing/fake-gh-env.ts";
 import {
   amendBranchName,
@@ -81,6 +82,7 @@ function makeFixture(): Fixture {
   const work = join(root, "work");
 
   git(root, "init", "--quiet", "--bare", "--initial-branch", BASE, remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--quiet", "--initial-branch", BASE, seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");
@@ -167,7 +169,7 @@ function callTool(
     // `process.execPath` rather than `"bun"`: importing a tool server anywhere in this
     // process runs its own hardening, and that drops writable directories from PATH.
     const child = spawn(process.execPath, ["run", join(SCRIPTS_DIR, "github.ts")], {
-      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ...env },
       cwd,
     });
     let out = "";

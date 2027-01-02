@@ -30,6 +30,7 @@ function fake(
   }
   const claimed = new Map<number, number>();
   const view = (n: number) => ({ repo: "o/r", number: String(n), fresh: true }) as const;
+  const frozen = new Set<number>();
   const ports: QueuePorts = {
     openPulls: () => [...pulls.values()].filter((p) => p.state === "open"),
     thread: (n) => ({ records: records.get(n) ?? [], turnTakenAt: claimed.get(n) }),
@@ -37,6 +38,7 @@ function fake(
       write(Number(number), record);
       notes.push(note);
     },
+    frozen: (n) => frozen.has(n),
     vouched: (p) => marked[p.number],
     carryProvenance: (p, kind, head) => {
       if (notCarried === undefined) log.push(`vouch ${p.number} ${kind} ${head[0]}`);
@@ -75,10 +77,20 @@ function fake(
     records.clear();
     for (const n of numbers) approve(n);
   };
-  return { ports, pulls, log, records, notes, claimed, approve, approveOnly };
+  return { ports, pulls, log, records, notes, claimed, frozen, approve, approveOnly };
 }
 
 describe("merge queue", () => {
+  test("a frozen pull request at the head is left queued and untouched, and the next one is merged", async () => {
+    const { ports, log, records, notes, frozen } = fake(2, { 1: ["behind"] });
+    frozen.add(1);
+    const before = records.get(1);
+    await advance(ports, "main");
+    expect(log).toEqual(["merge 2", "after 2"]);
+    expect(records.get(1)).toEqual(before);
+    expect(notes).toEqual([]);
+  });
+
   test("three queued are all merged in order, and a duplicate run does nothing", async () => {
     const { ports, log } = fake(3);
     await advance(ports, "main");

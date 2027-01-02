@@ -36,6 +36,7 @@ What the project needs *installed* is separate from what verifies it:
 
 ```yaml
 environment:
+  system_commands: []
   setup_commands:
     - bun install --frozen-lockfile
 ```
@@ -47,13 +48,18 @@ shell then has the dependencies and CI installs them again, or the reverse, and 
 two environments drift. A test that passes for the agent and fails in CI comes back
 to an engineer as a defect that does not reproduce.
 
+`system_commands` run first, with `sudo`, in the default branch's tree: system
+packages, global installs, writes to `$HOME`, `$GITHUB_ENV` or `$GITHUB_PATH`.
+`setup_commands` installs what a tree declares and, in an agent run, has none of
+those.
+
 **A pull request that adds a dependency needs nothing extra.** The setup step runs
 in the pull request's own tree, from the default branch's `setup_commands`, before
 that pull request's checks — so a new dependency in the manifest is installed there
 and the same pull request proves it. Do not add an install command to a check to
 make this work.
 
-System packages belong here too, and only here. An agent cannot install one during
+System packages belong in `system_commands`, and only there. An agent cannot install one during
 a run.
 
 ## Verification
@@ -203,9 +209,26 @@ the credential by editing that file. The pull request arrives beside it as a pat
 at `$ATOMATON_PR_TREE`: read it, and do not execute it.
 
 An entry that names **no** secret is the other way round — the pull request is its
-working tree, so `bun test` reads the change in place with no credential in reach.
-That is where a check that runs the project's own code belongs, which is why most
-entries say nothing about secrets at all.
+working tree, so `bun test` reads the change in place with no credential in reach:
+no `GH_TOKEN`. That is where a check that runs the project's own code belongs, which
+is why most entries say nothing about secrets at all.
+
+**That working tree is a checkout of one commit** (`fetch-depth: 1`): no tags, no
+other branches. The secret scan fetches the history it reads by itself. A command
+of yours that reads history (`git log`, `git blame`, `git describe`, a merge base)
+has to fetch it, and can only on a public repository:
+`git fetch --tags --unshallow origin`. On a private repository nothing can be
+fetched; the job holds the history of HEAD and of the base branch (put there for the
+scan), with no tags, no other branches, and file contents only for HEAD and this
+branch's commits. A check that needs more belongs in `your_workflow`.
+
+**A CI script that such an entry runs goes under `$ATOMATON_MACHINERY_ROOT`**, which
+is your default branch: `"${ATOMATON_MACHINERY_ROOT:-.}/scripts/lint.sh"`. A relative
+path is the pull request's file — a branch older than the script fails for lacking it,
+and any branch can rewrite it. The script still works in the pull request's tree. The
+cost: a pull request that edits the script is checked by the old one until it merges.
+For bun, add `--config=/dev/null --no-env-file` so the pull request's `bunfig.toml`
+and `.env` stay out of the script.
 
 **`tools.secrets` needs a second step, and the others do not.** Naming a secret
 there authorises the run to hold it; it does not deliver it to any tool. The tool
@@ -280,7 +303,8 @@ better than any long-lived key.
 Reach for a person, not a workaround, when you need:
 
 - a job's `permissions` beyond what the shipped workflows declare. Checks get
-  `contents: read` and a `GITHUB_TOKEN` in `GH_TOKEN`, so `gh` works. Deployments
+  `contents: read`, and only an entry that names a secret also gets the
+  `GITHUB_TOKEN` in `GH_TOKEN`, so `gh` works there. Deployments
   get `contents: write` and `id-token: write`, so cutting a release and an OIDC
   login both work
 - a deployment approval gate (`environment:`) — `environment:` takes no

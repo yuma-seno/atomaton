@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { commentFromView, commentFromViewWithId, commentOnVerifiedFromView, deleteCommentFromView, updateCommentFromView } from "../../../adapters/github/comments.ts";
+import { commentFromView, commentFromViewWithId, commentOnVerifiedFromView, deleteCommentFromView, updateCommentFromView } from "../../../adapters/github/ops/comment.ts";
 import { postTurnCommentFromView } from "../../../adapters/github/ending-comment.ts";
 import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 import type { NodeThread } from "../../../adapters/github/node-snapshot.ts";

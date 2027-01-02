@@ -25,6 +25,7 @@
  * Prints `exit_code=` and `ending_invalid=` to stdout. The caller's step writes both
  * into its outputs, and the ending classification reads them there.
  */
+import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -63,7 +64,7 @@ function beside(firstFile: string, again: string): string {
 
 /** Runs one of the sibling scripts the way the runner always has, inheriting output. */
 function sibling(script: string, args: string[]): void {
-  const run = spawnSync("bun", ["run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+  const run = spawnSync("bun", [...BUN_ISOLATION_FLAGS, "run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
   if (run.status !== 0) {
     throw new Error(`ask-again: ${script} exited ${run.status}`);
   }

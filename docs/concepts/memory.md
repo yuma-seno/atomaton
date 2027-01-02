@@ -25,7 +25,7 @@ Agents write notes, check scripts and intermediate dumps to `/tmp/atomaton-works
 ## What is not kept
 
 - **Repository state.** A session records what the agent said and did, not what the code looked like then. Agents re-read the code each run.
-- **Durable storage.** The workspace is not a place for anything you would mind losing. Anything the project needs belongs in the repository, or in `environment.setup_commands` ([config reference](../reference/config.md)).
+- **Durable storage.** The workspace is not a place for anything you would mind losing. Anything the project needs belongs in the repository, or in `environment.system_commands` and `setup_commands` ([config reference](../reference/config.md)).
 - **Full tool output.** Each tool result is capped as it arrives in the session. The calls stay, so an agent can see what it already looked at and re-fetch what it needs.
 
 Saving and restoring change nothing in your repository.

@@ -140,7 +140,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { commentFromView, commentFromViewWithId, commentOnDetailed, updateCommentFromView } from "../../adapters/github/comments.ts";
+import { commentFromView, commentFromViewWithId, commentOnDetailed, updateCommentFromView } from "../../adapters/github/ops/comment.ts";
 import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
@@ -154,7 +154,8 @@ import {
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { queuedApproval, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
-import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, ghRead } from "../../adapters/github/gh.ts";
+import { saveCheckRun } from "../../adapters/github/ops/check-run.ts";
 import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
   aboutHead,
@@ -184,7 +185,7 @@ import { readRequest } from "../../adapters/github/request-thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
-import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
+import { commentOnWithIdDetailed } from "../../adapters/github/ops/comment.ts";
 import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
@@ -202,6 +203,7 @@ import { defineScript } from "./lib/script-ref.ts";
 import { restandThreadStanding, threadStandingOn } from "./lib/thread-standing.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { fileUpdateFollowUp } from "./lib/update-follow-up.ts";
+import { UPSTREAM_REPOSITORY } from "./lib/release-files.ts";
 import {
   mirrorCheckRuns,
   type ReportedCheckRun,
@@ -213,6 +215,7 @@ import {
   pendingMirrorOutput,
   type CheckRunFields,
 } from "../../adapters/github/mirror-checks.ts";
+import { capped } from "../../adapters/runner/pause.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -498,8 +501,8 @@ const ADOPT_INSTRUCTIONS = [
   "- Bring the release's changes into the current definitions. Keep what this repository added and what it changed on purpose; where the two cannot both stand, keep this repository's side and report it.",
   "- Search all of `.github/atomaton/`, including skills and definitions this repository added, for calls to tools or arguments the release removed, and fix them.",
   "- Add the files the release added. A file the release changed that is not here was deleted by this repository: do not restore it. A file the release deleted: delete it if it is identical to the old release's, otherwise keep it and report it.",
-  "- Change `config.yaml` or `models.yaml` only where definition validation requires it. Do not touch `.github/atomaton-runtime/` or `.github/workflows/`.",
-  "- Report what you took in, what you left out, and why. If you changed anything, hand it to `reviewer`; if nothing needed changing, say why and hand it to a person, who merges this pull request either way.",
+  `- Change \`config.yaml\` or \`models.yaml\` only where one of the following requires it: (1) definition validation, (2) this pull request's body under \`## config.yaml の警告\` or \`\`## \`setup_commands\` から移す行\`\`, or (3) the setup/migration steps at the top of release notes for releases after the old version through the target version (read them at \`https://github.com/${UPSTREAM_REPOSITORY}/releases\` with the web \`fetch\` tool; this repository does not contain upstream \`docs/setup/upgrade-notes.md\`). Do not make any change to \`config.yaml\` or \`models.yaml\` that is not backed by one of those instructions. Do not touch \`.github/atomaton-runtime/\` or \`.github/workflows/\`.`,
+  "- Report what you took in, what you left out, and why; for every change to `config.yaml` or `models.yaml`, cite the validation error, pull request body section, or release note version and step that backs it. If you changed anything, hand it to `reviewer`; if nothing needed changing, say why and hand it to a person, who merges this pull request either way.",
 ].join("\n");
 
 /** Whether an earlier validation already posted the request `tag` marks. A thread that cannot be read counts as yes: the safe side is the mention. */
@@ -730,8 +733,7 @@ function sendCheckRun(
   path: string,
   fields: CheckRunFields,
 ): string {
-  const send = () =>
-    gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
+  const send = () => saveCheckRun(verb, path, fields);
 
   let written = send();
   for (const seconds of writeBackoffSeconds()) {
@@ -1033,6 +1035,7 @@ function runCiAndWait(
   askedByPerson: boolean,
   ask: string,
   ciRunId: number,
+  adoptFailure: boolean,
 ): CiWait {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
   // The run's OWN status word, `completed` included. It is the only field that can tell a
@@ -1115,8 +1118,9 @@ function runCiAndWait(
   };
 
   // The run CI's last job (or the patrol) named. It arrives as a dispatch input, so it is
-  // taken only where it is this workflow's dispatched run for this commit; a run that
-  // failed is not adopted by the search below, and without this it would be run again.
+  // taken only where it is this workflow's dispatched run for this commit. The search below
+  // adopts a failed run only for a request naming who starts on red (`adoptFailure`), so
+  // without this one would otherwise be run again.
   if (signalled && ciRunId > 0) {
     const named = readCiRun(repo, ciRunId);
     if (named === undefined) {
@@ -1138,7 +1142,7 @@ function runCiAndWait(
   // by the default branch rather than by this tree, and reusing it is what kept such a
   // commit red forever (#811). That leaves GitHub's own `pull_request` run too, which is
   // what keeps a pull request already showing green from being run a second time (#471).
-  const existing = findReusableCiRun(listRuns(), workflow, headSha);
+  const existing = findReusableCiRun(listRuns(), workflow, headSha, adoptFailure);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
     return found(existing, existing.conclusion);
@@ -1221,7 +1225,10 @@ function runCiAndWait(
   while (Date.now() < deadline) {
     // Capped at the time left, so the last read is not slept past the deadline.
     const interval = lateConclusionReads > 0 ? LATE_CONCLUSION_POLL_SECONDS : ownCiPollSeconds();
-    Bun.sleepSync(Math.max(0, Math.min(interval * 1000, deadline - Date.now())));
+    // Only the re-read of a late conclusion is a retry. The ordinary poll is not capped:
+    // it asks until the deadline, so a shorter interval is that many more calls.
+    const intervalMs = lateConclusionReads > 0 ? capped(interval * 1000) : interval * 1000;
+    Bun.sleepSync(Math.max(0, Math.min(intervalMs, deadline - Date.now())));
     // A run that was already going is matched by id, not by `since`: it started
     // before this validation did, so `pickDispatchedRun`'s start-time filter would
     // never see it.
@@ -1389,7 +1396,22 @@ function validationRequestOf(request: Request, resolve: AddresseeResolver): Vali
     claim: { kind: "comment", id: request.ask },
     to: request.to,
     ...(addressee === undefined ? {} : { addressee }),
+    ...(request.onRed === undefined ? {} : { onRed: addresseeOf(resolve(request.onRed)) }),
   };
+}
+
+/**
+ * Whether the request waiting for this commit names who starts on red. A red run that
+ * finished before the request was written then answers it, and CI is not run again: the
+ * sender chose what follows that red, not a second reading of it.
+ */
+function namesRedAgent(repo: string, number: string, headSha: string): boolean {
+  try {
+    return waitingForChecks(readRequest(repo, number), headSha)?.onRed !== undefined;
+  } catch (e) {
+    log(`could not read the thread for the request, so a failed CI run is not reused: ${(e as Error).message}`);
+    return false;
+  }
 }
 
 /** Why this run fails; `main` reports it on the pull request. */
@@ -1730,6 +1752,7 @@ function validate(values: Record<string, string | undefined>): void {
           isTrue(values["asked-by-person"]),
           (values.ask ?? "").trim(),
           Number((values["ci-run"] ?? "").trim()) || 0,
+          namesRedAgent(repo, values.number ?? "", headSha),
         );
   if (ci.parked) {
     // No verdict: nothing is mirrored, taken down, labelled or dispatched.
@@ -1786,7 +1809,22 @@ function validate(values: Record<string, string | undefined>): void {
   // must not start the agent a second time while the first run works (#1872).
   const inBody =
     asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
-  const request = requestToStart(
+  // A request for another commit is older than this one only while this one is still the
+  // head. Otherwise it waits for a newer push, whose own validation answers it, and nothing
+  // is written over it here. An unreadable head counts as moved: closing is not undone.
+  const waitsElsewhere = asked?.state === "waiting" && asked.when.kind === "checks" && waiting === undefined;
+  let stillTheHead = false;
+  if (waitsElsewhere) {
+    const head = readPullRequest<{ headRefOid?: string }>(repo, Number(values.number), ["headRefOid"]);
+    stillTheHead = head.known && head.value.headRefOid === headSha;
+  }
+  // A request still waiting for an older commit's checks: nothing will answer it now, so the
+  // person is told why, unless something newer is waiting to be started.
+  const stale: ValidationRequest | undefined =
+    waiting === undefined && asked?.state === "waiting" && asked.when.kind === "checks" && asked.to === "agent" && stillTheHead
+      ? { claim: { kind: "comment", id: asked.ask }, to: "agent", staleSha: asked.when.sha }
+      : undefined;
+  const current = requestToStart(
     waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
     command !== undefined
       ? validationRequestOf(command, resolver)
@@ -1795,6 +1833,7 @@ function validate(values: Record<string, string | undefined>): void {
         : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
     latest?.hold ?? { kind: "unreadable" },
   );
+  const request = current ?? stale;
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty read only means the origin agent is unknown and
   // the pull request is not taken for the auto-merge job's.
@@ -1917,28 +1956,8 @@ function validate(values: Record<string, string | undefined>): void {
     .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
     .find(Boolean);
 
-  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
-  // still the newest turn event: a run that has claimed the turn since is the thread's next
-  // word, and an ending written over it would be a new word about a node it is working.
-  let parkRecord: string | undefined;
-  // Not on a queued head: the merge queue says what happens next, and the record would call
-  // the turn a person's.
-  if (outcome.next === undefined && !queued) {
-    const view = restandThreadStanding({ repo, number: values.number ?? "" });
-    const { standing } = view;
-    if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
-      const released = commentFromViewWithId(view, holdReleasedRecord());
-      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
-      // Named like a lifted park's record: on green the labels move to a person, and
-      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
-      parkRecord = released.id ?? undefined;
-    } else if (conclusion !== "") {
-      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
-      parkRecord = liftChecksPark(view, askId);
-    }
-  }
-
-  // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
+  // The failure brief's sentence, judged on the thread as it reads NOW (#1041) -- and before
+  // this run writes its own ending below, which would read as a newer turn than the ask.
   //
   // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
   // this brief is written seconds later, behind the check-run writes and the hold
@@ -1949,7 +1968,7 @@ function validate(values: Record<string, string | undefined>): void {
   // to judge against.
   // Dispatched ahead of the brief, which has to say whether the queue is coming, and after
   // the check runs and hold take-down the queue reads.
-  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
+  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef, Number(values.number));
   const brief = queued
     ? queueNotStarted
       ? "CI did not pass on a queued head, and the merge queue could not be started."
@@ -1965,6 +1984,31 @@ function validate(values: Record<string, string | undefined>): void {
           threadStandingOn({ repo, number: values.number ?? "", nodeClosed: false }),
           Number.isInteger(askId) && askId > 0 ? { newest: askId, ask: askId } : {},
         );
+
+  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+  // still the newest turn event: a run that has claimed the turn since is the thread's next
+  // word, and an ending written over it would be a new word about a node it is working.
+  let parkRecord: string | undefined;
+  // Not on a queued head: the merge queue says what happens next, and the record would call
+  // the turn a person's.
+  if (outcome.next === undefined && !queued && !(waitsElsewhere && !stillTheHead)) {
+    const view = restandThreadStanding({ repo, number: values.number ?? "" });
+    const { standing } = view;
+    // A stale request is closed here by name, or every later push would report it again.
+    const answers = stale !== undefined && request === stale && standing.readable && standing.openClaim === undefined ? asked?.ask : undefined;
+    const holding =
+      standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold;
+    if (holding || answers !== undefined) {
+      const released = commentFromViewWithId(view, holdReleasedRecord(answers));
+      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+      // Named like a lifted park's record: on green the labels move to a person, and
+      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+      parkRecord = released.id ?? undefined;
+    } else if (conclusion !== "") {
+      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
+      parkRecord = liftChecksPark(view, askId);
+    }
+  }
 
   // Posted whenever CI did not pass: the failing-run URL and the problem list are
   // what whoever acts next needs, whether that is the run this verdict dispatches or
@@ -2026,6 +2070,16 @@ function validate(values: Record<string, string | undefined>): void {
       runLabel,
       owner,
     );
+  } else if (request !== undefined && request === stale && outcome.next === undefined) {
+    // Green, and the request it would have answered was for an older commit: without a
+    // comment nothing on the thread says why the agent it named did not start.
+    let owner = "";
+    try {
+      owner = resolveNotify(repo, Number(values.number));
+    } catch (error) {
+      log(`WARN could not resolve who to notify: ${(error as Error).message}`);
+    }
+    reportFailure(repo, values.number ?? "", headSha, "", outcome.summary, [], "", owner);
   }
 
   // The last thing this run does with the ask it was started for (#822).

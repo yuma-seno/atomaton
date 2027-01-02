@@ -60,6 +60,12 @@ const AWAITING_CHECKS =
  */
 const bot = (body: string): { body: string; bot: true } => ({ body, bot: true });
 
+/** Node 9 is an open issue with no parent, as the freeze check reads it before a deletion. */
+const openRoot = [
+  { match: ["api", "repos/owner/repo/issues/9"], notMatch: ["comments", "labels", "--method", "--jq"], stdout: '{"state":"open"}' },
+  linkHistoryRule(9, null),
+];
+
 const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => {
   const listed = comments.map((comment, i) =>
     typeof comment === "string"
@@ -67,6 +73,7 @@ const thread = (body: string, comments: ReadonlyArray<string | { body: string; b
       : { id: 100 + i, body: comment.body, user: { login: "github-actions[bot]", type: "Bot" } },
   );
   return [
+    ...openRoot,
     { match: ["api", "/issues/9", "--jq"], stdout: body },
     { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
     nodeThreadRule(9, listed),
@@ -89,6 +96,7 @@ const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => 
     ...(at === undefined ? {} : { created_at: at }),
   }));
   return [
+    ...openRoot,
     { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
     nodeThreadRule(9, listed),
     { match: ["collaborators/owner/permission"], stdout: "write" },
@@ -1038,7 +1046,7 @@ describe("guard-comment-during-run.ts", () => {
       const deletes = r.ghCalls.findIndex((c) => c.includes("DELETE"));
       expect(deletes, "the comment was not deleted, so this test proves nothing").toBeGreaterThanOrEqual(0);
       const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("NodeThread"));
-      expect(beforeDelete.length, "the decision and its gate ride one read of the thread").toBe(1);
+      expect(beforeDelete.length, "the decision and its gate ride one read of the thread; only the freeze check may read it again").toBeLessThanOrEqual(2);
       // The canonical fact has two halves, and the presence half is a listing by design:
       // what this pins is that the claim's own run is asked about directly, which is the
       // read the fact makes and no timer or second thread read stands in for it.
@@ -1732,7 +1740,7 @@ describe("guard-comment-during-run.ts", () => {
                 [OPEN_CLAIM, false],
                 [REMOVED, true],
               ]).map((rule) => ({ ...rule, attempt: 1 })),
-              // The second read fails outright. A non-5xx: nothing here is retried, and the
+              // The read after the arrival one and the freeze check's fails outright. A non-5xx: nothing here is retried, and the
               // guard is the thing under test rather than `ghRead`.
               { match: ["graphql", "NodeThread"], attempt: 2, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
               readBack(123, REMOVED),
@@ -1751,5 +1759,52 @@ describe("guard-comment-during-run.ts", () => {
         rmSync(configDir, { recursive: true, force: true });
       }
     });
+  });
+});
+
+describe("guard-comment-during-run.ts, when a freeze may hold the node", () => {
+  const writes = (calls: string[][]) =>
+    calls.filter((c) => c.includes("DELETE") || c.includes("POST") || c.includes("PATCH") || (c[0] === "issue" && c[1] !== "view"));
+
+  const guard = (rules: Parameters<typeof runWithFakeGh>[2], args: string[] = []) => {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "123", "--commenter", "octocat", ...args],
+        { cwd: configDir, env: { GITHUB_REPOSITORY: "owner/repo" }, ...rules },
+      );
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  };
+  const froze = bot("<!-- atomaton:freeze=requested -->\nAtomaton: frozen.");
+
+  for (const [name, args] of [
+    ["an ordinary comment", []],
+    ["a comment with several commands", ["--parsed", "true", "--commands", "2"]],
+  ] as const) {
+    test(`${name} on a frozen node is neither deleted nor answered`, () => {
+      const r = guard(
+        { rules: [RUN_7_ALIVE, ...thread("", ["/engineer", bot(OPEN_CLAIM), froze]), readBack(123, "my careful note")] },
+        [...args],
+      );
+      expect(r.status, r.stderr).toBe(0);
+      expect(writes(r.ghCalls)).toEqual([]);
+    });
+  }
+
+  test("a comment is not deleted when the parent chain cannot be read", () => {
+    const r = guard({
+      rules: [
+        RUN_7_ALIVE,
+        { match: ["api", "graphql"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+        ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+        readBack(123, "my careful note"),
+        { match: ["issue", "comment"] },
+      ],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
   });
 });

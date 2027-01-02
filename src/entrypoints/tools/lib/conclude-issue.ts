@@ -1,7 +1,7 @@
 import { mustSucceed } from "../../../adapters/github/gh.ts";
 import { restandAuthor, restandWear } from "../../../adapters/github/node-snapshot.ts";
 import { closeIssueFromView } from "../../../adapters/github/node-writes.ts";
-import { commentFromView } from "../../../adapters/github/comments.ts";
+import { commentFromView } from "../../../adapters/github/ops/comment.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
   describeGateResult,
@@ -15,6 +15,7 @@ import {
   unlaunchedChildrenMessage,
 } from "../../../domain/work/close-readiness.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
+import { describeUnfinished, unfinishedChildren, unfinishedRefusal } from "../../../adapters/github/unfinished.ts";
 import type { IssueLinks } from "../../../domain/work/issue-links.ts";
 import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
 import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
@@ -119,6 +120,18 @@ export async function concludeIssue(
   // was the report.
   const body = `Atomaton: the agent on this issue considers its work complete.\n\n${summary}`;
 
+  // The issue's own links, read once for every step below: the comments and the close
+  // this function writes move neither its parent, its sub-issues nor its pull requests.
+  const links = issueLinks(repo, issue);
+
+  // Ahead of the branch gate and the author, so that neither `force` nor a request to a
+  // person gets past an unfinished sub-issue. Throws when it cannot be read.
+  const unfinished = unfinishedChildren(repo, issue, links);
+  if (unfinished.length > 0) {
+    console.error(`close blocked: issue=#${issue} (unfinished: ${describeUnfinished(unfinished)})`);
+    return { outcome: "blocked", message: unfinishedRefusal(issue, unfinished, "It cannot be concluded") };
+  }
+
   // The branch gate (#1156, #1760), before the author is asked about: an issue is closed
   // as complete only when its own branches are gone from the remote, and a merged branch
   // is deleted. Pull requests are not consulted — #1069 closed with six children's
@@ -157,10 +170,6 @@ export async function concludeIssue(
   }
 
   let commentId: string | undefined;
-
-  // The issue's own links, read once for every step below: the comments and the close
-  // this function writes move neither its parent, its sub-issues nor its pull requests.
-  const links = issueLinks(repo, issue);
 
   if (!isBot) {
     // What closing this now means, decided from a state read immediately before the

@@ -190,10 +190,10 @@ describe("path 3: a waiting issue whose one event was lost", () => {
     expect(patrol(world).dispatches).toBe(1);
   });
 
-  test("an awaited issue closed unfixed is handed to a person, and nothing is started", () => {
+  test("an awaited issue closed as not planned resumes the waiter", () => {
     const pass = patrol({ ...world, extra: [closed40("not_planned")] });
-    expect(pass.dispatches).toBe(0);
-    expect(pass.ghCalls.flat().join("\n")).toContain("atomaton:unfixed=40");
+    expect(pass.dispatches).toBe(1);
+    expect(pass.ghCalls.flat().join("\n")).toContain("not completed: #40.");
   });
 
   test("the post-merge job could not post its directive: the patrol re-invokes the origin agent", () => {
@@ -251,9 +251,9 @@ describe("the patrol leaves alone", () => {
     const pass = patrol({ thread, children: [done] });
     expect(pass.dispatches).toBe(0);
     const calls = pass.ghCalls.map((c) => c.join(" "));
-    // As many as before the change, when the collected launch held nothing.
-    expect(calls.length).toBeLessThanOrEqual(15);
-    expect(calls.filter((c) => c.includes("graphql")).length).toBeLessThanOrEqual(4);
+    // As many as before the change, when the collected launch held nothing (+3 / +1 graphql from reconcileLabels unlessFrozen -> leftFrozen).
+    expect(calls.length).toBeLessThanOrEqual(18);
+    expect(calls.filter((c) => c.includes("graphql")).length).toBeLessThanOrEqual(5);
   });
 
   test("a parent whose merged pull request was judged: nothing is read for a lost wake-up", () => {
@@ -265,9 +265,9 @@ describe("the patrol leaves alone", () => {
     ];
     const pass = patrol({ thread, merged: 3 });
     expect(pass.dispatches).toBe(0);
-    // As many as before the change.
-    expect(pass.ghCalls.length).toBeLessThanOrEqual(14);
-    expect(pass.ghCalls.filter((c) => c.join(" ").includes("graphql")).length).toBeLessThanOrEqual(3);
+    // As many as before the change (+3 / +1 graphql from reconcileLabels unlessFrozen -> leftFrozen).
+    expect(pass.ghCalls.length).toBeLessThanOrEqual(17);
+    expect(pass.ghCalls.filter((c) => c.join(" ").includes("graphql")).length).toBeLessThanOrEqual(4);
   });
 
   test("a child that closed moments ago, whose own job may still be running", () => {
@@ -286,6 +286,11 @@ describe("the patrol leaves alone", () => {
     const woken = bot(3, "<!-- atomaton:dispatch=engineer -->\nAtomaton: merged.\n<!-- atomaton:took=3 run=101 -->", 2);
     const ended = bot(4, "<!-- atomaton:ended=waiting answers=3 run=101 -->\nAtomaton: waiting.", 1);
     stays({ thread: [...parked(), woken, ended], merged: 3 });
+  });
+
+  test("a waiter handed to a person by an earlier release, when its awaited issue closed unfixed", () => {
+    const handover = bot(3, "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=40 -->\nAtomaton: yours to decide.", 2);
+    stays({ thread: [...parked(AWAITS), handover], extra: [issue40({ state: "closed", state_reason: "not_planned", closed_at: hoursAgo(3) })] });
   });
 
   test("a waiter already resumed for the closed issue", () => {
@@ -324,3 +329,29 @@ describe("the patrol leaves alone", () => {
   }
 });
 
+
+// #2438: `!stop` on #1, then a person's request there, which the copy of the stop on #5
+// cannot show.
+describe("a stop copied onto #5 from its parent #1", () => {
+  const stopCopy = bot(3, "<!-- atomaton:stop=requested -->\\n<!-- atomaton:stop-from=1 -->\\nAtomaton: stopped.", 3.5);
+  const under = (askedOnParent: boolean): FakeGhRule[] => [
+    linkHistoryRule(5, 1),
+    linkHistoryRule(1, null),
+    {
+      match: ["api", "issues/1/comments"],
+      stdout: JSON.stringify(askedOnParent ? [bot(1, `<!-- atomaton:person-asked=${Date.now()} -->`, 0)] : []),
+    },
+    { match: ["api", "issues/1"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+    // With a stop on the thread, the patrol first asks whether the run it names still goes.
+    { match: ["api", "actions/runs/100"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) },
+  ];
+  const world = (asked: boolean): World => ({ thread: [...parked(), stopCopy], children: [done], extra: under(asked) });
+
+  test("the patrol leaves #5 alone while nobody has asked again", () => {
+    expect(patrol(world(false)).dispatches).toBe(0);
+  }, 30_000);
+
+  test("the patrol wakes #5 once a person has asked on #1", () => {
+    expect(patrol(world(true)).dispatches).toBe(1);
+  }, 30_000);
+});

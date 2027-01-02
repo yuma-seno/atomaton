@@ -15,9 +15,10 @@
  * Runs where a run of the machinery starts on a node (`fetch-events.ts`): `sub_issues` is not an
  * Actions trigger, so nothing can run the moment a person edits a link.
  */
-import { commentFromView } from "./comments.ts";
+import { commentFromView } from "./ops/comment.ts";
 import type { Fresh, NodeRef } from "./fresh.ts";
-import { ghGraphql, ghGraphqlRead } from "./gh.ts";
+import { ghGraphqlRead } from "./gh.ts";
+import { addSubIssue, removeSubIssue } from "./ops/sub-issue.ts";
 import { restandLinkDrift } from "./issue-links.ts";
 import type { GraphqlRead } from "./link-history.ts";
 import { LINK_INVALIDATED_TAG, withLLMContext } from "./tags.ts";
@@ -30,14 +31,19 @@ const NOTICE =
 /** The outside world, so a test can stand in for it. */
 export interface CleanupIo {
   read: GraphqlRead;
-  mutate(view: Fresh<NodeRef>, query: string, variables: Record<string, string | number>): void;
+  /** Put `sub` back under `parent`, out from under whatever it is shown under now. */
+  relink(view: Fresh<NodeRef>, parent: string, sub: string): void;
+  unlink(view: Fresh<NodeRef>, parent: string, sub: string): void;
   thread(repo: string, number: number): Fresh<NodeThread>;
   comment(view: Fresh<NodeRef>, body: string): void;
 }
 
 const liveIo: CleanupIo = {
   read: ghGraphqlRead,
-  mutate: (_view, query, variables) => void ghGraphql(query, variables),
+  // `replaceParent` takes the child out of whatever it is shown under now, so one call
+  // covers an invalid add and an invalid remove at once.
+  relink: (_view, parent, sub) => addSubIssue(parent, sub, { replaceParent: true }),
+  unlink: (_view, parent, sub) => removeSubIssue(parent, sub),
   thread: restandThread,
   comment: (view, body) => {
     const posted = commentFromView(view, body);
@@ -52,12 +58,6 @@ query($owner:String!, $name:String!, $child:Int!, $parent:Int!) {
     parent: issue(number:$parent) { id }
   }
 }`;
-
-const UNLINK = "mutation($parent:ID!,$sub:ID!){removeSubIssue(input:{issueId:$parent,subIssueId:$sub}){issue{number}}}";
-// `replaceParent` takes the child out of whatever it is shown under now, so one call
-// covers an invalid add and an invalid remove at once.
-const RELINK =
-  "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:true}){issue{number}}}";
 
 /** Puts `number`'s shown parent right and tells it why. Returns what it did, for the log. Throws on a failed read or write. */
 export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo): string[] {
@@ -84,10 +84,10 @@ export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo):
     parent: target,
   }).repository;
   if (drift.invalidRemove) {
-    io.mutate(drift, RELINK, { parent: ids.parent.id, sub: ids.child.id });
+    io.relink(drift, ids.parent.id, ids.child.id);
     done.push(`put #${number} back under #${drift.invalidRemove.parent}`);
   } else {
-    io.mutate(drift, UNLINK, { parent: ids.parent.id, sub: ids.child.id });
+    io.unlink(drift, ids.parent.id, ids.child.id);
     done.push(`took #${number} out from under #${target}`);
   }
   return done;

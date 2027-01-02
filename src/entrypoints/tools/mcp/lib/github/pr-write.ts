@@ -5,20 +5,24 @@
  * three refuse through `bodies.ts`, and all three leave the branch to `git.ts`.
  */
 
-import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
+import { gitRun } from "../../../../../adapters/github/gh.ts";
+import { createPullRequest, editPullRequest } from "../../../../../adapters/github/ops/pull-request.ts";
+import { commentOnWithId, commentOnVerified, deleteComment } from "../../../../../adapters/github/ops/comment.ts";
 import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
-import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_ON_RED_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
 import { partOfLine } from "../../../../../domain/work/issue-links.ts";
+import { OPENED_BY_LINE, openedByFootnote, openedByValue } from "../../../../../domain/work/opened-by.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
 import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
+import { unfinishedChildren, unfinishedRefusal } from "../../../../../adapters/github/unfinished.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { restandPullRequest } from "../../../../../adapters/github/pull-request.ts";
@@ -29,7 +33,6 @@ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addre
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
-import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
 import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -78,7 +81,7 @@ function composePrBody(text: string, furniture: PrBodyFurniture): string {
   const originAgent = furniture.originAgent ? `${ORIGIN_AGENT_TAG.write(furniture.originAgent)}\n` : "";
   const partOf = furniture.parent === undefined ? "" : `${partOfLine(furniture.parent)}\n`;
   const notify = furniture.notify ? `${NOTIFY_TAG.write(furniture.notify)}\n` : "";
-  return `${reviewer}${parentTag}${originAgent}${partOf}${notify}${text}${footnote(furniture.openedBy ?? "")}`;
+  return `${reviewer}${parentTag}${originAgent}${partOf}${notify}${text}${openedByFootnote(furniture.openedBy ?? "")}`;
 }
 
 /**
@@ -98,28 +101,13 @@ function composePrBody(text: string, furniture: PrBodyFurniture): string {
  * case for a pull request nobody will route back to.
  */
 function openedBy(): string {
-  const agent = (process.env.AGENT ?? "").trim();
-  if (!agent) return "";
-  const runUrl = (process.env.ATOMATON_RUN_URL ?? "").trim();
-  return runUrl ? `[\`${agent}\`](${runUrl})` : `\`${agent}\``;
-}
-
-/**
- * The footnote, in the one place its bytes are decided: below a separator, after the
- * work. `update_pr` reads the opener back out of the body it replaces and renders it
- * here again, so an update carries that fact across rather than re-deriving it from
- * whoever happens to be running now.
- */
-function footnote(who: string): string {
-  return who ? `\n---\n_Opened by ${who}_\n` : "";
+  return openedByValue(process.env.AGENT ?? "", process.env.ATOMATON_RUN_URL ?? "");
 }
 
 /** A `/<agent>` line at the top of a body — what `create_pr` writes from its `reviewer`. */
 const REVIEWER_LINE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})[ \\t]*\\r?\\n`);
 /** `Part of #N`, the visible copy of `PARENT_ISSUE_TAG`. */
 const PART_OF_LINE = /^Part of #(\d+)[ \t]*$/m;
-/** The line `footnote` renders, capturing what sits between the underscores. */
-const OPENED_BY_LINE = /_Opened by ([^\n]+)_/;
 
 /**
  * Refuse a new body that carries a line `update_pr` is going to write itself.
@@ -251,6 +239,17 @@ function dispatchValidation(
   return dispatchPrValidation(REPO, num, branch, options);
 }
 
+/** The agent `value` names, for an argument that has to name one: refused with the roster otherwise. */
+export function agentArgument(name: string, value: string): string {
+  const resolution = agentResolver()(value);
+  const refusal = unresolvedAddresseeRefusal(resolution);
+  const written = writtenName(resolution);
+  if (refusal || written === "") {
+    mcpFail(`${refusal ?? `\`${name}\` must name an existing agent.`} Pass an existing agent's name as \`${name}\`.`);
+  }
+  return written;
+}
+
 export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   const title = a.title;
   let body = a.body ?? "";
@@ -296,6 +295,11 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // What a WRITER may use: the resolved destination, or the name it accepted because
   // the roster could not be read (#823).
   const reviewerAgent = acceptedAddressee(resolution);
+  const redGiven = (a.on_red ?? "").trim();
+  if (reviewer === "" && redGiven !== "") {
+    mcpFail(`\`on_red\` names an agent to start after CI, and \`reviewer: ""\` hands the pull request to a person. Drop one of them.`);
+  }
+  const onRed = reviewer === "" ? "" : agentArgument("on_red", redGiven);
 
   body = injectParentIssue(body, reviewer);
   log(`createPr: title=${JSON.stringify(title)}, REPO=${JSON.stringify(REPO)}`);
@@ -330,6 +334,12 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     );
   }
 
+  const own = nodeNumber();
+  if (own !== undefined) {
+    const unfinished = unfinishedChildren(REPO, own);
+    if (unfinished.length > 0) mcpFail(unfinishedRefusal(own, unfinished, "No pull request is opened for it"));
+  }
+
   // Where this pull request aims is part of the tree, not a choice. A sub-issue's
   // pull request targets its parent's branch, so the parent's work accumulates in
   // one place and reaches the base as a single reviewed change; anything else
@@ -339,11 +349,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // Asked after every refusal above, because it can create the parent's branch.
   const base = createPrBase(REPO) ?? getBaseBranch();
   log(`createPr: base=${JSON.stringify(base)}`);
-  const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
-  if (body) cmd.push("--body", body);
-  if (base) cmd.push("--base", base);
-  log(`createPr: running gh ${cmd.join(" ")}`);
-  const { code, stdout, stderr } = gh(...cmd);
+  log(`createPr: opening head=${JSON.stringify(branch)} title=${JSON.stringify(title)} body=${body?.length ?? 0} chars`);
+  const { code, stdout, stderr } = createPullRequest(REPO, { title, head: branch, base, body });
   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr create failed (rc=${code}): ${stderr || stdout}`);
 
@@ -414,7 +421,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     // by `unattendedNotice` on the pull request itself, and the waiting comment is
     // the park record, not a second declaration of it.
     const next = reviewer
-      ? `Running CI; \`${reviewer}\` follows if it passes.`
+      ? `Running CI; \`${reviewer}\` follows if it passes, \`${onRed}\` if it does not.`
       : "Running CI.";
     const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;
     // Posted but NOT recorded yet: whether the session ends is known only once the
@@ -472,6 +479,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         : [
             ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
             NEXT_TAG.write(reviewer),
+            NEXT_ON_RED_TAG.write(onRed),
             ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
           ];
     const holdBody = withLLMContext(
@@ -524,7 +532,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       // it is waiting — and say what actually happened, with no ending, the way the
       // pre-#285 failure path wrote it.
       if (waitingCommentId !== undefined) {
-        gh("api", `repos/${REPO}/issues/comments/${waitingCommentId}`, "--method", "DELETE");
+        deleteComment(REPO, waitingCommentId);
       }
       const text =
         `Atomaton: PR #${num} created (${stdout.trim()}). ` +
@@ -773,11 +781,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
 
   const staged: StagedFile[] = [...rewritten];
 
+  const originAgent = (process.env.AGENT ?? "").trim();
   const body = baseEditPrBody({
     observing: nodeNumber() === undefined ? "" : `#${nodeNumber()}`,
     base: tip.base,
     reviewer,
     files: staged.map((file) => file.path),
+    ...(originAgent ? { mark: ORIGIN_AGENT_TAG.write(originAgent) } : {}),
     // The caller's own words, with the same mention check every other body an agent
     // writes gets: an `@login` this run cannot confirm as a participant is escaped, so a
     // pull request does not notify a stranger.
@@ -795,14 +805,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   const commit = buildCommitOnBase(tip.sha, staged, a.message);
   const branch = amendBranchName(Date.now());
   pushCommit(commit, branch);
-  // Who opened it, in both spellings `create_pr` writes: the hidden tag is the name a red
-  // CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
+  // Who opened it, in both spellings `create_pr` writes: the hidden tag above is the name a
+  // red CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
   // line is the same fact where a person reads the body. Neither is a link to the issue:
   // the parent-issue tag is what this pull request deliberately does not carry.
-  const originAgent = (process.env.AGENT ?? "").trim();
-  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
+  const fullBody = originAgent ? `${body}${openedByFootnote(openedBy())}` : body;
 
-  const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
+  const created = createPullRequest(REPO, { title: a.title, head: branch, base: tip.base, body: fullBody });
   if (created.code) {
     throw new Error(
       `The commit ${commit} is pushed to \`${branch}\`, but the pull request could not be opened: ` +

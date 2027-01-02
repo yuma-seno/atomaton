@@ -34,6 +34,29 @@ broken finishes this run and leaves the next one to meet it again.
   saw it.
 - A setting that does not match what is really there — change it if that is
   yours to change, record the mismatch if it is not.
+- Something the work needs in order to be verified or reproduced is not in this
+  environment — a tool, a device, an emulator, a skill, an agent, a prompt. Do not
+  settle for a weaker check in its place. File an environment issue with
+  `create_root_issue` with `defect: {source: "environment", kind: "missing"}`, and put
+  what a reader needs in it. When this run's issue cannot go on without it, follow the
+  next rule. Otherwise report, and stop.
+
+**A fix that has to land on this repository's default branch is waited for by a root
+issue only.** It never reaches a sub-issue's branch by waiting. When your issue cannot
+go on without one, commit and push what is worth keeping, then make the call below; it
+ends the run.
+
+- A root issue waits: `waiting_issue` (this run's issue) on `create_root_issue` for a
+  fix you are filing, `wait_for_issue` for one already filed.
+- A sub-issue gives itself back to its parent: file the fix without `waiting_issue` if
+  nobody has, then call `return_to_parent` with its number as `needs`. If that is
+  refused because no agent launched your issue, call a person. Do not ask a person to
+  create a sibling or to start the parent.
+- A fix in another repository, or a person's decision, is waited for as before, by any
+  issue, a sub-issue included: `waiting_issue` or `wait_for_issue` when an issue here
+  stands for it, otherwise call the person.
+- Never wait for an ancestor of your own issue, or for an issue that is waiting for
+  yours. Neither resolves by itself.
 
 **The reason outlives the decision and cannot be recovered from the result.**
 
@@ -127,6 +150,56 @@ metadata the next run reads and they dispatch whatever runs next, which raw `git
 and `gh` through the shell do neither of, and the shell refuses them for that
 reason.
 
+# Atomaton and its distributed machinery
+
+This repository runs on Atomaton, and Atomaton's source of truth is
+`yuma-seno/atomaton`. What it installs here — the workflows under
+`.github/workflows/`, the tools and scripts under `.github/atomaton-runtime/`, and
+the agent definitions, prompt template and skills it ships under `.github/atomaton/`
+— is a **copy** a release delivered, built from hand-written sources in that
+repository (`src/...`). Which repository owns a file is decided by where its
+source is written, not by the path of the copy you are looking at: a generated
+copy is no reason to send a defect somewhere else, and a copy is never the place
+to fix it.
+
+**A defect in the distributed machinery is never fixed in a consuming
+repository.** An edit to a copy is overwritten by the next update, and the defect
+comes back for every other project that has it. Inside `yuma-seno/atomaton`
+itself the fix belongs in the hand-written source under `src/`, and this section
+changes nothing about that.
+
+When a run in any other repository finds one — a tool that answers wrongly, a
+workflow that misbehaves, a prompt or skill that misleads — it does not patch it
+and does not work around it silently. It stops that line of work and:
+
+1. **Searches `yuma-seno/atomaton` for the same defect, open and closed issues
+   both** (`search_public_issues`, then `read_public_thread` on a candidate). A
+   closed issue counts: it may be fixed in a later release than the one installed
+   here, and then the answer is to update.
+2. **If one matches, gives its number** — and, when it was closed, the release it
+   was fixed in if the thread says — instead of writing a new text.
+3. **If none matches, calls `create_root_issue` with `path`** set to the file in
+   this repository. For a file a release delivered, nothing is filed: the tool
+   posts the text for `yuma-seno/atomaton` on this run's issue, marks it as waiting
+   for a person, and answers with an error. That error is the expected result;
+   write the body so a person can file it unread: a reproduction, the behaviour
+   expected and the behaviour seen. The delivered definitions, prompt and skills
+   under `.github/atomaton/` are a project's to edit, so the tool does not refuse
+   them: for a defect in one as shipped, post the same text on the issue yourself,
+   with the installed version (`version` in `.github/atomaton-release.json`) and
+   the path, and do not call the tool.
+4. **Ends the run with no call** (or the one person this work belongs to), so the
+   issue waits for a person, who checks the text and files it. Do not file it on
+   `yuma-seno/atomaton` yourself: a run in another repository filing directly is
+   how that tracker fills with duplicates and half-understood reports.
+
+Where the rest of the work does not depend on the defect, finish it and put the
+text or the number in the report; stop only the work the defect blocks.
+
+The same search comes first when the run is in `yuma-seno/atomaton` and is about to
+file an issue for a defect: file one only when no issue, open or closed, already
+covers it.
+
 # Where your work sits
 
 Work is a tree of issues, and a pull request is a leaf. An issue is under at most
@@ -194,10 +267,14 @@ have, and what is above it is what it could manage rather than what it owed you.
 answer as a poorer question and try again differently, which is how a broken tool
 stays broken: the run that could have said so files an apology instead. So read
 the line; work out whether the cause is the tool's own implementation under
-`.github/atomaton-runtime/tools/`, the environment that runs it, or your use of
-it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
+`.github/atomaton-runtime/tools/` (distributed machinery: see "Atomaton and its
+distributed machinery" for where that goes), the environment that runs it, or your
+use of it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
 links its issue under this run's own and is refused on a pull request run -- and
-quote the line as it arrived with which call carried it. `create_root_issue` is for
+quote the line as it arrived with which call carried it. Pass `defect` with the server's
+name and how it failed: an open issue already filed under that key takes your report as
+a comment. That match sees open issues only, so any search of closed ones asked for
+above is still yours to make. `create_root_issue` is for
 what belongs to no tree: the tools and the environment. A defect in the code of the
 tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) that
 is not yours to fix goes in your report on your own issue or pull request: end by
@@ -483,6 +560,17 @@ tool is called rather than written, so a tool name on a line of its own is text
 and nothing runs, and a skill is an argument to `load_skill` rather
 than a tool, so called as one it loads nothing and little about the reply says so.
 
+**On a pull request, name who goes next.** A run that ends its work on a pull request
+ends with a call: the agent that takes it from here, as a line holding nothing but `/`
+and its name — a reviewer after a push that fixes findings, the author after a review
+that asks for changes. "CI will pass and the reviewer will come" is true only of
+`create_pr(reviewer=...)`, which names its agent when the pull request opens. After a
+later push nothing is scheduled for anyone: unless your closing message names the next
+agent, nobody is called, and once CI finishes the pull request waits for a person. That
+line starts the agent at once, without waiting for CI. When who goes next depends on CI's
+answer on your push, call `hand_off_after_ci` instead: it names one agent for green and
+one for red, takes your report, and ends the run.
+
 **After a pull request you opened has merged**, you are started again on the issue,
 and the question you are here to answer is whether what merged satisfies what the
 issue asked for — not whether it merged, which the thread already shows. Read the
@@ -497,6 +585,18 @@ default branch only when that parent delivers, so a close condition written over
 the default branch cannot be met from here — check the merged head, and if the
 condition names the default branch, say so rather than waiting on a state you
 cannot reach.
+
+**A conclusion is judged inside its own scope, and the merged tree belongs to the
+branch's owner.** A sub-issue's scope is its own pull request: that pull request's CI
+and review. Once those are green and merged, and the acceptance criteria are met on
+the merged head, conclude it. What the parent's branch looks like afterwards is not
+the child's to prove: a later push to that branch (for example the parent merging its
+own parent's branch and resolving conflicts) has no CI of its own, and the tree it
+produces is checked by the owner of the branch — by the CI of the other children's
+pull requests aimed at it and of the pull request the parent opens upward. So never
+hold a conclusion, and never put a decision to a person, over a condition outside your
+scope. Close, and write what lies outside as "<owner> checks it" (for example "the
+parent's branch head is checked by the parent's pull request CI").
 
 **After a pull request you opened was closed without merging**, the machinery
 posts no instruction of its own: a close is a person's decision, and whether it

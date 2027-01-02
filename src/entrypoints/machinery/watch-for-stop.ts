@@ -37,8 +37,9 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { gh, ghPaginated } from "../../adapters/github/gh.ts";
-import { STOP_TAG } from "../../adapters/github/tags.ts";
+import { ghPaginated } from "../../adapters/github/gh.ts";
+import { getCommentsIfChanged } from "../../adapters/github/ops/comment.ts";
+import { FREEZE_STOP_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface WatchForStopArgs {
@@ -112,7 +113,7 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {
     // is in its prose. Refusing every body that quotes anybody made `/stop` + `/reviewer`
     // delete the comment, say the run would stop, and leave the run going (#297).
     if (writtenByPerson(c)) return false;
-    if (!STOP_TAG.hasProse(c.body ?? "")) return false;
+    if (!STOP_TAG.hasProse(c.body ?? "") && !FREEZE_STOP_TAG.hasProse(c.body ?? "")) return false;
     const at = c.created_at ? Date.parse(c.created_at) : NaN;
     // An unparseable timestamp is not a reason to ignore a stop somebody asked for.
     // The failure it risks -- stopping one run early -- is recoverable by a comment;
@@ -147,8 +148,7 @@ export function stopRequestedSince(
     // `-i` because the ETag is a response header. A 304 is answered without a body, and
     // is the whole point: an unchanged thread is the common poll, and a conditional
     // request that answers 304 is not charged to the rate limit (see #1648).
-    const conditional = memory.etag === undefined ? [] : ["-H", `If-None-Match: ${memory.etag}`];
-    const { stdout, stderr } = gh("api", "-i", ...conditional, url);
+    const { stdout, stderr } = getCommentsIfChanged(url, memory.etag);
     // The exit code is not read: `gh` exits non-zero for a 304, which is an answer here.
     const response = parseHttpResponse(stdout);
     if (response === null) return unreadable(stderr.trim() || "no HTTP response");

@@ -35,7 +35,7 @@
  * holds it.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { gh } from "./gh.ts";
+import { commentOnDetailed } from "./ops/comment.ts";
 import type { Fresh, NodeRef } from "./fresh.ts";
 
 export interface EndingComment {
@@ -143,7 +143,7 @@ export interface TurnCommentPost {
  * done by the time it can fail, and a throw would make the caller retry work
  * that did succeed. A caller whose comment is the ask a dispatch names cannot be
  * told only an id — `postTurnCommentDetailed` is that answer, and the same shape
- * `adapters/github/comments.ts` uses.
+ * `adapters/github/ops/comment.ts` uses.
  */
 export function postTurnComment(args: TurnCommentArgs): string | undefined {
   return postTurnCommentDetailed(args).commentId;
@@ -158,10 +158,7 @@ export function postTurnComment(args: TurnCommentArgs): string | undefined {
  * into a refusal.
  */
 export function postTurnCommentDetailed(args: TurnCommentArgs): TurnCommentPost {
-  const cmd = ["issue", "comment", args.number];
-  if (args.repo) cmd.push("--repo", args.repo);
-  cmd.push("--body", args.body);
-  const { code, stdout, stderr } = gh(...cmd);
+  const { code, stdout, stderr } = commentOnDetailed(args.repo, args.number, args.body);
   if (code !== 0) {
     const error = (stderr || stdout).trim();
     console.error(`could not comment on issue ${args.number}: ${error}`);

@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
 /**
  * delegate-shell-guard.ts — the `shell` guard, for a delegated sub-run.
  *

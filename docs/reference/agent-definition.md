@@ -33,7 +33,7 @@ Every key the shipped definitions use. There are no others in them. The fields `
 | `name` | string | set in every shipped definition | — | The agent's name. Matches the file name; `/<name>` dispatches it ([commands-and-labels.md](commands-and-labels.md)). |
 | `description` | string | set in every shipped definition | — | One-paragraph statement of what the agent is for. For a delegate it is part of what a model reads when choosing between delegates ([tools.md](tools.md)). |
 | `knows_about` | list of agent names | no | Empty colleague list | Agents this one can name in a handoff; rendered as the colleague list in the prompt. Each must have a definition beside this one. Not a permission. |
-| `extras` | list of `environment.extras` names | no | None | The extras installed before this agent starts, after `setup_commands`. An undeclared name fails the run's setup. Read by Atomaton's own code, not by the `atoma` core. See [config.md](config.md#environmentextras). |
+| `extras` | list of `environment.extras` names | no | None | The extras installed before this agent starts, after `system_commands` and before `setup_commands`. An undeclared name fails the run's setup. Read by Atomaton's own code, not by the `atoma` core. See [config.md](config.md#environmentextras). |
 | `mcp_servers` | list of server names | no | No tool servers | The tool servers this agent gets, and only these. Each must resolve to a server in the tools file ([tools.md](tools.md)). |
 
 ### `skills`

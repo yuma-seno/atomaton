@@ -161,7 +161,7 @@
  */
 import type { Standing } from "../../domain/work/node-standing.ts";
 import { parseArgs } from "node:util";
-import { commentFromView } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
@@ -194,6 +194,7 @@ import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { runUrlOf } from "./lib/run-url.ts";
 import { standingBeside, recordAndTurnOn } from "./lib/thread-standing.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface ReconcileRunEndingArgs {
   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
@@ -286,6 +287,11 @@ export function missingEndingNotice(
   ];
   return lines.join("\n");
 }
+
+let freezeAnswer: boolean | undefined;
+/** Asked once, ahead of the first notice: the script watches one node and exits. */
+const frozen = (repo: string, number: number): boolean =>
+  (freezeAnswer ??= leftFrozen(repo, number, "posting a run-watch notice on"));
 
 /**
  * The settlement of a handover nobody took, written from OUTSIDE the run (#848).
@@ -467,6 +473,7 @@ function settleHandoverNeverTaken(args: {
       ask.id > 0,
     ).join("\n"),
   );
+  if (frozen(repo, number)) return false;
   const posted = commentFromView(view, body);
   if (!posted.ok) {
     console.error(
@@ -603,6 +610,7 @@ function watchEnding(args: {
     notifyOn(repo, number),
     parkedParentOf(repo, number),
   );
+  if (frozen(repo, number)) return false;
   const posted = commentFromView(view, body);
   if (!posted.ok) {
     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
@@ -677,11 +685,12 @@ function main(): void {
   if (posted) {
     // A hand-back is the one move the children can change (#1850), so they are read here.
     const handedBack = standingBeside(standing, { repo, number, siblings: true });
+    // No freeze question: the notice above was posted, so it has been answered.
     applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, restandWear(repo, number));
     return;
   }
   const move = reconciledMove(repo, number, watchRunId, standing, turn, runs);
-  if (move.write) applyTurnLabels(move.phase, restandWear(repo, number));
+  if (move.write) applyTurnLabels(move.phase, restandWear(repo, number), { unlessFrozen: true });
   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 }
 

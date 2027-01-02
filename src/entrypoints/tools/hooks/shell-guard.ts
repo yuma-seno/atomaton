@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --config=/dev/null --no-env-file
 /**
  * shell-guard.ts — Steer the agent to the MCP tool that does the job properly,
  * and refuse the one read that leaks another tool server's credentials.

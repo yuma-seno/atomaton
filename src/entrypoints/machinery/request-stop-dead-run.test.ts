@@ -43,6 +43,7 @@ type Thread = ReturnType<typeof bot>[];
 const RUN_RULES: FakeGhRule[] = [
   { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
   { match: ["actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
+  { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) },
   { match: ["run", "list"], stdout: "[]" },
 ];
 
@@ -87,6 +88,7 @@ function treeRules(threads: Record<number, Thread>): FakeGhRule[] {
     { match: ["pr", "list"], stdout: "[]" },
     { match: ["--method", "DELETE"] },
     { match: ["issue", "comment"] },
+    { match: ["issue", "close"] },
     { match: ["api", "labels"] },
     { match: ["label"] },
     { match: ["workflow", "run"] },
@@ -103,7 +105,7 @@ function run(script: string, args: string[], rules: FakeGhRule[]) {
 }
 
 const stop = (threads: Record<number, Thread>) =>
-  run("request-stop.ts", ["--number", "900", "--comment-id", "7001", "--commenter", "alice"], treeRules(threads));
+  run("request-stop.ts", ["--number", "900", "--commenter", "alice"], treeRules(threads));
 
 /** `threads` with what `calls` posted appended. */
 function after(threads: Record<number, Thread>, calls: string[][]): Record<number, Thread> {
@@ -133,8 +135,8 @@ function patrolStarts(number: number, thread: Thread): boolean {
   return r.ghCalls.some((call) => call[0] === "workflow");
 }
 
-const endingsOn = (number: number, calls: string[][]) =>
-  commentWrites(calls).filter((write) => Number(write.number) === number && write.body.includes("atomaton:ended=stopped"));
+const stopsOn = (number: number, calls: string[][]) =>
+  commentWrites(calls).filter((write) => Number(write.number) === number && write.body.includes("atomaton:stop=requested"));
 
 describe("a !stop on a parent waiting for a child whose run died", () => {
   const threads = { 900: parked(100, 6), 901: claimed(200, 7) };
@@ -146,21 +148,21 @@ describe("a !stop on a parent waiting for a child whose run died", () => {
   test("leaves the stop on the child, and the patrol does not restart it", () => {
     const r = stop(threads);
     expect(r.status, r.stderr).toBe(0);
-    expect(endingsOn(901, r.ghCalls)).toHaveLength(1);
+    // `stopAndClose` (#2441) writes `atomaton:stop=requested` on every reached node.
+    expect(stopsOn(901, r.ghCalls).length).toBeGreaterThanOrEqual(1);
     expect(patrolStarts(901, after(threads, r.ghCalls)[901]!)).toBe(false);
   });
 
-  test("a !resume on the parent counts the child as held by the stop", () => {
+  test("a !resume on the parent wakes only the parent and does not dispatch the stopped child", () => {
     const stopped = after(threads, stop(threads).ghCalls);
-    const r = run("resume-subtree.ts", ["--number", "900", "--ask", "7002", "--asked-at", new Date().toISOString(), "--notify", "alice"], [
+    const r = run("resume-subtree.ts", ["--number", "900", "--ask", "7002", "--asked-at", new Date().toISOString()], [
       // The marker the dispatch posts, and the listing it is read back from.
       { match: ["api", "issues/901/comments", "POST"], stdout: "9001" },
       { match: ["api", "issues/901/comments"], stdout: JSON.stringify([...stopped[901]!, bot(9001, "a notice", 0)]) },
       ...treeRules(stopped),
     ]);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stderr).toContain("#901");
-    expect(r.ghCalls.some((call) => call[0] === "workflow" && call.join(" ").includes("901"))).toBe(true);
+    expect(r.ghCalls.some((call) => call[0] === "workflow" && call.join(" ").includes("901"))).toBe(false);
   });
 });
 
@@ -170,9 +172,8 @@ describe("a !stop by the requester on a parent whose own run died while the chil
   test("leaves the stop on the parent, and the patrol does not restart it", () => {
     const r = stop(threads);
     expect(r.status, r.stderr).toBe(0);
-    expect(endingsOn(900, r.ghCalls)).toHaveLength(1);
-    // The child's run is the one that hears the stop, so nothing ends its turn for it.
-    expect(endingsOn(901, r.ghCalls)).toHaveLength(0);
+    expect(stopsOn(900, r.ghCalls).length).toBeGreaterThanOrEqual(1);
+    expect(stopsOn(901, r.ghCalls).length).toBeGreaterThanOrEqual(1);
     expect(patrolStarts(900, after(threads, r.ghCalls)[900]!)).toBe(false);
   });
 });

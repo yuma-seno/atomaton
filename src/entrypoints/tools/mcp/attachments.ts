@@ -31,12 +31,8 @@
  *
  * The other half of the same question — where a document that is not a
  * deliverable lives — is an orphan branch, and it is reached from here because
- * the shell cannot do it either. What makes it a *credential* question is that
- * this is a tool server: it runs `git` in its own process, and the checkout it
- * inherits already carries what `actions/checkout` wrote into `.git/config`. No
- * token is read here and none is passed — the point is that the command runs
- * where the run's own credential is, rather than in a shell that has none. That
- * is also why this server declares no credential: it has no use for the run's token.
+ * the shell cannot do it either. It needs a credential: the fetch and the push are
+ * made with the `GH_TOKEN` this server declares (`git-network.ts`).
  *
  * ## Where the two tools live
  *
@@ -90,6 +86,7 @@ export {
 } from "./lib/attachments/publish-draft.ts";
 export { REQUEST_ABORT_MS, UPLOAD_LIMIT_BYTES, isSingleImage } from "./lib/attachments/shared.ts";
 export type { DraftFile } from "./lib/attachments/publish-draft.ts";
+import { refuseWhileHeld } from "../lib/held-writes.ts";
 
 // On the trusted OS user: this process holds a credential, and the shell and every
 // third-party server run as a different one, so neither can read its environment.
@@ -97,7 +94,7 @@ export type { DraftFile } from "./lib/attachments/publish-draft.ts";
 // writable directories from its PATH. See `../lib/harden.ts`.
 hardenCredentialHolder(log);
 
-const { tools, dispatch } = buildMcpTools([
+const { tools, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "publish_draft",
     description: PUBLISH_DRAFT_DESCRIPTION,
@@ -111,6 +108,8 @@ const { tools, dispatch } = buildMcpTools([
     handler: fetchAttachment,
   }),
 ]);
+
+const dispatch = refuseWhileHeld(rawDispatch, ["fetch_attachment"]);
 
 async function main(): Promise<void> {
   await serveMcpServer({ name: "atomaton-attachments-mcp", version: "1.0.0", tools, dispatch, log });

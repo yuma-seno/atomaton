@@ -1,5 +1,6 @@
 /**
- * pull-request.ts — read a pull request by number, once.
+ * pull-request.ts — read a pull request by number, once. Opening one, and looking for one
+ * by a condition, are `ops/pull-request.ts`.
  *
  * ## The failure this exists for
  *

@@ -68,7 +68,7 @@ const CORE_HOOK_KEYS = new Set(["before_tool", "after_tool", "tool_allowlist", "
 const DELEGATE_HOOK_KEYS = new Set(["before_tool", "tool_allowlist", "tool_denylist"]);
 
 /** How a server entry's `args` name the deployed program, wherever the machinery is rooted. */
-const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
+const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT}/";
 
 interface DelegateServer {
   command?: unknown;

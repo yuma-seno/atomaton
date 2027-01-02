@@ -92,11 +92,14 @@ that writes a new commit instead of the reviewed one.
 
 ## 6. Delete head branches automatically
 
-Same page: enable **Automatically delete head branches**. After a merge Atomaton also
-tries to delete the branch itself, but only warns when it cannot; this setting is the
-backstop. It also covers a pull request a person merges by hand: Atomaton reads a branch
-that is still on origin as unmerged, and closing the issue then reopens it. With this
-setting on, the branch goes with the merge and the issue can close.
+Same page: enable **Automatically delete head branches**. Atomaton reads an issue branch
+that is still on origin as unmerged, and an issue closed over one is reopened. It deletes
+the branch itself after a merge, its own or one a person made, and this setting is the
+backstop for when that fails.
+
+For a person's merge it keeps the branch, and says why in the log of the
+`Atomaton PR Closed` run, when the branch has moved since the merge or an open pull request
+is based on it (deleting it would close that pull request).
 
 ## 7. GitHub Pages for the issue-tree page (optional)
 

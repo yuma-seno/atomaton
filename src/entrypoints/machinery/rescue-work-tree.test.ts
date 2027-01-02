@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { hermeticEnv, scriptPath } from "./testing/harness.ts";
 
 const SCRIPT = scriptPath("rescue-work-tree.ts");
@@ -54,8 +55,10 @@ function job(bare: string, branch = "main") {
   const dir = join(root, "rescue");
   const session = join(root, "session.json");
   writeFileSync(session, JSON.stringify({ messages: [] }));
+  // The repository the job names, which is where the script pushes and fetches.
+  const env = { ...hermeticEnv(), GITHUB_SERVER_URL: pathToFileURL(dirname(bare)).href, GITHUB_REPOSITORY: basename(bare) };
   const script = (...args: string[]) => {
-    const proc = Bun.spawnSync(["bun", SCRIPT, "--dir", dir, ...args], { cwd: work, env: hermeticEnv() });
+    const proc = Bun.spawnSync(["bun", SCRIPT, "--dir", dir, ...args], { cwd: work, env });
     if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
   };
   return {
@@ -63,7 +66,7 @@ function job(bare: string, branch = "main") {
     dir,
     restore: () => script("--mode", "restore", "--worktree", work, "--number", "7", "--agent", "engineer", "--run-id", "11", "--session", session),
     finish: (ended: string) => script("--mode", "finish", "--ended-because", ended),
-    watch: () => Bun.spawn(["bun", SCRIPT, "--dir", dir, "--mode", "watch", "--interval-seconds", "0.2"], { cwd: work, env: hermeticEnv() }),
+    watch: () => Bun.spawn(["bun", SCRIPT, "--dir", dir, "--mode", "watch", "--interval-seconds", "0.2"], { cwd: work, env }),
     note: () => (existsSync(join(dir, "note.md")) ? readFileSync(join(dir, "note.md"), "utf8") : ""),
     told: () => (JSON.parse(readFileSync(session, "utf8")) as { messages: { content: string }[] }).messages.map((m) => m.content).join("\n"),
   };
@@ -111,6 +114,20 @@ describe("rescue-work-tree.ts", () => {
 
     second.finish("completed");
     expect(hasRescue(bare)).toBe(false);
+  });
+
+  // A run `!stop` or `!freeze` ended is started again by `!resume` or `!unfreeze`.
+  test("a stopped run's changes are restored by the run started after it", () => {
+    const bare = remote();
+    const stopped = job(bare);
+    stopped.restore();
+    write(stopped.work, "new.txt", "x\n");
+    stopped.finish("stopped");
+
+    const restarted = job(bare);
+    restarted.restore();
+
+    expect(readFileSync(join(restarted.work, "new.txt"), "utf8")).toBe("x\n");
   });
 
   // No word at all is what a cancelled or failed agent step publishes.

@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { hermeticEnv, importable, linkHistoryRule, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { dirname, join } from "node:path";
+import { hermeticEnv, importable, linkHistoryRule, runWithFakeGh, type FakeGhRule, repositoryAt, serveAsRepository } from "../../entrypoints/machinery/testing/harness.ts";
 
 /**
  * `branch-reads.ts` — the three branch questions, and the difference between "no"
@@ -47,7 +47,7 @@ function run<T>(
     ].join("\n"),
   );
   try {
-    const r = runWithFakeGh(file, [], { cwd, env: opts.env, rules: opts.rules });
+    const r = runWithFakeGh(file, [], { cwd, env: { ...repositoryAt(dirname(cwd)), ...opts.env }, rules: opts.rules });
     if (r.status !== 0) throw new Error(`shim failed: ${r.stderr || r.stdout}`);
     return { value: JSON.parse(r.stdout) as T, stderr: r.stderr, ghCalls: r.ghCalls };
   } finally {
@@ -65,6 +65,7 @@ function makeRemote(branches: string[] = []): { root: string; seed: string; work
   const remote = join(root, "remote.git");
   const seed = join(root, "seed");
   git(root, "init", "--bare", "--initial-branch=main", remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--initial-branch=main", seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");
@@ -962,9 +963,18 @@ describe("remaining-branches.ts remainingIssueBranches", () => {
   });
 
   test("a list that cannot be read holds the close", () => {
-    const read = ask([{ match: ["matching-refs"], code: 1, stdout: "", stderr: "HTTP 502" }]);
+    // A refusal no retry clears, so the read gives up at once.
+    const read = ask([{ match: ["matching-refs"], code: 1, stdout: "", stderr: "HTTP 403" }]);
     expect(read.remains).toBe(true);
     expect(read.branches).toEqual([]);
-    expect(read.unreadable).toContain("HTTP 502");
+    expect(read.unreadable).toContain("HTTP 403");
+  });
+
+  test("one transient failure of the list is read again", () => {
+    const read = ask([
+      { match: ["matching-refs"], attempt: 1, code: 1, stdout: "", stderr: "HTTP 502" },
+      ownsBranches(12, ["atomaton/issue-12"]),
+    ]);
+    expect(read).toEqual({ branches: ["atomaton/issue-12"], remains: true });
   });
 });

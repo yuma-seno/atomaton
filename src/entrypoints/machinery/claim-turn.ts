@@ -118,9 +118,10 @@
  * Writes `claimed=true|false` and `ask=<id>` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { gh, mustSucceed } from "../../adapters/github/gh.ts";
+import { ghRead, mustSucceed } from "../../adapters/github/gh.ts";
+import { commentOn, commentOnWithIdDetailed, updateCommentDetailed, deleteComment, readCommentOnce } from "../../adapters/github/ops/comment.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, PERSON_ASKED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
@@ -129,12 +130,15 @@ import { restandStartChain } from "../../adapters/github/start-chain.ts";
 import { startBlocker } from "../../domain/work/start-blocker.ts";
 import { dispatchBusyNotice } from "../../domain/work/closed-target.ts";
 import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
-import { commentFromViewWithId, deleteCommentFromView, updateCommentFromView } from "../../adapters/github/comments.ts";
+import { commentFromViewWithId, deleteCommentFromView, updateCommentFromView } from "../../adapters/github/ops/comment.ts";
 import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { restandThread } from "../../adapters/github/node-snapshot.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
+import { pauseAsync } from "../../adapters/runner/pause.ts";
+import { freezeMarkOn, freezeOn, freezeStopBody } from "../../adapters/github/freeze-gate.ts";
 
 export interface ClaimTurnArgs {
   number: string | number;
@@ -174,13 +178,14 @@ function runFinishedOn(repo: string, run: number): boolean {
 }
 
 /**
- * When the ask comment was written, in epoch milliseconds; now when it cannot be read —
- * which holds nothing against the run, since no stop is newer than now.
+ * When a person opened this node, in epoch milliseconds — the request an ask-less run
+ * answers. `undefined` when the machinery opened it, or it cannot be read.
  */
-function askTime(repo: string, ask: number): number {
-  const { code, stdout } = gh("api", `repos/${repo}/issues/comments/${ask}`, "--jq", ".created_at");
-  const at = code === 0 ? Date.parse(stdout.trim()) : Number.NaN;
-  return Number.isNaN(at) ? Date.now() : at;
+function openedByPersonAt(repo: string, number: number): number | undefined {
+  const { code, stdout } = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", '.user.type + " " + .created_at');
+  const [type, createdAt] = stdout.trim().split(" ");
+  const at = code === 0 && actorOfUserType(type) === "person" ? Date.parse(createdAt ?? "") : Number.NaN;
+  return Number.isNaN(at) ? undefined : at;
 }
 
 /**
@@ -215,6 +220,7 @@ function readComments(repo: string, number: number) {
       id: comment.id,
       body: comment.body ?? "",
       human: actorOfUserType(comment.user?.type) === "person",
+      createdAt: comment.created_at ?? "",
       updatedAt: comment.updated_at ?? "",
     })),
   };
@@ -301,8 +307,15 @@ function closeOlderCommands(
  */
 const CLAIM_NOTICE = "Atomaton: claimed this turn.";
 
-export function claimCommentBody(args: { ask: number; run: number; head?: string }): string {
-  return withLLMContext("exclude", [TOOK_TAG.write(args), CLAIM_NOTICE].join("\n"));
+export function claimCommentBody(args: ClaimArgs): string {
+  return withLLMContext("exclude", [...claimTags(args), CLAIM_NOTICE].join("\n"));
+}
+
+/** `askedByPerson` is when a person made the request this claim accepts; absent for the machinery's. */
+type ClaimArgs = { ask: number; run: number; head?: string; askedByPerson?: number };
+
+function claimTags({ askedByPerson, ...claim }: ClaimArgs): string[] {
+  return [TOOK_TAG.write(claim), ...(askedByPerson === undefined ? [] : [PERSON_ASKED_TAG.write(askedByPerson)])];
 }
 
 /**
@@ -315,8 +328,8 @@ export function claimCommentBody(args: { ask: number; run: number; head?: string
  * directive from the run's context — the claim would delete the instruction it
  * exists to let the run take up.
  */
-export function claimOnMarkerBody(original: string, args: { ask: number; run: number; head?: string }): string {
-  return `${original.replace(/\s+$/, "")}\n${TOOK_TAG.write(args)}`;
+export function claimOnMarkerBody(original: string, args: ClaimArgs): string {
+  return [original.replace(/\s+$/, ""), ...claimTags(args)].join("\n");
 }
 
 /**
@@ -365,10 +378,7 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
     // refuses an empty agent.
     throw new Error("--agent is required when --ask is absent: an ask-less run mints its ask from a marker that names the agent");
   }
-  const posted = gh(
-    "api", `repos/${repo}/issues/${number}/comments`, "--method", "POST",
-    "-f", `body=${markerBody(agent, type)}`, "--jq", ".id",
-  );
+  const posted = commentOnWithIdDetailed(repo, number, markerBody(agent, type));
   mustSucceed(posted, `mint the dispatch marker on #${number}`);
   const markerId = Number(posted.stdout.trim());
   if (!Number.isInteger(markerId) || markerId <= 0) throw new Error(`the minted marker's id came back unreadable: ${posted.stdout.trim()}`);
@@ -430,6 +440,15 @@ export function raceOutcome(
   return "held";
 }
 
+/** The one thing a run under a freeze leaves: what `!unfreeze` starts it again from. */
+function recordStoppedByFreeze(repo: string, number: number, root: number, agent: string): void {
+  const freeze = freezeMarkOn(repo, root);
+  const name = agent || mostRecentAgentOn(repo, number);
+  if (freeze === undefined || name === "" || !commentOn(repo, number, freezeStopBody(freeze, name, root))) {
+    console.error(`::warning::#${number} is frozen and no record was left to start it again from.`);
+  }
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -447,6 +466,8 @@ async function main(): Promise<void> {
   const number = Number(values.number);
   const runId = Number(values["run-id"] ?? process.env.GITHUB_RUN_ID ?? 0);
   let ask = Number(values.ask ?? 0) || 0;
+  // When the person whose request this run answers made it; stays absent for the machinery's.
+  let askedByPerson: number | undefined;
 
   const record = (claimed: boolean, askId: number): void => {
     // The ask the run holds travels beside the claim, minted when it had none. The
@@ -471,15 +492,16 @@ async function main(): Promise<void> {
     // dispatch (which checked) and this claim (#1688). Read AFTER the claim is on the
     // thread: an event before it shows here, one after it is found by `stop-on-close`,
     // which stops runs that hold a claim. Read before, it could fall between the two.
-    // `since` is the ask's own time, so a stop the person withdrew by asking again is
-    // not held against this run. An unreadable node is not a stopped one, the same as
+    // Only a person's ask lifts a stop, from the time they made it. An unreadable node is not a stopped one, the same as
     // `dispatchRunner`. Nothing is posted: a notice on a merged pull request is the defect.
-    const started = restandStartChain(repo, number, runId);
-    const verdict = startBlocker(started.chain, askTime(repo, ask));
+    const started = restandStartChain(repo, number);
+    const verdict = startBlocker(started.chain, askedByPerson ?? Number.NEGATIVE_INFINITY);
     if (verdict.kind === "blocked") {
       console.error(
         `claim-turn: #${verdict.node} is ${verdict.reason}; releasing the claim on #${number} without starting the agent`,
       );
+      // The freeze may have read the tree before this claim was on it (`freeze-tree.ts`).
+      if (verdict.reason === "frozen") recordStoppedByFreeze(repo, number, verdict.node, values.agent ?? "");
       release(started);
       record(false, ask);
       return;
@@ -522,6 +544,14 @@ async function main(): Promise<void> {
   };
 
   if (!Number.isInteger(number) || number <= 0) throw new Error("--number must be a positive number");
+  // Ahead of the claim itself, which is a write. The ask stays open, and naming none
+  // keeps the run from moving a label.
+  const freeze = freezeOn(repo, number);
+  if (freeze.kind === "frozen") {
+    recordStoppedByFreeze(repo, number, freeze.node, values.agent ?? "");
+    record(false, 0);
+    return;
+  }
   // Whether the ask was minted here rather than arriving in `--ask` — the only
   // arrival that needs the visibility poll above.
   let minted = false;
@@ -547,13 +577,15 @@ async function main(): Promise<void> {
       if (delay === undefined) {
         throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
       }
-      await Bun.sleep(delay);
+      await pauseAsync(delay);
     }
   }
 
   const head = headOf(repo, number, values.type ?? "");
   const comments = readComments(repo, number);
   const askComment = comments.comments.find((comment) => comment.id === ask);
+  if (askComment?.human === true) askedByPerson = Date.parse(askComment.createdAt);
+  else if (minted) askedByPerson = openedByPersonAt(repo, number);
   // The machinery's own dispatch marker: it is not a person's comment, and its
   // body carries the dispatch tag that makes it the ask. Edited in place rather
   // than answered with a second comment — see the module comment.
@@ -595,7 +627,7 @@ async function main(): Promise<void> {
         .split("\n")
         .filter((line) => !TOOK_TAG.hasProse(line))
         .join("\n");
-      const takenOver = updateCommentFromView(comments, ask, claimOnMarkerBody(stripped, { ask, run: runId, head }));
+      const takenOver = updateCommentFromView(comments, ask, claimOnMarkerBody(stripped, { ask, run: runId, head, askedByPerson }));
       mustSucceed(takenOver, `claim the dispatch marker on #${number}`);
       const readBack = readComments(repo, number).comments.find((comment) => comment.id === ask);
       const nowOurs = readBack === undefined ? undefined : TOOK_TAG.readProse(readBack.body);
@@ -614,7 +646,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    const edited = updateCommentFromView(comments, ask, claimOnMarkerBody(original, { ask, run: runId, head }));
+    const edited = updateCommentFromView(comments, ask, claimOnMarkerBody(original, { ask, run: runId, head, askedByPerson }));
     mustSucceed(edited, `claim the dispatch marker on #${number}`);
 
     // GitHub does not guarantee read-after-write, and that now applies to the
@@ -636,7 +668,7 @@ async function main(): Promise<void> {
       }
       const delay = READ_DELAYS_MS[attempt];
       if (delay === undefined) break;
-      await Bun.sleep(delay);
+      await pauseAsync(delay);
     }
     if (held === undefined || thread === undefined) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
     if (!held) {
@@ -665,7 +697,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const posted = commentFromViewWithId(comments, claimCommentBody({ ask, run: runId, head }));
+  const posted = commentFromViewWithId(comments, claimCommentBody({ ask, run: runId, head, askedByPerson }));
   mustSucceed(posted, `post the claim on #${number}`);
   const claimId = Number(posted.stdout.trim());
   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);
@@ -682,7 +714,7 @@ async function main(): Promise<void> {
     }
     const delay = READ_DELAYS_MS[attempt];
     if (delay === undefined) break;
-    await Bun.sleep(delay);
+    await pauseAsync(delay);
   }
   if (!visible) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
 

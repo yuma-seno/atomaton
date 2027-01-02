@@ -28,7 +28,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitRun, gitRunWith, mustSucceed } from "./gh.ts";
+import { mustSucceed } from "./gh.ts";
+import { openBorrowingRepo, type PrivateRepo } from "./git-network.ts";
 import { baseBranch, readOriginBranch } from "./branch-reads.ts";
 
 /**
@@ -45,21 +46,17 @@ function commitIdentity(): string[] {
   return ["-c", `user.name=${name}`, "-c", `user.email=${name}@users.noreply.github.com`];
 }
 
+let editing: { cwd: string; repo: PrivateRepo } | undefined;
+
 /**
- * `git`, with stdout handed back exactly as written.
- *
- * `gitRun` decodes and TRIMS, which is right for a ref name and wrong for a file:
- * a prompt's trailing newline is part of the prompt, and a replacement applied to a
- * trimmed copy would write a file that had lost it. Every other call here asks about
- * a ref or a tree and goes through `gitRun`.
+ * Where an amendment is read, built and pushed from: a git directory of the machinery's
+ * own that borrows the work tree's objects. Nothing here needs the tree itself, so
+ * nothing here runs under its config. One per tree, because the fetched base lives in it
+ * from the first read to the push.
  */
-function gitRaw(...args: string[]): { code: number; stdout: string; stderr: string } {
-  const proc = Bun.spawnSync({ cmd: ["git", ...args], stdout: "pipe", stderr: "pipe" });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8") : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8") : "",
-  };
+function repo(): PrivateRepo {
+  if (editing?.cwd !== process.cwd()) editing = { cwd: process.cwd(), repo: openBorrowingRepo() };
+  return editing.repo;
 }
 
 /** One file as the base branch's tree holds it. */
@@ -76,7 +73,7 @@ type BaseFileRead =
  * being runnable.
  */
 export function readBaseFile(baseSha: string, path: string): BaseFileRead {
-  const listing = gitRun("ls-tree", baseSha, "--", path);
+  const listing = repo().git(["ls-tree", baseSha, "--", path]);
   mustSucceed(listing, `read the tree of ${baseSha.slice(0, 12)}`);
   const line = listing.stdout.split("\n").find((entry) => entry.trim() !== "");
   if (line === undefined) return { present: false };
@@ -85,7 +82,7 @@ export function readBaseFile(baseSha: string, path: string): BaseFileRead {
     throw new Error(`\`${path}\` is not a file on this branch (\`${line.trim()}\`), so it cannot be amended.`);
   }
 
-  const blob = gitRaw("cat-file", "blob", `${baseSha}:${path}`);
+  const blob = repo().git(["cat-file", "blob", `${baseSha}:${path}`], { raw: true });
   mustSucceed(blob, `read \`${path}\` from this branch`);
   return { present: true, text: blob.stdout, mode };
 }
@@ -121,9 +118,9 @@ export function fetchBaseTip(): { base: string; sha: string } {
   // amend the branch as it is now, and `old` not matching is what catches a base that
   // moved. The fetch writes no `FETCH_HEAD` -- see above.
   const remoteRef = `refs/remotes/origin/${base}`;
-  const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`);
+  const fetched = repo().git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`]);
   mustSucceed(fetched, `fetch \`${base}\` from origin`);
-  const commit = gitRun("rev-parse", `${remoteRef}^{commit}`);
+  const commit = repo().git(["rev-parse", `${remoteRef}^{commit}`]);
   // Not `mustSucceed`: the fetch worked, so the failure is the sha rather than a step,
   // and "could not resolve" is the half of the sentence a reader needs.
   if (commit.code !== 0) {
@@ -156,26 +153,26 @@ export function buildCommitOnBase(baseSha: string, files: readonly StagedFile[],
   const dir = mkdtempSync(join(tmpdir(), "atomaton-amend-"));
   // One index for these commands only. Assigning `GIT_INDEX_FILE` on `process.env`
   // would leave the run's own index described by a tree holding three files, and every
-  // later `git` in this server would act on it — see `gitRunWith`.
+  // later `git` in this server would act on it.
   const env = { env: { GIT_INDEX_FILE: join(dir, "index") } };
   try {
-    const seeded = gitRunWith(env, "read-tree", baseSha);
+    const seeded = repo().git(["read-tree", baseSha], env);
     mustSucceed(seeded, "start from the base branch's tree");
 
     const staged: { blob: string; mode: string; target: string }[] = [];
     for (const file of files) {
-      const hashed = gitRunWith({ ...env, stdin: file.text }, "hash-object", "-w", "--stdin", "--no-filters");
+      const hashed = repo().git(["hash-object", "-w", "--stdin", "--no-filters"], { ...env, stdin: file.text });
       mustSucceed(hashed, `write \`${file.path}\` into the object store`);
       staged.push({ blob: hashed.stdout, mode: file.mode, target: file.path });
     }
 
-    const indexed = gitRunWith({ ...env, stdin: indexInfoFor(staged) }, "update-index", "-z", "--index-info");
+    const indexed = repo().git(["update-index", "-z", "--index-info"], { ...env, stdin: indexInfoFor(staged) });
     mustSucceed(indexed, "stage the change");
 
-    const tree = gitRunWith(env, "write-tree");
+    const tree = repo().git(["write-tree"], env);
     mustSucceed(tree, "write the tree");
 
-    const missing = files.filter((file) => gitRun("cat-file", "-e", `${tree.stdout}:${file.path}`).code !== 0);
+    const missing = files.filter((file) => repo().git(["cat-file", "-e", `${tree.stdout}:${file.path}`]).code !== 0);
     if (missing.length > 0) {
       throw new Error(
         `git did not accept ${missing.map((file) => `\`${file.path}\``).join(", ")} into the tree, so nothing was ` +
@@ -183,7 +180,7 @@ export function buildCommitOnBase(baseSha: string, files: readonly StagedFile[],
       );
     }
 
-    const commit = gitRun(...commitIdentity(), "commit-tree", tree.stdout, "-p", baseSha, "-m", message);
+    const commit = repo().git([...commitIdentity(), "commit-tree", tree.stdout, "-p", baseSha, "-m", message]);
     mustSucceed(commit, "create the commit");
     return commit.stdout.trim();
   } finally {
@@ -193,7 +190,7 @@ export function buildCommitOnBase(baseSha: string, files: readonly StagedFile[],
 
 /** Push `commit` as the tip of `branch` on `origin`, or throw saying why it was refused. */
 export function pushCommit(commit: string, branch: string): void {
-  const pushed = gitRun("push", "origin", `${commit}:refs/heads/${branch}`);
+  const pushed = repo().git(["push", "origin", `${commit}:refs/heads/${branch}`]);
   if (pushed.code === 0) return;
   // The race is git's fast-forward evidence alone — `non-fast-forward`, `fetch first` —
   // and not every line that says "rejected": GitHub's own refusals for what a push

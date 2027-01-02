@@ -22,7 +22,7 @@
 import { parseArgs } from "node:util";
 import type { Fresh } from "../../adapters/github/fresh.ts";
 import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
-import { commentFromView } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
@@ -48,8 +48,8 @@ export { mostRecentAgent, mostRecentAgentOn };
  *
  * `mostRecentAgent`'s `""` is "nobody ran here"; a read that never happened used to arrive
  * as the same `""`, and this script POSTS that answer on the issue — so a thread nobody
- * read was reported as a confirmed "no previous run" (#1047). The shape is
- * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a
+ * read was reported as a confirmed "no previous run" (#1047). The shape is a union, as the
+ * ending read in `work-tree.ts` gave it: a union rather than a value with a flag beside it, so a
  * caller cannot reach the answer without saying whether there was one to read, and a
  * failure carries the same `could not read the thread on #N` wording that one grep finds
  * in both.

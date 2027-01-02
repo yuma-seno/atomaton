@@ -18,7 +18,7 @@
 import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 import { findReusableCiRun, type CiRun } from "../../../adapters/actions/ci-run.ts";
 import type { CiStart } from "../../../adapters/actions/dispatch-targets.ts";
-import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
+import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields, type LaunchTask } from "../../../domain/work/launch-gate.ts";
 
 export interface HoldDeps {
   /** The parent branch's head on origin; `undefined` when the branch does not exist. Throws when unreadable. */
@@ -40,7 +40,7 @@ export type HoldResult =
   | { readonly held: true; readonly sha: string; readonly ciRefusal?: string };
 
 export function holdLaunchForCi(
-  tasks: readonly { issue: number; agent: string }[],
+  tasks: readonly LaunchTask[],
   by: string,
   deps: HoldDeps,
 ): HoldResult {

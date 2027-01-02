@@ -17,15 +17,16 @@
  * the one to edit; one a person closed without merging is the decision to leave the
  * version alone; and a merged one is neither, because a merge is the release applied.
  *
- * The seam is the fake `gh`'s own environment, one function deep (`ghReadAs` builds the
- * child's env). Nothing above it can see which token a read carried, or what GitHub
- * answered.
+ * Which answer a listing amounts to is asked with a fake of the component's listing. Which
+ * token and which question it was are only visible at the fake `gh`, one process down
+ * (`ghReadAs` builds the child's env).
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv } from "../testing/harness.ts";
+import { updateTokenFromEnv } from "../../../adapters/github/update-token.ts";
 import { prOnHead, type PrOnHead } from "./open-pull-request.ts";
 
 const LIB = join(import.meta.dir, "open-pull-request.ts");
@@ -42,15 +43,11 @@ interface Ran {
 }
 
 /**
- * Ask the real module, with a fake `gh` that records what it was given.
- *
- * `answer` is the JSON `gh pr list --json number,isCrossRepository,state` prints, so a
- * test says whose branch each pull request's head is and what became of it. `refuse`
- * makes the fake exit non-zero with a permission message, which is what a private
- * repository answers a job without `pull-requests`. The token is minted the way a caller
- * has to: through the boundary, inside the child, from the secret.
+ * Ask the real module, with a fake `gh` that records what it was given and answers `OURS`.
+ * The token is minted the way a caller has to: through the boundary, inside the child,
+ * from the secret.
  */
-function search(token: string, options: { answer?: unknown[]; refuse?: boolean } = {}): Ran {
+function search(token: string): Ran {
   const dir = mkdtempSync(join(tmpdir(), "open-pr-"));
   const impl = join(dir, "fake-gh.ts");
   const seen = join(dir, "seen.json");
@@ -58,9 +55,7 @@ function search(token: string, options: { answer?: unknown[]; refuse?: boolean }
     impl,
     'import { writeFileSync } from "node:fs";\n' +
       `writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ token: process.env.GH_TOKEN ?? "", argv: process.argv.slice(2) }));\n` +
-      (options.refuse
-        ? 'console.error("HTTP 403: Resource not accessible by integration");\nprocess.exit(1);\n'
-        : `process.stdout.write(${JSON.stringify(JSON.stringify(options.answer ?? OURS))});\n`),
+      `process.stdout.write(${JSON.stringify(JSON.stringify(OURS))});\n`,
   );
   try {
     const script = `
@@ -83,6 +78,23 @@ function search(token: string, options: { answer?: unknown[]; refuse?: boolean }
     return { answer, stderr: proc.stderr.toString(), ...ran };
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The classification, over a fake of the component: what the listing answered. */
+function answerTo(result: { code?: number; rows?: unknown[]; stderr?: string }): { answer: PrOnHead; stderr: string } {
+  const token = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: "the-pat" })!;
+  const said: string[] = [];
+  const spy = spyOn(console, "error").mockImplementation((line: string) => void said.push(line));
+  try {
+    const answer = prOnHead("o/r", "atomaton/update-v0.2.0", token, () => ({
+      code: result.code ?? 0,
+      stdout: JSON.stringify(result.rows ?? []),
+      stderr: result.stderr ?? "",
+    }));
+    return { answer, stderr: said.join("\n") };
+  } finally {
+    spy.mockRestore();
   }
 }
 
@@ -116,7 +128,7 @@ describe("prOnHead", () => {
 
   /** The update's case, and the one this read exists to get right. */
   test("a fork's pull request on the same branch name is not this repository's", () => {
-    const r = search("the-pat", { answer: [{ number: 12, state: "OPEN", isCrossRepository: true }] });
+    const r = answerTo({ rows: [{ number: 12, state: "OPEN", isCrossRepository: true }] });
     expect(r.answer).toEqual({ kind: "none" });
     // And it says which pull request it passed over, so a run that opens its own
     // over that branch can be read afterwards for the reason.
@@ -127,8 +139,8 @@ describe("prOnHead", () => {
 
   /** Ordered lists put somebody else's first: the fork's is not the answer they shadow. */
   test("this repository's own pull request is answered beside a fork's", () => {
-    const r = search("the-pat", {
-      answer: [
+    const r = answerTo({
+      rows: [
         { number: 12, state: "OPEN", isCrossRepository: true },
         { number: 9, state: "OPEN", isCrossRepository: false },
       ],
@@ -141,7 +153,7 @@ describe("prOnHead", () => {
    * version was declined", which is why the branch's later runs open nothing.
    */
   test("a pull request closed without being merged is answered as closed", () => {
-    const r = search("the-pat", { answer: [{ number: 4, state: "CLOSED", isCrossRepository: false }] });
+    const r = answerTo({ rows: [{ number: 4, state: "CLOSED", isCrossRepository: false }] });
     expect(r.answer).toEqual({ kind: "closed", number: 4 });
   });
 
@@ -152,7 +164,7 @@ describe("prOnHead", () => {
    * the one nothing else catches.
    */
   test("a merged pull request is not a decline", () => {
-    const r = search("the-pat", { answer: [{ number: 4, state: "MERGED", isCrossRepository: false }] });
+    const r = answerTo({ rows: [{ number: 4, state: "MERGED", isCrossRepository: false }] });
     expect(r.answer).toEqual({ kind: "none" });
   });
 
@@ -162,8 +174,8 @@ describe("prOnHead", () => {
    * GitHub still lists beside it.
    */
   test("an open pull request outranks the closed one on the same branch", () => {
-    const r = search("the-pat", {
-      answer: [
+    const r = answerTo({
+      rows: [
         { number: 4, state: "CLOSED", isCrossRepository: false },
         { number: 4, state: "OPEN", isCrossRepository: false },
       ],
@@ -177,7 +189,7 @@ describe("prOnHead", () => {
    * that acted on it can be read afterwards.
    */
   test("a refused read is none and says why, rather than looking like a clean answer", () => {
-    const r = search("the-pat", { refuse: true });
+    const r = answerTo({ code: 1, stderr: "HTTP 403: Resource not accessible by integration" });
     expect(r.answer).toEqual({ kind: "none" });
     expect(r.stderr).toContain("WARN");
     expect(r.stderr).toContain("403");

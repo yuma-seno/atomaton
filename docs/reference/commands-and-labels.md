@@ -23,9 +23,11 @@ A command is a line whose whole content (after trimming) is the command. A comma
 | Stop | `!stop` | comments |
 | Resume | `!resume` | comments |
 | Upgrade | `!upgrade` | comments |
+| Freeze | `!freeze` | comments |
+| Unfreeze | `!unfreeze` | comments |
 | Discard | `!close_with_remove_branch` | comments on issues |
 
-`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The four control names are `stop`, `resume`, `upgrade` and `close_with_remove_branch`; any other `!word` is not a command.
+`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The six control names are `stop`, `resume`, `upgrade`, `close_with_remove_branch`, `freeze` and `unfreeze`; any other `!word` is not a command.
 
 ### `/<agent>`
 
@@ -39,17 +41,23 @@ Starts the agent with `session_mode=recover`: the saved session is archived and 
 
 ### `!stop`
 
-Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant; the agent stops at its next turn. An agent that has not ended 180 seconds after the job saw the request (a long tool call or model reply) is ended by the job, and its session may not be saved. A run still going 15 minutes after the request is cancelled by the scheduled patrol, which says so on the thread; a cancelled run saves no session. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on open sub-issues or pull requests, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
+Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant; the agent stops at its next turn. An agent that has not ended 180 seconds after the job saw the request (a long tool call or model reply) is ended by the job, and its session may not be saved. A run still going 15 minutes after the request is cancelled by the scheduled patrol, which says so on the thread; a cancelled run saves no session. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota. The comment stays. A receipt on the issue lists what was closed and what could not be. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on open sub-issues or pull requests, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it.
+
+On an issue it also closes the work under it, deepest first: pull requests are closed unmerged, then sub-issues are closed as not planned. Every branch is kept, the issue you typed it on stays open, and no parent is aggregated. A sub-issue closed this way is unfinished: its parent cannot be concluded (not with `force` either) until it is reopened or given up. To go on with one, reopen it and comment a `/<agent>` on it, or tell the parent's agent to launch it again with `reopen_note`. A grandchild under a closed sub-issue cannot start until that sub-issue is open again. While a `!stop` or a freeze holds a node, nothing the machinery starts runs there, and the tools of a run that is still going write nothing to GitHub. Sub-issues stopped by an earlier release stayed open, and each needs its own `!resume`.
 
 Closing an issue or a pull request by hand also asks the run on it to stop, by posting the same request; an agent closing its own issue does not.
 
 ### `!resume`
 
-Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also reaches the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop, or whose last request a stop ended before a run began. Of these and the node itself, a node that still waits for work under it (an open pull request, or a sub-issue the aggregation counts) gets no agent: it is put back to waiting, and the aggregation starts its agent when the last of that work closes. To resume with an instruction use `/<agent>`.
+Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. It lifts the stops typed on the node or above it, and wakes that node only: nothing under it is reopened or started, and a `!stop` typed on a node further down still holds that one. A node that still waits for work under it (an open pull request, or a sub-issue the aggregation counts) gets no agent: it is put back to waiting, and the aggregation starts its agent when the last of that work closes. To resume with an instruction use `/<agent>`.
 
 ### `!close_with_remove_branch`
 
 Throws the work on an issue away. It needs `!stop` first: while the node carries `atomaton/in-progress` the command is refused with a reply naming `!stop`, since a branch deleted under a running agent is recreated at its next push. It is refused in a pull request thread. It deletes the branches of the issue and of its descendants, posts a receipt naming the branches it deleted, closes the issue as not planned, and runs the close handling. It is the only way out when an issue is closed with its branch still on origin, which otherwise reopens it. See [stop, resume and restart](../how-to/stop-resume-restart.md#discard-the-work-for-good).
+
+### `!freeze` and `!unfreeze`
+
+`!freeze` holds the node and everything under it: each run there is asked to stop (the scheduled patrol asks any it missed), nothing is started there, and typed commands are not acted on. `!unfreeze`, on the same node, replies under each `/<agent>` comment written meanwhile that it was not accepted, lifts the freeze, starts what a merge, close, hand-off or finished check would have started during it, and starts again only the runs the freeze stopped, with the same agent. Typing it again finishes a lift that failed partway. A `!stop` above the frozen node ends the freeze. See [stop, resume and restart](../how-to/stop-resume-restart.md#freeze-and-unfreeze).
 
 ### `!upgrade`
 
@@ -65,7 +73,8 @@ A bare `/<agent>` on a line of its own, anywhere in the body outside fenced code
 | --- | --- |
 | Another run holds the turn (`atomaton/in-progress`) and a person comments | The comment is deleted and the author is mentioned in a notice that names who holds the turn; the removed text is kept inside the notice. Exempt: a comment whose first command is `!stop`. |
 | One comment carries two commands | Refused the same way: it is deleted, and the notice says each command belongs in its own comment. |
-| A command (other than `!stop`) on a closed issue or pull request | Nothing is started; a notice says so and the comment is left in place. |
+| A command (other than `!stop` and `!unfreeze`) on a closed issue or pull request | Nothing is started; a notice says so and the comment is left in place. |
+| A command in a frozen tree (other than `!unfreeze` on the frozen node) | Nothing is done when it is typed. `!unfreeze` replies under a `/<agent>` comment that it was not accepted; `!` commands get no reply. |
 
 ## State labels
 

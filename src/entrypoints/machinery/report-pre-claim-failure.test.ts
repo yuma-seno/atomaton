@@ -70,6 +70,15 @@ describe("report-pre-claim-failure.ts", () => {
     }
   });
 
+  test("repeats the reason a setup step recorded, as code so it mentions nobody", () => {
+    const r = runWithFakeGh(
+      scriptPath("report-pre-claim-failure.ts"),
+      [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
+      { rules: [thread([]), post()], env: { ...env, ATOMATON_SETUP_FAILURE: "could not fetch @topic" } },
+    );
+    expect(postedBody(r)).toContain("`could not fetch @topic`");
+  });
+
   /**
    * #1861: a run that stopped before it claimed has done nothing yet, so the patrol's
    * restart of its request is safe, and a record would settle the ask the patrol is to

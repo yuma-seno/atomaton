@@ -212,12 +212,13 @@ describe("the delegate entries' paths", () => {
     });
 
     test(`${name}'s script path carries the root, because nothing else resolves it`, () => {
-      const script = (servers[name]?.args ?? [])[1] ?? "";
+      const args = servers[name]?.args ?? [];
+      const script = args[args.indexOf("run") + 1] ?? "";
       expect(
         script,
         `${name}'s script path is handed to the shell, which does not read ATOMATON_MACHINERY_ROOT; ` +
           `it must carry the root itself.`,
-      ).toContain("${ATOMATON_MACHINERY_ROOT:-.}");
+      ).toContain("${ATOMATON_MACHINERY_ROOT}");
     });
   }
 });

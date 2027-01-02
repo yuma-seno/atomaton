@@ -1,6 +1,7 @@
 /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
 import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
-import { commentFromView } from "../../../adapters/github/comments.ts";
+import { commentFromView } from "../../../adapters/github/ops/comment.ts";
+import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
 import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 import { mergeIntoBranchFromView } from "../../../adapters/github/node-writes.ts";
 import { ghRead } from "../../../adapters/github/gh.ts";
@@ -16,13 +17,12 @@ import { agentResolver } from "../../../adapters/runner/agent-definitions.ts";
 import { autoMergeEligibility, provenanceCarries } from "../../../domain/delivery/auto-merge.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
 import { mentionPrefix } from "../../../domain/work/mention.ts";
+import { openedByAgent } from "../../../domain/work/opened-by.ts";
 import { endingIdentity } from "../../tools/lib/turn-identity.ts";
 import type { QueuePorts } from "../merge-queue.ts";
 import { resumeWaiters } from "../resume-waiting-issue.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
 import { restandWear } from "../../../adapters/github/node-snapshot.ts";
-
-const OPENED_BY = /_Opened by \[?`([^`\n]+)`/;
 
 /** GitHub's compare lists this many files at most, so a list this long may be cut short. */
 const COMPARE_FILES_MAX = 300;
@@ -76,6 +76,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       if (pulls === undefined) throw new Error(`could not list the open pull requests of ${base}`);
       return pulls;
     },
+    frozen: (number) => leftFrozen(repo, number, "walking the queue over"),
     thread: (number) => readQueueThread(repo, number),
     record: (view, record, note) => {
       if (!commentFromView(view, queueRecordBody(record, withLLMContext("exclude", note))).ok) {
@@ -119,6 +120,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       const { view } = execution;
       if (execution.stage === "merged") return { kind: "merged", view };
       if (execution.headMoved) return { kind: "moved", view };
+      if (execution.stage === "frozen") return { kind: "frozen", view };
       if (execution.stage === "refused") return { kind: "refused", view, detail: execution.detail };
       const { standing } = execution;
       const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
@@ -152,7 +154,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       }
     },
     startAuthor: (pull, why) => {
-      const agent = acceptedAddressee(agentResolver()(OPENED_BY.exec(pull.body)?.[1] ?? ""));
+      const agent = acceptedAddressee(agentResolver()(openedByAgent(pull.body)));
       if (agent === undefined) return "no-author";
       return dispatchReturnedPullRequest(repo, pull.number, addresseeName(agent), why);
     },

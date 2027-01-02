@@ -18,15 +18,17 @@
  * in-process (dispatchSubAgent and whatever it imports);
  * always `console.error()` (stderr) for logging.
  */
-import { gh } from "../../../adapters/github/gh.ts";
+import { commentOn, deleteComment } from "../../../adapters/github/ops/comment.ts";
 import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
+import { judgeReopen } from "../lib/reopen-unfinished.ts";
+import { refuseCommandLines, withCheckedMentions } from "./lib/github/bodies.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
-import { commentFromView } from "../../../adapters/github/comments.ts";
+import { commentFromView } from "../../../adapters/github/ops/comment.ts";
 import { restandThread } from "../../../adapters/github/node-snapshot.ts";
 import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
 import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
 import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
-import { gateStanding } from "../../../domain/work/launch-gate.ts";
+import { gateStanding, type LaunchTask } from "../../../domain/work/launch-gate.ts";
 import { holdLaunchForCi, type HoldDeps, type HoldResult } from "../lib/hold-launch.ts";
 import { getWorkflowName } from "../../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../../domain/delivery/shipped-workflows.ts";
@@ -39,6 +41,7 @@ import { postTurnComment, recordEndingComment } from "../../../adapters/github/e
 import { launchRefusal } from "../lib/launch-readiness.ts";
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
+import { refuseWhileHeld } from "../lib/held-writes.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
 import { getPatrolMode, getReloadLimit } from "../../../adapters/runner/config.ts";
 import { isPrRun, nodeNumber, nodeType, refusePrRun } from "../../../adapters/runner/run-node.ts";
@@ -69,18 +72,22 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
         // the production failures that motivated it — models sending `"185"` for
         // 185. Once per atomaton run is where an avoidable rejection costs
         // the most, since the whole plan is in that one call.
-        issue: positiveInt("The sub-issue number."),
+        issue: positiveInt("Sub-issue number."),
         agent: z
           .string()
           .min(1)
+          .describe("Agent name (e.g. 'engineer'); unknown names are refused with valid options."),
+        reopen_note: z
+          .string()
+          .min(1)
+          .optional()
           .describe(
-            "The agent to dispatch (e.g., 'engineer'). A name with no agent definition is refused, and the " +
-              "error lists the agents that have one.",
+            "Required only to reopen an unfinished sub-issue (`return_to_parent`): what changed and where to continue.",
           ),
       }),
     )
     .min(1, "tasks must be a non-empty list of {issue, agent} objects")
-    .describe("List of {issue, agent} pairs to dispatch."),
+    .describe("Sub-issue {issue, agent} pairs to dispatch."),
 });
 
 function mcpFail(message: string): never {
@@ -120,7 +127,7 @@ function liveHoldDeps(repo: string, parent: number): HoldDeps {
 function holdOrStart(
   parent: number,
   repo: string,
-  tasks: readonly { issue: number; agent: string }[],
+  tasks: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>["tasks"],
   errors: string[],
   resolveAgent: ReturnType<typeof agentResolver>,
 ): McpToolResult | undefined {
@@ -137,14 +144,14 @@ function holdOrStart(
     mcpFail(`Nothing was dispatched: this launch waits for CI, and a plan with a bad member is refused whole. ${errors.join("; ")}`);
   }
 
-  const named: { issue: number; agent: string }[] = [];
-  for (const { issue, agent } of tasks) {
+  const named: LaunchTask[] = [];
+  for (const { issue, agent, reopen_note: reopenNote } of tasks) {
     const resolution = resolveAgent(agent);
     const refusal = unresolvedAddresseeRefusal(resolution);
     if (refusal) mcpFail(`Nothing was dispatched: #${issue}/${agent}: ${refusal} Pass one of those as \`agent\`.`);
     const addressee = acceptedAddressee(resolution);
     if (addressee === undefined) mcpFail(`Nothing was dispatched: agent must be a valid lowercase agent name, got: ${agent}`);
-    named.push({ issue, agent: addresseeName(addressee) });
+    named.push({ issue, agent: addresseeName(addressee), ...(reopenNote !== undefined ? { reopenNote } : {}) });
   }
 
   let result: HoldResult;
@@ -190,7 +197,12 @@ function holdOrStart(
 }
 
 function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): McpToolResult {
-  const validTasks = args.tasks;
+  const validTasks = args.tasks.map((task) => {
+    if (task.reopen_note === undefined) return task;
+    // The note is posted on the sub-issue, where a command line would start somebody.
+    refuseCommandLines(task.reopen_note, "reopen_note", "Name the agent in `agent` instead.");
+    return { ...task, reopen_note: withCheckedMentions(task.reopen_note) };
+  });
 
   log(`Dispatching ${validTasks.length} sub-issue(s): ${JSON.stringify(validTasks)}`);
 
@@ -264,7 +276,7 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
   // broken would replace a wrong dispatch with no dispatch at all.
   const parentNum = parentIssue ?? 0;
   const unrelated: string[] = [];
-  const tasks = parentNum === 0 ? validTasks : validTasks.filter(({ issue }) => {
+  const related = parentNum === 0 ? validTasks : validTasks.filter(({ issue }) => {
     const checked = childCheck(repo, issue, parentNum);
     if (checked.child) return true;
     if (checked.unreadable) {
@@ -290,6 +302,19 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
     );
   }
 
+  // An unfinished child is opened only with a note, and only once what it needs allows it.
+  // Judged before the hold, so a plan with such a member is refused whole like any other.
+  const tasks = related.filter(({ issue, reopen_note: note }) => {
+    try {
+      const judged = judgeReopen(repo, issue, note);
+      if (judged.kind !== "refused") return true;
+      errors.push(`#${issue}: ${judged.why}`);
+    } catch (e) {
+      errors.push(`#${issue}: ${(e as Error).message}, so nothing was dispatched onto it`);
+    }
+    return false;
+  });
+
   // One resolver for the whole call: every task's `agent` is a name the model wrote,
   // and it becomes a destination here or not at all. A task that is refused does not
   // stop the rest — each is dispatched on its own line, and a batch half launched is
@@ -305,14 +330,14 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
     if (held) return held;
   }
 
-  for (const { issue, agent } of tasks) {
+  for (const { issue, agent, reopen_note: reopenNote } of tasks) {
     try {
       const resolution = resolveAgent(agent);
       const refusal = unresolvedAddresseeRefusal(resolution);
       if (refusal) throw new Error(`${refusal} Pass one of those as \`agent\`.`);
       const addressee = acceptedAddressee(resolution);
       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${agent}`);
-      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify);
+      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify, undefined, reopenNote);
       dispatched.push(alreadyStarted ? `#${issue} (already started; ${agent} was not started again)` : `#${issue}→${agent}`);
     } catch (e) {
       const message = (e as Error).message ?? String(e);
@@ -411,10 +436,7 @@ const RELOAD_ENVIRONMENT_SCHEMA = z.object({
   reason: z
     .string()
     .min(1)
-    .describe(
-      "What you need the environment to have that it does not, in one sentence. Recorded on the issue so a " +
-        "person reading it later can see why the run restarted.",
-    ),
+    .describe("One-sentence reason for the reload, recorded on the issue."),
 });
 
 /**
@@ -436,7 +458,7 @@ const RELOAD_ENVIRONMENT_SCHEMA = z.object({
 function takeBackReloadHandOff(commentId: string | undefined, number: number | string): void {
   // No id: the post itself failed, so there is nothing on the thread to take back.
   if (!commentId) return;
-  const removed = gh("api", "--method", "DELETE", `repos/{owner}/{repo}/issues/comments/${commentId}`);
+  const removed = deleteComment(undefined, commentId);
   if (removed.code !== 0) {
     log(
       `could not take the reload hand-off #${commentId} back from #${number}, so a comment there claims a restart ` +
@@ -567,24 +589,15 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
   return { text: reloadAccepted(next, limit), meta: { session_ends: true } };
 }
 
-const { tools: TOOLS, dispatch } = buildMcpTools([
+const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "launch_sub_agent",
     description:
-      "Dispatch Atomaton agents onto sub-issues and immediately end the atomaton session. " +
-      "Call this ONCE after creating all sub-issues via GitHub MCP. " +
-      "Children are cut from the pushed head of your branch, so CI runs on that head first: if it " +
-      "has no green run the call records the launch and ENDS YOUR RUN without starting anything; the " +
-      "children start when CI is green, and if it is red you are started again with the failed jobs " +
-      "and log tails to fix on your branch before calling this again. Work you have not pushed is not " +
-      "tested, so `commit_and_push` before calling. A branch that does not exist yet launches at once. " +
-      "Each sub-issue can be assigned a different agent. " +
-      "Each sub-issue's body is the hand-off: write there how the work divides among its siblings, " +
-      "any interface they share, and what has already been decided — the child starts from its own " +
-      "issue's thread, not from this one's. " +
-      "It carries no report: the comment this call posts on the issue you are on is the record of " +
-      "what was dispatched, and the session ends when every dispatch succeeds. " +
-      "The atomaton will be automatically re-invoked when ALL sub-issues are closed.",
+      "Dispatch agents onto sub-issues and end this session. Call ONCE after creating all sub-issues. " +
+      "`commit_and_push` first: without green CI on the pushed head, this holds and ends your run (starts on green, " +
+      "resumes you on red; missing branch launches immediately). Sub-issue bodies carry each child's hand-off. " +
+      "Re-invoked when all sub-issues close. Reopening an unfinished child needs `reopen_note` and its dependency " +
+      "merged here (`merge_base_into_branch` first).",
     schema: LAUNCH_SUB_AGENT_SCHEMA,
     handler: handleLaunchSubAgent,
     // `summary` was retired (#15). A run restored from an older session still holds
@@ -601,24 +614,16 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
   defineMcpTool({
     name: "reload_environment",
     description:
-      "Rebuild this project's environment and restart your run. Use it when something you need is missing " +
-      "and you cannot install it yourself: a system package (you have no sudo), a globally installed CLI, or " +
-      "a work tree you broke. YOUR SESSION ENDS IMMEDIATELY and a new run starts, so finish anything you were " +
-      "part-way through first -- commit what is worth keeping and leave notes in /tmp/atomaton-workspace, which " +
-      "survives into the next run. " +
-      "What it does: re-runs `environment.setup_commands` as a privileged workflow step, against the CURRENT " +
-      "work tree. So a dependency you added to package.json, Cargo.toml or requirements.txt gets installed by " +
-      "the project's own trusted command -- you do not edit that command, and cannot. " +
-      "What it does NOT do: install a system package the setup does not already ask for. Those commands come " +
-      "from the default branch, so a package you decided you need is not in them yet; add it to " +
-      "`environment.setup_commands` in .github/atomaton/config.yaml, say so in your report, and a person merges " +
-      "it. Reloading first will hand you the same environment back and cost a run. " +
-      "There is a limit on how many times one piece of work may do this, because each reload starts a new run " +
-      "and resets the run's time budget. The tool tells you where you stand.",
+      "Rebuild the environment and restart this run (ends session; commit work and save notes in " +
+      "`/tmp/atomaton-workspace` first). Re-runs `environment.setup_commands` without sudo (project deps). " +
+      "For new system packages, add them to `environment.system_commands` in `.github/atomaton/config.yaml` " +
+      "for a person to merge. Limited per issue.",
     schema: RELOAD_ENVIRONMENT_SCHEMA,
     handler: handleReloadEnvironment,
   }),
 ]);
+
+const dispatch = refuseWhileHeld(rawDispatch, []);
 
 async function main(): Promise<void> {
   log("Starting atomaton-mcp-server (stdio transport)");

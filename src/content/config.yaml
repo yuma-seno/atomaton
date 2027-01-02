@@ -15,8 +15,16 @@
 base_branch: ""
 
 
-# Run before checks, before deployments, and before an agent starts.
+# Run before checks, before deployments, and before an agent starts, in two stages.
+#
+# `system_commands` runs first, with sudo, in the DEFAULT BRANCH's tree: system
+# packages, global installs, anything that writes $HOME, $GITHUB_ENV or
+# $GITHUB_PATH. `setup_commands` runs after it in the job's own tree (a pull
+# request's) and installs what that tree declares, such as `bun install`. In an
+# agent's run it has NO sudo and cannot write $HOME, $GITHUB_ENV or
+# $GITHUB_PATH, so a line that needs one of those goes in `system_commands`.
 environment:
+  system_commands: []
   setup_commands: []
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
@@ -32,6 +40,8 @@ environment:
 checks:
   # Each entry is its own job: it picks its own runner, they run in parallel, and a
   # failure names itself. `commands` run in order, stopping at the first failure.
+  # Each element, multi-line ones included, runs whole in its own `bash -e`, so a
+  # variable or a `set` in one element is not there in the next.
   #
   # `wave` groups them: entries in the same wave run at the same time, and a wave
   # starts when the one before it has finished. Default 1, so a list that never
@@ -48,6 +58,13 @@ checks:
   #
   # Naming none runs them in the pull request's tree, with no secret slots in the job
   # at all — where most checks belong, because `bun test` should read the change.
+  # That tree is a checkout of ONE commit, with no tags and no other branches; the
+  # `secrets` scan fetches the history it reads by itself. A command of yours that
+  # reads history (`git log`, `git blame`, `git describe`, a merge base) has to fetch
+  # it: on a public repository, `git fetch --tags --unshallow origin` in the command.
+  # A private repository gives the job no token to fetch with. It holds the history of
+  # HEAD and of the base branch, but no tags, no other branches, and file contents only
+  # for HEAD and this branch's commits. For more, use `your_workflow`.
   jobs:
     - name: secrets
       commands:

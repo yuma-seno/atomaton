@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join , dirname } from "node:path";
 import { inflateSync } from "node:zlib";
-import { hermeticEnv, makeConfigDir } from "../../src/entrypoints/machinery/testing/harness.ts";
+import { hermeticEnv, makeConfigDir, serveAsRepository } from "../../src/entrypoints/machinery/testing/harness.ts";
 import {
   INLINE_IMAGE_EXTENSIONS,
   VIDEO_EXTENSIONS,
@@ -94,6 +95,7 @@ function makeGitFixture(): GitFixture {
   const seed = join(root, "seed");
   const work = join(root, "work");
   git(root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+  serveAsRepository(root, remote);
   git(root, "init", "--quiet", "--initial-branch=main", seed);
   git(seed, "config", "user.name", "Atomaton Test");
   git(seed, "config", "user.email", "atomaton@example.com");
@@ -122,7 +124,7 @@ function sendRequest(
     // directories from PATH — a place a `bun` installed through npm lives. The runtime
     // already running this test is reached by an absolute path that cannot be a shim.
     const child = spawn(process.execPath, ["run", `${SCRIPTS_DIR}/${script}`], {
-      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: pathToFileURL(dirname(cwd)).href, ...env },
       cwd,
     });
     let out = "";
@@ -1193,7 +1195,7 @@ describe("publishing onto a real remote", () => {
     try {
       const draft = join(root, "overview.md");
       writeFileSync(draft, "# Overview\n");
-      git(work, "remote", "set-url", "origin", join(root, "nowhere.git"));
+      rmSync(join(root, "owner", "repo"));
 
       const response = await callPublish(work, {
         files: [{ path: draft, target: "designs/12/overview.md" }],

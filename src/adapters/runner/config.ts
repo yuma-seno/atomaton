@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
 import { type CheckExtras, resolveChecks } from "../../domain/delivery/check-jobs.ts";
 import { resolveExtras } from "../../domain/delivery/environment-extras.ts";
+import { DEFAULT_LABELS } from "../../domain/work/label-names.ts";
 import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { configProblems, configWarnings, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
@@ -230,33 +231,11 @@ export function loadConfig(): AtomatonConfig {
 }
 
 /**
- * The label each key means when `config.yaml` does not say.
- *
- * One place, because a default written at the call site is written at every call site: the
- * sub-issue label's fallback appeared in `sibling-check.ts` and in `mcp/github.ts`, the
- * launched one in `sibling-check.ts` and `dispatch-sub-agent.ts`, the in-progress one in
- * two scripts. Change the writer's and not the reader's and the two disagree on what
- * the label is called, with every run green.
- *
- * Keyed by [`ChainLabelName`] rather than declared as a set of its own, so the keys are
- * [`CHAIN_LABELS`]' and nothing else: a name added to the list without a default here, or
- * a default for a name the list does not carry, does not compile.
- */
-export const DEFAULT_LABELS: Record<ChainLabelName, string> = {
-  in_progress: "atomaton/in-progress",
-  /** The complement of `in_progress`: the turn came back and a person holds it (#223). */
-  waiting_for_person: "atomaton/waiting-for-person",
-  /** Stopped, and the patrol will restart it by itself: nobody is asked to act. */
-  waiting_for_retry: "atomaton/waiting-for-retry",
-  sub_issue: "atomaton/sub-issue",
-  launched: "atomaton/launched",
-};
-
-/**
  * Look up a label from the `chain.labels` section of config.yaml.
  *
- * The fallback comes from [`DEFAULT_LABELS`] rather than from the caller, so two callers
- * asking for the same label cannot disagree about what it is called.
+ * The fallback comes from [`DEFAULT_LABELS`] rather than from the caller. A default
+ * written at the call site is written at every one of them, and once the writer's and the
+ * reader's differ the two disagree on what the label is called, with every run green.
  */
 export function getLabel(key: ChainLabelName): string {
   return loadConfig().chain?.labels?.[key] ?? DEFAULT_LABELS[key];
@@ -392,10 +371,11 @@ export function getBaseBranch(fallback = ""): string {
  * This is the one model choice that changes the answer. Swapping the first
  * stage's model moved nothing; swapping this one moved top-1 from 27% to 91%.
  */
-// Exported because the runner needs it too: it keys the model cache on the model
-// name, and a fallback of its own would key on a different name than the one the
-// server then loads -- so the cache would never hit and nothing would say why.
 export const DEFAULT_RERANKER = "onnx-community/bge-reranker-v2-m3-ONNX";
+
+// The commit of `DEFAULT_RERANKER` that is downloaded. The runner's cache key carries
+// it, so moving it is what replaces a cached model.
+const DEFAULT_RERANKER_REVISION = "6f5ff65298512715a1e669753bc754d2bc8f367b";
 
 /** The value of `reranker_model` that turns reranking off. */
 export const NO_RERANKER = "none";
@@ -408,14 +388,22 @@ export const NO_RERANKER = "none";
  * on the first search — should be able to say so. The word `none` is that answer:
  * no model, so nothing is downloaded and a search is ordered by the first stage alone.
  * A missing config.yaml throws here, as it does for any other reader of `loadConfig`.
+ *
+ * The cache key and the download both read this, so they cannot name different files.
+ * Another model has no commit to default to, so it follows `main` unless
+ * `reranker_revision` names one.
  */
-export function getRerankerModel(): string | undefined {
+export function getReranker(): { model: string; revision: string } | undefined {
   // Narrowed here rather than in `AtomatonConfig`, which passes a server entry through
   // untyped so the schema and the interface agree about what a known key is. This is
-  // the one reader of the one reserved key, so the cast lives with it.
-  const settings = loadConfig().tools?.servers?.search?.settings as { reranker_model?: string } | undefined;
+  // the one reader of the reserved keys, so the cast lives with it.
+  const settings = loadConfig().tools?.servers?.search?.settings as
+    | { reranker_model?: string; reranker_revision?: string }
+    | undefined;
   const model = settings?.reranker_model?.trim() || DEFAULT_RERANKER;
-  return model.toLowerCase() === NO_RERANKER ? undefined : model;
+  if (model.toLowerCase() === NO_RERANKER) return undefined;
+  const pinned = model === DEFAULT_RERANKER ? DEFAULT_RERANKER_REVISION : "main";
+  return { model, revision: settings?.reranker_revision?.trim() || pinned };
 }
 
 /** The orphan branch documents are published onto, and its default. */
@@ -437,7 +425,7 @@ export function getDocsBranch(): string {
   // config means no override, which is the same answer as a config without the
   // key, and the tool should not start failing over a setting whose absence is
   // the normal case. A config that exists and will not parse still throws.
-  // Narrowed here rather than in `AtomatonConfig`, like `getRerankerModel` above: the
+  // Narrowed here rather than in `AtomatonConfig`, like `getReranker` above: the
   // cast lives with the one reader of the one reserved key.
   let branch: string | undefined;
   try {

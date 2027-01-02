@@ -40,23 +40,20 @@ const THE_READER = "src/adapters/github/comment-list.ts";
  * The other places the per-node comments endpoint appears, and why each one is not a
  * second read.
  *
- * Most of these are WRITES: posting a comment is not reading the thread, and each needs
- * the new comment's id (`--jq .id`), which is why they cannot go through the reader. The
- * last two are not reads either — one polls a `?since=` delta, and the test harness
- * recognises a post's URL in a recorded argv so its own assertions can name the node. The
- * list is by file rather than a pattern because a rule clever enough to tell a POST from a
- * GET by looking at a template literal is a rule whose next fix is to stop explaining
- * things.
+ * The first is a write, not a read of the thread. The other two are not reads of it
+ * either — one polls a `?since=` delta, and the test harness recognises a post's URL in a
+ * recorded argv so its own assertions can name the node. The list is by file rather than
+ * a pattern because a rule clever enough to tell a POST from a GET by looking at a
+ * template literal is a rule whose next fix is to stop explaining things.
  */
 const NOT_A_READ: Record<string, string> = {
-  "src/adapters/github/comments.ts":
-    "commentOnWithId writes a comment and returns its id, and commentOnVerified reads that one comment back -- neither lists a node's comments",
-  "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",
-  "src/entrypoints/tools/mcp/lib/github/git.ts": "posts the push comment before dispatching validation",
+  "src/adapters/github/ops/comment.ts":
+    "posts a comment and returns its id, and commentOnVerified reads that one comment back -- neither lists a node's comments",
   "src/entrypoints/machinery/watch-for-stop.ts":
     "polls `?since=`: its question is `any NEW comment since this run started`, asked every 30s, paginated -- the delta is smaller than the thread, and re-reading a long thread on every poll is a cost with no answer in it",
   "src/entrypoints/machinery/testing/harness.ts":
     "commentWrites names the node a recorded comment WRITE landed on, for a test's own assertions",
+  "src/entrypoints/machinery/testing/work-tree-rules.ts": "states what the fake `gh` answers for a tree's threads; it reads none",
 };
 
 /** Every `.ts` under `src/`, excluding tests. */

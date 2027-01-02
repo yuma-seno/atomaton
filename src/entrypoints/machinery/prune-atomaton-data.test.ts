@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, nodeThreadRule, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { hermeticEnv, nodeThreadRule, repositoryAt, runWithFakeGh, scriptPath, serveAsRepository, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The script end to end: a real `atomaton-data` to read, a fake `gh` to answer about the
@@ -53,6 +53,7 @@ function seedStore(paths: readonly string[]): string {
   git(dir, "add", "--all");
   git(dir, "commit", "--quiet", "-m", "seed");
   git(dir, "remote", "add", "origin", dir);
+  serveAsRepository(dir, dir);
   git(dir, "fetch", "--quiet", "origin", "atomaton-data");
   return dir;
 }
@@ -96,7 +97,7 @@ function run(rules: FakeGhRule[], cwd = repo, first: FakeGhRule[] = []) {
     // real checkout, which is what `ATOMATON_MACHINERY_ROOT` exists to separate. Without
     // it the label lookup reads the temp directory and throws on a file that is not
     // there -- the script's own resolution, exercised rather than stubbed.
-    env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
+    env: { ATOMATON_MACHINERY_ROOT: process.cwd(), ...repositoryAt(cwd) },
   });
 }
 
@@ -136,6 +137,32 @@ describe("prune-atomaton-data.ts", () => {
     expect(printed).toContain("workspace/issue-2/probe/check.sh");
     expect(printed).not.toContain("workspace/issue-1/notes.md");
     expect(printed).not.toContain("workspace/issue-3/scratch.txt");
+  });
+
+  test("keeps the files of an unfinished sub-issue, which is picked up again", () => {
+    const abandoned = JSON.stringify({
+      data: {
+        repository: {
+          n1: { __typename: "Issue", state: "OPEN" },
+          n2: { __typename: "Issue", state: "CLOSED", stateReason: "NOT_PLANNED" },
+          n3: { __typename: "Issue", state: "CLOSED" },
+        },
+      },
+    });
+    const lookup = { match: ["api", "graphql"], stdout: abandoned };
+    expect(run([lookup]).stderr).toContain("workspace/issue-2/probe/check.sh");
+
+    const marked = {
+      match: ["api", "issues/2/comments"],
+      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=20 -->", user: { type: "Bot" } }]),
+    };
+    // Ahead of the empty thread `run` answers for #2.
+    const printed = runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
+      rules: [marked, { match: ["api", "comments"], stdout: "[]" }, lookup],
+      cwd: repo,
+      env: { ATOMATON_MACHINERY_ROOT: process.cwd(), ...repositoryAt(repo) },
+    }).stderr;
+    expect(printed).not.toContain("workspace/issue-2/probe/check.sh");
   });
 
   /**
@@ -249,7 +276,7 @@ describe("prune-atomaton-data.ts, deleting", () => {
         LOOKUP,
       ],
       cwd: store,
-      env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
+      env: { ATOMATON_MACHINERY_ROOT: process.cwd(), ...repositoryAt(store) },
     });
 
     expect(show("ls-tree", "-r", "--name-only", "atomaton-data").trim()).toBe("workspace/issue-3/notes.md");

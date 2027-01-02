@@ -5,6 +5,8 @@
  *
  * Usage: dashboard-writer.ts <repo dir> <node | full> <read time, ISO 8601>
  *
+ * The repository written is the one `GITHUB_SERVER_URL` / `GITHUB_REPOSITORY` name.
+ *
  * `full` reads everything (#1 alone); a node reads its own issue and #1, titled by the node,
  * so the test can tell which writer's #1 the branch ended with. The read time is the clock, so
  * the order of the reads is the test's and not the order the processes happen to start in.
@@ -13,6 +15,7 @@ import { ISSUES_PAGE, PRS_PAGE, RECENT, writeDashboard, type GraphqlReader } fro
 
 const [repoDir, which, readAt] = Bun.argv.slice(2);
 if (!repoDir || !which || !readAt) throw new Error("usage: dashboard-writer.ts <repo dir> <node | full> <read time>");
+process.chdir(repoDir);
 const full = which === "full";
 const node = full ? undefined : Number(which);
 
@@ -56,7 +59,6 @@ const why = writeDashboard({
   repo: "owner/repo",
   ...(full ? { rebuildIfStale: true } : { node }),
   read,
-  repoDir,
   clock: () => Date.parse(readAt),
   pause: () => Bun.sleepSync(Math.floor(Math.random() * 300)),
 });

@@ -26,7 +26,7 @@ import { authorCanWrite } from "./author-can-write.ts";
 import { awaitedOn } from "./awaited-issues.ts";
 import { listComments, type Comment } from "./comment-list.ts";
 import type { Fresh, NodeRef } from "./fresh.ts";
-import { gh, ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
+import { ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
 import type { GhIssueAuthor } from "./wire-types.ts";
 import { issueLinks } from "./issue-links.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
@@ -75,7 +75,7 @@ export function restandWear(repo: string, number: string | number): Fresh<NodeWe
 
 /** Who opened the node, read now: what closing it or asking its author to is decided from. Throws when unreadable. */
 export function restandAuthor(repo: string, number: number): Fresh<NodeRef & { readonly actor: ActorKind }> {
-  const view = gh("issue", "view", String(number), "--repo", repo, "--json", "author");
+  const view = ghRead("issue", "view", String(number), "--repo", repo, "--json", "author");
   if (view.code) throw new Error(view.stderr || view.stdout);
   const author = view.stdout ? (JSON.parse(view.stdout) as GhIssueAuthor) : undefined;
   return { repo, number: String(number), actor: actorOfIsBot(author?.author?.is_bot), fresh: true };

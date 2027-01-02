@@ -1,9 +1,10 @@
 import { runsOn } from "./actions/runs-on.ts";
+import { ISOLATED_BUN } from "../domain/machinery/bun-isolation.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { GH_CALLS_FILE_ENV, untrustedCallsFile } from "../domain/record/gh-calls.ts";
-import { ghCallSteps, ghEtagStoreCommand, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+import { ghCallSteps, ghEtagStoreCommand, JobCondition, refuseReusedRunnerStep, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import {
@@ -17,11 +18,17 @@ import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
-import { CacheAction } from "./actions/cache.ts";
-import { environmentSetupSteps } from "./actions/environment-setup.ts";
+import {
+  fetchRerankerStep,
+  npmCacheKeyStep,
+  restoreNpmCache,
+  restoreRerankerCache,
+  saveNpmCache,
+  saveRerankerCache,
+} from "./runner/caches.ts";
+import { projectSetupStep, systemSetupSteps } from "./actions/environment-setup.ts";
 import { fontSteps } from "./runner/fonts.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
-import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-limit-reached.ts";
 import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inject-uncommitted-notice.ts";
@@ -71,11 +78,12 @@ import {
   RUN_DIR,
   SHELL_CACHE,
   TOOL_CACHE,
+  SHELL_BUN_CACHE_INPUT,
   TOOL_CACHE_INPUT,
   TOOL_HOOKS_DIR,
   WORKSPACE_DIR,
 } from "./runner/paths.ts";
-import { MACHINERY_DIR, machineryMovedStep, machineryCheckout } from "./actions/machinery-checkout.ts";
+import { machineryMovedStep, machineryCheckout } from "./actions/machinery-checkout.ts";
 import { fetchEventsStep, notifyStep, validateInputsStep } from "./runner/preflight.ts";
 import {
   JOB_TIMEOUT_MINUTES,
@@ -178,7 +186,9 @@ const runJob = new NormalJob("run", {
   // there is one source: the move step writes it, and the three steps before that
   // one (validate, make the run directory, checkout) do not read it.
 }).addSteps([
-  // Before everything: a self-hosted image is the one machine nothing here installs
+  // Before everything, as in every other job; this one is not a `DefinedJob`.
+  refuseReusedRunnerStep(),
+  // Before the work: a self-hosted image is the one machine nothing here installs
   // onto, so a missing tool is named here, all of them at once, rather than as the
   // first of several failures later in the run.
   preflightToolsStep,
@@ -213,9 +223,12 @@ ${ghEtagStoreCommand()}
     name: "Checkout repository",
     with: {
       ref: "${{ inputs.type == 'pr' && format('refs/pull/{0}/head', inputs.number) || '' }}",
+      // What runs the agent reads this tree, `.git/config` included. Network git takes
+      // its token from the step's `env:` instead (`adapters/github/git-network.ts`).
+      "persist-credentials": false,
     },
   }),
-  machineryCheckout(),
+  machineryCheckout({ persistCredentials: false }),
   // Straight out again, before any step reads it. `actions/checkout` cannot write
   // outside `GITHUB_WORKSPACE`, so this is the only way for the machinery to end up
   // somewhere `git status` does not see -- and `git status` seeing it was the whole
@@ -256,6 +269,7 @@ ${ghEtagStoreCommand()}
       BRANCH_NAME: resolveIssueBranchStep.outputs.branch,
       STACK_BRANCH: resolveIssueBranchStep.outputs.stack,
       BASE_BRANCH: resolveIssueBranchStep.outputs.base,
+      GH_TOKEN: "${{ github.token }}",
     },
     // Resuming sets BRANCH; starting from the base deliberately does not. BRANCH
     // is what `create_pr` reads as the head branch, and naming the base there
@@ -279,20 +293,18 @@ ${ghEtagStoreCommand()}
   // could not. Twice: #247, and the run that filed #803.
   //
   // What a person does by hand, done here: name the branch the pull request is
-  // already from, and re-label the commit the run is on with it. Best-effort in
-  // both halves -- no branch resolved, or a fetch that fails, leaves the run
-  // detached rather than stopping it before the agent has said anything, and the
-  // tool that needs a branch then refuses with a message naming what is missing.
+  // already from, and re-label the commit the run is on with it. A failure in
+  // either step fails the job before the agent starts, because a detached run
+  // finds out only at `commit_and_push`; the pre-claim report puts it on the
+  // thread. So neither step may take `continue-on-error`.
   resolvePrBranchStep,
   new TypedOutputsStep({
     name: "Check out the pull request's head branch",
     if: "inputs.type == 'pr'",
     shell: "bash",
-    // No credential here: this step runs git only, over the credential
-    // `actions/checkout` already persisted into the local git config. The `gh`
-    // read that names the branch is the step above.
-    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
-    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+    // The token is for the fetch: the checkout persisted none.
+    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch, GH_TOKEN: "${{ github.token }}" },
+    // The fetch, the re-label and when they fail the run are `checkout-pr-branch.ts`,
     // which carries why the tip fetched there — and not `HEAD` — is the re-label target
     // (#301).
     run: scriptCommand(EXPORTED_MACHINERY, checkoutPrBranchRef),
@@ -306,7 +318,7 @@ ${ghEtagStoreCommand()}
   // has no credential.
   //
   // What the move costs: on `atoma_version: source` the CLI is built with `cargo`,
-  // and an adopter whose `environment.setup_commands` installs Rust would now be
+  // and an adopter whose `environment.system_commands` installs Rust would now be
   // building before that install. GitHub's own images carry a toolchain, which is
   // what `source` has always rested on.
   checkoutAtomaSourceStep,
@@ -380,23 +392,8 @@ ${ghEtagStoreCommand()}
   //
   // MCP サーバーパッケージのキャッシュ + グローバルインストール
   // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化
-  new CacheAction({
-    name: "Cache MCP server package downloads",
-    with: {
-      path: "~/.npm",
-      key:
-        "mcp-npm-${{ hashFiles('" +
-        MACHINERY_DIR +
-        "/" +
-        TOOL_PACKAGES_FILE +
-        "', '" +
-        MACHINERY_DIR +
-        "/" +
-        CONFIG_FILE_PATH +
-        "') }}",
-      "restore-keys": "mcp-npm-",
-    },
-  }),
+  npmCacheKeyStep,
+  restoreNpmCache,
   new TypedOutputsStep({
     name: "Install MCP server packages",
     shell: "bash",
@@ -434,7 +431,7 @@ fi
 # run's own shell is not a route to them -- \`shell-guard\` refuses \`claude\` and
 # \`claude-agent-acp\`.
 #
-# Unconditional, and here rather than in a project's \`environment.setup_commands\`:
+# Unconditional, and here rather than in a project's \`environment.system_commands\`:
 # every agent run may pick a CLI provider, and a provider's binary is the
 # machinery's to install.
 npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp
@@ -493,7 +490,7 @@ if [ -n "$BUN_PKGS" ]; then
   if [ ! -f "\${RUNNER_TEMP}/package.json" ]; then
     echo '{"name":"atomaton-mcp-libraries","private":true}' > "\${RUNNER_TEMP}/package.json"
   fi
-  (cd "\${RUNNER_TEMP}" && bun add --no-save $BUN_PKGS)
+  (cd "\${RUNNER_TEMP}" && ${ISOLATED_BUN} add --no-save $BUN_PKGS)
   echo "MCP libraries installed at \${RUNNER_TEMP}/node_modules, beside the machinery"
 fi
 
@@ -526,18 +523,7 @@ fi
   // `config.yaml` would throw the model away every time an unrelated setting
   // changed.
   rerankerModelStep,
-  new CacheAction({
-    name: "Cache the reranker model",
-    with: {
-      path: `${TOOL_CACHE_INPUT}/${MODEL_CACHE_DIR}`,
-      key: rerankerModelStep.outputs.cache_key,
-      // A model that changed still starts from the last one's directory rather
-      // than an empty one. transformers.js keys its own files by model name, so
-      // the old weights are inert rather than wrong -- and the next save replaces
-      // the entry.
-      "restore-keys": "atomaton-reranker-",
-    },
-  }),
+  restoreRerankerCache,
   // Hooks are the one part of the tool tree that has to be directly executable.
   // The generated `tools.yaml` names a `before_tool` hook by path and Atoma spawns it as a
   // program, so it runs via its shebang and needs its exec bit. Everything else
@@ -566,7 +552,14 @@ fi
   // into a single self-contained file, so the deployed `.github/atomaton/tools/scripts/**`
   // needs no package.json/node_modules/bun install at all.
   //
-  ...environmentSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
+  // The first of the two setup stages, the one with sudo. The other follows the user
+  // separation below.
+  ...systemSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
+  // Saved here, while nothing of the pull request's tree has run; nothing saves after it
+  // does (#2503).
+  saveNpmCache,
+  fetchRerankerStep,
+  saveRerankerCache,
   // After the environment setup, so a font a project installs itself is seen before
   // the run is told it is missing.
   ...fontSteps,
@@ -597,8 +590,9 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
   }),
   // Put every tool server on one OS user that cannot become root.
   //
-  // AFTER environment setup, because that is what installs the toolchain this
-  // user then has to be able to reach.
+  // AFTER the system setup, because that is what installs the toolchain this
+  // user then has to be able to reach, and BEFORE the setup of the pull request's
+  // tree, which runs as that user.
   //
   // The start-of-run half of the dashboard (#1307) sits just above this block,
   // after the in-progress label step: the turn is claimed, so the tree is about to
@@ -632,8 +626,8 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
   //   property was.
   //
   //   Reaching the work tree. It may sit under a runner HOME that is 750, so the
-  //   user cannot get to it by mode alone. The Run agent step grants `x` -- traverse
-  //   without listing -- on each directory down to it. Here, `rwX` inside
+  //   user cannot get to it by mode alone. This step grants `x` -- traverse
+  //   without listing -- on each directory down to it (`open_way`), and `rwX` inside
   //   it including as a DEFAULT so files and directories created later inherit it.
   //   Measured: the user creates a file, the runner then edits it IN PLACE, which
   //   is what the `files` server's `edit` does and what a shared group with umask 002
@@ -675,9 +669,10 @@ sudo visudo -cf "$SUDOERS_TMP"
 sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/atomaton-untrusted
 rm -f "$SUDOERS_TMP"
 
-# Traversal to the workspace, the temp directory and the programs the tool users run
-# is granted in the Run agent step (grant-tool-traversal.ts), from the paths actually
-# used rather than from a guess about where the runner lives.
+# Traversal to the temp directory and the programs the tool users run is granted by
+# the steps that need it (run-environment-setup.ts, grant-tool-traversal.ts), from the
+# paths actually used rather than from a guess about where the runner lives. The way
+# to the workspace cannot wait for them and is opened at the end of this one.
 
 # Full access inside the tree, and as a default so later files inherit it. \`X\`
 # rather than \`x\`: execute on directories, not on every file.
@@ -717,11 +712,9 @@ sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config/gh"
 # And both ways round, recursively, for the same reason the run directory below
 # needs it.
 #
-# This directory is no longer only the tool user's: actions/cache restored the
-# reranker into it as the RUNNER, moments ago, and will read it back as the runner
-# after the agent has finished. Without these the two users have half of it each --
-# the restored weights unwritable by the server that loads them, which is the
-# exactly, and the downloaded weights unreadable by the save that should keep them.
+# This directory is not only the tool user's: the RUNNER restored or downloaded the
+# reranker into it moments ago. Without these the server that loads the weights could
+# not write beside them.
 #
 # The untrusted user is here as well: the shell's package managers write these
 # caches, and the trusted servers read them when they run the same toolchain.
@@ -826,7 +819,7 @@ sudo setfacl -m "u:$(id -un):rwx" "${CREDENTIALS_DIR}"
 # Computed from PATH rather than named, so an image that adds a fourth is covered.
 #
 # ORDER MATTERS, and this step is placed for it: every install this job performs
-# has to have happened already. The MCP packages, the environment setup -- and the
+# with sudo has to have happened already. The MCP packages, the system setup -- and the
 # atoma CLI itself, which is written to /usr/local/bin. That last one is why this
 # step sits after "Install Atoma CLI": it did not, and the first real run failed
 # with
@@ -842,13 +835,34 @@ done
 # Git as the tool user, over a checkout the runner owns.
 #
 # \`actions/checkout\` writes this into the runner's own gitconfig, which the tool
-# users can read through the traversal granted above -- but that is a default of a
+# users can read through their traversal grants -- but that is a default of a
 # third-party action, and \`commit_and_push\` and every \`git\` the agent runs
 # depend on it. Said explicitly, at system level, so it does not.
 sudo git config --system --add safe.directory "$GITHUB_WORKSPACE" 2>/dev/null || true
 
+# Every later step's git on the work tree runs as this user (\`work-tree-git.ts\`):
+# from here on, untrusted code may have written the tree's \`.git\`. So the user
+# needs its way to the tree now: a step before "Run agent" already runs git as it.
+# Top-down, and \`x\` only where it cannot already pass.
+open_way() {
+  [ "$1" = / ] && return
+  open_way "$(dirname "$1")"
+  sudo -u "${UNTRUSTED_USER}" test -x "$1" || sudo setfacl -m "u:${UNTRUSTED_USER}:x" "$1"
+}
+open_way "$(dirname "$GITHUB_WORKSPACE")"
+echo "ATOMATON_UNTRUSTED_USER=${UNTRUSTED_USER}" >> "$GITHUB_ENV"
+
 echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shell and third-party), caches in ${TOOL_CACHE}"
 `,
+  }),
+  // The project's own setup, in the pull request's tree: after the separation, so what
+  // the tree's packages run at install time has no sudo, and before any step holds a
+  // key. The user is named here rather than left to \$GITHUB_ENV, so a missing user
+  // fails the step instead of running it with sudo.
+  projectSetupStep(EXPORTED_MACHINERY, {
+    ATOMATON_UNTRUSTED_USER: UNTRUSTED_USER,
+    ATOMATON_UNTRUSTED_BUN_CACHE: SHELL_BUN_CACHE_INPUT,
+    ATOMATON_TOOL_CACHE: TOOL_CACHE_INPUT,
   }),
   // Immediately before the agent, because its output is what keys the secret
   // lookups in that step's own `env:`.
@@ -879,6 +893,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Save the agent's workspace",
     if: `${finishStep.rawOutcome} == 'success'`,
     shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, saveWorkspaceRef, {
       "root-issue": restoreWorkspaceStep.outputs.root_issue,
       source: WORKSPACE_DIR,
@@ -996,6 +1011,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Write the metrics report",
     if: "always()",
     shell: "bash",
+    // Not `GH_TOKEN`: the report reads and writes the data branch and asks the API nothing.
+    env: { ATOMATON_GIT_TOKEN: "${{ github.token }}" },
     run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   // After every other step of the run's own, so a red here changes the colour and skips

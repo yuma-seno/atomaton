@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { dirname, join } from "node:path";
+import { githubWrites, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule, repositoryAt, serveAsRepository } from "./testing/harness.ts";
 
 /**
  * The entrance a person's `/<agent>` comment on a pull request takes (#344).
@@ -32,6 +32,7 @@ describe("dispatch-pr-validation.ts", () => {
     const remote = join(root, "remote.git");
     const seed = join(root, "seed");
     git(root, "init", "--bare", "--initial-branch=main", remote);
+    serveAsRepository(root, remote);
     git(root, "init", "--initial-branch=main", seed);
     git(seed, "config", "user.name", "Atomaton Test");
     git(seed, "config", "user.email", "atomaton@example.com");
@@ -62,7 +63,7 @@ describe("dispatch-pr-validation.ts", () => {
     return runWithFakeGh(scriptPath("dispatch-pr-validation.ts"), args, {
       rules,
       cwd,
-      env: { GH_TOKEN: "test-token" },
+      env: { GH_TOKEN: "test-token", ...repositoryAt(dirname(cwd)) },
     });
   }
 
@@ -117,6 +118,28 @@ describe("dispatch-pr-validation.ts", () => {
       expect(body).toContain("comes from a fork");
       expect(body).toContain("Nothing was dispatched");
       expect(body).toContain("atomaton:llm-context=exclude");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a fork's head on a frozen pull request is not answered", () => {
+    const { root, work } = makeRemote(["main"]);
+    try {
+      const r = run(
+        [
+          headRule("main", true),
+          { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]) },
+          { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "PullRequest", parent: null } } } }) },
+          { match: ["api", "repos/owner/repo/issues/9"], notMatch: ["comments", "--method"], stdout: '{"state":"open","pull_request":{}}' },
+          dispatched,
+          commented,
+        ],
+        ["--repo", "owner/repo", "--number", "9", "--commenter", "octocat"],
+        work,
+      );
+      expect(r.status).toBe(0);
+      expect(githubWrites(r.ghCalls)).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -9,14 +9,16 @@
  * per script is what moved them here, and what they need to stay is: no test
  * file should define its own way of running a script.
  */
+import { afterEach, beforeEach } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CONFIG_FILE } from "../../../domain/machinery/machinery-layout.ts";
 
 import { fakeGhEnv } from "./fake-gh-env.ts";
+import { PAUSE_CAP_VAR } from "../../../adapters/runner/pause.ts";
 
 export interface FakeGhRule {
   /** Every one of these substrings must appear in at least one argv element for this rule to match. */
@@ -52,6 +54,12 @@ export interface FakeGhRule {
    */
   attempt?: number;
   /**
+   * Match only once an earlier call has matched these substrings — how a read answers
+   * differently after a write. Needs `FAKE_GH_LOG`, as `attempt` does.
+   * With `attempt`, only the calls after that first match are counted.
+   */
+  after?: string[];
+  /**
    * Answer with the body of the most recent write that carried one.
    *
    * For a script that reads its own write back: `commentOnVerified` posts a comment and
@@ -60,6 +68,12 @@ export interface FakeGhRule {
    * log. See `testing/bin/gh`.
    */
   echoLastBody?: boolean;
+
+  /**
+   * `stdout` is the comment listing of this issue: what the run has posted on it is
+   * answered after it, for a script that reads its own write back.
+   */
+  appendPosted?: number;
 
   /**
    * Files this rule puts on disk, for a subcommand that downloads rather than answers.
@@ -209,7 +223,7 @@ export function runWithFakeGh(
       env: {
         ...hermeticEnv(),
         ...opts.env,
-        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath),
+        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath, opts.env?.[PAUSE_CAP_VAR]),
       },
     });
     const ghCalls = readFileSync(logPath, "utf8")
@@ -611,4 +625,58 @@ export function nodeThreadRule(
       },
     }),
   };
+}
+
+/**
+ * The calls among `ghCalls` that write to GitHub: a REST write (any `-X`/`--method` of
+ * POST, PATCH, PUT or DELETE), a GraphQL mutation, or one of the porcelain writes
+ * `adapters/github/ops/` makes. A test that says "writes nothing" asserts this is empty.
+ */
+export function githubWrites(ghCalls: readonly (readonly string[])[]): string[][] {
+  const verb = /^(POST|PATCH|PUT|DELETE)$/;
+  const porcelain = new Set([
+    "issue close", "issue comment", "issue create", "issue edit", "issue reopen",
+    "label create",
+    "pr close", "pr create", "pr edit", "pr merge",
+    "run cancel",
+    "workflow run",
+  ]);
+  return ghCalls
+    .filter(
+      (call) =>
+        porcelain.has(`${call[0]} ${call[1]}`) ||
+        call.some((arg) => verb.test(arg) || arg.startsWith("query=mutation")),
+    )
+    .map((call) => [...call]);
+}
+
+/**
+ * The address a child is given to reach `<root>/owner/repo`, which is what the git that
+ * talks to the remote uses. Nothing there is an unreachable remote.
+ */
+export function repositoryAt(root: string): Record<string, string> {
+  return { GITHUB_SERVER_URL: pathToFileURL(root).href, GITHUB_REPOSITORY: "owner/repo" };
+}
+
+/** Make `bare` answer at `repositoryAt(root)`. */
+export function serveAsRepository(root: string, bare: string): void {
+  mkdirSync(join(root, "owner"), { recursive: true });
+  symlinkSync(bare, join(root, "owner", "repo"));
+}
+
+/**
+ * For a `describe` whose code under test runs `git` in this process. In an agent run
+ * `ATOMATON_UNTRUSTED_USER` makes that git start through `sudo`, which a process that
+ * already is that user is refused; a test of the other path sets the variable and a
+ * stand-in `sudo` itself (`planted-repo.ts`).
+ */
+export function withoutSecondUser(): void {
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env.ATOMATON_UNTRUSTED_USER;
+    delete process.env.ATOMATON_UNTRUSTED_USER;
+  });
+  afterEach(() => {
+    if (saved !== undefined) process.env.ATOMATON_UNTRUSTED_USER = saved;
+  });
 }

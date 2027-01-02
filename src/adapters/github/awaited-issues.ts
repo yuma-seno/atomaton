@@ -7,17 +7,17 @@
  */
 import { actorOfUserType } from "./actor.ts";
 import { listComments } from "./comment-list.ts";
-import { AWAITS_TAG, ENDED_TAG, RESUMED_BY_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
+import { AWAITS_TAG, ENDED_TAG, RESUMED_BY_TAG, TOOK_TAG, isQuotation } from "./tags.ts";
 import { readTargetState } from "./target-state.ts";
 
 /**
- * What the thread records about waiting: the issues awaited, whether a run has claimed the
- * node since it parked, and a handover no run has taken up.
+ * What the thread records about waiting: the issues awaited, those of them no resume has
+ * followed yet, and whether a run has claimed the node since it parked.
  */
-function readWaits(repo: string, number: number, list = listComments): { awaited: Set<number>; claimed: boolean; unfixed: boolean } {
+function readWaits(repo: string, number: number, list = listComments): { awaited: Set<number>; unreported: Set<number>; claimed: boolean } {
   const awaited = new Set<number>();
+  const unreported = new Set<number>();
   let claimed = false;
-  let unfixed = false;
   // Resumed for, and gone once a run takes the node: that run collects the wait.
   const resumed = new Set<number>();
   for (const { body = "", user } of list(repo, number)) {
@@ -25,18 +25,22 @@ function readWaits(repo: string, number: number, list = listComments): { awaited
     if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
     // Ahead of the claim: a run may claim the very comment that resumed it.
     const by = RESUMED_BY_TAG.readProse(body);
-    if (by !== undefined) resumed.add(by);
+    if (by !== undefined) {
+      resumed.add(by);
+      unreported.clear();
+    }
     if (TOOK_TAG.readProse(body) !== undefined) {
-      unfixed = false;
       claimed = true;
       for (const issue of resumed) awaited.delete(issue);
       resumed.clear();
     }
-    if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
     const on = AWAITS_TAG.readProse(body);
     const ended = ENDED_TAG.readProse(body);
     if (on !== undefined || ended?.verb === "launched") claimed = false;
-    if (on !== undefined) awaited.add(on);
+    if (on !== undefined) {
+      awaited.add(on);
+      unreported.add(on);
+    }
     // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
     else if (ended === undefined || ended.verb === "launched" || ended.verb === "refused") continue;
     // A run that only answered something ends on a `done` of its own, and leaves the wait.
@@ -44,9 +48,12 @@ function readWaits(repo: string, number: number, list = listComments): { awaited
     else if (ended.verb === "waiting" || (ended.verb === "done" && ended.to === undefined && ended.run)) claimed = false;
     // Any other ending (a `/stop`, a hand-off, the machinery handing the node back) ends the
     // wait, or a node a person holds would read as working until the environment issue closed.
-    else awaited.clear();
+    else {
+      awaited.clear();
+      unreported.clear();
+    }
   }
-  return { awaited, claimed, unfixed };
+  return { awaited, unreported, claimed };
 }
 
 function stillOpen(repo: string, awaited: Set<number>): number[] {
@@ -60,6 +67,11 @@ function stillOpen(repo: string, awaited: Set<number>): number[] {
 /** The issues the thread records `number` as waiting for, open or closed. */
 export function awaitedOn(repo: string, number: number, list = listComments): number[] {
   return [...readWaits(repo, number, list).awaited];
+}
+
+/** The awaited issues no resume has told `number` about yet. */
+export function unreportedAwaitedOn(repo: string, number: number): number[] {
+  return [...readWaits(repo, number).unreported];
 }
 
 /**
@@ -82,10 +94,8 @@ export function parkedAwaiting(repo: string, number: number, issue: number): boo
 
 /**
  * Whether the machinery must not start anything on `number` by itself: it waits for an open
- * environment issue, or one closed unfixed and no run has taken the node since. A person's
- * command is not asked this. Throws as `awaitedOpenOn` does.
+ * environment issue. A person's command is not asked this. Throws as `awaitedOpenOn` does.
  */
 export function heldFromAutoWake(repo: string, number: number, list = listComments): boolean {
-  const { awaited, unfixed } = readWaits(repo, number, list);
-  return unfixed || stillOpen(repo, awaited).length > 0;
+  return stillOpen(repo, readWaits(repo, number, list).awaited).length > 0;
 }

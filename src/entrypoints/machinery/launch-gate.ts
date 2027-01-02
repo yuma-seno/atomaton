@@ -30,7 +30,7 @@
 import { parseArgs } from "node:util";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { doneBody, gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../adapters/github/launch-gate-thread.ts";
-import { commentFromView, commentOn } from "../../adapters/github/comments.ts";
+import { commentFromView, commentOn } from "../../adapters/github/ops/comment.ts";
 import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { restandThread, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
@@ -53,10 +53,13 @@ import {
   type GateStanding,
   type LaunchGateDoneFields,
   type LaunchGateRecordFields,
+  type LaunchTask,
 } from "../../domain/work/launch-gate.ts";
 import { dispatchSubAgent } from "../tools/lib/dispatch-sub-agent.ts";
 import { launchRefusal } from "../tools/lib/launch-readiness.ts";
+import { judgeReopen } from "../tools/lib/reopen-unfinished.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface LaunchGateArgs {
   repo: string;
@@ -81,11 +84,11 @@ export interface GateDeps {
   /** Why the parent may not launch at all (`launchRefusal`), if so. */
   readonly parentRefusal: () => string | undefined;
   /** Why this child may not be launched under the parent, if so. */
-  readonly childProblem: (issue: number) => string | undefined;
+  readonly childProblem: (task: LaunchTask) => string | undefined;
   /** Whether a machinery dispatch marker newer than `since` is on the child. */
   readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;
   /** Starts one child, unless a launch's run is already on it. Throws with the reason when it cannot. */
-  readonly launch: (task: { issue: number; agent: string }, by: string) => "already-started" | void;
+  readonly launch: (task: LaunchTask, by: string) => "already-started" | void;
   readonly post: (seen: Fresh<NodeRef>, body: string) => void;
   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
   readonly startAgent: (seen: Fresh<NodeRef>, agent: string, text: string) => boolean;
@@ -170,7 +173,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
   const problems = [
     deps.parentRefusal(),
     ...record.tasks.map((task) => {
-      const why = deps.childProblem(task.issue);
+      const why = deps.childProblem(task);
       return why === undefined ? undefined : `#${task.issue}: ${why}`;
     }),
   ].filter((why): why is string => why !== undefined);
@@ -238,9 +241,16 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
     thread: () => restandThread(repo, parent),
     branchHead: () => readBranchHead(repo, parentBranch(parent)),
     parentRefusal: () => launchRefusal(repo, parent),
-    childProblem: (issue) => {
+    childProblem: ({ issue, reopenNote }) => {
       const checked = childCheck(repo, issue, parent);
       if (!checked.child) return checked.unreadable ? `could not read its parent (${checked.what})` : `not a child of #${parent} (${checked.what})`;
+      // An unfinished child is closed until `launch` opens it.
+      try {
+        const judged = judgeReopen(repo, issue, reopenNote);
+        if (judged.kind !== "plain") return judged.kind === "refused" ? judged.why : undefined;
+      } catch (error) {
+        return (error as Error).message;
+      }
       const state = ghRead("api", `repos/${repo}/issues/${issue}`, "--jq", ".state");
       if (state.code !== 0) return "its state could not be read";
       return state.stdout.trim() === "open" ? undefined : "it is not open";
@@ -261,7 +271,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
       if (refusal) throw new Error(refusal);
       const addressee = acceptedAddressee(resolution);
       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${task.agent}`);
-      if (dispatchSubAgent(task.issue, addressee, notify(), by).alreadyStarted) return "already-started";
+      if (dispatchSubAgent(task.issue, addressee, notify(), by, task.reopenNote).alreadyStarted) return "already-started";
     },
     post: (seen, body) => {
       if (!commentFromView(seen, body).ok) throw new Error(`could not write the settled record on #${parent}`);
@@ -318,6 +328,8 @@ export function patrolLaunchGate(
   const recordedAt = standing.recordedAt === undefined ? NaN : Date.parse(standing.recordedAt);
   if (!Number.isFinite(recordedAt) || now - recordedAt < LAUNCH_GATE_STALE_MS) return undefined;
 
+  if (io.frozen()) return undefined;
+
   const workflow = ciWorkflow();
   const runs = io.runs(workflow);
   const { record } = standing;
@@ -365,6 +377,8 @@ export interface PatrolIo {
   readonly verdictOf: (run: CiRun) => string;
   readonly failureSummary: (run: CiRun) => string;
   readonly startCi: (head: string) => CiStart;
+  /** A frozen parent's launch is neither settled nor tried again: the record stays. */
+  readonly frozen: () => boolean;
 }
 
 function livePatrolIo(repo: string, parent: number): PatrolIo {
@@ -374,6 +388,7 @@ function livePatrolIo(repo: string, parent: number): PatrolIo {
     verdictOf: (run) => verdictOfRun(run, readJobs(repo, run.id)),
     failureSummary: (run) => failureSummaryOf(repo, String(run.id)),
     startCi: (head) => startCi(repo, ciWorkflow(), head, parentBranch(parent)),
+    frozen: () => leftFrozen(repo, parent, "the launch held for CI on"),
   };
 }
 
@@ -441,6 +456,8 @@ function main(): void {
     conclusion: values.result === "success" ? "success" : values.result === "failure" ? "failure" : "",
     url: `https://github.com/${repo}/actions/runs/${runId}`,
   };
+  // The record stays unsettled, and the patrol takes it after the freeze.
+  if (leftFrozen(repo, parent, "settling the launch held on")) return;
   log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, () => liveDeps(repo, parent, runId)))}`);
 }
 

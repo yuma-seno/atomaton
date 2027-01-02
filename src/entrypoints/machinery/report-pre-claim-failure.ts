@@ -72,7 +72,8 @@
  *
  * Not which step failed: a step cannot read the name of the step before it that
  * exited non-zero, and a guessed one would be a fact the reader acts on. The run's
- * log, which the notice links, names it.
+ * log, which the notice links, names it. A step that records its own reason
+ * (`lib/setup-failure.ts`) is quoted.
  *
  * Usage:
  *   report-pre-claim-failure.ts --number N --agent AGENT --run-id ID
@@ -85,7 +86,7 @@
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
 import { parseArgs } from "node:util";
-import { commentFromView } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
@@ -97,6 +98,7 @@ import { standingComments } from "../../domain/work/thread-standing.ts";
 import { restartFactsForAsk } from "./lib/stranded-retry.ts";
 import { restandRecordStanding } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { SETUP_FAILURE_VAR } from "./lib/setup-failure.ts";
 
 export interface ReportPreClaimFailureArgs {
   number: string | number;
@@ -220,6 +222,7 @@ function main(): void {
     }
   }
 
+  const reason = process.env[SETUP_FAILURE_VAR];
   const body = handoverRecordBody(
     decision.record,
     // The parent, when it is parked on this node: the run that died is the one that
@@ -228,7 +231,9 @@ function main(): void {
     // Mentions the person even when `ask > 0`: this record is reached only when the patrol
     // will NOT restart (budget spent, a person's word after the ask, a cancelled job), so
     // saying it re-dispatches would be false.
-    handoverFailureNotice(agent, values["run-url"] ?? "", notify, parkedParentOf(repo, number)).join("\n"),
+    handoverFailureNotice(agent, values["run-url"] ?? "", notify, parkedParentOf(repo, number))
+      .concat(reason ? ["", `The step that stopped it reported: \`${reason}\``] : [])
+      .join("\n"),
   );
   const posted = commentFromView(view, body);
   if (!posted.ok) {

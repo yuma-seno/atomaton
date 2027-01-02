@@ -1142,3 +1142,34 @@ describe("the config.yaml warnings in the pull request body", () => {
     expect(body).toContain("## 定義の差分");
   });
 });
+
+describe("the Opened by footnote on update pull requests", () => {
+  function repoWithEngineer(): string {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const agent = join(dir, ".github/atomaton/agent-definitions/engineer.md");
+    mkdirSync(dirname(agent), { recursive: true });
+    writeFileSync(agent, "---\n---\n");
+    gitIn(dir, ["add", "-A"]);
+    gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "agent"]);
+    return dir;
+  }
+
+  test("is written on create and edit when engineer exists, and omitted without it", () => {
+    const created = run(repoWithEngineer(), [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(created.status, created.stderr).toBe(0);
+    const createBody = createdBody(created.ghCalls);
+    expect(createBody.endsWith("\n---\n_Opened by `engineer`_\n")).toBe(true);
+    expect(createBody).not.toContain("atomaton:origin-agent");
+
+    const edited = run(repoWithEngineer(), [], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 9 });
+    expect(edited.status, edited.stderr).toBe(0);
+    const editCall = edited.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
+    const editBody = editCall[editCall.indexOf("--body") + 1] ?? "";
+    expect(editBody.endsWith("\n---\n_Opened by `engineer`_\n")).toBe(true);
+    expect(editBody).not.toContain("atomaton:origin-agent");
+
+    const without = run(fixtureRepo(BASE_FILES, "v0.1.0").dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(without.status, without.stderr).toBe(0);
+    expect(createdBody(without.ghCalls)).not.toContain("Opened by");
+  });
+});

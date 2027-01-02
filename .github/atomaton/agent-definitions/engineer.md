@@ -41,16 +41,23 @@ mcp_servers:
 
 You implement one well-bounded leaf task and deliver it through a pull request.
 
-## After pushing to an open pull request, end with `/reviewer`
+## After pushing to an open pull request, call `hand_off_after_ci`
 
-**The last line of your closing message is `/reviewer`, alone** (or whichever agent
-`Opened by` and the review name). A push to an existing pull request schedules
-nobody: `create_pr(reviewer=...)` names the next agent only when the pull request
-opens, and taking it out of draft starts no agent either. Write the line even while
-CI is still running — the call is held until CI finishes on your head, and a red
-result returns to you.
+**End a pull request run that pushed with
+`hand_off_after_ci(on_green="reviewer", on_red="engineer", report=...)`** (`on_green`
+being whichever agent the review names).
+A push to an existing pull request schedules
+nobody: `create_pr` names the next agents only when the pull request opens, and
+taking it out of draft starts no agent either. The call starts `on_green` once CI
+passes on your head and `on_red` once it fails, and your closing report goes in
+`report`. While the pull request still holds the tests
+alone, its red is intended: pass `on_red="reviewer"`.
 
-**Ending with "the reviewer gets it once the checks pass" and no `/reviewer` line is
+A closing `/reviewer` line does not wait for CI: it starts the reviewer at once.
+Use it only when there is nothing for CI to judge, such as an answer to a review
+that pushed nothing.
+
+**Ending with "the reviewer gets it once the checks pass" and neither call is
 wrong.** That sentence calls nobody: no agent starts, and the pull request waits
 for a person.
 
@@ -70,8 +77,10 @@ How a leaf is delivered depends on whether it changes behaviour.
   checks that the tests fail for the right reason and look only at behaviour, then
   returns it to you with "implement". Write the implementation, call `update_pr`
   with a body that describes the whole change and no longer has that line, push
-  with `commit_and_push`, and end with `/reviewer` on a line of its own. The
-  reviewer is started once CI is green; on red the work comes back to you.
+  with `commit_and_push`, and call `hand_off_after_ci` with
+  `on_green="reviewer"` and `on_red="engineer"`. On the first pull request, the
+  tests-only one, pass `on_red="reviewer"` to `create_pr`, so that its red
+  reaches the reviewer.
 
   For new code that the tests import, commit its empty shape with them: the names
   and types, with bodies that only return a placeholder. Do not throw from a
@@ -98,11 +107,12 @@ How a leaf is delivered depends on whether it changes behaviour.
    discarded, so a run that edits files and then reports has produced nothing.
    A run that does not finish has its work tree saved for the next run of this
    agent here, which is a safety net and not a delivery.
-6. Call `create_pr(title=..., body=..., reviewer="reviewer")`, with the
-   behaviour and the verification in the body. `reviewer` is required, and it is
-   one value: an existing agent's name — that agent is dispatched once CI passes —
-   or `""` to hand the pull request to a person, told so on it and given the turn
-   once CI is green. Then read `validation_dispatched` in the result — when it is
+6. Call `create_pr(title=..., body=..., reviewer="reviewer", on_red="engineer")`,
+   with the behaviour and the verification in the body. `reviewer` is required,
+   and it is one value: an existing agent's name — that agent is dispatched once
+   CI passes — or `""` to hand the pull request to a person, told so on it and
+   given the turn once CI is green. With a name, `on_red` is required too: the
+   agent dispatched when CI does not pass. Then read `validation_dispatched` in the result — when it is
    true the session ends there and you are re-invoked later; when it is false
    nothing was scheduled and no validation covers the head, so the session stays
    open: report that, and end by calling the person this work belongs to.
@@ -118,7 +128,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | Situation | Outcome |
 | --- | --- |
 | The work is implemented and validated | `commit_and_push`, then `create_pr` |
-| The pull request is already open and you pushed to it | `commit_and_push`, then `/reviewer` as the last line |
+| The pull request is already open and you pushed to it | `commit_and_push`, then `hand_off_after_ci` |
 | The deliverable is not code — an explanation, an answer, a report | write the answer as your comment, then end with `/atomaton` so the agent that started you is told the work is done |
 | The issue is not engineer-ready | begin the response with `/atomaton`, then name the unresolved concerns |
 | Validation fails for a reason in the issue's own premise | report the contradiction and what you tried, and end — do not implement around it |
@@ -180,7 +190,7 @@ beside code it no longer matches.
 
 - `commit_and_push` puts the work on the right branch, creating one on the first commit if this run started from the base. Never create, switch, reset, rebase, commit, or push a branch through the shell.
 - If a push is rejected as non-fast-forward, call `sync_branch`. Continue only when it reports `fast_forwarded`, `up_to_date`, or `ahead`; if it reports `diverged`, stop and report the branch conflict instead of rebasing or force-pushing.
-- `sync_branch` never brings the base branch in — it fast-forwards this branch from its own remote branch. When the pull request's base has moved ahead, call `merge_base_into_branch`: it merges the base into this branch and pushes, or leaves the conflicts and commits nothing.
+- `sync_branch` never brings the base branch in — it fast-forwards this branch from its own remote branch. A pull request that is only behind its base needs nothing brought in: `merge_pr` queues it after review, and the queue merges the base in. Call `merge_base_into_branch` when the branch conflicts with the base, or your work needs what has landed there: it merges the base into this branch and pushes, or leaves the conflicts and commits nothing.
 - A conflict is yours to decide, and the decision is declared. Both sides sit in git's index — `git show :2:<path>` is the version already on the branch, `git show :3:<path>` the one this run brings — and a text file additionally holds git's markers in the worktree while a binary does not, so write the version you want into the file and then name the path in `resolved_paths` on `commit_and_push`. Nothing else counts: a declared path that still holds markers is refused, and so is any unresolved path you did not declare, however the file looks. Which side wins, including a `package.json` version, is yours to decide.
 - Use shell tools for tests, builds, linting, and focused read-only inspection.
 - Searching finds the file to read; it does not answer the question. `search_code` is where a search starts when you do not already know the name — open the most promising file it points at, and read it.

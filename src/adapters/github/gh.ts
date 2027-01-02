@@ -15,6 +15,8 @@
  * .../actions/workflows/<file>/dispatches` starts the same run without the words the
  * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
+import { workTreeGit } from "./work-tree-git.ts";
+import { BUN_ISOLATION_FLAGS } from "../../domain/machinery/bun-isolation.ts";
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
 import {
@@ -31,6 +33,7 @@ import { GH_CALLS_FILE_ENV, ghCallLine, limitReadings } from "../../domain/recor
 import { appendGhCallLine, currentTool } from "./gh-call-file.ts";
 import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
 import type { UpdateToken } from "./update-token.ts";
+import { pause } from "../runner/pause.ts";
 
 export interface RunResult {
   code: number;
@@ -162,7 +165,88 @@ function ghCommand(): string[] {
   // down: a Bun installed through npm is reached by `bun.cmd`, so spawning `bun` hits
   // the same refusal for the same arguments. The absolute path of the runtime already
   // running this cannot be a shim.
-  return fake ? [process.execPath, fake] : ["gh"];
+  return fake ? [process.execPath, ...BUN_ISOLATION_FLAGS, fake] : ["gh"];
+}
+
+const METHOD_FLAGS = ["-X", "--method"];
+const BODY_FLAGS = ["-f", "--raw-field", "-F", "--field", "--input", "--field-file"];
+
+/** The `gh api` flags that can turn a read into a write. */
+export const API_WRITE_FLAGS: readonly string[] = [...METHOD_FLAGS, ...BODY_FLAGS];
+
+/**
+ * The subcommands besides `api` that only read. A list of reads rather than of writes, so
+ * that a command nobody has classified is refused instead of let through.
+ */
+const READ_COMMANDS = new Set([
+  "auth token",
+  "issue list", "issue view",
+  "label list",
+  "pr checks", "pr diff", "pr list", "pr view",
+  "release download", "release list", "release view",
+  "repo view",
+  "run download", "run list", "run view",
+  "workflow list", "workflow view",
+]);
+
+/** Why `args` would write to GitHub, or null when it is a read. */
+export function writeRefusal(args: readonly string[]): string | null {
+  const [command, subcommand] = args;
+  if (command === "api") return apiWriteRefusal(args);
+  if (command === "search" || READ_COMMANDS.has(`${command} ${subcommand}`)) return null;
+  return `\`gh ${command} ${subcommand}\` is not one of the subcommands known to read`;
+}
+
+function apiWriteRefusal(args: readonly string[]): string | null {
+  let method: string | undefined;
+  let body: string | undefined;
+  for (const [index, arg] of args.entries()) {
+    // `-i` takes no value, so another short flag may be written onto it: `-iXPOST`.
+    const short = /^-i*X=?(.*)$/.exec(arg);
+    if (arg === "--method" || short?.[1] === "") method = args[index + 1];
+    else if (short) method = short[1];
+    else if (arg.startsWith("--method=")) method = arg.slice("--method=".length);
+    else if (BODY_FLAGS.includes(arg.split("=", 1)[0]!) || /^-i*[fF]/.test(arg)) body = arg;
+  }
+  // A GraphQL request is a POST with fields either way: only its document says which it is.
+  if (endpointKey(args) === "api graphql") {
+    const unreadable = args.some((arg) => arg.startsWith("--input") || /(^|=)query=@/.test(arg));
+    if (unreadable) return "its GraphQL document is in a file, where it cannot be checked";
+    return args.some(isMutation) ? "its GraphQL document is a mutation" : null;
+  }
+  if (method !== undefined) return /^(GET|HEAD)$/i.test(method) ? null : `its method is ${method}`;
+  return body === undefined ? null : `${body} makes \`gh api\` send a POST`;
+}
+
+/** Whether `arg` is a `query=` field holding an operation other than a query. */
+function isMutation(arg: string): boolean {
+  const document = /^(?:-i*[fF]=?|--(?:raw-)?field=)?query=([\s\S]*)$/.exec(arg)?.[1];
+  if (document === undefined) return false;
+  const code = document.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|#[^\n]*/g, " ");
+  let depth = 0;
+  // Only the word that opens a definition names an operation; `mutation` may be a field's name.
+  let opening = true;
+  for (const [token] of code.matchAll(/[{}()]|\w+/g)) {
+    if (token === "{" || token === "(") depth++;
+    else if (token === "}" || token === ")") {
+      depth--;
+      opening = token === "}" && depth === 0;
+    } else if (depth === 0) {
+      if (opening && (token === "mutation" || token === "subscription")) return true;
+      opening = false;
+    }
+  }
+  return false;
+}
+
+/** Throw when a reading call is handed a write: anyone may import one, unlike `gh`. */
+function refuseWriteInRead(args: readonly string[]): void {
+  const why = writeRefusal(args);
+  if (why === null) return;
+  throw new Error(
+    `Refusing \`gh ${args.join(" ")}\` in a reading call: ${why}. ` +
+      "Writes go through a component in adapters/github/ops/.",
+  );
 }
 
 /** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
@@ -323,8 +407,8 @@ function runDispatch(argv: string[]): RunResult {
  * came back 502 may well have been applied, and a second attempt would apply it twice.
  * A token-bearing READ is `ghReadAs`, which retries.
  *
- * The environment is built for one process and dies with it, the same rule
- * `gitRunWith` states: assigning `GH_TOKEN` into `process.env` would leave every
+ * The environment is built for one process and dies with it: assigning `GH_TOKEN`
+ * into `process.env` would leave every
  * later `gh` in this script acting as the token, which is a decision the caller
  * makes per call or not at all.
  */
@@ -355,7 +439,8 @@ let updateQuotaHooked = false;
  * its call changes nothing.
  */
 export function ghRead(...args: string[]): RunResult {
-  return retryRead(args, () => gh(...args));
+  refuseWriteInRead(args);
+  return retryRead(`gh ${args.slice(0, 2).join(" ")}`, () => gh(...args), looksTransient);
 }
 
 /**
@@ -372,18 +457,15 @@ const READ_RETRY_DELAY_MS: readonly number[] = [2_000, 6_000];
  * line are the same statement about the same failure, and a copy would let the
  * token-bearing read drift into being a slightly different read.
  *
- * `argv` is passed rather than the built result so the warning names what was asked
- * even on the first attempt, and `attempt` is a thunk so a retry re-runs exactly the
- * call that failed.
+ * `what` names the call in the warning, and `attempt` is a thunk so a retry re-runs
+ * exactly the call that failed. `git`'s remote reads share it, with their own `transient`.
  */
-function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult {
+function retryRead<T extends RunResult>(what: string, attempt: () => T, transient: (result: RunResult) => boolean): T {
   let result = attempt();
   for (const delay of READ_RETRY_DELAY_MS) {
-    if (result.code === 0 || !looksTransient(result)) return result;
-    console.error(
-      `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
-    );
-    Bun.sleepSync(delay);
+    if (result.code === 0 || !transient(result)) return result;
+    console.error(`::warning::${what} failed transiently, retrying: ${result.stderr || result.stdout}`);
+    pause(delay);
     result = attempt();
   }
   return result;
@@ -400,7 +482,8 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
  * identity when it has no token.
  */
 export function ghReadAs(token: UpdateToken, ...args: string[]): RunResult {
-  return retryRead(args, () => ghAs(token, ...args));
+  refuseWriteInRead(args);
+  return retryRead(`gh ${args.slice(0, 2).join(" ")}`, () => ghAs(token, ...args), looksTransient);
 }
 
 /**
@@ -426,6 +509,7 @@ export function looksTransient(result: RunResult): boolean {
  * downloaded asset — has to come through here instead.
  */
 export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } {
+  refuseWriteInRead(args);
   refuseDispatch(args);
   countCall(args);
   const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
@@ -443,6 +527,7 @@ export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } 
  * would have had no reason to.
  */
 export function ghJson<T = unknown>(...args: string[]): T | null {
+  refuseWriteInRead(args);
   const { code, stdout, stderr } = gh(...args);
   if (code !== 0) {
     throw new Error(`gh ${args.join(" ")}: ${stderr || stdout}`);
@@ -549,9 +634,29 @@ export function nothingToCommit(result: RunResult): boolean {
   return /nothing to commit|no changes added to commit/i.test(`${result.stdout} ${result.stderr}`);
 }
 
-/** Run a `git` command. */
+/** Run a `git` command on the work tree, as `work-tree-git.ts` says it is run. */
 export function gitRun(...args: string[]): RunResult {
-  return run(["git", ...args]);
+  const { cmd, env } = workTreeGit(args);
+  return run(cmd, env);
+}
+
+/**
+ * Run one read of the remote, retrying the way `ghRead` does. `command` names it in the log;
+ * `run` is the git that talks to the remote (`git-network.ts`).
+ *
+ * `git` words a dropped connection differently from `gh`, hence the second pattern. A
+ * branch or a remote that is not there matches neither, and is answered at once.
+ */
+export function retryGitRemoteRead<T extends RunResult>(command: "ls-remote" | "fetch", run: () => T): T {
+  return retryRead(
+    `git ${command}`,
+    run,
+    (result) =>
+      looksTransient(result) ||
+      /(could not resolve host|failed to connect|couldn't connect|connection (refused|timed out)|returned error: (429|5[0-9][0-9])|early EOF|RPC failed|hung up unexpectedly|GnuTLS|SSL_ERROR|HTTP\/2 stream)/i.test(
+        result.stderr,
+      ),
+  );
 }
 
 /** What a caller of `gitRunWith` may add to one invocation. */
@@ -667,6 +772,7 @@ export function splitConcatenatedJson(text: string): unknown[] {
  * non-zero exit.
  */
 export function ghPaginated<T = unknown>(...args: string[]): T[] {
+  refuseWriteInRead(args);
   const { code, stdout, stderr } = gh(...args, "--paginate");
   if (code !== 0) {
     throw new Error(`gh ${args.join(" ")} --paginate: ${stderr || stdout}`);
@@ -819,6 +925,6 @@ export function dispatchWorkflowRetrying(
       return { started: false, cause: call.error, attempts: attempt, rejection };
     }
     log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
-    Bun.sleepSync(delay);
+    pause(delay);
   }
 }

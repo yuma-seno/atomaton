@@ -2,7 +2,7 @@
  * definition-diff-comments.ts — the rest of a definitions' diff, as comments on the update
  * pull request.
  */
-import { commentFromView, updateCommentFromView } from "../../../adapters/github/comments.ts";
+import { commentFromView, updateCommentFromView } from "../../../adapters/github/ops/comment.ts";
 import type { Fresh } from "../../../adapters/github/fresh.ts";
 import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
 import { DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";

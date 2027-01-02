@@ -26,7 +26,7 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
-import { commentFromView } from "../../adapters/github/comments.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
 import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
 import { holdForQueue, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
@@ -37,6 +37,7 @@ import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface AutoMergeArgs {
   /** `owner/name` of the repository — this one. */
@@ -54,6 +55,7 @@ export const ref = defineScript<AutoMergeArgs>(import.meta.url);
  * only re-read what it just wrote, and a refusal must not start a run of its own.
  */
 function handBack(repo: string, number: number, detail: string): void {
+  if (leftFrozen(repo, number, "handing back")) return;
   console.error(`[auto-merge] #${number} is left to a person: ${detail}`);
   const view = restandWear(repo, number);
   applyTurnLabels("with-person", view, { handoffCheck: false });
@@ -71,7 +73,7 @@ function enqueue(view: Fresh<NodeRef>, head: string, base: string): void {
     return;
   }
   // Not left to the patrol: it passes over a pull request whose turn is a person's.
-  if (!dispatchMergeQueue(repo, base)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
+  if (!dispatchMergeQueue(repo, base, number)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
 }
 
 function main(): void {
@@ -121,6 +123,7 @@ function main(): void {
     console.error(`[auto-merge] merged #${number} into ${execution.refs.baseRefName}`);
     return;
   }
+  if (execution.stage === "frozen") return;
   if (execution.stage === "held") {
     enqueue(execution.view, execution.refs.headRefOid, execution.refs.baseRefName);
     return;

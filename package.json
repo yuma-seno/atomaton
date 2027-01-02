@@ -2,7 +2,7 @@
   "name": "atomaton",
   "private": true,
   "type": "module",
-  "version": "0.45.52",
+  "version": "0.46.3",
   "engines": {
     "bun": ">=1.2.0"
   },

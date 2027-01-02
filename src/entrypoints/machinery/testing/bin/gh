@@ -41,9 +41,14 @@
  * returns the rate limit and the next returns the answer. The count comes from
  * FAKE_GH_LOG, so a test using `attempt` must set it -- each invocation is its own
  * process and the log is the only state they share.
+ *
+ * A rule may also carry `after: string[]`, meaning it applies only once an earlier call has
+ * matched those substrings: what a read answers once a write has been made. With `attempt`, only
+ * the calls after that first match are counted.
  */
 import { readFileSync } from "node:fs";
 import { labelWrites, type LabelWrite } from "../label-writes.ts";
+import { commentWrites } from "../harness.ts";
 
 const args = process.argv.slice(2);
 
@@ -66,10 +71,12 @@ interface Rule {
   stderr?: string;
   code?: number;
   attempt?: number;
+  after?: string[];
   /** Answer this body untouched, even for a state read the label edits would adjust. */
   static?: boolean;
   writes?: { name: string; from: string }[];
   echoLastBody?: boolean;
+  appendPosted?: number;
 }
 
 /** The body of the most recent write in the log — what a read-back rule answers with. */
@@ -118,8 +125,15 @@ function reads(rule: Rule, argv: string[]): boolean {
 /** Whether `rule` answers this invocation, asked as `argv`. */
 function matches(rule: Rule, argv: string[] = args): boolean {
   if (!argvMatches(rule, argv)) return false;
+  const { after } = rule;
+  let counted = history;
+  if (after) {
+    const at = history.slice(0, -1).findIndex((past) => argvMatches({ match: after }, past));
+    if (at === -1) return false;
+    counted = history.slice(at + 1);
+  }
   if (rule.attempt === undefined) return true;
-  return rule.attempt === history.filter((past) => reads(rule, past)).length;
+  return rule.attempt === counted.filter((past) => reads(rule, past)).length;
 }
 
 /**
@@ -255,6 +269,19 @@ function withLabelEdits(argv: string[], history: string[][], body: string): stri
   return JSON.stringify(parsed);
 }
 
+/** A thread's listing with what the run has posted on `number` so far after it. */
+function withPosted(number: number, listing: string): string {
+  const posted = commentWrites(history.slice(0, -1))
+    .filter((write) => Number(write.number) === number)
+    .map((write, i) => ({
+      id: 555 + i,
+      body: write.body,
+      created_at: new Date().toISOString(),
+      user: { type: "Bot", login: "github-actions[bot]" },
+    }));
+  return JSON.stringify([...(JSON.parse(listing) as unknown[]), ...posted]);
+}
+
 /**
  * GitHub answers a thread's GraphQL read (`NodeThread`, `NodeThreads`) and its REST reads
  * from one state, so a fixture that describes a thread once is answered both ways: from a
@@ -282,7 +309,8 @@ function threadRead(argv: string[]): { stdout: string; code: number; stderr?: st
     if (listing.code) return { stdout: listing.stdout ?? "", code: listing.code, stderr: listing.stderr };
     let comments: { id: number; body?: string; created_at?: string; user?: { login?: string; type?: string } }[];
     try {
-      comments = JSON.parse(listing.stdout || "[]");
+      const raw = listing.stdout || "[]";
+      comments = JSON.parse(listing.includePosted ? withPosted(Number(number), raw) : raw);
     } catch {
       return { stdout: listing.stdout ?? "", code: 0 };
     }
@@ -336,7 +364,8 @@ if (found) {
     mkdirSync(into, { recursive: true });
     for (const file of found.writes) copyFileSync(file.from, join(into, file.name));
   }
-  const body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
+  let body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
+  if (found.appendPosted !== undefined) body = withPosted(found.appendPosted, body);
   // A read-back is a `--jq` read, which `withLabelEdits` leaves alone; the two answers
   // compose rather than competing.
   const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);

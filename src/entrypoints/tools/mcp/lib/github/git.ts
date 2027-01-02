@@ -12,12 +12,22 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gh, gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
+import { gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
+import { gitFetch, gitPush } from "../../../../../adapters/github/git-network.ts";
+import { listOpenPullRequestsOnHeadOnce } from "../../../../../adapters/github/ops/pull-request.ts";
+import { commentOnWithIdDetailed, updateCommentDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
 import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
-import { branchForCommit, resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
+import {
+  awaitsBranch,
+  branchForCommit,
+  checkedOutWorkBranch,
+  commitsNotOnOrigin,
+  resolveBranch,
+  stackedPrBase,
+} from "../../../../../adapters/github/branch-placement.ts";
 import { baseBranch, checkedOutBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
@@ -230,16 +240,27 @@ function undoRefusedPush(refusal: string, branch: string, undo: CommitUndo): str
  * that retrying cannot change; without it, a refusal is reported as it always was.
  */
 function pushBranch(branch: string, undo?: CommitUndo): boolean {
-  const { code, stdout, stderr } = timed("push", () => gitRun("push", "-u", "origin", branch));
+  const { code, stdout, stderr } = timed("push", () => gitPush(branch));
   if (code) {
     const refusal = stderr || stdout;
     mcpFail(undo && permanentPushRejection(refusal) ? undoRefusedPush(refusal, branch, undo) : refusal);
   }
+  trackPushed(branch);
   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
   // An up-to-date push still dispatches: a call that timed out may have pushed already,
   // and its retry sees "up to date" with nothing validating the head.
   timed("dispatch", () => dispatchAfterPush(branch, { retried: !pushed }));
   return pushed;
+}
+
+/**
+ * What `git push -u origin <branch>` would have left in the work tree. The push itself
+ * runs on a git directory of the machinery's own, which moves no ref here.
+ */
+function trackPushed(branch: string): void {
+  gitRun("update-ref", `refs/remotes/origin/${branch}`, `refs/heads/${branch}`);
+  gitRun("config", `branch.${branch}.remote`, "origin");
+  gitRun("config", `branch.${branch}.merge`, `refs/heads/${branch}`);
 }
 
 /**
@@ -251,7 +272,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
  */
 function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
   const retried = options.retried === true;
-  const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
+  const open = listOpenPullRequestsOnHeadOnce(REPO, branch);
   if (!open.code) {
     try {
       // A branch name is not unique across a repository and its forks, and `--head` takes
@@ -306,11 +327,7 @@ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}):
           "exclude",
           `${pushHold}\nAtomaton: pushed ${head.slice(0, 7)} to this pull request. Running CI; the result routes what happens next.`,
         );
-        const posted = gh(
-          "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
-          "-f", `body=${pushBody}`,
-          "--jq", ".id",
-        );
+        const posted = commentOnWithIdDetailed(REPO, pr.number, pushBody);
         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;
         // gh's own words are the only way to tell a rate limit from a permission gap from
         // a 404 — they fail identically from here — so the warning carries them, the way
@@ -364,10 +381,8 @@ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}):
           // nobody started. The comment itself stays, unmarked: the warning below names
           // it, because while its marker stands readiness reads a validation as on its way.
           // No comment, no hold standing — the POST failed — so nothing to clear.
-          const cleared = pushAsk === undefined || pushHold === undefined || gh(
-            "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
-            "-f", `body=${pushBody.replace(`${pushHold}\n`, "")}`,
-          ).code === 0;
+          const cleared = pushAsk === undefined || pushHold === undefined ||
+            updateCommentDetailed(REPO, pushAsk, pushBody.replace(`${pushHold}\n`, "")).ok;
           report(
             "warning",
             `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +
@@ -430,12 +445,23 @@ function timed<T>(stage: string, run: () => T): T {
   }
 }
 
+function worktreeIsClean(): boolean {
+  const status = gitRun("status", "--porcelain");
+  if (status.code) mcpFail(status.stderr || status.stdout);
+  return status.stdout.trim() === "";
+}
+
 export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
   const message = a.message;
   // Before anything is written. A commit message is the other place GitHub acts on a
   // closing keyword, and the harder of the two to notice afterwards: it is not in the
   // pull request's diff, and nobody opens the commit list to check.
   refuseClosingKeywords(message, "commit message");
+  // A branch with no commit of its own would stay on origin and keep the issue from
+  // being closed (#2523), so none is made for a call that has nothing to publish.
+  if (awaitsBranch() && worktreeIsClean() && commitsNotOnOrigin().length === 0) {
+    return JSON.stringify({ ok: true, committed: false, pushed: false });
+  }
   // Before the commit, so a failure to name a branch does not leave a commit
   // stranded on the base branch.
   const branch = branchForCommit(REPO);
@@ -541,7 +567,7 @@ export function syncBranch(a: z.infer<typeof SYNC_BRANCH_SCHEMA>): string {
   }
 
   const remoteRef = `refs/remotes/origin/${branch}`;
-  const fetch = gitRun("fetch", "origin", `refs/heads/${branch}:${remoteRef}`);
+  const fetch = gitFetch(`refs/heads/${branch}:${remoteRef}`);
   if (fetch.code) {
     if (/couldn't find remote ref|not our ref/i.test(fetch.stderr)) {
       // There is no remote branch to compare with, so neither count was measured.
@@ -665,7 +691,7 @@ function deepenToMergeBase(base: string, branch: string): boolean {
   // slow step of a merge, long enough to outlast the caller's request timeout (#2007).
   // The branch is named without a destination, so it only feeds the shallow update.
   const remoteRef = `refs/remotes/origin/${base}`;
-  const fetch = gitRun("fetch", "--unshallow", "origin", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
+  const fetch = gitFetch("--unshallow", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
   if (fetch.code) {
     log(`this checkout is shallow, and deepening it failed: ${fetch.stderr || fetch.stdout}`);
     return false;
@@ -711,6 +737,29 @@ export function mergeBaseIntoBranch(): string {
   }
 }
 
+/** `merge_base_into_branch` for a run with no branch: the parent's tip, detached. */
+function moveToParentTip(parent: string): string {
+  if (commitsNotOnOrigin().length > 0) {
+    mcpFail("This run has commits that are on no branch of origin yet. Call commit_and_push first.");
+  }
+  const remoteRef = `refs/remotes/origin/${parent}`;
+  const fetch = timed("fetch", () => gitFetch(`refs/heads/${parent}:${remoteRef}`));
+  if (fetch.code) mcpFail(`Cannot fetch base branch '${parent}': ${fetch.stderr || fetch.stdout}`);
+  const moved = gitRun("checkout", "--detach", remoteRef);
+  if (moved.code) mcpFail(`Cannot check out '${parent}': ${moved.stderr || moved.stdout}`);
+  const head = gitRun("rev-parse", "HEAD");
+  if (head.code) mcpFail(`Cannot resolve HEAD: ${head.stderr || head.stdout}`);
+  const baseSha = head.stdout.trim();
+  logOp("merge_base_into_branch", { base: parent, status: "up_to_date", base_sha: baseSha });
+  return JSON.stringify({
+    status: "up_to_date",
+    branch: null,
+    base: parent,
+    base_sha: baseSha,
+    note: "This run has no branch yet, so none was made or pushed. The worktree is at the base branch's tip.",
+  });
+}
+
 function mergeBaseIntoBranchOrThrow(): string {
   if (unfinishedMerge()) {
     mcpFail(
@@ -725,17 +774,19 @@ function mergeBaseIntoBranchOrThrow(): string {
   }
 
   // A sub-issue run may have no branch of its own yet: detached on its parent's tip, or on
-  // the base branch when the parent's branch was made after the run began. `resolveBranch`
-  // answers nothing for the first and the base branch for the second, which would merge the
-  // parent's work into the base and push it. `branchForCommit` keeps an issue branch that is
-  // already checked out, and otherwise cuts this issue's from the parent's.
-  const branch = stackedPrBase(REPO) ? branchForCommit(REPO) : resolveBranch();
+  // the base branch when the parent's branch was made after the run began. Merging there
+  // would push the parent's work into the base, and making a branch to merge into leaves
+  // one with no commit of its own (#2523).
+  const parent = stackedPrBase(REPO);
+  const own = parent ? checkedOutWorkBranch() : undefined;
+  if (parent && !own) return moveToParentTip(parent);
+  const branch = own ?? resolveBranch();
   const base = baseBranchForMerge();
   if (base === branch) {
     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);
   }
   const remoteRef = `refs/remotes/origin/${base}`;
-  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`));
+  const fetch = timed("fetch", () => gitFetch(`refs/heads/${base}:${remoteRef}`));
   if (fetch.code) mcpFail(`Cannot fetch base branch '${base}': ${fetch.stderr || fetch.stdout}`);
   const remoteTip = (): string => {
     const resolved = gitRun("rev-parse", remoteRef);

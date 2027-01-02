@@ -46,10 +46,8 @@ const REQUEST_TIMEOUT_MS = 30_000;
  * handles `file:` URLs, and this server declares `env: {}` precisely so that it
  * holds no credentials.
  *
- * That made it the cheapest way to reach the two places a credential actually
- * sits — `/proc/<pid>/environ` of a server that does hold one, and the
- * `http.extraheader` line `actions/checkout` writes into `.git/config` — without
- * going anywhere near the `shell` server or the routing rules that watch it.
+ * That made it the cheapest way to reach a credential — the process environment of a
+ * server that does hold one, or any file holding one — without going anywhere near the `shell` server or the routing rules that watch it.
  *
  * Checked here rather than in the handler so the constraint is in the JSON Schema
  * the model reads, and so a rejected call names the reason.
@@ -70,14 +68,14 @@ const FETCH_SCHEMA = z.object({
       },
       { message: "must be an http:// or https:// URL; this tool fetches the web, not the local filesystem" },
     )
-    .describe("Absolute http:// or https:// URL to fetch. Other schemes, including file://, are refused."),
+    .describe("Absolute http:// or https:// URL (file:// etc. refused)."),
   raw: z
     .boolean()
     .optional()
     .default(false)
-    .describe("Return the response body unchanged instead of converting HTML to Markdown."),
-  method: z.enum(["GET", "POST"]).optional().default("GET").describe("HTTP method. Use POST only when a page requires it."),
-  body: z.string().optional().describe("Request body for POST, e.g. `q=search+terms` for a form endpoint."),
+    .describe("Skip HTML-to-Markdown conversion."),
+  method: z.enum(["GET", "POST"]).optional().default("GET").describe("HTTP method (use POST only when required)."),
+  body: z.string().optional().describe("Form-encoded POST body."),
 });
 
 function log(message: string): void {
@@ -235,7 +233,9 @@ const { tools, dispatch } = buildMcpTools([
   defineMcpTool({
     name: "fetch",
     description:
-      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one; an SVG is returned as text, since its body is text. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
+      "Fetch a URL (HTML→Markdown unless `raw: true`; images as images, SVGs as text; form-encoded POST). " +
+      "Oversized responses save to the workspace (path + byte/line counts; past file ceiling, front kept)—use `read`, not re-fetch. " +
+      "Unreachable/non-2xx error. A successful call is not an answer: inspect 200s for login walls, consent pages, or bot checks.",
     schema: FETCH_SCHEMA,
     handler: fetchUrl,
   }),

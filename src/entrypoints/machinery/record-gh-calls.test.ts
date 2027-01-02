@@ -4,19 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GhCallRecord } from "../../domain/record/gh-calls.ts";
 import type { DataChanges } from "./lib/atomaton-data.ts";
-import { hermeticEnv } from "./testing/harness.ts";
+import { hermeticEnv, repositoryAt } from "./testing/harness.ts";
 import { keepGhCallRecord, type KeepDeps } from "./record-gh-calls.ts";
 
 const script = join(import.meta.dir, "record-gh-calls.ts");
 
-function run(dir: string, args: string[]) {
+function run(dir: string, args: string[], env: Record<string, string> = {}) {
   const file = join(dir, "gh-calls.jsonl");
   writeFileSync(file, '{"coreUsed":{"start":5}}\n{"counts":{"pr view":2}}\n{"counts":{"pr view":1}}\n{"coreUsed":{"end":9}}\n');
   return Bun.spawnSync({
     cmd: [process.execPath, script, "--out-dir", dir, ...args],
     cwd: dir,
     // The ceiling keeps git from finding a repository above the temp dir.
-    env: { ...hermeticEnv(), GIT_CEILING_DIRECTORIES: tmpdir(), ATOMATON_GH_CALLS_FILE: file, GITHUB_RUN_ID: "7", GITHUB_RUN_ATTEMPT: "1", GITHUB_WORKFLOW: "Patrol", GITHUB_JOB: "scan" },
+    env: { ...hermeticEnv(), GIT_CEILING_DIRECTORIES: tmpdir(), ATOMATON_GH_CALLS_FILE: file, GITHUB_RUN_ID: "7", GITHUB_RUN_ATTEMPT: "1", GITHUB_WORKFLOW: "Patrol", GITHUB_JOB: "scan", ...env },
   });
 }
 
@@ -37,7 +37,8 @@ describe("record-gh-calls.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "record-gh-"));
     const git = (...args: string[]) => Bun.spawnSync({ cmd: ["git", ...args], cwd: dir });
     git("init", "-q");
-    git("remote", "add", "origin", "ssh://git@example.invalid/o/r.git");
+    // A server that accepts the connection and never answers.
+    const silent = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Promise<Response>(() => {}) });
     const file = join(dir, "gh-calls.jsonl");
     writeFileSync(file, '{"counts":{"pr view":2}}\n');
     const proc = Bun.spawn({
@@ -46,8 +47,8 @@ describe("record-gh-calls.ts", () => {
       env: {
         ...hermeticEnv(),
         GIT_CEILING_DIRECTORIES: tmpdir(),
-        // The transport sleeps; the "#" drops the host and command git appends.
-        GIT_SSH_COMMAND: "sleep 20 #",
+        GITHUB_SERVER_URL: `http://127.0.0.1:${silent.port}`,
+        GITHUB_REPOSITORY: "owner/repo",
         ATOMATON_GH_CALLS_FILE: file,
         GITHUB_RUN_ID: "7",
         GITHUB_RUN_ATTEMPT: "1",
@@ -65,13 +66,14 @@ describe("record-gh-calls.ts", () => {
       expect(JSON.parse(readFileSync(out, "utf8"))).toMatchObject({ runId: "7", job: "scan" });
     } finally {
       proc.kill();
+      silent.stop(true);
     }
   }, 20_000);
 
   // Not a git checkout, so the push cannot land.
   test("a push that cannot land still exits 0 and leaves the artifact's file", () => {
     const dir = mkdtempSync(join(tmpdir(), "record-gh-"));
-    const proc = run(dir, ["--push", "true"]);
+    const proc = run(dir, ["--push", "true"], repositoryAt(dir));
     expect(proc.exitCode).toBe(0);
     expect(proc.stdout.toString()).toContain("[gh-calls] push failed, keeping an artifact:");
     expect(JSON.parse(readFileSync(join(dir, "gh-calls-scan.json"), "utf8"))).toMatchObject({ runId: "7", job: "scan" });

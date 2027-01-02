@@ -35,19 +35,20 @@
  * reaches the first path. The `atomaton:aggregated` marker check below makes
  * whichever caller gets here first win and the other a no-op.
  */
-import { gh } from "./github/gh.ts";
+import { commentFromView, commentFromViewWithId, commentOn, commentOnWithId, deleteComment, updateCommentDetailed } from "./github/ops/comment.ts";
 import { allStillOpen, openSiblings, type OpenSiblings } from "./github/sibling-check.ts";
 import { heldFromAutoWake } from "./github/awaited-issues.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
-import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+import { holdSource } from "./github/start-chain.ts";
+import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
 import { parentIssueOf, type ParentIssue } from "./github/parent-issue.ts";
 import type { IssueLinks } from "../domain/work/issue-links.ts";
 import { lastReopenedAt } from "./github/reopened.ts";
+import { describeUnfinished, standingUnfinishedMarker, unfinishedAmong, type UnfinishedChild } from "./github/unfinished.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
 import { listComments } from "./github/comment-list.ts";
 import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
-import { commentFromView, commentFromViewWithId, commentOn } from "./github/comments.ts";
 import type { Fresh, NodeRef } from "./github/fresh.ts";
 import { restandThread } from "./github/node-snapshot.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
@@ -56,6 +57,8 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
 import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
+import { pause } from "./runner/pause.ts";
+import { leftFrozen } from "./github/freeze-gate.ts";
 
 /**
  * The agent that was working on the parent issue, read from its own thread.
@@ -147,6 +150,8 @@ export interface DispatchGateOptions {
  * that the return type cannot say what happened.
  */
 export type DispatchGateResult =
+  /** The parent is in a frozen tree: nothing was started or written. */
+  | { kind: "frozen" }
   /** Not this issue's business: GitHub has it under nothing. */
   | { kind: "not-tracked" }
   /**
@@ -201,7 +206,7 @@ export type DispatchGateResult =
    * Everything was ready and a person had stopped the parent, so no atomaton was
    * started (#1196).
    *
-   * A stop nobody has taken the turn since is a live instruction, and re-invoking the
+   * A stop no person has asked past is a live instruction, and re-invoking the
    * parent over it is exactly what the person asked not to happen. Nothing
    * malfunctioned, and work IS left undone — the aggregation has not run and nothing
    * will run it on its own — so this needs a person as much as a failure does. The
@@ -210,9 +215,8 @@ export type DispatchGateResult =
    */
   | { kind: "parent-stopped" }
   /**
-   * The parent waits for an environment issue, or one closed unfixed and a person holds
-   * it, so no atomaton was started and no marker written. Whatever ends the wait has its
-   * own route: the close resumes the parent, or a person was already told.
+   * The parent waits for an environment issue, so no atomaton was started and no marker
+   * written. The close of that issue resumes the parent.
    */
   | { kind: "parent-held" };
 
@@ -243,6 +247,8 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
   // a different thing.
   const which = parent === undefined ? "the parent issue" : `#${parent}`;
   switch (result.kind) {
+    case "frozen":
+      return `${which} is under a freeze, so nothing was started or written for the completion of #${closedNum}.`;
     case "not-tracked":
       return `#${closedNum} is not a tracked sub-issue; nothing to aggregate.`;
     case "not-attributed":
@@ -283,14 +289,13 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
       return `Did not aggregate #${closedNum}: ${result.why}. Nothing was dispatched, and nothing will retry.`;
     case "parent-stopped":
       return (
-        `All sub-tasks of ${which} complete, but a person stopped ${which} and nothing has taken the turn ` +
-        `since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
+        `All sub-tasks of ${which} complete, but a person stopped ${which} and nobody has asked for it ` +
+        `again since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
         `to run the aggregation. The reason is on the thread.`
       );
     case "parent-held":
       return (
-        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, or one it ` +
-        `waited for closed unfixed, so no agent was started.`
+        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, so no agent was started.`
       );
   }
 }
@@ -307,6 +312,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // `undetermined` rather than "not ours", the same direction the rest of this gate
   // takes — waking the parent over work it does not own is the defect, and a person can
   // re-ask when the answer is unknown.
+  if (leftFrozen(opts.repo, opts.parent, "waking the parent")) return { kind: "frozen" };
   let attributed: boolean;
   try {
     attributed = wasLaunchedByAgentOn(opts.repo, opts.closedNum);
@@ -334,12 +340,13 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // policy, it is one of them having remembered. Caught here so the gate has one
   // way of saying "could not tell".
   let remaining: number;
+  let abandoned: number[];
   try {
     let counted: OpenSiblings = siblings();
     remaining = counted.remaining;
     if (opts.retry) {
       for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
-        Bun.sleepSync(2000 * attempt);
+        pause(2000 * attempt);
         // The wait is for a close GitHub has not shown yet. While every counted child
         // still reads open there is none, and a full count would read all of it again.
         if (counted.held === 0 && allStillOpen(opts.repo, counted.open)) continue;
@@ -347,6 +354,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
         remaining = counted.remaining;
       }
     }
+    abandoned = counted.abandoned;
   } catch (error) {
     const why = `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}`;
     console.error(why);
@@ -355,7 +363,15 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
 
   if (remaining > 0) {
     if (opts.progress) {
-      const line = subIssueProgressLine(opts.closedNum, remaining);
+      let needs: number | undefined;
+      try {
+        needs = abandoned.includes(opts.closedNum) ? standingUnfinishedMarker(opts.repo, opts.closedNum) : undefined;
+      } catch (error) {
+        const why = `could not read whether #${opts.closedNum} is unfinished: ${(error as Error).message}`;
+        console.error(why);
+        return withNotice(opts, { kind: "undetermined", why });
+      }
+      const line = subIssueProgressLine(opts.closedNum, remaining, needs);
       // The report the child's closing run posted on this thread is where this belongs:
       // one completion is one comment, and an edit notifies nobody while a second
       // comment notifies everyone watching. The POST below is the fallback, unchanged
@@ -412,8 +428,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // `shapeComment` before it reaches `markerCovering`, so their remark cannot claim a
   // completion (#1192).
   //
-  // `stopRequested` is the canonical stop reader (#1232), so "a person stopped this and
-  // nothing has taken the turn since" is the one answer `patrol-turns.ts` and
+  // `standingStop` is the canonical answer about a stop (#1232), so "a person stopped this
+  // and nobody has asked for it again" is the one answer `patrol-turns.ts` and
   // `reask-decision.ts` also act on — a second spelling of it here is how the gate would
   // come to re-invoke a node a person had already stopped.
   // The three readers of this thread below share one read: nothing is written between them.
@@ -423,7 +439,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   const standing = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    hold: holdSource(opts.repo, opts.parent),
   });
   if (!standing.readable) {
     const why = `could not read #${opts.parent}'s comments, so this cannot tell whether the aggregation already ran`;
@@ -446,7 +462,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
     return { kind: "already-aggregated" };
   }
 
-  // A stop that nothing has taken the turn since is a person saying no to the next run
+  // A stop no person has asked past is a person saying no to the next run
   // on this node (#1196). The gate used to re-invoke the parent over it: a person stopped
   // the parent, the remaining child closed, and the aggregation started the very run the
   // stop had asked not to happen — with the stop receipt still standing above it.
@@ -502,9 +518,31 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // The two lines without the tag are kept apart because one outcome has to write the
   // marker WITHOUT it — see `takeBackDispatchTag` and the `parent-closed` branch below.
   const agent = parentAgent(opts.repo, opts.parent, parentComments);
+  // Named on the wake-up itself, so the parent learns of them even where a child's own
+  // report did not post.
+  let unfinished: UnfinishedChild[];
+  try {
+    unfinished = unfinishedAmong(opts.repo, abandoned);
+  } catch (error) {
+    const why = `could not read which sub-issues of #${opts.parent} are unfinished: ${(error as Error).message}`;
+    console.error(why);
+    return withNotice(opts, { kind: "undetermined", why });
+  }
+  // Closed for good without being completed: the parent decides whether its plan still holds.
+  const dropped = abandoned.filter((child) => !unfinished.some((u) => u.child === child));
+  const allCompleted = unfinished.length === 0 && dropped.length === 0;
+  const droppedNote =
+    dropped.length === 0
+      ? ""
+      : ` Closed as \`not planned\` or \`duplicate\`, not completed: ${dropped.map((n) => `#${n}`).join(", ")}. ` +
+        "Check whether the plan still holds without them.";
   const markerLines = [
     AGGREGATED_TAG.write(opts.closedNum),
-    `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`,
+    allCompleted
+      ? `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`
+      : `Atomaton: All sub-tasks have ended (last: #${opts.closedNum})` +
+        (unfinished.length === 0 ? "." : `, and these are unfinished: ${describeUnfinished(unfinished)}.`) +
+        `${droppedNote} Re-invoking the parent's agent.`,
   ];
   // The dispatch tag and the request it serves (#1299). `self`, because this comment is
   // both: the aggregation is not made for an older request on the parent — the child's
@@ -527,7 +565,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // What that buys is one comment per completion instead of two, and a dispatch whose
   // refusal removes the very comment the run would have claimed — so a refused
   // aggregation leaves nothing claiming it was aggregated.
-  const context = `all sub-issues of #${opts.parent} are complete, so the agent that was on it was to be re-invoked`;
+  const ended = allCompleted ? "are complete" : "have ended";
+  const context = `all sub-issues of #${opts.parent} ${ended}, so the agent that was on it was to be re-invoked`;
   const notify = resolveNotify(opts.repo, opts.parent);
   // GitHub's side of a failure, handed over rather than returned because `dispatchRunner`
   // answers only the outcome. Undefined is the one `failed` that never made a call — an
@@ -573,7 +612,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // it — see the outcomes below. `refused-closed` keeps it too, and edits it rather than
   // deleting: `takeBackDispatchTag`.
   const takeBackMarker = (why: string): boolean => {
-    const removed = gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${markerId}`);
+    const removed = deleteComment(opts.repo, markerId);
     if (removed.code === 0) {
       console.error(`${why}; the aggregation marker was removed so this can be retried`);
       return true;
@@ -594,14 +633,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
    * line in the log and no more.
    */
   const takeBackDispatchTag = (): void => {
-    const { code, stdout, stderr } = gh(
-      "api",
-      `repos/${opts.repo}/issues/comments/${markerId}`,
-      "--method",
-      "PATCH",
-      "-f",
-      `body=${markerLines.join("\n")}`,
-    );
+    const { code, stdout, stderr } = updateCommentDetailed(opts.repo, markerId, markerLines.join("\n"));
     if (code !== 0) {
       console.error(
         `#${opts.parent} is closed, and the dispatch tag could not be taken off its marker ` +
@@ -788,7 +820,7 @@ function markerCovering(opts: DispatchGateOptions, comments: readonly Identified
  * `withNotice`'s shape, and for the same reason: the answer on its own reaches the run
  * log, and the log of a job nobody is watching is not where a person finds out that the
  * aggregation they expected did not happen. The gate stands down because of something a
- * person DID — a `!stop` nobody has taken the turn since — so the thread is where the
+ * person DID — a `!stop` no person has asked past — so the thread is where the
  * answer belongs, beside the receipt that caused it.
  *
  * It carries `llm-context=exclude` for the envelope every machinery notice uses: it is
@@ -806,7 +838,7 @@ function stoppedParentNotice(opts: DispatchGateOptions, parent: Fresh<NodeRef>, 
   const body = withLLMContext(
     "exclude",
     `Atomaton: all sub-tasks of #${opts.parent} are complete, and no agent was re-invoked to aggregate them — ` +
-      `a person stopped this issue (#${stopId}), and nothing has taken the turn since.\n\n` +
+      `a person stopped this issue (#${stopId}), and no person has asked for it again since.\n\n` +
       `Nothing will start it on its own. Comment \`!resume\` here when you want the aggregation to run.`,
   );
   if (!commentFromView(parent, body).ok) {

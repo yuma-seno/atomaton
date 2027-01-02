@@ -29,7 +29,7 @@ export const ATOMA_VERSION_DESC =
 export const checkoutAtomaSourceStep = new ActionsCheckoutV4({
   name: "Checkout Atoma source (for atoma_version: source)",
   if: "inputs.atoma_version == 'source'",
-  with: { repository: "yuma-seno/atoma", path: "atoma-src" },
+  with: { repository: "yuma-seno/atoma", path: "atoma-src", "persist-credentials": false },
 });
 
 const KEY_STEP_ID = "atoma-cache-key";

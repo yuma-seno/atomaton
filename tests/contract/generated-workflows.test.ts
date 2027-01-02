@@ -200,7 +200,7 @@ describe("generated workflows", () => {
    */
   test("the reranker cache lies inside the cache root the tool servers are given", () => {
     const steps = stepsIn("atomaton-runner.yml", "run");
-    const cachedPath = String(step(steps, "Cache the reranker model").with?.path ?? "");
+    const cachedPath = String(step(steps, "Restore the reranker model").with?.path ?? "");
     expect(cachedPath, "the cached path names the shared directory").toContain(MODEL_CACHE_DIR);
     // An action input is not a shell: `${RUNNER_TEMP}` there is a directory of that
     // literal name, and the cache would keep an empty one.
@@ -318,7 +318,7 @@ describe("generated workflows", () => {
     const exempt = new Set(["post-result-comment.ts"]);
 
     const DECIDES_INCLUSION =
-      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{/;
+      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{|handoverRecordBody\(/;
 
     const posters: string[] = [];
     for (const file of scripts) {
@@ -327,9 +327,9 @@ describe("generated workflows", () => {
       // Whitespace-normalised, because these calls are written both on one line and
       // across five.
       const flat = source.replace(/\s+/g, " ");
-      // A close carries a comment too: `issue close --comment` writes a body the next
+      // A close carries a comment too: `closeIssue`'s `comment` writes a body the next
       // run reads just as much as a `comment` call does.
-      if (!/gh\( ?"issue", ?"(comment|close)"/.test(flat)) continue;
+      if (!/\bcommentOn\w*\(|\bcloseIssue\([^;]*?\bcomment\b/.test(flat)) continue;
       posters.push(file);
       expect(
         DECIDES_INCLUSION.test(source),
@@ -345,38 +345,25 @@ describe("generated workflows", () => {
   });
 
   /**
-   * The same rule for a notice posted from a step's own command rather than from a
-   * script: it states whether the next run should read it.
-   *
-   * Both halves matter, because notices keep moving between the two. A step that
-   * posts with no tag leaves the choice to the default, and the default is that the
-   * next run carries the notice — the failure warning, the loop-limit notice and the
-   * limit-reached notice all did, and a run that keeps appending notices to its own
-   * context is a run that fails faster each time.
-   *
-   * The tag is a value here, not a shell shape: the assertion is that the step names
-   * one, not how the `gh` call around it is written.
+   * A step's own shell cannot import `ops/comment.ts`, so a step that has a notice to post
+   * runs a script that does.
    */
-  test("every step that posts a comment inline tags it for the next run", () => {
-    const POSTS = /gh issue comment|issue close --comment/;
+  test("no step posts a comment from its own shell", () => {
     const posters: string[] = [];
+    const scripted: string[] = [];
     for (const file of files()) {
       for (const [job, definition] of Object.entries(load(file).jobs ?? {})) {
         for (const candidate of definition.steps ?? []) {
           const run = executed(candidate);
-          if (!POSTS.test(run)) continue;
-          posters.push(`${file}:${job}: ${candidate.name ?? "?"}`);
-          expect(
-            run,
-            `${file}:${job}: "${candidate.name}" posts a comment with no llm-context tag, so it joins the ` +
-              "next run's context because nobody said otherwise. Write llm-context=exclude for a notice " +
-              "addressed to a person, or llm-context=include for something the agent has to read",
-          ).toContain("llm-context=");
+          if (/gh (issue|pr) comment|issue close --comment/.test(run)) posters.push(`${file}:${job}: ${candidate.name ?? "?"}`);
+          if (run.includes("post-notice-comment.ts")) scripted.push(`${file}:${candidate.name ?? "?"}`);
         }
       }
     }
-    // A floor, not a census: zero would mean the filter stopped matching anything.
-    expect(posters.length, "steps that post a comment inline").toBeGreaterThan(0);
+    expect(posters).toEqual([]);
+    for (const step of ["atomaton-manual-comment.yml:Report invalid slash command", "atomaton-pr-closed.yml:Comment on parent issue"]) {
+      expect(scripted).toContain(step);
+    }
   });
 
   /**
@@ -977,6 +964,12 @@ describe("generated workflows", () => {
      */
     const NOT_PASSED = new Map([
       [
+        // Set on the machinery's own steps only, so that they can talk to the remote
+        // without `gh` having a token. A tool server's git reads GH_TOKEN.
+        "ATOMATON_GIT_TOKEN",
+        "a credential for steps outside the agent",
+      ],
+      [
         // A credential, and the one name on this list that is deliberate twice over.
         // The agent step keeps credentials out of its own environment on purpose —
         // its bash lives for the whole run, and anything there is readable from
@@ -1127,7 +1120,9 @@ describe("generated workflows", () => {
           index !== closer &&
           ((candidate.uses ?? "").includes("setup-") ||
             writesOntoPath.test(executed(candidate)) ||
-            scriptsOf(candidate).includes("run-environment-setup.ts")),
+            // The system stage only: the project stage runs without sudo, so it
+            // cannot write a closed directory and belongs after the closing.
+            executed(candidate).includes("--stage system")),
       );
     expect(installers.length, "at least one installer should be recognised").toBeGreaterThan(1);
     for (const { candidate, index } of installers) {
@@ -1407,23 +1402,14 @@ describe("generated workflows", () => {
    * workflow list; a check or a deployment gets the same guarantee from the job that
    * PLANS it, which checks the default branch out.
    */
-  test("the credential declaration comes from the default branch, not the checkout", () => {
+  test("the credential declaration comes from the machinery's checkout, with no fetch of its own", () => {
     const steps = Object.values(load("atomaton-runner.yml").jobs ?? {}).flatMap((job) => job.steps ?? []);
     const resolve = steps.find((candidate) => candidate.id === "secret-names");
     expect(resolve, "the step that resolves the declaration").toBeDefined();
-    expect(resolve?.env?.ATOMATON_DEFAULT_BRANCH, "the branch to read it from").toBe(
-      "${{ github.event.repository.default_branch }}",
-    );
 
     const run = executed(resolve);
-    // `actions/checkout` writes a FETCH_HEAD for the pull request's own ref before
-    // this step runs, so a failed fetch would leave the branch under review in place
-    // and the step would succeed over it.
-    expect(run, "never FETCH_HEAD, which the checkout has already written").not.toContain("FETCH_HEAD:");
-    expect(run, "a ref this step fetched itself").toContain("refs/atomaton/trusted-config");
-    expect(run, "and a path outside the workspace, which the checkout controls").toContain(
-      "atomaton-declared-secrets.yaml",
-    );
+    expect(run, "the checkout holds no credential to fetch with").not.toMatch(/\bgit /);
+    expect(run, "the default branch's file").toMatch(/ATOMATON_MACHINERY_ROOT[^\n"]*config\.yaml/);
   });
 
   /**
@@ -2306,11 +2292,11 @@ describe("generated workflows", () => {
 describe("run_as_untrusted.sh names the user it drops to", () => {
   const wrapper = join(process.cwd(), "src/entrypoints/tools/run_as_untrusted.sh");
 
-  /** Runs the wrapper over `env`, with a stub sudo that just execs what follows `--`. */
+  /** Runs the wrapper over `env`, with a stub sudo that execs what follows `--` in an empty environment. */
   const run = (extra: Record<string, string>) => {
     const dir = mkdtempSync(join(tmpdir(), "untrusted-wrapper-"));
     try {
-      writeFileSync(join(dir, "sudo"), '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n', { mode: 0o755 });
+      writeFileSync(join(dir, "sudo"), '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec env -i "$@"\n', { mode: 0o755 });
       writeFileSync(join(dir, "id"), "#!/bin/sh\necho 4242\n", { mode: 0o755 });
       const result = spawnSync("bash", [wrapper, "env"], {
         encoding: "utf8",
@@ -2343,6 +2329,12 @@ describe("run_as_untrusted.sh names the user it drops to", () => {
       ATOMATON_UNTRUSTED_BUN_CACHE: "/shell-cache/bun",
     });
     expect(lines).toContain("BUN_INSTALL_CACHE_DIR=/shell-cache/bun");
+  });
+
+  // `work-tree-git.ts` would try to drop again, as a user with no sudo rule.
+  test("the process it starts is not told there is a user to drop to", () => {
+    const lines = run({ ATOMATON_UNTRUSTED_USER: "atomaton-untrusted" });
+    expect(lines.filter((line) => line.startsWith("ATOMATON_UNTRUSTED_USER="))).toEqual([]);
   });
 
   test("without a second user the caller's values pass through unchanged", () => {
@@ -2434,18 +2426,32 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     ).toEqual([]);
     expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
     for (const candidate of steps) {
+      // The one step with a token runs before any of that code, and ends before it starts.
+      if (candidate.name === "Fetch the history the secret scan reads") continue;
       expect(JSON.stringify(candidate.env ?? {}), String(candidate.name)).not.toContain("github.token");
     }
   });
 
-  // With no token left to fetch with, the history the secret scan reads has to arrive
-  // with the checkout, and so does the default branch's name.
-  test("a check without secrets gets the whole history and the default branch's name", () => {
+  test("a check without secrets checks out one commit and gets the default branch's name", () => {
     const steps = checkSteps("checks-w1");
-    expect(step(steps, "Checkout the pull request").with?.["fetch-depth"]).toBe(0);
+    expect(step(steps, "Checkout the pull request").with?.["fetch-depth"]).toBe(1);
     expect(step(steps, "Run this check's commands").env?.ATOMATON_DEFAULT_BRANCH).toBe(
       "${{ github.event.repository.default_branch }}",
     );
+  });
+
+  // A private repository's scan has no token, so its history is fetched beforehand, by
+  // the released script, without the pull request's bun configuration.
+  test("a private repository's history is fetched before the pull request's code runs", () => {
+    const steps = checkSteps("checks-w1");
+    const fetch = step(steps, "Fetch the history the secret scan reads");
+    expect(fetch.if).toBe("github.event.repository.private");
+    expect((fetch as Record<string, unknown>)["continue-on-error"]).toBe(true);
+    expect(fetch.env?.ATOMATON_FETCH_TOKEN).toBe("${{ github.token }}");
+    expect(fetch.run).toContain("bun --config=/dev/null --no-env-file run");
+    expect(fetch.run).toContain("${ATOMATON_MACHINERY_ROOT:?");
+    expect(fetch.run).toContain("scan-secrets.ts\" --fetch-only");
+    expect(at(steps, String(fetch.name))).toBeLessThan(at(steps, "Run configured environment setup"));
   });
 
   // (c) and (d) A secret reaches the job of the entry that named it, by a computed
@@ -3165,7 +3171,7 @@ describe("a person's comment is written on the dashboard", () => {
     expect(condition).not.toContain("comment.body");
   });
 
-  test("from the event alone, with no token", () => {
+  test("from the event alone, with no token for `gh`", () => {
     const written = step(steps(), NAME) as Step & { run?: string };
     expect(Object.values(written.env ?? {})).toEqual(
       expect.arrayContaining([
@@ -3174,7 +3180,8 @@ describe("a person's comment is written on the dashboard", () => {
         "${{ github.event.comment.created_at }}",
       ]),
     );
-    expect(JSON.stringify(written)).not.toContain("github.token");
+    // The token is there to push the dashboard branch, under a name `gh` does not read.
+    expect(Object.keys(written.env ?? {})).not.toContain("GH_TOKEN");
     expect(JSON.stringify(written)).not.toContain("secrets.");
     expect(written.run).toContain("write-issue-tree-dashboard.ts");
     expect(written.run).toContain("--comment-by");

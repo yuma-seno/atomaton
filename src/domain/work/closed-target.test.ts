@@ -1,3 +1,4 @@
+import { startBlocker } from "./start-blocker.ts";
 import { describe, expect, test } from "bun:test";
 import {
   canBeReopened,
@@ -239,6 +240,21 @@ describe("commandOnClosedNotice", () => {
 });
 
 describe("dispatchRefusedNotice", () => {
+  test("lists every closed ancestor to open, the top one first", () => {
+    const node = (number: number, state: "open" | "closed") => ({ number, read: true, kind: "issue", state }) as const;
+    const verdict = startBlocker([node(30, "closed"), node(20, "closed"), node(10, "closed"), node(1, "open")], 0);
+    if (verdict.kind !== "blocked") throw new Error("expected a block");
+    const notice = dispatchRefusedNotice({
+      agent: "engineer",
+      number: 30,
+      context: "a run",
+      state: { known: true, kind: "issue", state: "abandoned" },
+      blocker: verdict,
+      notify: "",
+    });
+    expect(notice).toContain("Reopen #10, then #20, then #30 and comment");
+  });
+
   const notice = dispatchRefusedNotice({
     agent: "atomaton",
     number: 803,
@@ -267,6 +283,19 @@ describe("dispatchRefusedNotice", () => {
   test("says how to start it by hand", () => {
     expect(notice).toContain("Reopen #803");
     expect(notice).toContain("/atomaton");
+  });
+
+  test("a launch refused on a frozen node says it is frozen, not closed", () => {
+    const frozen = dispatchRefusedNotice({
+      agent: "engineer",
+      number: 803,
+      context: "x",
+      state: CLOSED,
+      blocker: { node: 803, reason: "frozen" },
+      notify: "",
+    });
+    expect(frozen).toContain("#803 is frozen");
+    expect(frozen).not.toContain("closed");
   });
 
   test("an unreadable state does not claim the target is closed", () => {

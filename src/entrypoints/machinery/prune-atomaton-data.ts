@@ -29,10 +29,13 @@ import { parseArgs } from "node:util";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
+import { ghGraphqlReadLookups } from "../../adapters/github/gh.ts";
+import { dataRepo } from "../../adapters/github/git-network.ts";
 import { readThreads, rememberingRuns, standFound } from "../../adapters/github/node-snapshot.ts";
 import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { issueOutcome } from "../../adapters/github/outcome.ts";
+import { standingUnfinishedMarker } from "../../adapters/github/unfinished.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -46,6 +49,8 @@ interface IssueState {
   number: number;
   /** `open` or `closed`. */
   state: string;
+  /** Closed without being completed. */
+  abandoned: boolean;
 }
 
 /** Issues asked by number in one request, one alias each: this bounds the query's size. */
@@ -58,7 +63,7 @@ const STATE_BATCH = 100;
  */
 const LARGEST_ISSUE_NUMBER = 2 ** 31 - 1;
 
-type StateLookup = { __typename?: string; state?: string } | null;
+type StateLookup = { __typename?: string; state?: string; stateReason?: string | null } | null;
 
 /**
  * The state of each issue the store holds files for, in one request per hundred.
@@ -79,7 +84,7 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
   for (let i = 0; i < numbers.length; i += STATE_BATCH) {
     const chunk = numbers.slice(i, i + STATE_BATCH);
     const aliases = chunk
-      .map((n) => `n${n}: issueOrPullRequest(number: ${n}) { __typename ... on Issue { state } }`)
+      .map((n) => `n${n}: issueOrPullRequest(number: ${n}) { __typename ... on Issue { state stateReason } }`)
       .join("\n");
     const data = ghGraphqlReadLookups<{ repository?: Record<string, StateLookup> | null }>(
       `query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { ${aliases} } }`,
@@ -88,7 +93,11 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
     for (const n of chunk) {
       const found = data.repository?.[`n${n}`];
       if (found?.__typename !== "Issue" || typeof found.state !== "string") continue;
-      byNumber.set(n, { number: n, state: found.state.toLowerCase() });
+      byNumber.set(n, {
+        number: n,
+        state: found.state.toLowerCase(),
+        abandoned: issueOutcome(found.stateReason) === "abandoned",
+      });
     }
   }
   return byNumber;
@@ -105,7 +114,7 @@ function isClosed(states: Map<number, IssueState>, issue: number): boolean {
 }
 
 function storedPaths(): string[] {
-  const listed = gitRun("ls-tree", "-r", "--name-only", `origin/${BRANCH}`);
+  const listed = dataRepo().git(["ls-tree", "-r", "--name-only", `origin/${BRANCH}`]);
   if (listed.code !== 0) {
     log(`could not list ${BRANCH}: ${listed.stderr || listed.stdout}`);
     return [];
@@ -124,7 +133,7 @@ function main(): void {
     process.exit(2);
   }
 
-  if (gitRun("fetch", "origin", BRANCH).code !== 0) {
+  if (dataRepo().git(["fetch", "origin", BRANCH]).code !== 0) {
     log(`${BRANCH} does not exist; nothing to prune`);
     return;
   }
@@ -136,6 +145,15 @@ function main(): void {
   // save would resurrect what was removed. Whether a run is still going is asked once,
   // just before the delete -- asked any earlier, the answer could be stale by then.
   const closed = prunablePaths(paths, (issue) => isClosed(states, issue));
+  // A failed read keeps the files, like an unreadable thread below.
+  const isUnfinished = (issue: number): boolean => {
+    try {
+      return standingUnfinishedMarker(repo, issue) !== undefined;
+    } catch (e) {
+      log(`could not read the thread on #${issue}; leaving its files alone: ${(e as Error).message}`);
+      return true;
+    }
+  };
 
   log(`${paths.length} stored files, ${closed.paths.length} belong to closed issues`);
   if (closed.paths.length === 0) return;
@@ -157,6 +175,8 @@ function main(): void {
         log(`could not read the thread on #${issue}; leaving its files alone: ${standing.why}`);
         return true;
       }
+      // An unfinished sub-issue is picked up again, work files and all.
+      if (states.get(issue)?.abandoned && isUnfinished(issue)) return true;
       if (standing.turn.holder !== "machine") return false;
       log(`#${issue} is closed but a run is still in flight on it; leaving its files alone`);
       return true;
@@ -173,9 +193,8 @@ function main(): void {
   // and this must not be the thing that disturbs it.
   const worktree = mkdtempSync(join(tmpdir(), "atomaton-data-prune-"));
   try {
-    gitRun("worktree", "add", worktree, `origin/${BRANCH}`);
-    const git = (...args: string[]) =>
-      Bun.spawnSync({ cmd: ["git", ...args], cwd: worktree, stdout: "pipe", stderr: "pipe" });
+    dataRepo().git(["worktree", "add", worktree, `origin/${BRANCH}`]);
+    const git = (...args: string[]) => dataRepo().git(args, { cwd: worktree });
     git("config", "user.email", "action@github.com");
     git("config", "user.name", "GitHub Actions");
 
@@ -201,7 +220,7 @@ function main(): void {
       git("rm", "-q", "--", ...decision.paths);
       git("commit", "-m", pruneCommitMessage(decision));
 
-      if ((git("push", "origin", `HEAD:${BRANCH}`).exitCode ?? 1) === 0) {
+      if (git("push", "origin", `HEAD:${BRANCH}`).code === 0) {
         log(`deleted ${decision.paths.length} files`);
         return;
       }
@@ -210,7 +229,7 @@ function main(): void {
     }
     log("gave up after three attempts; the next issue to close will try again");
   } finally {
-    gitRun("worktree", "remove", "--force", worktree);
+    dataRepo().git(["worktree", "remove", "--force", worktree]);
     rmSync(worktree, { recursive: true, force: true });
   }
 }

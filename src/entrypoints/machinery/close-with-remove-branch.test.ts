@@ -102,6 +102,16 @@ function run(rules: FakeGhRule[], type = "issue", first: FakeGhRule[] = []) {
 }
 
 describe("close-with-remove-branch.ts", () => {
+  test("a frozen node under the issue keeps every branch and leaves the issue open", () => {
+    const frozen = thread(CHILD, JSON.stringify([{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]));
+    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD, `atomaton/issue-${CHILD}`)], "issue", [frozen]);
+    expect(r.status).toBe(0);
+    expect(r.deletes).toEqual([]);
+    expect(r.closes).toEqual([]);
+    expect(r.dispatches).toEqual([]);
+    expect(r.said).toContain(`#${CHILD} is under a freeze`);
+  });
+
   test("deletes the branches of the issue and of what is under it, names them, closes as not planned, and starts the close workflow", () => {
     const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD, `atomaton/issue-${CHILD}`, `atomaton/issue-${CHILD}-2`)]);
     expect(r.status).toBe(0);
@@ -111,6 +121,8 @@ describe("close-with-remove-branch.ts", () => {
       `atomaton/issue-${CHILD}-2`,
     ]);
     for (const branch of [`atomaton/issue-${ROOT}`, `atomaton/issue-${CHILD}`, `atomaton/issue-${CHILD}-2`]) expect(r.said).toContain(branch);
+    // Whether a branch had merged is not read, so the receipt says nothing about it.
+    expect(r.said).toContain(`Deleted these branches: \`atomaton/issue-${ROOT}\``);
     expect(r.closes).toHaveLength(1);
     expect(r.closes[0]).toContain("state_reason=not_planned");
     expect(r.dispatches).toHaveLength(1);
@@ -238,10 +250,17 @@ describe("close-with-remove-branch.ts", () => {
   });
 
   test("a branch list that cannot be read deletes nothing and closes nothing", () => {
-    const r = run([open(ROOT), tree(), { match: ["matching-refs"], code: 1, stderr: "HTTP 502" }]);
+    const r = run([open(ROOT), tree(), { match: ["matching-refs"], code: 1, stderr: "HTTP 403" }]);
     expect(r.status).toBe(1);
     expect(r.deletes).toEqual([]);
     expect(r.closes).toEqual([]);
+  });
+
+  test("marks a sub-issue a stop closed as withdrawn: it no longer reads as unfinished", () => {
+    const stopped = thread(CHILD, JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=0 -->", user: { type: "Bot" } }]));
+    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT), refs(CHILD)], "issue", [stopped]);
+    const written = commentWrites(r.ghCalls).filter((write) => write.body.includes("atomaton:unfinished-lifted"));
+    expect(written.map((write) => write.number)).toContain(String(CHILD));
   });
 
   test("an issue with no branch left is just closed", () => {
