@@ -164791,8 +164791,8 @@
     {
       "path": "sessions/issue-2584/reviewer.json",
       "agent": "reviewer",
-      "messages": 81,
-      "calls": 36,
+      "messages": 136,
+      "calls": 62,
       "failed": 0,
       "refused": 0,
       "skills": [
@@ -164804,12 +164804,16 @@
       "reported": true,
       "tools": {
         "load_skill": 4,
-        "get_pr_reviews": 1,
+        "get_pr_reviews": 2,
         "get_workflow_run": 1,
-        "read": 17,
+        "read": 35,
         "get_job_log": 3,
-        "grep": 9,
-        "check_merge_readiness": 1
+        "grep": 11,
+        "check_merge_readiness": 2,
+        "get_pr_diff": 1,
+        "get_pr": 1,
+        "list": 1,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -164831,6 +164835,92 @@
               "get_job_log": 3,
               "get_pr_reviews": 1,
               "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2027-01-02T06:32:51Z",
+          "ended": "2027-01-02T06:36:04Z",
+          "seconds": 193,
+          "ended_because": "completed",
+          "messages": 136,
+          "compactions": 0,
+          "iterations": 8,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 2,
+              "list": 1,
+              "read": 18
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1,
+              "merge_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2587/atomaton.json",
+      "agent": "atomaton",
+      "messages": 75,
+      "calls": 36,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "load_skill": 2,
+        "read": 13,
+        "grep": 7,
+        "bash": 6,
+        "get_issue": 1,
+        "search_issues": 2,
+        "get_issue_comments": 1,
+        "list_prs": 1,
+        "edit": 1,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "other": 5,
+        "verify": 1
+      },
+      "runs": [
+        {
+          "started": "2027-01-02T06:33:05Z",
+          "ended": "2027-01-02T06:35:56Z",
+          "seconds": 171,
+          "ended_because": "completed",
+          "messages": 75,
+          "compactions": 0,
+          "iterations": 16,
+          "server_calls": {
+            "files": {
+              "edit": 1,
+              "grep": 7,
+              "read": 13
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue": 1,
+              "get_issue_comments": 1,
+              "list_prs": 1
+            },
+            "search": {
+              "search_issues": 2
+            },
+            "shell": {
+              "bash": 6
             }
           },
           "loop_recoveries": 0
