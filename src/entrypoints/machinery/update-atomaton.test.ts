@@ -10,7 +10,7 @@ import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
-import { runWithFakeGh, scriptPath, hermeticEnv, commentWrites, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, hermeticEnv, commentWrites, ghBodyOf, type FakeGhRule } from "./testing/harness.ts";
 import {
   BASE_FILES, CHECK, GONE, TARGET_FILES, UPSTREAM_REPO, cleanupTemps, fixtureRepo, gitIn, pushedTip, rules, temp, zipOf,
   type Tree,
@@ -133,8 +133,8 @@ describe("what this repository has is read from its commit, not from its disk", 
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base, target });
     expect(r.status).toBe(0);
     expect(r.stderr).toContain("1 of them replacing content");
-    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-    const body = create[create.indexOf("--body") + 1] ?? "";
+    const createIndex = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+    const body = createIndex === -1 ? "" : ghBodyOf(r.ghCalls[createIndex]!, r.ghBodies[createIndex]);
     expect(body).toContain(KEPT);
   });
 });
@@ -161,7 +161,8 @@ describe("a clean update", () => {
 
     // The marker names the kind the auto-merge job reads, and the pull request is opened
     // with the ambient (workflow) token, not the update token.
-    const body = create[create.indexOf("--body") + 1] ?? "";
+    const createIndex = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+    const body = createIndex === -1 ? "" : ghBodyOf(r.ghCalls[createIndex]!, r.ghBodies[createIndex]);
     expect(body).toContain("<!-- atomaton:auto-merge=update -->");
 
     // The provenance status is written on the head, validation is dispatched for it, and
@@ -503,8 +504,8 @@ describe("a clean update continued", () => {
     const downloads = r.ghCalls.filter((call) => call[0] === "release" && call[1] === "download");
     expect(downloads.map((call) => call[2])).toEqual(["v0.1.0", "v0.2.0"]);
     expect(r.ghCalls.filter((call) => call.some((arg) => arg.endsWith("/releases")))).toEqual([]);
-    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-    const body = create[create.indexOf("--body") + 1] ?? "";
+    const createIndex = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+    const body = createIndex === -1 ? "" : ghBodyOf(r.ghCalls[createIndex]!, r.ghBodies[createIndex]);
     expect(body).toContain(`\`${EDITED}\``);
     expect(body).not.toContain(THEIRS);
     expect(body.match(/このリリースから配られなくなったファイル/g), "one section, whatever it lists").toHaveLength(1);
@@ -516,8 +517,8 @@ describe("a clean update continued", () => {
     const { dir } = fixtureRepo(base, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base });
     expect(r.status).toBe(0);
-    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-    const body = create[create.indexOf("--body") + 1] ?? "";
+    const createIndex = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+    const body = createIndex === -1 ? "" : ghBodyOf(r.ghCalls[createIndex]!, r.ghBodies[createIndex]);
     expect(body).not.toContain("このリリースから配られなくなったファイル");
   });
 });
@@ -554,8 +555,8 @@ describe("an update that replaces content this repository wrote", () => {
 
     const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
     expect(created).toHaveLength(1);
-    const create = created[0] ?? [];
-    const body = create[create.indexOf("--body") + 1] ?? "";
+    const createIndex = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+    const body = createIndex === -1 ? "" : ghBodyOf(r.ghCalls[createIndex]!, r.ghBodies[createIndex]);
     expect(body).toContain(`\`${CHECK}\``);
     expect(body, "the kind of difference is part of what is reported").toContain("upstream modified");
     expect(body).toContain("Machinery paths this overwrite replaced");
@@ -590,9 +591,8 @@ describe("an update that replaces content this repository wrote", () => {
     expect(pushedTip(bare, updateBranchFor("v0.2.0"))).not.toBeNull();
     expect(existsSync(join(dir, GONE)), "the overwrite put the release's copy back").toBe(true);
 
-    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
-    const create = created[0] ?? [];
-    const body = create[create.indexOf("--body") + 1] ?? "";
+    const createIndex = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+    const body = createIndex === -1 ? "" : ghBodyOf(r.ghCalls[createIndex]!, r.ghBodies[createIndex]);
     expect(body).toContain(`\`${GONE}\``);
   });
 
@@ -1069,9 +1069,9 @@ const DEFINITION_BASE: Tree = { ...BASE_FILES, [SKILL]: "one\n" };
 const DEFINITION_TARGET: Tree = { [CHECK]: "check: two\n", [SKILL]: "two\n" };
 
 /** The body of the one pull request the run created. */
-function createdBody(calls: string[][]): string {
-  const create = calls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-  return create[create.indexOf("--body") + 1] ?? "";
+function createdBody(r: { ghCalls: string[][]; ghBodies: (string | null)[] }): string {
+  const index = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+  return index === -1 ? "" : ghBodyOf(r.ghCalls[index]!, r.ghBodies[index]);
 }
 
 describe("the definitions a release brings", () => {
@@ -1089,7 +1089,7 @@ describe("the definitions a release brings", () => {
       "one pull request: nothing is stacked",
     ).toHaveLength(1);
 
-    const body = createdBody(r.ghCalls);
+    const body = createdBody(r);
     const section = body.slice(body.indexOf("## 定義の差分"));
     expect(section).toContain("```diff");
     expect(section).toContain("-one");
@@ -1100,7 +1100,7 @@ describe("the definitions a release brings", () => {
     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
-    const body = createdBody(r.ghCalls);
+    const body = createdBody(r);
     expect(body).toContain("## 定義の差分");
     expect(body).toContain("does not change the definitions");
     expect(body).not.toContain("```diff");
@@ -1124,7 +1124,7 @@ describe("the config.yaml warnings in the pull request body", () => {
     const before = readFileSync(join(dir, ".github/atomaton/config.yaml"), "utf8");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { target: WITH_DECLARATION });
     expect(r.status, r.stderr).toBe(0);
-    return { body: createdBody(r.ghCalls), before, dir };
+    return { body: createdBody(r), before, dir };
   }
 
   test("name a retired key and a value outside the closed set, and leave config.yaml alone", () => {
@@ -1157,19 +1157,19 @@ describe("the Opened by footnote on update pull requests", () => {
   test("is written on create and edit when engineer exists, and omitted without it", () => {
     const created = run(repoWithEngineer(), [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(created.status, created.stderr).toBe(0);
-    const createBody = createdBody(created.ghCalls);
+    const createBody = createdBody(created);
     expect(createBody.endsWith("\n---\n_Opened by `engineer`_\n")).toBe(true);
     expect(createBody).not.toContain("atomaton:origin-agent");
 
     const edited = run(repoWithEngineer(), [], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 9 });
     expect(edited.status, edited.stderr).toBe(0);
-    const editCall = edited.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
-    const editBody = editCall[editCall.indexOf("--body") + 1] ?? "";
+    const editIndex = edited.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "edit");
+    const editBody = editIndex === -1 ? "" : ghBodyOf(edited.ghCalls[editIndex]!, edited.ghBodies[editIndex]);
     expect(editBody.endsWith("\n---\n_Opened by `engineer`_\n")).toBe(true);
     expect(editBody).not.toContain("atomaton:origin-agent");
 
     const without = run(fixtureRepo(BASE_FILES, "v0.1.0").dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(without.status, without.stderr).toBe(0);
-    expect(createdBody(without.ghCalls)).not.toContain("Opened by");
+    expect(createdBody(without)).not.toContain("Opened by");
   });
 });

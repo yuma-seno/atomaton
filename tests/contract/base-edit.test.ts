@@ -29,7 +29,7 @@ import { pathToFileURL } from "node:url";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { hermeticEnv, serveAsRepository } from "../../src/entrypoints/machinery/testing/harness.ts";
+import { ghBodyOf, hermeticEnv, readGhBodies, serveAsRepository } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { FAKE_GH_IMPL } from "../../src/entrypoints/machinery/testing/fake-gh-env.ts";
 import {
   amendBranchName,
@@ -150,6 +150,16 @@ function fakeGh(
   };
 }
 
+/** The `gh` invocations the fake recorded, oldest first, with `--body-file` contents. */
+function ghCallBody(root: string, subcommand: string): { argv: string[]; body: string } | undefined {
+  const log = join(root, "fake-gh", "calls.jsonl");
+  const calls = ghCalls(root);
+  const bodies = readGhBodies(log);
+  const index = calls.findIndex((argv) => argv[0] === "pr" && argv[1] === subcommand);
+  if (index === -1) return undefined;
+  return { argv: calls[index]!, body: ghBodyOf(calls[index]!, bodies[index]) };
+}
+
 /** The `gh` invocations the fake recorded, oldest first. */
 function ghCalls(root: string): string[][] {
   return readFileSync(join(root, "fake-gh", "calls.jsonl"), "utf8")
@@ -255,12 +265,11 @@ describe("open_base_edit_pr", () => {
 
     // The pull request aims at the base branch and names the reviewer, and carries no
     // parent-issue tag: it belongs to no node, so nothing waits on it.
-    const create = ghCalls(fixture.root).find((argv) => argv[0] === "pr" && argv[1] === "create");
-    expect(create).toBeDefined();
-    const bodyAt = create!.indexOf("--body") + 1;
-    const body = create![bodyAt] ?? "";
-    expect(create![create!.indexOf("--base") + 1]).toBe(BASE);
-    expect(create![create!.indexOf("--head") + 1]).toBe(payload.branch);
+    const created = ghCallBody(fixture.root, "create");
+    expect(created).toBeDefined();
+    const { argv: create, body } = created!;
+    expect(create[create.indexOf("--base") + 1]).toBe(BASE);
+    expect(create[create.indexOf("--head") + 1]).toBe(payload.branch);
     expect(body.startsWith("/reviewer\n\n")).toBe(true);
     expect(body).not.toContain("atomaton:parent-issue");
 
@@ -376,8 +385,7 @@ describe("open_base_edit_pr", () => {
     );
     expect(payload.validation_dispatched).toBe(true);
 
-    const create = ghCalls(fixture.root).find((argv) => argv[0] === "pr" && argv[1] === "create")!;
-    const body = create[create.indexOf("--body") + 1] ?? "";
+    const body = ghCallBody(fixture.root, "create")!.body;
     expect(body.startsWith("Atomaton:")).toBe(true);
     expect(body).not.toContain("/reviewer");
 

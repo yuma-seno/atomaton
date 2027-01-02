@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { updateBranchFor } from "../machinery/update-atomaton.ts";
 import { ASSET_NAME } from "../machinery/notify-new-release.ts";
-import { hermeticEnv, runWithFakeGh, type FakeGhRule } from "../machinery/testing/harness.ts";
+import { ghBodyOf, hermeticEnv, runWithFakeGh, type FakeGhRule } from "../machinery/testing/harness.ts";
 import {
   BASE_FILES, CHECK, TARGET_FILES, cleanupTemps, fixtureRepo, gitIn, pushedTip, rules, zipOf, type Tree,
 } from "../machinery/testing/update-fixture.ts";
@@ -155,8 +155,9 @@ describe("a run that goes through", () => {
     expect(r.status).toBe(0);
     const message = spawnSync("git", ["--git-dir", bare, "log", "-1", "--format=%(trailers)", BRANCH], { encoding: "utf8", env: hermeticEnv() }).stdout;
     expect(message).toContain("Atomaton-From: v0.1.0");
-    const created = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-    expect(created[created.indexOf("--body") + 1]).toContain("`engineer` is started");
+    const createIndex = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "create");
+    expect(createIndex).toBeGreaterThanOrEqual(0);
+    expect(ghBodyOf(r.ghCalls[createIndex]!, r.ghBodies[createIndex])).toContain("`engineer` is started");
   });
 
   test("stops at the pull request: no waiting for checks, no merge", () => {

@@ -121,12 +121,17 @@ function explainRefusal(result: { code: number; text: string }, env?: Record<str
  */
 const RUN_TIMEOUT_MS = 10 * 60_000;
 
-function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
+function run(
+  cmd: string[],
+  env?: Record<string, string | undefined>,
+  stdin?: string,
+): RunResult {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
     timeout: RUN_TIMEOUT_MS,
+    ...(stdin === undefined ? {} : { stdin: Buffer.from(stdin) }),
     ...(env === undefined ? {} : { env }),
   });
   const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
@@ -254,6 +259,11 @@ export function gh(...args: string[]): RunResult {
   return runGh(args);
 }
 
+/** Run the `gh` CLI with `stdin`, so large bodies stay off argv. Refuses a workflow dispatch. */
+export function ghWithStdin(stdin: string, ...args: string[]): RunResult {
+  return runGh(args, undefined, stdin);
+}
+
 /**
  * The REST path that starts a `workflow_dispatch` without saying `workflow run`.
  *
@@ -303,9 +313,13 @@ function refuseDispatch(args: readonly string[]): void {
  * `ghPaginated` and both GraphQL entry points all call `gh` — so the refusal above
  * reaches every path that starts a process.
  */
-function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
+function runGh(
+  args: string[],
+  env?: Record<string, string | undefined>,
+  stdin?: string,
+): RunResult {
   refuseDispatch(args);
-  const result = runCounted(args, env);
+  const result = runCounted(args, env, stdin);
   explainRefusal({ code: result.code, text: result.stderr || result.stdout }, env);
   // Right away: the search quotas refill within minutes, so a later reading shows them full.
   if (isSearchCall(args)) sampleRateLimit(env);
@@ -317,10 +331,17 @@ function runGh(args: string[], env?: Record<string, string | undefined>): RunRes
  * ETag it was answered with, and a 304 hands back the kept answer; it is counted like any
  * call, and as not modified, since GitHub does not charge it to `core`.
  */
-function runCounted(args: string[], env?: Record<string, string | undefined>): RunResult {
-  // A call given its own environment reads as another token; only the ambient one is kept.
-  const plan = env === undefined ? planRead(args, readStore(), ambientIdentity()) : ({ kind: "plain" } as const);
-  if (plan.kind === "plain") return runPlain(args, env);
+function runCounted(
+  args: string[],
+  env?: Record<string, string | undefined>,
+  stdin?: string,
+): RunResult {
+  // A call given its own environment or stdin is never a reusable ambient GET read.
+  const plan =
+    env === undefined && stdin === undefined
+      ? planRead(args, readStore(), ambientIdentity())
+      : ({ kind: "plain" } as const);
+  if (plan.kind === "plain") return runPlain(args, env, stdin);
   countCall(args);
   const settled = settleRead(plan, run([...ghCommand(), ...plan.argv]), readStore()!);
   if (settled.kind === "done") {
@@ -330,10 +351,14 @@ function runCounted(args: string[], env?: Record<string, string | undefined>): R
   return runPlain(args);
 }
 
-function runPlain(args: string[], env?: Record<string, string | undefined>): RunResult {
+function runPlain(
+  args: string[],
+  env?: Record<string, string | undefined>,
+  stdin?: string,
+): RunResult {
   if (args.includes("--paginate")) return runPaginated(args, env);
   countCall(args);
-  return run([...ghCommand(), ...args], env);
+  return run([...ghCommand(), ...args], env, stdin);
 }
 
 function countNotModified(): void {
