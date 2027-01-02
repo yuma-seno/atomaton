@@ -41,7 +41,9 @@ export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): stri
   // every later turn of the session, and the caller reads a few files of a diff rather
   // than all of it. `pr-diff.ts` says where the file goes, why there, and why nothing
   // falls back to the text when the write fails.
-  return JSON.stringify(savePrDiff(REPO, number, read.diff));
+  return JSON.stringify(
+    savePrDiff(REPO, number, read.diff, { omitted: read.omitted, lineCounts: read.lineCounts }),
+  );
 }
 
 /**

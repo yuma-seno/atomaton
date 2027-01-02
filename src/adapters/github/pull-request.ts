@@ -197,6 +197,12 @@ const UNREADABLE_ENTRY =
   "[diff not shown: an entry of the file list could not be read, so at least one " +
   "file is missing from this diff]";
 
+interface AssembledDiff {
+  readonly diff: string;
+  readonly omitted?: PullRequestDiffOmissions;
+  readonly lineCounts?: PullRequestDiffLineCounts;
+}
+
 /**
  * GitHub's per-file patches, joined back into the one `diff --git` text the callers
  * above were promised.
@@ -207,24 +213,57 @@ const UNREADABLE_ENTRY =
  *
  * A file with no `patch` is named and then said to be absent rather than left out: a
  * diff that does not mention the file reads as "not touched", which is the failure
- * `capText`'s truncation marker exists to prevent, one level down.
+ * `capText`'s truncation marker exists to prevent, one level down. Missing patches and
+ * unreadable entries are counted alongside the text so callers do not have to re-parse
+ * the placeholders to know the diff is incomplete.
  */
-function diffFromFiles(stdout: string): string {
+function diffFromFiles(stdout: string): AssembledDiff {
   const sections: string[] = [];
+  let omittedPatches = 0;
+  let unreadableEntries = 0;
+  let parsedCount = 0;
+  let allParsedHaveCounts = true;
+  let insertions = 0;
+  let deletions = 0;
   for (const line of stdout.split("\n")) {
     if (!line.trim()) continue;
     let file: ChangedFile;
     try {
       file = JSON.parse(line) as ChangedFile;
     } catch {
+      unreadableEntries += 1;
       sections.push(UNREADABLE_ENTRY);
       continue;
     }
+    parsedCount += 1;
+    if (
+      typeof file.additions === "number" &&
+      Number.isFinite(file.additions) &&
+      typeof file.deletions === "number" &&
+      Number.isFinite(file.deletions)
+    ) {
+      insertions += file.additions;
+      deletions += file.deletions;
+    } else {
+      allParsedHaveCounts = false;
+    }
     // `a/` is the old path, so a rename reads the way every other diff reads it.
     const header = `diff --git a/${file.previous_filename ?? file.filename} b/${file.filename}`;
-    sections.push(`${header}\n${file.patch ?? NO_PATCH}`);
+    if (file.patch == null) {
+      omittedPatches += 1;
+      sections.push(`${header}\n${NO_PATCH}`);
+    } else {
+      sections.push(`${header}\n${file.patch}`);
+    }
   }
-  return sections.join("\n");
+  const omitted =
+    omittedPatches > 0 || unreadableEntries > 0 ? { omittedPatches, unreadableEntries } : undefined;
+  const lineCounts = parsedCount > 0 && allParsedHaveCounts ? { insertions, deletions } : undefined;
+  return {
+    diff: sections.join("\n"),
+    ...(omitted ? { omitted } : {}),
+    ...(lineCounts ? { lineCounts } : {}),
+  };
 }
 
 /**
@@ -236,9 +275,13 @@ function diffFromFiles(stdout: string): string {
  *
  * Past 20,000 lines GitHub renders no diff at all and refuses the request with HTTP 406,
  * so there is nothing here for `capText` to truncate: the marker its callers rely on is
- * reached only if some text comes back. The per-file endpoint is not under that ceiling,
- * so that one refusal — and only that one — is answered from it, each entry's `patch`
- * rejoined into the whole diff. Every other failure stays the refusal it was.
+ * reached only if some text comes back. That one refusal — and only that one — falls back
+ * to the per-file endpoint to recover the file list and the patches GitHub does send.
+ * However, `pulls/<n>/files` also omits `patch` once the PR's cumulative patch size hits
+ * roughly 20,000 lines (as well as for binaries and oversized single files), so
+ * `diffFromFiles` reports omitted patches and unreadable entries beside the text so
+ * callers treat the result as truncated rather than complete. Every other failure stays
+ * the refusal it was.
  */
 export function readPullRequestDiff(repo: string, number: number): PullRequestDiffRead {
   const what = `gh api repos/${repo}/pulls/${number} (diff)`;
@@ -267,7 +310,7 @@ export function readPullRequestDiff(repo: string, number: number): PullRequestDi
     ".[] | @json",
   );
   if (files.code !== 0) return { known: false, why: whyNot(filesWhat, files) };
-  return { known: true, diff: diffFromFiles(files.stdout) };
+  return { known: true, ...diffFromFiles(files.stdout) };
 }
 
 /** `readPullRequest`, as a view a write may be decided from. */

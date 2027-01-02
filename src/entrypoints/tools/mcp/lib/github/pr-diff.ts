@@ -107,7 +107,7 @@ export function savePrDiff(
   repo: string,
   number: number,
   diff: string,
-  _options?: SavePrDiffOptions,
+  options?: SavePrDiffOptions,
 ): SavedPrDiff {
   const saved_to = `${PR_DIFF_DIR}/${repo.split("/").join("-")}-pr-${number}.diff`;
   const kept = capText(diff, PR_DIFF_FILE_BUDGET, "head");
@@ -117,10 +117,17 @@ export function savePrDiff(
   } catch (error) {
     throw new Error(`the diff could not be saved to ${saved_to}: ${(error as Error).message}`);
   }
+  const summary = prDiffSummary(diff);
+  const omittedPatches = options?.omitted?.omittedPatches ?? 0;
+  const unreadableEntries = options?.omitted?.unreadableEntries ?? 0;
   return {
     saved_to,
-    ...prDiffSummary(diff),
-    truncated: kept.dropped > 0,
+    files_changed: summary.files_changed,
+    insertions: options?.lineCounts?.insertions ?? summary.insertions,
+    deletions: options?.lineCounts?.deletions ?? summary.deletions,
+    truncated: kept.dropped > 0 || omittedPatches > 0 || unreadableEntries > 0,
     dropped: kept.dropped,
+    ...(omittedPatches > 0 ? { omitted_patches: omittedPatches } : {}),
+    ...(unreadableEntries > 0 ? { unreadable_entries: unreadableEntries } : {}),
   };
 }
