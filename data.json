@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T08:02:19.575Z",
-  "fullReadAt": "2027-01-02T07:09:47.966Z",
-  "runNumber": "5137",
+  "generatedAt": "2027-01-02T08:11:29.127Z",
+  "fullReadAt": "2027-01-02T08:11:29.127Z",
   "truncated": [],
   "issues": [
     {
@@ -33,20 +32,18 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T06:35:59Z",
+      "updatedAt": "2027-01-02T08:08:33Z",
       "prs": [
         {
           "number": 2588,
           "title": "explainer-video スキルに冒頭のゴール・現物の指差し・選択肢比較・シンプルな動き・音声解説の決まりを追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2588",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
-          "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-02T08:00:47Z",
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2027-01-02T08:10:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -19075,150 +19072,6 @@
           "agent": "reviewer",
           "issues": [
             1742
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1634,
-      "title": "engineer が「Prompt is too long」で止まり、recover でも復帰できない（atomaton-hub #57）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1634",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T08:07:23Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [
-        {
-          "number": 1636,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1636",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1634,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-18T06:58:06Z",
-          "prs": [
-            {
-              "number": 1639,
-              "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1639",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-18T07:02:03Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1636
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-19T08:07:39Z",
-      "prs": [
-        {
-          "number": 1717,
-          "title": "atoma 要約画像のテストを e2e に移し、CI で実際に走らせる (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1717",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T19:45:46Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1634
-          ]
-        },
-        {
-          "number": 1684,
-          "title": "atoma を v0.12.1 に上げ、要約リクエストに画像の base64 が入らないことをテストする (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1684",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T10:04:19Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1634
-          ]
-        },
-        {
-          "number": 1675,
-          "title": "作り直す会話に予算を設け、「Prompt is too long」を限界到達として通知する (#1634)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1675",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-18T07:24:22Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1634
           ]
         }
       ]
