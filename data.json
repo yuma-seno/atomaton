@@ -1,18 +1,19 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T03:30:02.341Z",
+  "generatedAt": "2027-01-02T03:37:28.205Z",
   "fullReadAt": "2027-01-02T03:11:16.029Z",
+  "runNumber": "2367",
   "truncated": [],
   "issues": [
     {
-      "number": 2568,
-      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
-      "state": "needs",
-      "subtreeState": "needs",
+      "number": 2565,
+      "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2565",
+      "state": "running",
+      "subtreeState": "running",
       "labels": [
-        "atomaton/waiting-for-person"
+        "atomaton/in-progress"
       ],
       "author": {
         "login": "yuma-seno",
@@ -24,54 +25,6 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-02T03:13:53Z",
-      "prs": [
-        {
-          "number": 2569,
-          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2027-01-02T03:10:37Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2027-01-01T23:45:44Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2568
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2565,
-      "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2565",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
       "lastHumanComment": {
         "login": "yuma-seno",
         "at": "2027-01-02T03:29:27Z"
@@ -82,7 +35,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T03:29:27Z",
+      "updatedAt": "2027-01-02T03:36:52Z",
       "prs": []
     },
     {
@@ -152,6 +105,64 @@
       "prs": []
     },
     {
+      "number": 2568,
+      "title": "scan-secrets が作業ツリーの git 設定を書き換え、blob 無しの部分クローンにしたまま残す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2568",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2027-01-02T03:37:16Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T03:37:16Z",
+      "prs": [
+        {
+          "number": 2569,
+          "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2569",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2027-01-02T03:10:37Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2027-01-01T23:45:44Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2568
+          ]
+        }
+      ]
+    },
+    {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
@@ -175,6 +186,31 @@
       "agent": "atomaton",
       "parent": null,
       "children": [
+        {
+          "number": 1979,
+          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2027-01-02T03:32:23Z",
+          "prs": []
+        },
         {
           "number": 2475,
           "title": "段 3: 書き手を直す（書き込み直前の組み立て直し・起動の場所を 1 つに・終わりの印は起きたことだけ・古い読み手の削除）",
@@ -374,7 +410,7 @@
                           "draft": false,
                           "checks": "SUCCESS",
                           "labels": [],
-                          "updatedAt": "2026-12-31T18:12:29Z",
+                          "updatedAt": "2027-01-02T03:32:29Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -422,7 +458,7 @@
                           "draft": false,
                           "checks": "SUCCESS",
                           "labels": [],
-                          "updatedAt": "2026-12-31T15:11:46Z",
+                          "updatedAt": "2027-01-02T03:32:28Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -478,7 +514,7 @@
                           "draft": false,
                           "checks": "SUCCESS",
                           "labels": [],
-                          "updatedAt": "2026-12-31T12:34:00Z",
+                          "updatedAt": "2027-01-02T03:32:27Z",
                           "author": {
                             "login": "github-actions",
                             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1000,7 +1036,7 @@
                   "draft": false,
                   "checks": "SUCCESS",
                   "labels": [],
-                  "updatedAt": "2026-12-26T20:12:06Z",
+                  "updatedAt": "2027-01-02T03:32:24Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1055,14 +1091,13 @@
                   "draft": false,
                   "checks": "SUCCESS",
                   "labels": [],
-                  "updatedAt": "2026-12-26T19:37:49Z",
+                  "updatedAt": "2027-01-02T03:32:25Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
-                  "agent": "reviewer",
                   "issues": [
                     2398
                   ]
@@ -1439,31 +1474,6 @@
               ]
             }
           ]
-        },
-        {
-          "number": 1979,
-          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 1974,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T11:27:18Z",
-          "prs": []
         }
       ],
       "progress": {
