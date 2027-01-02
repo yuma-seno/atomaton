@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T17:07:50.850Z",
-  "fullReadAt": "2027-01-02T17:07:50.850Z",
+  "generatedAt": "2027-01-02T18:10:04.283Z",
+  "fullReadAt": "2027-01-02T18:10:04.283Z",
   "truncated": [],
   "issues": [
     {
@@ -18786,161 +18786,6 @@
       ]
     },
     {
-      "number": 1750,
-      "title": "更新 PR の検査を、PR の中の新しい機械で回す（#1463 (c) の未達分。hisho #410 が旧い機械で通った）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1750",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T17:54:22Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T17:56:09Z",
-      "prs": [
-        {
-          "number": 1753,
-          "title": "検査が models.yaml の無いツリーを赤にする（実行時と同じ読み込みに統一）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1753",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T17:22:56Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1750
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1746,
-      "title": "v0.45.9 update PRs fail downstream: models.yaml required but not delivered",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1746",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T17:54:20Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1747,
-          "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1747",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1746,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-19T16:26:00Z",
-          "prs": [
-            {
-              "number": 1751,
-              "title": "Ship default models.yaml in the runtime and resolve it through one resolver",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1751",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-19T16:28:33Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1747
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-19T17:54:41Z",
-      "prs": [
-        {
-          "number": 1754,
-          "title": "Ship default models.yaml in the runtime; resolve it through one resolver",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1754",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T16:48:51Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1746
-          ]
-        }
-      ]
-    },
-    {
       "number": 1586,
       "title": "フォルダ整理：一時ファイルの削除と、構成の見直し",
       "url": "https://github.com/yuma-seno/atomaton/issues/1586",
@@ -29714,32 +29559,6 @@
       "lastHumanComment": {
         "login": "yuma-seno",
         "at": "2026-12-19T23:01:52Z"
-      },
-      "issues": []
-    },
-    {
-      "number": 1744,
-      "title": "Take Atomaton v0.45.9 onto this tree",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1744",
-      "state": "CLOSED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-19T18:03:51Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T18:03:38Z"
       },
       "issues": []
     }
