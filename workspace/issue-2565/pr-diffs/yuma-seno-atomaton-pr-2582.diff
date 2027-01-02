@@ -1,0 +1,679 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index fcc693142..ed934fed0 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -178,6 +178,12 @@ function runAnswers(opts: {
+   claim?: "comment" | "body";
+   /** What GitHub answers the start call with; accepted when omitted. */
+   start?: Partial<FakeGhRule>;
++  /** What GitHub answers the marker POST with; `{ stdout: "900" }` when omitted. */
++  marker?: Partial<FakeGhRule>;
++  /** Refusal ending identity passed to `dispatchRunner` (as `dispatch-agent.ts` does for comment claims). */
++  refusalEnding?: { answers: number; run: number };
++  /** Notify login passed to `dispatchRunner`. */
++  notify?: string;
+ }): { outcome: string; stderr: string; ghCalls: string[][] } {
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-"));
+   const opsLog = join(dir, "ops.log");
+@@ -194,15 +200,18 @@ const outcome = dispatchRunner({
+   claim: ${opts.claim === "body" ? `{ kind: "body", agent: ${JSON.stringify(opts.agent ?? "reviewer")} }` : `{ kind: "comment", id: ${opts.ask ?? 1} }`},
+   ${opts.probeId !== undefined ? `freshnessProbeId: ${opts.probeId},` : ""}
+   ${opts.verdictPassed !== undefined ? `verdictPassed: ${opts.verdictPassed},` : ""}
++  ${opts.notify !== undefined ? `notify: ${JSON.stringify(opts.notify)},` : ""}
++  ${opts.refusalEnding !== undefined ? `refusalEnding: { answers: ${opts.refusalEnding.answers}, run: ${opts.refusalEnding.run} },` : ""}
+ });
+ console.log(outcome);
+ `,
+   );
+   const rules: FakeGhRule[] = [
+     // The dispatch's marker, ahead of the thread's rules so its id is not answered by one.
+-    { match: ["comments", "POST"], stdout: "900" },
++    { match: ["comments", "POST"], stdout: "900", ...opts.marker },
+     ...opts.thread,
+     { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: "open" }) },
++    { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+     { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "", ...opts.start },
+     { match: ["api", "DELETE"], stdout: "" },
+   ];
+@@ -1757,6 +1766,58 @@ console.log(outcome);
+   });
+ });
+ 
++describe("marker POST failure on the claim path (#2565)", () => {
++  const bodyNames = (target: number, agent: string): FakeGhRule => ({
++    match: ["api", `repos/owner/repo/issues/${target}`, "--jq"],
++    stdout: `/${agent}\n\nPart of #219`,
++  });
++
++  test("a comment claim whose marker POST fails permanently is refused as unconfirmed without starting a run", () => {
++    const { outcome, ghCalls } = runAnswers({
++      target: 300,
++      claim: "comment",
++      ask: 1,
++      notify: "alice",
++      thread: [threadRule(300, [WAITING])],
++      marker: { code: 1, stderr: "HTTP 403: Resource not accessible by integration" },
++    });
++    expect(outcome).toBe("unconfirmed");
++    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
++    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
++    expect(notice).toContain("was not started");
++    expect(notice).toContain("could not be confirmed");
++  });
++
++  test("a comment claim with refusalEnding whose marker POST fails transiently is deferred without closing the request", () => {
++    const { outcome, ghCalls } = runAnswers({
++      target: 300,
++      claim: "comment",
++      ask: 1,
++      refusalEnding: { answers: 1, run: 42 },
++      thread: [threadRule(300, [WAITING])],
++      marker: { code: 1, stderr: "API rate limit exceeded" },
++    });
++    expect(outcome).toBe("deferred");
++    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
++    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
++  });
++
++  test("a body claim whose marker POST fails is refused as unconfirmed without starting an ask-less run", () => {
++    const { outcome, ghCalls } = runAnswers({
++      target: 300,
++      claim: "body",
++      notify: "alice",
++      thread: [bodyNames(300, "reviewer"), threadRule(300, [])],
++      marker: { code: 1, stderr: "HTTP 502: Bad Gateway" },
++    });
++    expect(outcome).toBe("unconfirmed");
++    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
++    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
++    expect(notice).toContain("was not started");
++    expect(notice).toContain("could not be confirmed");
++  });
++});
++
+ describe("a frozen tree is written to by nothing (dispatchRunner's freeze gate)", () => {
+   /** `ask` is a person's command on the node, which a refusal answers with a notice. */
+   function runFrozen(ask?: number): { outcome: string; ghCalls: string[][] } {
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 498fbe70f..04f569424 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -227,6 +227,13 @@ export interface RunnerDispatch {
+    * is the caller's own comment — see `DISPATCHES_TAG`.
+    */
+   fulfils?: number;
++  /**
++   * This dispatch fulfils the node's own body (`atomaton:dispatches=0`) without using
++   * `claim: { kind: "body" }`. Used by the patrol for an untaken issue whose body it
++   * already read, so the marker keeps the body-request identity without re-reading the
++   * body or posting an unidentified-request notice when entry wins the race.
++   */
++  fulfilsBody?: boolean;
+   /**
+    * When a person's command asked for this start, in epoch milliseconds, for a command
+    * written on ANOTHER node's thread (`!resume` reaching descendants, #2084). A stop older
+@@ -805,9 +812,13 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
+ /** The request a dispatch serves, for its marker to record; undefined when the caller named none. */
+ function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
+   if (d.claim !== undefined) return d.claim.kind === "comment" ? { kind: "comment", id: d.claim.id } : { kind: "body" };
+-  return d.fulfils === undefined ? undefined : { kind: "comment", id: d.fulfils };
++  if (d.fulfils !== undefined) return { kind: "comment", id: d.fulfils };
++  return d.fulfilsBody === true ? { kind: "body" } : undefined;
+ }
+ 
++/** Whether posting the dispatch marker succeeded, carrying the failure text when it did not. */
++type MarkerPost = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly cause: string };
++
+ /**
+  * Post the marker that says this node has been handed to an agent, and return its id.
+  *
+@@ -828,7 +839,7 @@ function servedBy(d: RunnerDispatch): DispatchedRequest | undefined {
+  * `DISPATCHED_BY_TAG`. Only a run another agent started gets the tag, which in practice
+  * is every child a parent launched.
+  */
+-function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): string | undefined {
++function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): MarkerPost {
+   const log = d.log ?? ((message: string) => console.error(message));
+   const served = servedBy(d);
+   const startedBy = (d.dispatchedBy ?? "").trim();
+@@ -853,10 +864,11 @@ function postDispatchMarker(seen: Fresh<NodeRef>, d: RunnerDispatch): string | u
+   );
+   const { code, stdout, stderr } = commentFromViewWithId(seen, body);
+   if (code !== 0) {
+-    log(`${d.context}: could not post the dispatch marker on #${d.number}: ${stderr || stdout}`);
+-    return undefined;
++    const cause = (stderr || stdout).trim();
++    log(`${d.context}: could not post the dispatch marker on #${d.number}: ${cause}`);
++    return { ok: false, cause };
+   }
+-  return stdout.trim();
++  return { ok: true, id: stdout.trim() };
+ }
+ 
+ /** Whether one of `runs` other than the asking run is not over. */
+@@ -1031,9 +1043,9 @@ function refuseOutstandingRequest(
+     // write, and re-posting would put a second comment where the caller wrote one.
+     if (ownMarker) {
+       const reposted = postDispatchMarker(check ?? started, d);
+-      if (reposted !== undefined) {
++      if (reposted.ok) {
+         try {
+-          const again = restandDispatchMarker(repoPath, d.number, reposted, undefined, d.fulfils, d.restart?.judgedThrough);
++          const again = restandDispatchMarker(repoPath, d.number, reposted.id, undefined, d.fulfils, d.restart?.judgedThrough);
+           if (again.markerVisible) {
+             // The repost is visible, so the thread has caught up. The first marker, if it
+             // exists at all, is a duplicate of this one -- remove it so the thread does not
+@@ -1041,14 +1053,14 @@ function refuseOutstandingRequest(
+             removeMarker(again);
+             // The first marker carrying the request is this dispatch's own word.
+             if (again.carried === undefined || String(again.carried) === markerId) return again;
+-            deleteCommentFromView(again, reposted);
++            deleteCommentFromView(again, reposted.id);
+             log(`${d.context}: the marker #${again.carried} already dispatched ${d.agent} for this request, so it was not started again`);
+             return "refused-peer";
+           }
+         } catch (e) {
+           log(`${d.context}: could not read the thread on #${d.number} after reposting the marker: ${e}`);
+         }
+-        deleteComment(repoPath, reposted);
++        deleteComment(repoPath, reposted.id);
+       }
+     }
+     // The marker this dispatch posted is taken back even though it never showed: a
+@@ -1766,15 +1778,23 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     const verified = verifyClaim(d, d.claim);
+     if (typeof verified === "string") return verified;
+     seen = verified;
+-    markerId = postDispatchMarker(seen, d);
+-    // A marker that could not be posted still starts the run: the request it claims is on
+-    // record, and refusing would leave it with nobody coming.
+-    ask = markerId ?? (d.claim.kind === "comment" ? d.claim.id : undefined);
++    const posted = postDispatchMarker(seen, d);
++    if (!posted.ok) {
++      if (defers(d, posted.cause)) return deferDispatch(d, posted.cause);
++      return refuseUnconfirmed(d, `could not post the dispatch marker on #${d.number}: ${posted.cause}`);
++    }
++    markerId = posted.id;
++    ask = markerId;
+   } else {
+     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
+     // The marker records the person's request, which is what lifts a stop for the run.
+     const marked = commandedAt === undefined ? d : { ...d, commandedAt };
+-    markerId = provided === "" ? postDispatchMarker(started, marked) : provided;
++    if (provided === "") {
++      const posted = postDispatchMarker(started, marked);
++      markerId = posted.ok ? posted.id : undefined;
++    } else {
++      markerId = provided;
++    }
+     const checked = refuseOutstandingRequest(marked, markerId, provided === "", started);
+     if (typeof checked === "string") return checked;
+     seen = checked;
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index 39928c172..ffd794e2d 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -207,6 +207,238 @@ describe("raceOutcome across a request and the marker that dispatched it", () =>
+     const comments = inIdOrder(onMarker(60)(7, 1).comment, b.comment, ended(60, 7));
+     expect(raceOutcome(comments, b.mine, (run) => run === 7)).toBe("backed-off");
+   });
++
++});
++
++describe("claim-turn.ts backs off on duplicate body requests (#2565)", () => {
++  function runClaimCli(args: string[], rules: FakeGhRule[], extraEnv: Record<string, string> = {}, runId = 8) {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
++    const outputFile = join(dir, "github_output");
++    try {
++      const r = runWithFakeGh(
++        scriptPath("claim-turn.ts"),
++        ["--number", "5", "--run-id", String(runId), ...args],
++        {
++          rules,
++          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile, ...extraEnv },
++        },
++      );
++      return {
++        ...r,
++        output: existsSync(outputFile) ? readFileSync(outputFile, "utf8") : "",
++      };
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }
++
++  const bodyMarker = (agent: string, type: "pr" | "issue") =>
++    [
++      LLM_CONTEXT_TAG.write("exclude"),
++      DISPATCH_TAG.write(agent),
++      "<!-- atomaton:dispatches=0 -->",
++      `Atomaton: \`${agent}\` starting on this ${type === "pr" ? "pull request" : "issue"}.`,
++    ].join("\n");
++
++  const claimedMarker = (id: number, agent: string, type: "pr" | "issue", run: number, updatedAt: string) => ({
++    id,
++    body: claimOnMarkerBody(bodyMarker(agent, type), { ask: id, run }),
++    user: { type: "Bot" },
++    updated_at: updatedAt,
++  });
++
++  const endingFor = (id: number, answers: number, run: number) => ({
++    id,
++    body: ENDED_TAG.write({ verb: "done", answers, run }),
++    user: { type: "Bot" },
++  });
++
++  const deletedComment = (ghCalls: string[][], id: number) =>
++    ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes(`issues/comments/${id}`));
++
++  const postedComment = (ghCalls: string[][]) =>
++    ghCalls.some((c) => c.includes("POST") && c.join(" ").includes("issues/5/comments"));
++
++  test("a second dispatched PR body marker after an answered one backs off with ask=0 and is deleted", () => {
++    const first = claimedMarker(60, "reviewer", "pr", 7, "2026-12-31T00:00:01Z");
++    const ending = endingFor(65, 60, 7);
++    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
++    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:02Z");
++    const r = runClaimCli(
++      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
++      [
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, ending, secondClaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, ending, secondUnclaimed]) },
++        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
++        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
++        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
++      ],
++    );
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=false");
++    expect(r.output).toContain("ask=0");
++    expect(deletedComment(r.ghCalls, 70)).toBe(true);
++  });
++
++  test.each([
++    ["claimed earlier", "2026-12-31T00:00:01Z", "2026-12-31T00:00:02Z"],
++    ["claimed in the same second with a smaller id", "2026-12-31T00:00:01Z", "2026-12-31T00:00:01Z"],
++  ])("a second dispatched PR body marker backs off when the first is still live (%s)", (_, firstAt, secondAt) => {
++    const first = claimedMarker(60, "reviewer", "pr", 7, firstAt);
++    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
++    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, secondAt);
++    const r = runClaimCli(
++      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
++      [
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, secondClaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, secondUnclaimed]) },
++        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
++        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
++        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
++      ],
++    );
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=false");
++    expect(r.output).toContain("ask=0");
++    expect(deletedComment(r.ghCalls, 70)).toBe(true);
++  });
++
++  test("an atomaton-entry issue run backs off when an earlier body marker for the same agent was already answered", () => {
++    const first = claimedMarker(60, "atomaton", "issue", 7, "2026-12-31T00:00:01Z");
++    const ending = endingFor(65, 60, 7);
++    const mintedUnclaimed = { id: 70, body: bodyMarker("atomaton", "issue"), user: { type: "Bot" } };
++    const mintedClaimed = claimedMarker(70, "atomaton", "issue", 8, "2026-12-31T00:00:02Z");
++    const r = runClaimCli(
++      ["--agent", "atomaton", "--type", "issue"],
++      [
++        { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "70" },
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, ending, mintedClaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/5/comments", "--method", "POST"], stdout: JSON.stringify([first, ending, mintedUnclaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, ending]) },
++        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
++        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
++        { match: ["api", "repos/owner/repo/issues/5", "--jq"], stdout: "User 2026-12-31T00:00:00Z" },
++        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
++      ],
++      { GITHUB_EVENT_NAME: "issues" },
++    );
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=false");
++    expect(r.output).toContain("ask=0");
++    // Whether the implementation avoids minting or mints and deletes, no second marker may remain.
++    expect(postedComment(r.ghCalls)).toBe(deletedComment(r.ghCalls, 70));
++  });
++
++  test("an atomaton-entry issue run backs off when an earlier body marker for the same agent is still live", () => {
++    const first = claimedMarker(60, "atomaton", "issue", 7, "2026-12-31T00:00:01Z");
++    const mintedUnclaimed = { id: 70, body: bodyMarker("atomaton", "issue"), user: { type: "Bot" } };
++    const mintedClaimed = claimedMarker(70, "atomaton", "issue", 8, "2026-12-31T00:00:02Z");
++    const r = runClaimCli(
++      ["--agent", "atomaton", "--type", "issue"],
++      [
++        { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "70" },
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, mintedClaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/5/comments", "--method", "POST"], stdout: JSON.stringify([first, mintedUnclaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first]) },
++        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
++        { match: ["api", "issues/comments/70", "--method", "DELETE"], stdout: "" },
++        { match: ["api", "repos/owner/repo/issues/5", "--jq"], stdout: "User 2026-12-31T00:00:00Z" },
++        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
++      ],
++      { GITHUB_EVENT_NAME: "issues" },
++    );
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=false");
++    expect(r.output).toContain("ask=0");
++    expect(postedComment(r.ghCalls)).toBe(deletedComment(r.ghCalls, 70));
++  });
++
++  test("a manual workflow_dispatch run does not back off against a finished body marker", () => {
++    const first = claimedMarker(60, "atomaton", "issue", 7, "2026-12-31T00:00:01Z");
++    const ending = endingFor(65, 60, 7);
++    const mintedUnclaimed = { id: 70, body: bodyMarker("atomaton", "issue"), user: { type: "Bot" } };
++    const mintedClaimed = claimedMarker(70, "atomaton", "issue", 8, "2026-12-31T00:00:02Z");
++    const r = runClaimCli(
++      ["--agent", "atomaton", "--type", "issue"],
++      [
++        { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "70" },
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, ending, mintedClaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/5/comments", "--method", "POST"], stdout: JSON.stringify([first, ending, mintedUnclaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, ending]) },
++        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
++        { match: ["api", "repos/owner/repo/issues/5", "--jq"], stdout: "User 2026-12-31T00:00:00Z" },
++      ],
++      { GITHUB_EVENT_NAME: "workflow_dispatch" },
++    );
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=true");
++    expect(r.output).toContain("ask=70");
++    expect(deletedComment(r.ghCalls, 70)).toBe(false);
++  });
++
++  test("a body marker for a different agent does not back off this run", () => {
++    const first = claimedMarker(60, "engineer", "pr", 7, "2026-12-31T00:00:01Z");
++    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
++    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:02Z");
++    const r = runClaimCli(
++      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
++      [
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, secondClaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, secondUnclaimed]) },
++        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
++        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
++      ],
++    );
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=true");
++    expect(r.output).toContain("ask=70");
++    expect(deletedComment(r.ghCalls, 70)).toBe(false);
++  });
++
++  test("a dead unanswered body marker claim does not block a fresh body marker", () => {
++    const first = claimedMarker(60, "reviewer", "pr", 7, "2026-12-31T00:00:01Z");
++    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
++    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:02Z");
++    const r = runClaimCli(
++      ["--ask", "70", "--agent", "reviewer", "--type", "pr"],
++      [
++        { match: ["api", "issues/5/comments", "--paginate"], after: ["issues/comments/70", "--method", "PATCH"], stdout: JSON.stringify([first, secondClaimed]) },
++        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([first, secondUnclaimed]) },
++        { match: ["api", "issues/comments/70", "--method", "PATCH"], stdout: "" },
++        { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
++      ],
++    );
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=true");
++    expect(r.output).toContain("ask=70");
++    expect(deletedComment(r.ghCalls, 70)).toBe(false);
++  });
++
++  test("in a same-second post-claim race on two body markers, the smaller id holds and the larger id deletes itself", () => {
++    const firstUnclaimed = { id: 60, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
++    const secondUnclaimed = { id: 70, body: bodyMarker("reviewer", "pr"), user: { type: "Bot" } };
++    const firstClaimed = claimedMarker(60, "reviewer", "pr", 7, "2026-12-31T00:00:01Z");
++    const secondClaimed = claimedMarker(70, "reviewer", "pr", 8, "2026-12-31T00:00:01Z");
++    const baseRules = (ownId: number): FakeGhRule[] => [
++      { match: ["api", "issues/5/comments", "--paginate"], after: [`issues/comments/${ownId}`, "--method", "PATCH"], stdout: JSON.stringify([firstClaimed, secondClaimed]) },
++      { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([firstUnclaimed, secondUnclaimed]) },
++      { match: ["api", `issues/comments/${ownId}`, "--method", "PATCH"], stdout: "" },
++      { match: ["api", `issues/comments/${ownId}`, "--method", "DELETE"], stdout: "" },
++      { match: ["api", "repos/owner/repo/actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
++      { match: ["api", "repos/owner/repo/actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
++    ];
++    const winner = runClaimCli(["--ask", "60", "--agent", "reviewer", "--type", "pr"], baseRules(60), {}, 7);
++    expect(winner.status).toBe(0);
++    expect(winner.output).toContain("claimed=true");
++    expect(winner.output).toContain("ask=60");
++    expect(deletedComment(winner.ghCalls, 60)).toBe(false);
++
++    const loser = runClaimCli(["--ask", "70", "--agent", "reviewer", "--type", "pr"], baseRules(70));
++    expect(loser.status).toBe(0);
++    expect(loser.output).toContain("claimed=false");
++    expect(loser.output).toContain("ask=0");
++    expect(deletedComment(loser.ghCalls, 70)).toBe(true);
++  });
+ });
+ 
+ describe("claimCommentBody", () => {
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 97302e3a8..fe0322ac7 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -397,6 +397,42 @@ function requestOfAsk(comments: readonly { id: number; body: string; human?: boo
+   return link?.kind === "comment" ? link.id : ask;
+ }
+ 
++/** The agent a body-dispatch marker (`atomaton:dispatches=0`) names, or undefined. */
++function bodyMarkerAgent(comment: { body: string; human?: boolean }): string | undefined {
++  if (comment.human === true || !DISPATCH_TAG.hasProse(comment.body)) return undefined;
++  if (DISPATCHES_TAG.readProse(comment.body)?.kind !== "body") return undefined;
++  return DISPATCH_TAG.readProse(comment.body);
++}
++
++/**
++ * Whether another body-dispatch marker (`atomaton:dispatches=0`) for `agent` beats this run.
++ *
++ * When `mine` is omitted, this run has not claimed yet, so any answered or live/unreadable
++ * earlier claim blocks it. When `mine` is given, an unanswered claim beats this run when it
++ * was written earlier, or in the same second on a smaller comment id.
++ */
++function bodyMarkerBlocks(
++  comments: readonly { id: number; body: string; human?: boolean; updatedAt?: string }[],
++  agent: string,
++  mine: { id: number; updatedAt: string } | undefined,
++  runFinished: (run: number) => boolean,
++): boolean {
++  for (const comment of comments) {
++    if (mine !== undefined && comment.id === mine.id) continue;
++    if (bodyMarkerAgent(comment) !== agent) continue;
++    const claim = TOOK_TAG.readProse(comment.body);
++    if (claim === undefined) continue;
++    if (answeredOn(comments, claim.ask, claim.run)) return true;
++    if (mine !== undefined) {
++      const otherAt = comment.updatedAt ?? "";
++      if (otherAt > mine.updatedAt || (otherAt === mine.updatedAt && comment.id > mine.id)) continue;
++    }
++    if (claim.run > 0 && runFinished(claim.run)) continue;
++    return true;
++  }
++  return false;
++}
++
+ /**
+  * Whether this run holds the turn for its ask: the claim is posted, visible, and
+  * no older claim on the same ask exists.
+@@ -432,7 +468,8 @@ export function raceOutcome(
+     // claim came first, and taking it over would do it again (#1194). It is looked for
+     // anywhere on the thread.
+     if (!answeredOn(comments, claim.ask, claim.run)) {
+-      if (!sameAsk && (comment.updatedAt ?? "") > myClaimAt) continue;
++      const otherAt = comment.updatedAt ?? "";
++      if (!sameAsk && (otherAt > myClaimAt || (otherAt === myClaimAt && comment.id > mine.id))) continue;
+       if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) continue;
+     }
+     return "backed-off";
+@@ -544,6 +581,16 @@ async function main(): Promise<void> {
+   };
+ 
+   if (!Number.isInteger(number) || number <= 0) throw new Error("--number must be a positive number");
++  const agent = (values.agent ?? "").trim();
++  const isEntryIssue = ask <= 0 && process.env.GITHUB_EVENT_NAME === "issues";
++  const runFinishedCache = new Map<number, boolean>();
++  const runFinished = (run: number): boolean => {
++    const cached = runFinishedCache.get(run);
++    if (cached !== undefined) return cached;
++    const finished = runFinishedOn(repo, run);
++    runFinishedCache.set(run, finished);
++    return finished;
++  };
+   // Ahead of the claim itself, which is a write. The ask stays open, and naming none
+   // keeps the run from moving a label.
+   const freeze = freezeOn(repo, number);
+@@ -552,6 +599,13 @@ async function main(): Promise<void> {
+     record(false, 0);
+     return;
+   }
++  if (isEntryIssue && agent !== "") {
++    const existing = readComments(repo, number);
++    if (bodyMarkerBlocks(existing.comments, agent, undefined, runFinished)) {
++      record(false, 0);
++      return;
++    }
++  }
+   // Whether the ask was minted here rather than arriving in `--ask` — the only
+   // arrival that needs the visibility poll above.
+   let minted = false;
+@@ -560,10 +614,11 @@ async function main(): Promise<void> {
+     // else that is not a comment. It mints the ask it needs — the dispatch marker a
+     // machinery-dispatched run would have had — and claims that. See "The minted
+     // ask" in the module comment.
+-    ask = await mintMarker(repo, number, (values.agent ?? "").trim(), values.type ?? "");
++    ask = await mintMarker(repo, number, agent, values.type ?? "");
+     minted = true;
+   }
+   if (!Number.isInteger(runId) || runId <= 0) throw new Error("--run-id must be a positive number");
++  let visibleComments: ReturnType<typeof readComments> | undefined;
+   if (minted) {
+     // GitHub does not guarantee read-after-write: until the listing shows the
+     // marker this run just POSTed, the read below has not caught up, and an
+@@ -572,7 +627,11 @@ async function main(): Promise<void> {
+     // claim does; one that never becomes visible is a read the race check cannot
+     // be trusted on.
+     for (let attempt = 0; attempt <= READ_DELAYS_MS.length; attempt += 1) {
+-      if (readComments(repo, number).comments.some((comment) => comment.id === ask)) break;
++      const read = readComments(repo, number);
++      if (read.comments.some((comment) => comment.id === ask)) {
++        visibleComments = read;
++        break;
++      }
+       const delay = READ_DELAYS_MS[attempt];
+       if (delay === undefined) {
+         throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
+@@ -582,7 +641,7 @@ async function main(): Promise<void> {
+   }
+ 
+   const head = headOf(repo, number, values.type ?? "");
+-  const comments = readComments(repo, number);
++  const comments = visibleComments ?? readComments(repo, number);
+   const askComment = comments.comments.find((comment) => comment.id === ask);
+   if (askComment?.human === true) askedByPerson = Date.parse(askComment.createdAt);
+   else if (minted) askedByPerson = openedByPersonAt(repo, number);
+@@ -591,6 +650,10 @@ async function main(): Promise<void> {
+   // than answered with a second comment — see the module comment.
+   const isMarker = askComment !== undefined && !askComment.human && DISPATCH_TAG.hasProse(askComment.body);
+   if (askComment !== undefined && isMarker) {
++    const markerAgent = bodyMarkerAgent(askComment);
++    // Manual workflow_dispatch runs mint a dispatches=0 marker too; do not match them
++    // against earlier finished body markers or a person could not restart a body request.
++    const matchBody = markerAgent !== undefined && (!minted || isEntryIssue);
+     const original = askComment.body;
+     const existing = TOOK_TAG.readProse(original);
+     if (existing !== undefined) {
+@@ -617,7 +680,7 @@ async function main(): Promise<void> {
+       // An answered ask is the other side of it (#1194): the run took this ask and
+       // wrote its ending, so the work a duplicate dispatch would do here is the work
+       // already reported. Neither the line nor the ask is this run's to take.
+-      if (answeredOn(comments.comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {
++      if (answeredOn(comments.comments, ask, existing.run) || !runFinished(existing.run)) {
+         record(false, ask);
+         return;
+       }
+@@ -635,7 +698,15 @@ async function main(): Promise<void> {
+         throw new Error(`the takeover of the claim on #${number} did not read back as this run's`);
+       }
+       const thread = readComments(repo, number);
+-      const outcome = raceOutcome(thread.comments, { id: ask, ask }, (run) => runFinishedOn(repo, run));
++      if (matchBody) {
++        const myUpdatedAt = thread.comments.find((comment) => comment.id === ask)?.updatedAt ?? "";
++        if (bodyMarkerBlocks(thread.comments, markerAgent, { id: ask, updatedAt: myUpdatedAt }, runFinished)) {
++          mustSucceed(deleteCommentFromView(thread, ask), `delete duplicate body marker on #${number}`);
++          record(false, 0);
++          return;
++        }
++      }
++      const outcome = raceOutcome(thread.comments, { id: ask, ask }, runFinished);
+       if (outcome === "held") {
+         claimHeld(thread, (seen) => mustSucceed(updateCommentFromView(seen, ask, original), `release the claim on #${number}`));
+         return;
+@@ -646,6 +717,12 @@ async function main(): Promise<void> {
+       return;
+     }
+ 
++    if (!minted && matchBody && bodyMarkerBlocks(comments.comments, markerAgent, undefined, runFinished)) {
++      mustSucceed(deleteCommentFromView(comments, ask), `delete duplicate body marker on #${number}`);
++      record(false, 0);
++      return;
++    }
++
+     const edited = updateCommentFromView(comments, ask, claimOnMarkerBody(original, { ask, run: runId, head, askedByPerson }));
+     mustSucceed(edited, `claim the dispatch marker on #${number}`);
+ 
+@@ -676,12 +753,21 @@ async function main(): Promise<void> {
+       return;
+     }
+ 
++    if (matchBody) {
++      const myUpdatedAt = thread.comments.find((comment) => comment.id === ask)?.updatedAt ?? "";
++      if (bodyMarkerBlocks(thread.comments, markerAgent, { id: ask, updatedAt: myUpdatedAt }, runFinished)) {
++        mustSucceed(deleteCommentFromView(thread, ask), `delete duplicate body marker on #${number}`);
++        record(false, 0);
++        return;
++      }
++    }
++
+     // The separate-claim comparison still runs: a claim posted on this ask
+     // BEFORE the marker could carry one (the shape this replaced, or a claim
+     // somebody wrote) is older and holds, and this run takes its line back —
+     // unless that older claim's run is finished and never answered, which the
+     // heal inside `raceOutcome` ignores.
+-    const outcome = raceOutcome(thread.comments, { id: ask, ask }, (run) => runFinishedOn(repo, run));
++    const outcome = raceOutcome(thread.comments, { id: ask, ask }, runFinished);
+     if (outcome === "held") {
+       claimHeld(thread, (seen) => mustSucceed(updateCommentFromView(seen, ask, original), `release the claim on #${number}`));
+       return;
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index cd5de7980..ee580e47b 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -2863,6 +2863,12 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
+     expect(dispatches(r.ghCalls)[0]).toContain("agent=engineer");
+   });
+ 
++  test("the patrol marks an untaken issue's dispatch as serving the body so entry cannot duplicate it (#2565)", () => {
++    const r = pass(untaken());
++    const marker = r.ghCalls.find((call) => call.includes("POST") && call.join(" ").includes("issues/5/comments")) ?? [];
++    expect(marker.join(" ")).toContain("<!-- atomaton:dispatches=0 -->");
++  });
++
+   const left: [string, Record<string, unknown>][] = [
+     ["written by a bot, whose dispatch is its creator's", { user: { login: "github-actions[bot]", type: "Bot" } }],
+     ["written by somebody who cannot write", { user: { login: "mallory", type: "User" } }],
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index c45a02c23..b2b0260a9 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -1006,6 +1006,7 @@ function patrolUntakenIssue(repo: string, node: OpenNode, runs: () => LiveRunLis
+     number: node.number,
+     repo,
+     notify: author,
++    fulfilsBody: true,
+   });
+   log(`#${node.number}: ${agent} from the issue body — ${outcome}`);
+   return outcome === "dispatched" ? "redispatched" : "skipped";
