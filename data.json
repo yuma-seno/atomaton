@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T05:47:21.209Z",
+  "generatedAt": "2027-01-02T05:54:35.261Z",
   "fullReadAt": "2027-01-02T05:09:57.202Z",
-  "runNumber": "5121",
+  "runNumber": "5124",
   "truncated": [],
   "issues": [
     {
@@ -37,9 +37,9 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [],
-          "updatedAt": "2027-01-02T05:43:08Z",
+          "updatedAt": "2027-01-02T05:48:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -86,11 +86,13 @@
           "title": "test: pin pull request body delivery outside argv (#2583)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2585",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2027-01-02T05:47:18Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-02T05:54:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -142,11 +144,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T05:44:23Z",
+          "updatedAt": "2027-01-02T05:51:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
