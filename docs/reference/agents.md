@@ -21,12 +21,12 @@ No shipped definition has a `skills` field; skills are not set per agent (see [a
 
 | Agent | Servers |
 | --- | --- |
-| `atomaton` | `files`, `shell`, `github`, `web`, `search`, `atomaton`, `attachments`, `delegate` |
+| `atomaton` | `files`, `shell`, `github`, `web`, `github_public`, `search`, `atomaton`, `attachments`, `delegate` |
 | `engineer` | `files`, `shell`, `github`, `github_public`, `web`, `search`, `attachments`, `atomaton_env`, `delegate` |
-| `reviewer` | `files_readonly`, `github`, `web`, `search`, `delegate_readonly` |
-| `architect` | `search`, `files_readonly`, `delegate_readonly` |
-| `auditor` | `files_readonly`, `shell`, `github`, `web`, `search`, `delegate_readonly`, `atomaton_env` |
-| `designer` | `files`, `shell`, `web`, `search`, `attachments`, `github`, `atomaton_env` |
+| `reviewer` | `files_readonly`, `github`, `web`, `github_public`, `search`, `delegate_readonly` |
+| `architect` | `github_public`, `search`, `files_readonly`, `delegate_readonly` |
+| `auditor` | `files_readonly`, `shell`, `github`, `web`, `github_public`, `search`, `delegate_readonly`, `atomaton_env` |
+| `designer` | `files`, `shell`, `web`, `github_public`, `search`, `attachments`, `github`, `atomaton_env` |
 
 What each server does is in [tools.md](tools.md).
 
