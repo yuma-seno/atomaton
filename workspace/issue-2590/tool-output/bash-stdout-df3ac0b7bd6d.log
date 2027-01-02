@@ -1,0 +1,65 @@
+Validate an agent definition and optional tools file
+
+Usage: atoma validate [OPTIONS] --agent-def <FILE>
+
+Options:
+      --agent-def <FILE>
+          
+
+      --no-process-protection
+          Allow a debugger to attach to this process, at the cost of its confinement
+          
+          By default `atoma` makes itself non-dumpable, so a tool server it spawns cannot read its environment or memory even though both run as the same user. That also stops `gdb`, `strace` and `perf` attaching without `sudo`. Pass this when debugging a run; the credentials this process holds are then readable by anything running as you.
+
+      --credentials-file <FILE>
+          Read credentials from a JSON file instead of the environment, and delete it
+          
+          The file is a flat `{"NAME": "value"}` object. When given, it is the ONLY source of credentials — the environment is not consulted for them — and it is removed as soon as it has been read, before any tool server starts.
+          
+          This exists because a value in an environment block cannot be taken back: `/proc/<pid>/environ` keeps what was there at exec for the process's lifetime, readable by anything running as the same user. A file's exposure can be ended; an environment variable's cannot.
+          
+          Omit it to read credentials from the environment as usual.
+
+      --tools-file <FILE>
+          
+
+      --template <FILE>
+          Prompt template to check for placeholders nothing substitutes
+          
+          Optional, like `--tools-file`: absent means the template is not checked rather than that there is none, since `run` falls back to the built-in one, which is correct by construction.
+
+      --skills-dir <DIR>
+          Skills directory to load the way `run --skills-dir` does
+          
+          Optional, like `--template`: absent means skills are not checked. Present, every `SKILL.md` must load under the rules `run` enforces at start-up, so a skills tree can be checked where no run happens.
+
+      --credentials-present <NAMES>
+          Credential names that are set, to check the resolved provider's is among them
+          
+          Comma-separated NAMES and never values, so a caller can answer this holding no secret -- a workflow step can test whether one is empty without materialising it. An empty list is a caller saying none are set, which is a state worth being able to state.
+          
+          Absent means the credentials are not checked at all. That is the default because it is what validating a definition in a pull request wants: there, a missing credential is not a defect in the file.
+          
+          A CLI provider (claude-code, antigravity, codex) also passes with no name in this list when the CLI on this machine is signed in, since the run it describes would authenticate that way. A login the platform keeps outside the filesystem (macOS Keychain, a keyring) is invisible here and the check does not see it.
+
+      --with-live-tools
+          Start the tool servers and check what they actually advertise
+          
+          Needs `--tools-file`, and needs the servers to be installed and startable, which is why it is opt-in: the default check reads a file and this one runs a program. Off, an allowlist is a list of strings -- a misspelt entry passes here and refuses every call at run time.
+
+      --strict
+          Treat every warning as an error
+          
+          A warning is a configuration atoma can act on and finds unusual, or a check this run could not make: a server setting both `tool_allowlist` and `tool_denylist`, whose precedence is defined and which a run only warns about, or `mcp_servers` named with no `--tools-file` to check them against. Off, they are printed and the command succeeds -- the answer a run gives for the same file, which is where the default comes from.
+          
+          On for a caller whose policy is that a pull request may carry neither. Whether that is the policy is not something atoma can know, so it is asked for rather than assumed: the same reasoning as `atoma run --fail-on-tool-findings`, and the same direction.
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+EXAMPLES:
+  atoma validate --agent-def ./agent.md
+  atoma validate --agent-def ./agent.md --tools-file ./tools.yml
+  atoma validate --agent-def ./agent.md --template ./prompt-template.md
+  atoma validate --agent-def ./agent.md --skills-dir ./skills
+  atoma validate --agent-def ./agent.md --credentials-present OPENAI_API_KEY
