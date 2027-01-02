@@ -222,4 +222,55 @@ describe("reading a pull request by number", () => {
     // The rest of the diff still arrives, which is the whole point of not failing here.
     expect(text).toContain("+new");
   }, 30_000);
+
+  test("the per-file fallback reports omitted patch and unreadable entry counts with summed line counts", () => {
+    const { value } = run<{
+      diff: {
+        known: boolean;
+        omitted?: { omittedPatches: number; unreadableEntries: number };
+        lineCounts?: { insertions: number; deletions: number };
+      };
+    }>(
+      `const diff = reads.readPullRequestDiff("o/r", 7);
+       process.stdout.write(JSON.stringify({ diff }));`,
+      [
+        REFUSED_FOR_SIZE,
+        {
+          match: ["api", "repos/o/r/pulls/7/files"],
+          stdout: [
+            JSON.stringify({ filename: "src/large.ts", additions: 120, deletions: 30 }),
+            JSON.stringify({ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new", additions: 1, deletions: 1 }),
+            "[not json",
+          ].join("\n"),
+        },
+      ],
+    );
+    expect(value.diff.omitted).toEqual({ omittedPatches: 1, unreadableEntries: 1 });
+    expect(value.diff.lineCounts).toEqual({ insertions: 121, deletions: 31 });
+  }, 30_000);
+
+  test("the per-file fallback omits line counts when any parsed entry lacks numeric counts", () => {
+    const { value } = run<{
+      diff: {
+        known: boolean;
+        omitted?: { omittedPatches: number; unreadableEntries: number };
+        lineCounts?: { insertions: number; deletions: number };
+      };
+    }>(
+      `const diff = reads.readPullRequestDiff("o/r", 7);
+       process.stdout.write(JSON.stringify({ diff }));`,
+      [
+        REFUSED_FOR_SIZE,
+        {
+          match: ["api", "repos/o/r/pulls/7/files"],
+          stdout: [
+            JSON.stringify({ filename: "src/large.ts", additions: 120, deletions: 30 }),
+            JSON.stringify({ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new" }),
+          ].join("\n"),
+        },
+      ],
+    );
+    expect(value.diff.omitted).toEqual({ omittedPatches: 1, unreadableEntries: 0 });
+    expect(value.diff.lineCounts).toBeUndefined();
+  }, 30_000);
 });

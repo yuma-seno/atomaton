@@ -615,6 +615,42 @@ describe("mcp/github.ts", () => {
       // And a read that did not happen leaves no file behind it.
       expect(existsSync(SAVED)).toBe(false);
     }, 30_000);
+
+    test("omitted patches and unreadable entries in the fallback mark the result truncated with their line counts", async () => {
+      try {
+        const response = await callDiff(
+          [
+            {
+              match: ["api", "pulls/771923", "Accept: application/vnd.github.v3.diff"],
+              code: 1,
+              stdout: "gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)",
+            },
+            {
+              match: ["api", "pulls/771923/files"],
+              stdout: [
+                JSON.stringify({ filename: "src/large.ts", additions: 10, deletions: 4 }),
+                JSON.stringify({ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new", additions: 1, deletions: 1 }),
+                "[not json",
+              ].join("\n"),
+            },
+          ],
+          906,
+        );
+        expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(response.result.content[0].text)).toEqual({
+          saved_to: SAVED,
+          files_changed: 2,
+          insertions: 11,
+          deletions: 5,
+          truncated: true,
+          dropped: 0,
+          omitted_patches: 1,
+          unreadable_entries: 1,
+        });
+      } finally {
+        rmSync(SAVED, { force: true });
+      }
+    }, 30_000);
   });
 
   test("sync_branch fast-forwards a clean branch from origin", async () => {
