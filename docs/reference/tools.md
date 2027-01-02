@@ -17,7 +17,7 @@ The set is `tools.servers` in `.github/atomaton-runtime/defaults.yaml`. That fil
 | `search` | Ranked search over your repository's issues and code (`search_issues`, `search_code`). | `GH_TOKEN` | 300 |
 | `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. | `GH_TOKEN` | 600 |
 | `attachments` | `fetch_attachment` saves a file a person attached on GitHub under `/tmp`; `publish_draft` puts drafts on an orphan branch and returns a URL for each. | none | 180 |
-| `atomaton_env` | Rebuilding the run's environment, and concluding the run's own issue. | `GH_TOKEN` | default |
+| `atomaton_env` | Rebuilding the run's environment. | `GH_TOKEN` | default |
 | `delegate` | Runs one small piece of work in a sub-run and returns what it found. Offers the writing pair from `delegates.yaml`. | the provider credentials | 660 |
 | `delegate_readonly` | The same, for reading and searching only; the sub-run cannot write. Offers the read-only pair. | the provider credentials | 660 |
 
