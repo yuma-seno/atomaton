@@ -22,7 +22,7 @@ simplest option.
 | `antigravity` (1st in `models.yaml`) | `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` | The files an `agy login` writes (see below) | **Yes** |
 | `claude-code` (2nd) | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, run on a machine signed in to your Claude subscription | **Yes** |
 | `orcarouter` (3rd; recommended API key) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
-| `codex` | `CODEX_API_KEY` | An OpenAI API key | **No** — `codex login` cannot be carried in |
+| `codex` | `CODEX_API_KEY` or `CODEX_AUTH_JSON` | An OpenAI API key, or the contents of `~/.codex/auth.json` from `codex login` | **Yes** |
 
 `claude-code`, `antigravity` and `codex` run a program instead of calling a host. The
 runner installs those programs on every run (`claude` and `claude-agent-acp`, `agy`,
@@ -64,17 +64,39 @@ the CLI's environment.
 
 ### codex
 
-Register an OpenAI API key as `CODEX_API_KEY`. Five things to know:
+Authenticate with **either** an OpenAI API key (`CODEX_API_KEY`) **or** a ChatGPT
+subscription login (`CODEX_AUTH_JSON`). Set **only one** of them: setting both is rejected
+as ambiguous so a subscription run never silently falls back to pay-as-you-go API billing.
 
-1. The credential is `CODEX_API_KEY`. `OPENAI_API_KEY` is not passed to the Codex CLI.
-2. The subscription login does not carry over: `codex login` writes a session under
-   `~/.codex`, and the CLI runs with a `CODEX_HOME` of its own, so nothing there reaches
-   the run.
-3. The runner installs `codex-acp` from npm on every run.
-4. To use a different adapter or binary, set the repository **variables**
+**Option A — ChatGPT subscription (`CODEX_AUTH_JSON`)**
+
+1. Sign in with the Codex CLI on a machine of yours:
+
+   ```bash
+   codex login
+   ```
+
+   This writes `~/.codex/auth.json`.
+2. Put the **contents** of `~/.codex/auth.json` (not its path) into the repository secret
+   `CODEX_AUTH_JSON`.
+
+The CLI may rotate tokens inside `auth.json` during a run. A run that sees this keeps
+using the refreshed tokens and logs a warning that `CODEX_AUTH_JSON` may now be stale,
+but it cannot write the secret back, so a later run may fail to authenticate. Run
+`codex login` again and replace the secret.
+
+**Option B — OpenAI API key (`CODEX_API_KEY`)**
+
+Register an OpenAI API key as `CODEX_API_KEY`. `OPENAI_API_KEY` is not passed to the
+Codex CLI.
+
+Additional notes:
+
+1. The runner installs `codex-acp` from npm on every run.
+2. To use a different adapter or binary, set the repository **variables**
    `ATOMA_CODEX_ACP_BIN` (the adapter) or `ATOMA_CODEX_BIN` (the Codex binary; it
    becomes `CODEX_PATH`).
-5. Both are variables, and neither may be named in `tools.secrets` in `config.yaml`
+3. Both are variables, and neither may be named in `tools.secrets` in `config.yaml`
    (they are reserved).
 
 ## How a provider is chosen
@@ -105,7 +127,7 @@ A row's `provider` selects the client, not the vendor. Eight values:
 | `github-copilot` | Copilot over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
 | `claude-code` | Claude Code over ACP | `CLAUDE_CODE_OAUTH_TOKEN` | none (runs a local program) |
 | `antigravity` | Antigravity over ACP | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | none |
-| `codex` | Codex over ACP | `CODEX_API_KEY` | none |
+| `codex` | Codex over ACP | `CODEX_API_KEY` or `CODEX_AUTH_JSON` | none |
 
 A row that selects `claude-code`, `antigravity` or `codex` must set neither
 `extra_body` nor `extra_headers`; a subprocess has no request body or headers, and

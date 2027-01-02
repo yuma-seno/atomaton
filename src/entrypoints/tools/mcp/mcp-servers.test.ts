@@ -832,7 +832,7 @@ describe("mcp/delegate.ts", () => {
         [
           "OPENAI_API_KEY", "OPENROUTER_API_KEY", "ORCAROUTER_API_KEY", "ANTHROPIC_API_KEY",
           "ATOMA_COPILOT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTIGRAVITY_OAUTH_TOKEN_FILE",
-          "ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE", "CODEX_API_KEY",
+          "ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE", "CODEX_API_KEY", "CODEX_AUTH_JSON",
         ].map((name) => [name, ""]),
       );
       const empty = await ask(blank);

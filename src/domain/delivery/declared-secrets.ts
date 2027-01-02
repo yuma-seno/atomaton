@@ -140,13 +140,13 @@ export const RUN_CREDENTIALS: readonly string[] = [
   // carries it whether or not a project registers it.
   "ANTIGRAVITY_OAUTH_TOKEN_FILE",
   "ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE",
-  // The codex provider's credential, from atoma v0.10.0: the API key the Codex
-  // CLI reads, and the provider runs that CLI in place of an HTTP call.
-  // `OPENAI_API_KEY` is not it — atoma removes that name from the CLI's own
-  // environment — and the binary is no more this list's business than the
-  // claude-code one above. A binary older than v0.10.0 has no such provider, so a
-  // run naming it there is refused by the core rather than run tokenless.
+  // The codex provider's credentials: either an OpenAI API key (`CODEX_API_KEY`) or
+  // the *contents* of `~/.codex/auth.json` from a ChatGPT subscription `codex login`
+  // (`CODEX_AUTH_JSON`). `OPENAI_API_KEY` is not it — atoma removes that name from the
+  // CLI's own environment — and the binary is no more this list's business than the
+  // claude-code one above.
   "CODEX_API_KEY",
+  "CODEX_AUTH_JSON",
   "GH_TOKEN",
 ];
 
