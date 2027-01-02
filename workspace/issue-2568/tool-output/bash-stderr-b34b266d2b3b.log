@@ -1,0 +1,32 @@
+
+src/entrypoints/machinery/scan-secrets.test.ts:
+(pass) the commits to scan > with the merge base known, the range is the one git answered [0.25ms]
+(pass) the commits to scan > a base nobody could name fails the scan instead of scanning nothing [0.34ms]
+(pass) the commits to scan > a base that cannot be fetched fails the scan [0.10ms]
+(pass) the commits to scan > a merge base git cannot find fails the scan [0.08ms]
+(pass) the commits to scan > the pull request's own base outranks the project's [0.08ms]
+(pass) the commits to scan > a count that fails is not a range that adds nothing [0.38ms]
+(pass) the scan > a range that adds no commit passes, with the count [0.09ms]
+(pass) the scan > a range that adds commits downloads gitleaks and scans it [0.20ms]
+(pass) the scan > when the request fails, the release is unresolved and the scan fails [0.11ms]
+(pass) the scan > when there is no redirect, the release is unresolved and the scan fails [0.07ms]
+(pass) the scan > when the redirect is not to a tag, the release is unresolved and the scan fails [0.04ms]
+(pass) the scan > when the redirect leaves the gitleaks repository, the release is unresolved and the scan fails [0.02ms]
+(pass) the scan > when the tag would not be safe in a command, the release is unresolved and the scan fails [0.02ms]
+(pass) the scan > a download that fails fails the scan, and gitleaks is not run [0.09ms]
+(pass) the scan > a credential gitleaks finds is reported as one, and is non-zero [0.11ms]
+(pass) the scan > the event's base is the one read, ahead of the project's [0.04ms]
+(pass) from a real checkout > a checkout of one commit is scanned over the same commits as a full one [188.45ms]
+(pass) from a real checkout > what was fetched beforehand is enough once origin is out of reach [169.84ms]
+(pass) from a real checkout > a complete checkout is scanned against its own copy of the base [75.74ms]
+(pass) from a real checkout > the base's name comes from the workflow when origin cannot name it [76.54ms]
+(pass) from a real checkout > a shallow checkout nothing could deepen is a scan that did not run [90.51ms]
+(pass) from a real checkout > so is a range whose contents cannot be fetched [89.54ms]
+(pass) from a real checkout > so is a checkout without the base [68.45ms]
+(pass) --fetch-only against an origin that requires the token > the range is readable afterwards, with origin gone and no token left behind [336.93ms]
+(pass) --fetch-only against an origin that requires the token > without the token it fails [112.35ms]
+
+ 25 pass
+ 0 fail
+ 419 expect() calls
+Ran 25 tests across 1 file. [1237.00ms]
