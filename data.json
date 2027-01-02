@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T03:01:37.214Z",
+  "generatedAt": "2027-01-02T03:07:45.966Z",
   "fullReadAt": "2027-01-02T02:13:53.371Z",
   "runNumber": "5113",
   "truncated": [],
@@ -10,10 +10,10 @@
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "running",
-      "subtreeState": "running",
+      "state": "needs",
+      "subtreeState": "needs",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
       "author": {
         "login": "yuma-seno",
@@ -1327,7 +1327,7 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2027-01-02T03:00:06Z",
+      "updatedAt": "2027-01-02T03:07:15Z",
       "prs": [
         {
           "number": 2576,
@@ -1379,20 +1379,20 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T02:40:38Z",
+      "updatedAt": "2027-01-02T03:04:19Z",
       "prs": [
         {
           "number": 2569,
           "title": "scan-secrets: 作業ツリーの .git/config と部分クローン状態を変更しないテストを追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2569",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T02:58:56Z",
+          "updatedAt": "2027-01-02T03:04:13Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -26434,7 +26434,7 @@
       "draft": false,
       "checks": "PENDING",
       "labels": [],
-      "updatedAt": "2027-01-02T03:00:34Z",
+      "updatedAt": "2027-01-02T03:07:28Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
