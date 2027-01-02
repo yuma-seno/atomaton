@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T07:14:39.595Z",
+  "generatedAt": "2027-01-02T07:25:48.174Z",
   "fullReadAt": "2027-01-02T07:09:47.966Z",
   "runNumber": "5136",
   "truncated": [],
@@ -11,7 +11,7 @@
       "title": "説明動画のスキルに、冒頭のゴール宣言・現物の指差し・選択肢の説明・シンプルな構成を足す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2587",
       "state": "running",
-      "subtreeState": "running",
+      "subtreeState": "needs",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -40,13 +40,13 @@
           "title": "explainer-video スキルに冒頭のゴール・現物の指差し・選択肢比較・シンプルな動き・音声解説の決まりを追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2588",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2027-01-02T07:14:06Z",
+          "updatedAt": "2027-01-02T07:25:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -61,6 +61,7 @@
             "login": "yuma-seno",
             "at": "2027-01-02T07:05:22Z"
           },
+          "agent": "reviewer",
           "issues": [
             2587
           ]
