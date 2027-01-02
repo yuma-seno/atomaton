@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { recordBody } from "../../adapters/github/launch-gate-thread.ts";
 import { isQuotation } from "../../adapters/github/tags.ts";
 import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 
 /**
  * The thread the guard reads, as the fake `gh` returns it.
  *
- * The guard reads the node's comments — never the body, which cannot race a run — and
- * folds them into "whose turn is it". The body rule stays in the fixture so that a
- * reintroduced body read either answers harmlessly or is caught by the assertions; the
- * fold itself is tested in `domain/work/thread.test.ts`.
+ * The guard asks `standNode` whose turn it is, and `domain/work/node-standing.ts` is
+ * tested on its own. The body rule stays in the fixture so that a reintroduced body read
+ * either answers harmlessly or is caught by the assertions.
  */
 /**
  * A thread whose ball is with an agent, in the #285 wire: a claim is open. The fixture
@@ -45,7 +45,7 @@ const AWAITING_CHECKS =
   "<!-- atomaton:llm-context=exclude -->\n" +
   "<!-- atomaton:agent=reviewer -->\n" +
   "<!-- atomaton:changed=no -->\n" +
-  "<!-- atomaton:ended=waiting answers=55 run=7 -->\n" +
+  "<!-- atomaton:ended=done answers=55 run=7 when=checks@abc1234 -->\n" +
   "Atomaton: waiting on the checks this merge needs.";
 
 /**
@@ -66,20 +66,20 @@ const openRoot = [
   linkHistoryRule(9, null),
 ];
 
-const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => [
-  ...openRoot,
-  { match: ["api", "/issues/9", "--jq"], stdout: body },
-  {
-    match: ["api", "/issues/9/comments"],
-    stdout: JSON.stringify(
-      comments.map((comment, i) =>
-        typeof comment === "string"
-          ? { id: 100 + i, body: comment }
-          : { id: 100 + i, body: comment.body, user: { type: "Bot" } },
-      ),
-    ),
-  },
-];
+const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => {
+  const listed = comments.map((comment, i) =>
+    typeof comment === "string"
+      ? { id: 100 + i, body: comment }
+      : { id: 100 + i, body: comment.body, user: { login: "github-actions[bot]", type: "Bot" } },
+  );
+  return [
+    ...openRoot,
+    { match: ["api", "/issues/9", "--jq"], stdout: body },
+    { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
+    nodeThreadRule(9, listed),
+    { match: ["collaborators/owner/permission"], stdout: "write" },
+  ];
+};
 
 /**
  * The same comment list, with each comment's author named, for the tests that need the
@@ -88,20 +88,20 @@ const thread = (body: string, comments: ReadonlyArray<string | { body: string; b
  * (a park's grace) supply — the walk reads the field as "when it was written, or
  * absent when the read did not have it".
  */
-const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => [
-  ...openRoot,
-  {
-    match: ["api", "/issues/9/comments"],
-    stdout: JSON.stringify(
-      specs.map(([body, human, at], i) => ({
-        id: 100 + i,
-        body,
-        user: { type: human ? "User" : "Bot" },
-        ...(at === undefined ? {} : { created_at: at }),
-      })),
-    ),
-  },
-];
+const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => {
+  const listed = specs.map(([body, human, at], i) => ({
+    id: 100 + i,
+    body,
+    user: human ? { login: "owner", type: "User" } : { login: "github-actions[bot]", type: "Bot" },
+    ...(at === undefined ? {} : { created_at: at }),
+  }));
+  return [
+    ...openRoot,
+    { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
+    nodeThreadRule(9, listed),
+    { match: ["collaborators/owner/permission"], stdout: "write" },
+  ];
+};
 
 /**
  * The one comment the guard reads back before deleting it, as
@@ -138,6 +138,25 @@ const runList = (answers: { runner?: string; entry?: string; manual?: string; va
   { match: ["run", "list", "atomaton-validate-pr.yml"], stdout: answers.validation ?? "[]" },
 ];
 
+/** The claim's run 7, still going. A run nobody can be asked about fails the guard. */
+const RUN_7_ALIVE = { match: ["actions/runs/7"], stdout: '{"status":"in_progress"}' };
+
+/** The one read of the runs started since a request that no run has claimed. */
+const runsSince = (...runs: object[]) => ({
+  match: ["actions/runs?created="],
+  stdout: JSON.stringify({ workflow_runs: runs }),
+});
+const run = (id: number, workflow: string, status: string, minutesAgo: number) => ({
+  id,
+  display_title: "#9",
+  status,
+  created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  path: `.github/workflows/${workflow}.yml`,
+});
+/** The run this guard is a step of, which is never the run a request is waiting for. */
+const SELF = run(500, "atomaton-manual-comment", "in_progress", 1);
+const queuedRun = (minutesAgo: number) => run(501, "atomaton-entry", "queued", minutesAgo);
+
 /** The exact `--body` of the notice the guard posted, or "" when it posted none. */
 const noticeOf = (calls: string[][]): string => {
   const call = calls.find((c) => c.includes("comment"));
@@ -146,6 +165,30 @@ const noticeOf = (calls: string[][]): string => {
 };
 
 describe("guard-comment-during-run.ts", () => {
+  const LAUNCHED =
+    "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=launched answers=55 run=7 -->\n" +
+    "Atomaton: Launched sub-agent(s):\n- #12 `engineer`";
+
+  /** The history `issueLinks` replays for #9, with or without one open child. */
+  const NO_LINKS = [
+    linkHistoryRule(9, null),
+    {
+      match: ["graphql"],
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            issueOrPullRequest: {
+              __typename: "Issue",
+              subIssues: { nodes: [] },
+              closedByPullRequestsReferences: { nodes: [] },
+              timelineItems: { nodes: [] },
+            },
+          },
+        },
+      }),
+    },
+  ];
+
   // The window this exists to close: a person asked for an agent, and before the
   // runner started another person commented. The ball is still the agent's.
   //
@@ -163,6 +206,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "my careful note"),
             { match: ["api", "DELETE"] },
@@ -281,6 +325,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...threadAs([
               ["/engineer", true],
               [OPEN_CLAIM, false],
@@ -409,41 +454,6 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  // #208, #2060: a parked node holds the turn too. What it waits on may never close by
-  // itself, so the notice says how to get out and promises no resume.
-  test("a comment on a parked node is removed, and the notice says what it waits on and how to get out", () => {
-    const configDir = makeConfigDir({});
-    try {
-      const body = "one more thing while the children run";
-      const r = runWithFakeGh(
-        scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
-        {
-          cwd: configDir,
-          env: { GITHUB_REPOSITORY: "owner/repo" },
-          rules: [
-            ...threadAs([
-              ["<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=55 run=7 -->\nAtomaton: claimed this turn.", false],
-              ["<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->", false],
-              [body, true],
-            ]),
-            readBack(102, body),
-            { match: ["api", "DELETE"] },
-            { match: ["issue", "comment"] },
-          ],
-        },
-      );
-      expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
-      const notice = noticeOf(r.ghCalls);
-      expect(notice).toContain("waiting for the sub-issues and pull requests under it to close");
-      expect(notice).toContain("may not start again by itself");
-      expect(notice).toContain("a sub-issue nobody has started has to be started on its own thread");
-      expect(notice).toContain("`!stop`");
-    } finally {
-      rmSync(configDir, { recursive: true, force: true });
-    }
-  });
 
   // The parse step does not run for somebody who is not a repository member, so their
   // comment is never dispatched: deleting it and saying "it would have started the
@@ -510,6 +520,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...threadAs([["/engineer", true], [OPEN_CLAIM, false]]),
             readBack(123, "/engineer\n/reviewer"),
             { match: ["api", "DELETE"] },
@@ -565,6 +576,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "my careful note"),
             { match: ["api", "DELETE"] },
@@ -612,11 +624,10 @@ describe("guard-comment-during-run.ts", () => {
 
   /**
    * The same answer where the request is a person's own command and nothing has claimed
-   * it yet (#965): the dispatch went out when the command was read, so a comment arriving
-   * before the run starts is an interruption of a turn that is starting — #285 said it
-   * was kept, and that is the answer this issue overturns.
+   * it yet (#965): the run is on its way, so a comment arriving before it starts is an
+   * interruption of a turn that is starting.
    */
-  test("keeps a person's comment after a command alone, which is no request", () => {
+  test("takes down a comment after a writer's command that no run has started yet", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
@@ -626,14 +637,16 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
-            ...thread("", ["/engineer"]),
+            runsSince(),
+            ...threadAs([["/engineer", true]]),
             readBack(123, "wait, actually"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
-      expect(noticeOf(r.ghCalls)).toBe("");
+      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -701,54 +714,40 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  /**
-   * `awaiting-checks` is a park with a different wait (#937, #965): the node is held for a
-   * validation whose CI wait is derived from the checks it runs, so the aggregation's
-   * thirty-minute grace would release a live wait's hold — and the guard would keep a
-   * comment the verdict is about to act on.
-   *
-   * The project here declares one check at the default 30 minutes, which is a 45-minute
-   * wait and a 60-minute grace. Forty minutes in, the hold still stands.
-   */
-  test("keeps deleting on an awaiting-checks hold inside its own grace", () => {
-    const configDir = makeConfigDir({ checks: { jobs: [{ name: "lint", commands: ["x"] }] } });
+  /** #2227: the pull request only waits for CI, so a command is accepted. */
+  test("keeps a command on a pull request waiting for CI (#2227)", () => {
+    const configDir = makeConfigDir({});
+    const head = "a".repeat(40);
+    const listed = [
+      {
+        id: 100,
+        body: `<!-- atomaton:hold=validation head=${head} next=reviewer -->\nAtomaton: CI is running.`,
+        user: { login: "github-actions[bot]", type: "Bot" },
+      },
+      { id: 102, body: "/reviewer", user: { login: "owner", type: "User" } },
+    ];
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "102", "--commenter", "octocat"],
+        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
-            ...threadAs([
-              [OPEN_CLAIM, false],
-              [AWAITING_CHECKS, false, new Date(Date.now() - 40 * 60_000).toISOString()],
-              ["a remark", true],
-            ]),
-            {
-              match: ["graphql"],
-              stdout: JSON.stringify({
-                data: {
-                  repository: {
-                    issueOrPullRequest: {
-                      __typename: "PullRequest",
-                      subIssues: { nodes: [] },
-                      closedByPullRequestsReferences: { nodes: [] },
-                      timelineItems: { nodes: [] },
-                    },
-                  },
-                },
-              }),
-            },
-            { match: ["actions/runs/7"], stdout: '{"status":"completed"}' },
-            readBack(102, "a remark"),
+            { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
+            nodeThreadRule(9, listed, { pullRequest: { head, base: "main" } }),
+            { match: ["collaborators/owner/permission"], stdout: "write" },
+            // Past 30 seconds the runs since the request are read; none has started.
+            runsSince(),
+            readBack(102, "/reviewer"),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -792,11 +791,10 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
-   * The same thread and the same comment, with the ending the expiry wrote until #1265: it
-   * answers nothing, the claim stays open, and the comment is taken down. The bug was the
-   * ending's identity, not the guard's reading.
+   * The same thread with the ending the expiry wrote until #1265, which answers nothing.
+   * The run's own waiting ending already closed its claim, so no run holds the node.
    */
-  test("takes down the same comment under an expiry ending that answered nothing (#1265)", () => {
+  test("keeps the comment under an expiry ending that answered nothing: the waiting ending closed the claim (#1265)", () => {
     const configDir = makeConfigDir({});
     try {
       const unanswered =
@@ -810,13 +808,12 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             ...threadAs([[OPEN_CLAIM, false], [AWAITING_CHECKS, false], [unanswered, false], ["/atomaton", true]]),
             readBack(103, "/atomaton"),
-            { match: ["api", "DELETE"] },
-            { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/103"))).toBe(true);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -857,6 +854,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "my careful note"),
             { match: ["api", "DELETE"] },
@@ -889,6 +887,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "look:\n\n```\nsome code\n```\n\ndone"),
             { match: ["api", "DELETE"] },
@@ -919,6 +918,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "", 1),
             { match: ["api", "DELETE"] },
@@ -949,6 +949,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "my careful note"),
             { match: ["api", "DELETE"], code: 1 },
@@ -1034,7 +1035,7 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "my careful note"),
-            { match: ["actions/runs/7"], stdout: "in_progress" },
+            RUN_7_ALIVE,
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
@@ -1044,7 +1045,7 @@ describe("guard-comment-during-run.ts", () => {
       const line = (call: string[]): string => call.join(" ");
       const deletes = r.ghCalls.findIndex((c) => c.includes("DELETE"));
       expect(deletes, "the comment was not deleted, so this test proves nothing").toBeGreaterThanOrEqual(0);
-      const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("/issues/9/comments"));
+      const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("NodeThread"));
       expect(beforeDelete.length, "the decision and its gate ride one read of the thread; only the freeze check may read it again").toBeLessThanOrEqual(2);
       // The canonical fact has two halves, and the presence half is a listing by design:
       // what this pins is that the claim's own run is asked about directly, which is the
@@ -1093,31 +1094,26 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  /**
-   * A run status nobody could read is not a finished run. Removing a LIVE run's comments is
-   * the harm this guard exists to prevent, so an unreadable answer keeps the old behaviour
-   * — matching the thread it cannot read, which already has its own test.
-   */
-  test("keeps deleting when the run's status cannot be read", () => {
+  test("fails without deleting when the claim's run cannot be read", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
+        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
-            ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
-            readBack(123, "my careful note"),
+            ...threadAs([[OPEN_CLAIM, false], ["a remark", true]]),
             { match: ["actions/runs/7"], code: 1 },
+            readBack(102, "/reviewer"),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
         },
       );
-      expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
+      expect(r.status).not.toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -1125,7 +1121,7 @@ describe("guard-comment-during-run.ts", () => {
 
   /**
    * A park past its grace with NOTHING open under it is released by the verdict the
-   * guard now asks (`lockAbandoned` is `lockVerdict(...) === "release"` — the whole
+   * guard now asks (the verdict is `lockVerdict(...) === "release"` — the whole
    * verdict, not the narrower park-exempting reading it replaced): no aggregation is
    * coming, so the person's comment is kept, and it reaches a node whose turn nothing
    * holds. The fixture supplies what the verdict actually reads, because without them
@@ -1147,7 +1143,7 @@ describe("guard-comment-during-run.ts", () => {
             ...threadAs([
               [OPEN_CLAIM, false],
               [
-                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->",
+                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=launched answers=55 run=7 -->",
                 false,
                 // Two hours old: past PARK_COLLECTION_MINUTES (thirty minutes).
                 new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
@@ -1181,15 +1177,7 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  /**
-   * The other side of the same verdict: a park whose collection may still be coming
-   * keeps the thread's word, and the guard deletes. Two ways for that to be true —
-   * the grace has not passed, or work is still open under the node — and both are
-   * pinned, because they are the checks the verdict runs in order. Each runs with a
-   * `completed` claim run on purpose: a finished run's claim does not by itself make
-   * the park releasable.
-   */
-  test("keeps deleting on a park whose grace has not passed", () => {
+  test("keeps a command when children recorded as launched are nowhere (#1946)", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
@@ -1201,44 +1189,61 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             ...threadAs([
               [OPEN_CLAIM, false],
-              [
-                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->",
-                false,
-                // Five minutes old: well inside PARK_COLLECTION_MINUTES.
-                new Date(Date.now() - 5 * 60_000).toISOString(),
-              ],
-              ["a remark", true],
+              [LAUNCHED, false, new Date(Date.now() - 2 * 60 * 60_000).toISOString()],
+              ["/reviewer", true],
             ]),
-            {
-              match: ["graphql"],
-              stdout: JSON.stringify({
-                data: {
-                  repository: {
-                    issueOrPullRequest: {
-                      __typename: "Issue",
-                      subIssues: { nodes: [] },
-                      closedByPullRequestsReferences: { nodes: [] },
-                      timelineItems: { nodes: [] },
-                    },
-                  },
-                },
-              }),
-            },
-            readBack(102, "a remark"),
-            { match: ["actions/runs/7"], stdout: '{"status":"completed"}' },
+            ...NO_LINKS,
+            readBack(102, "/reviewer"),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
   });
 
-  test("keeps deleting on a park with work still open under it", () => {
+  test("keeps a command on an issue whose child launch waits for CI", () => {
+    const configDir = makeConfigDir({});
+    const record = recordBody(
+      { id: "g1", sha: "a".repeat(40), by: "atomaton", reds: 0, tasks: [{ issue: 12, agent: "engineer" }] },
+      "Launch held until CI is green.",
+    );
+    const ending = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=launched answers=55 run=7 -->";
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "103", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            ...threadAs([
+              [OPEN_CLAIM, false],
+              [record, false],
+              [ending, false, new Date(Date.now() - 5 * 60_000).toISOString()],
+              ["/reviewer", true],
+            ]),
+            ...NO_LINKS,
+            readBack(103, "/reviewer"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  test("keeps a command on the child's turn", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
@@ -1250,15 +1255,9 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             ...threadAs([
               [OPEN_CLAIM, false],
-              [
-                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->",
-                false,
-                new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
-              ],
-              ["a remark", true],
+              [LAUNCHED, false, new Date(Date.now() - 2 * 60 * 60_000).toISOString()],
+              ["/reviewer", true],
             ]),
-            // The park reads the tree by replaying each issue's link history; #12 was
-            // started (by the machinery) after it was linked under #9, so it counts.
             linkHistoryRule(9, null),
             linkHistoryRule(12, 9, {
               title: "child",
@@ -1285,15 +1284,15 @@ describe("guard-comment-during-run.ts", () => {
                 },
               }),
             },
-            readBack(102, "a remark"),
-            { match: ["actions/runs/7"], stdout: '{"status":"completed"}' },
+            readBack(102, "/reviewer"),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -1324,10 +1323,11 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
           rules: [
+            runsSince(SELF),
             ...threadAs([
               // The hand-off's result comment: the directive for the next agent, and the
               // ending of the run that wrote it. Seventy minutes old — past the grace.
-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 to=agent -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
               ["my careful note", true],
             ]),
             ...runList({ runner: listing({ id: 500, title: "#9", status: "in_progress" }) }),
@@ -1359,8 +1359,9 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
           rules: [
+            runsSince(queuedRun(1)),
             ...threadAs([
-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 to=agent -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
               ["my careful note", true],
             ]),
             ...runList({ entry: listing({ id: 501, title: "#9", status: "queued" }) }),
@@ -1379,10 +1380,8 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
-   * The guard holds a comment only for a request `requestOf` returns as waiting inside the
-   * stale-ask grace, or a live claim. A queued run does not extend that: past the grace the
-   * person's `/reviewer` is kept whether or not the run has jobs, and inside it the comment
-   * is taken down as before.
+   * A queued run that has jobs is the run a request is waiting for, however old the request.
+   * One with no jobs will never start, so past the grace nothing is coming.
    */
   describe("a run queued for the node past the patrol's threshold", () => {
     const attempt = (jobs: number, askedMinutesAgo = 70) => {
@@ -1395,8 +1394,9 @@ describe("guard-comment-during-run.ts", () => {
             cwd: configDir,
             env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
             rules: [
+              runsSince(queuedRun(30)),
               ...threadAs([
-                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - askedMinutesAgo * 60_000).toISOString()],
+                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 to=agent -->", false, new Date(Date.now() - askedMinutesAgo * 60_000).toISOString()],
                 ["/reviewer", true],
               ]),
               { match: ["api", "actions/runs/501/jobs"], stdout: JSON.stringify({ total_count: jobs, jobs: [] }) },
@@ -1429,11 +1429,10 @@ describe("guard-comment-during-run.ts", () => {
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
     });
 
-    // This ask is past the grace, so the queued run that has jobs does not hold it.
-    test("with jobs does not hold an expired request: the comment is kept", () => {
+    test("with jobs is coming even past the grace: the comment is taken down", () => {
       const r = attempt(1);
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
     });
   });
 
@@ -1460,6 +1459,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
           rules: [
+            runsSince(SELF),
             ...threadAs([
               [RESTART_MARKER, false, new Date(Date.now() - 70 * 60_000).toISOString()],
               ["my careful note", true],
@@ -1490,6 +1490,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
           rules: [
+            RUN_7_ALIVE,
             ...threadAs([
               [`${RESTART_MARKER}\n<!-- atomaton:took=100 run=7 -->`, false, new Date(Date.now() - 5 * 60_000).toISOString()],
               ["my careful note", true],
@@ -1508,39 +1509,30 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  /**
-   * A run listing nobody could read is not "no run is coming". Removing a live run's
-   * comments is the harm this guard exists to prevent, so the unreadable answer keeps the
-   * old behaviour — the same asymmetry every read here has.
-   */
-  test("keeps deleting when the node's run listing cannot be read (#986)", () => {
+  test("fails without deleting when the runs since an old request cannot be read", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
+        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
         {
           cwd: configDir,
-          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+          env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
             ...threadAs([
-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
-              ["my careful note", true],
+              ["<!-- atomaton:dispatch=engineer -->", false, new Date(Date.now() - 90 * 60_000).toISOString()],
+              ["a remark", true],
             ]),
-            {
-              match: ["run", "list", "atomaton-runner.yml"],
-              code: 1,
-              stdout: "HTTP 403: Resource not accessible by integration",
-            },
-            ...runList({}),
-            readBack(101, "my careful note"),
+            { match: ["actions/runs?created="], code: 1 },
+            { match: ["run", "list"], code: 1 },
+            readBack(102, "/reviewer"),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
         },
       );
-      expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
+      expect(r.status).not.toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -1559,6 +1551,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "x".repeat(30_001)),
             { match: ["api", "DELETE"] },
@@ -1594,6 +1587,7 @@ describe("guard-comment-during-run.ts", () => {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
+            RUN_7_ALIVE,
             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
             readBack(123, "my careful note"),
             { match: ["api", "DELETE"] },
@@ -1649,7 +1643,7 @@ describe("guard-comment-during-run.ts", () => {
     const order = (calls: readonly (readonly string[])[]) => ({
       deletes: calls.findIndex((call) => call.includes("DELETE")),
       reads: calls.reduce(
-        (last, call, index) => (call.includes("--paginate") && call.some((a) => a.includes("/comments")) ? index : last),
+        (last, call, index) => (call.some((a) => a.includes("NodeThread")) ? index : last),
         -1,
       ),
       post: calls.findIndex((call) => call.includes("comment")),
@@ -1664,7 +1658,7 @@ describe("guard-comment-during-run.ts", () => {
           {
             cwd: configDir,
             env: { GITHUB_REPOSITORY: "owner/repo" },
-            rules: rules(
+            rules: [RUN_7_ALIVE, ...rules(
               [
                 ["/engineer", true],
                 [OPEN_CLAIM, false],
@@ -1675,7 +1669,7 @@ describe("guard-comment-during-run.ts", () => {
                 [HANDED_BACK[0][0], false],
                 [HANDED_BACK[1][0], false],
               ],
-            ),
+            )],
           },
         );
         expect(r.status, r.stderr).toBe(0);
@@ -1700,7 +1694,7 @@ describe("guard-comment-during-run.ts", () => {
           {
             cwd: configDir,
             env: { GITHUB_REPOSITORY: "owner/repo" },
-            rules: rules(
+            rules: [RUN_7_ALIVE, ...rules(
               [
                 ["/engineer", true],
                 [OPEN_CLAIM, false],
@@ -1711,7 +1705,7 @@ describe("guard-comment-during-run.ts", () => {
                 [OPEN_CLAIM, false],
                 [REMOVED, false],
               ],
-            ),
+            )],
           },
         );
         expect(r.status, r.stderr).toBe(0);
@@ -1740,14 +1734,15 @@ describe("guard-comment-during-run.ts", () => {
             cwd: configDir,
             env: { GITHUB_REPOSITORY: "owner/repo" },
             rules: [
+              RUN_7_ALIVE,
               ...threadAs([
                 ["/engineer", true],
                 [OPEN_CLAIM, false],
                 [REMOVED, true],
-              ]).flatMap((rule) => [1, 2].map((attempt) => ({ ...rule, attempt }))),
+              ]).map((rule) => ({ ...rule, attempt: 1 })),
               // The read after the arrival one and the freeze check's fails outright. A non-5xx: nothing here is retried, and the
               // guard is the thing under test rather than `ghRead`.
-              { match: ["api", "/issues/9/comments"], attempt: 3, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+              { match: ["graphql", "NodeThread"], attempt: 2, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
               readBack(123, REMOVED),
               { match: ["api", "DELETE"] },
               { match: ["issue", "comment", "--body"] },
@@ -1791,7 +1786,7 @@ describe("guard-comment-during-run.ts, when a freeze may hold the node", () => {
   ] as const) {
     test(`${name} on a frozen node is neither deleted nor answered`, () => {
       const r = guard(
-        { rules: [...thread("", ["/engineer", bot(OPEN_CLAIM), froze]), readBack(123, "my careful note")] },
+        { rules: [RUN_7_ALIVE, ...thread("", ["/engineer", bot(OPEN_CLAIM), froze]), readBack(123, "my careful note")] },
         [...args],
       );
       expect(r.status, r.stderr).toBe(0);
@@ -1802,6 +1797,7 @@ describe("guard-comment-during-run.ts, when a freeze may hold the node", () => {
   test("a comment is not deleted when the parent chain cannot be read", () => {
     const r = guard({
       rules: [
+        RUN_7_ALIVE,
         { match: ["api", "graphql"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
         ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
         readBack(123, "my careful note"),

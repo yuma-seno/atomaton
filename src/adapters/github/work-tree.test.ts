@@ -93,13 +93,14 @@ describe("closeSubtreeUnder", () => {
       writeFileSync(
         script,
         `const { closeSubtreeUnder } = await import(${JSON.stringify(importable(SRC))});
-const result = closeSubtreeUnder("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ${holding} });
+const result = closeSubtreeUnder("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ({ repo: "o/r", number: "9", holding: ${holding}, fresh: true }) });
 process.stdout.write(JSON.stringify(result));
 `,
       );
       const r = runWithFakeGh(script, [], {
         env: { GITHUB_REPOSITORY: "o/r" },
-        rules: [...COMMENT_READBACK_RULES, ...rules, POST, CLOSE],
+        // No run has started for a request yet, so a thread that only asks is still waiting.
+        rules: [...COMMENT_READBACK_RULES, ...rules, { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) }, POST, CLOSE],
       });
       if (r.status !== 0) throw new Error(`the adapter failed: ${r.stderr || r.stdout}`);
       return {
@@ -248,7 +249,7 @@ const result = closeSubtreeUnder("o/r", 9, {
   receipt: () => ${JSON.stringify(RECEIPT)},
   actor: "octocat",
   rootReceiptOnlyRepeats: false,
-  runHoldingRoot: () => "run",
+  runHoldingRoot: () => ({ repo: "o/r", number: "9", holding: "run", fresh: true }),
 });
 process.stdout.write(JSON.stringify(result));
 `,

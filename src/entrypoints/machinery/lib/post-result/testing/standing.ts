@@ -16,6 +16,7 @@ import type {
   SiblingsRead,
   ThreadStanding,
 } from "../../../../../domain/work/thread-standing.ts";
+import type { Standing } from "../../../../../domain/work/node-standing.ts";
 import type { IdentifiedComment } from "../../../../../domain/work/thread.ts";
 import { readThreadStanding } from "../../../../../domain/work/thread-standing.ts";
 
@@ -64,6 +65,9 @@ export function standingOf(options: StandingOptions = {}): ThreadStanding {
     ...(merge === undefined ? {} : { mergeSignals: () => merge }),
   });
 }
+
+/** `standNode`'s answer while a run this turn started is on its way. */
+export const MACHINE_TURN: Standing = { kind: "settled", turn: { holder: "machine", on: "start" }, due: { kind: "nothing" } };
 
 /** A run is queued or going for this node — the second half of "a dispatch is coming". */
 export const RUN_COMING: RunLiveness = {
@@ -123,7 +127,7 @@ export const CHECKS_NOT_LANDED: MergeSignalsRead = {
   source: "merge-signals",
   read: true,
   signals: {
-    headSha: "abc123",
+    headSha: "abc1234",
     verdict: "blocked",
     isOpen: true,
     isDraft: false,
@@ -143,7 +147,7 @@ export const CHECKS_LANDED: MergeSignalsRead = {
   source: "merge-signals",
   read: true,
   signals: {
-    headSha: "abc123",
+    headSha: "abc1234",
     verdict: "clear",
     isOpen: true,
     isDraft: false,
@@ -163,7 +167,7 @@ export const CHECKS_FAILING: MergeSignalsRead = {
   source: "merge-signals",
   read: true,
   signals: {
-    headSha: "abc123",
+    headSha: "abc1234",
     verdict: "blocked",
     isOpen: true,
     isDraft: false,

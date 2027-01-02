@@ -37,7 +37,7 @@ describe("agentAfterUnfreeze", () => {
         handoffNeverStarted: [marker, claim, handoff],
         handedOffWithoutNoticingTheStop: [marker, claim, frozen, handoff],
         handoffAlreadyTaken: [marker, claim, handoff, { id: 12, tookAsk: 11 }],
-        waitingForChildren: [marker, claim, { id: 11, ended: { verb: "waiting", answers: 1, to: "subtree" } }],
+        waitingForChildren: [marker, claim, { id: 11, ended: { verb: "launched", answers: 1 } }],
         backWithAPerson: [marker, claim, { id: 11, ended: { verb: "done", answers: 1, to: "person" } }],
         commandNeverRun: [{ id: 11, command: "engineer" }],
       }),

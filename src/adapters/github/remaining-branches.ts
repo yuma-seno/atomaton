@@ -8,6 +8,7 @@
  * A read that fails answers "remains". Closing an issue on a guess that its branch is
  * gone is the direction that loses work; refusing on a guess costs one retry.
  */
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { listedIssueBranches } from "./issue-branches.ts";
 
 export interface RemainingBranches {
@@ -25,4 +26,9 @@ export function remainingIssueBranches(repo: string, issue: number): RemainingBr
   if (!listed.known) return { branches: [], unreadable: listed.why, remains: true };
   const branches = listed.branches.map((branch) => branch.name);
   return { branches, remains: branches.length > 0 };
+}
+
+/** `remainingIssueBranches`, as a view a write may be decided from. */
+export function restandRemainingBranches(repo: string, issue: number): Fresh<NodeRef & RemainingBranches> {
+  return { ...remainingIssueBranches(repo, issue), repo, number: String(issue), fresh: true };
 }

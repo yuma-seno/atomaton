@@ -16,6 +16,7 @@ import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
 import type { ThreadStanding } from "../../../../domain/work/thread-standing.ts";
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
+import type { Standing } from "../../../../domain/work/node-standing.ts";
 import type { FailureKind } from "../../../../domain/work/run-record.ts";
 import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
@@ -174,6 +175,7 @@ export function endingHere(
     /** The agent whose run this is. */
     agent: string;
     isPullRequest: boolean;
+    turn?: Standing;
   },
 ): TurnEnding {
   // `loopLimitReached` is NOT known here, and cannot be: the chain's own limit is counted
@@ -195,6 +197,7 @@ export function endingHere(
     directive: word.directive,
     selfCall: word.directive !== undefined && addresseeName(word.directive) === word.agent,
     isPullRequest: word.isPullRequest,
+    turn: word.turn,
   }).ending;
 }
 
@@ -233,6 +236,7 @@ export function makesCompletionMention(
     isSubIssue?: boolean;
     issueClosed?: boolean;
     isPullRequest: boolean;
+    turn?: Standing;
   },
 ): boolean {
   if (standing.nodeClosed) return false;
@@ -243,6 +247,7 @@ export function makesCompletionMention(
     reported: word.reported === true,
     directive: word.directive,
     isPullRequest: word.isPullRequest,
+    turn: word.turn,
   });
   return shouldMentionOnCompletion({
     ending: derived.ending,
@@ -309,6 +314,8 @@ export function buildCommentBody(args: {
   issueClosed?: boolean;
   /** Whether the node is a pull request; see `RunWord.isPullRequest`. */
   isPullRequest: boolean;
+  /** Whose turn the node is; see `RunWord.turn`. */
+  turn?: Standing;
   /**
    * What became of the node this run worked on, for the mention's advice (#455).
    *
@@ -451,11 +458,7 @@ export function buildCommentBody(args: {
   // what it has in common with them and nothing else.
   const lines = [
     AGENT_TAG.write(args.agent),
-    // Not on a park (#1701): `waiting` beside `changed` is how the thread tells a
-    // validation's hold from a park (`isResultComment`), so a park carrying it would
-    // be read as "on hold for the required checks" and remove a person's comment with
-    // that wrong reason.
-    ...(ending.ended === "parked" ? [] : [CHANGED_TAG.write(args.changed === true ? "yes" : "no")]),
+    CHANGED_TAG.write(args.changed === true ? "yes" : "no"),
     // How this run ended, so the thread can be asked later. `/resume` over a work tree
     // needs to know which nodes under the one it was given were interrupted, and the
     // alternative -- "has a saved session" -- is true of every node that ever ran.

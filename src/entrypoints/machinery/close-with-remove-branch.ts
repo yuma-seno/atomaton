@@ -24,10 +24,10 @@
  * left.
  *
  * Refused, with a comment saying why and nothing touched: on a pull request, over a tree
- * with a freeze in it, and while a
- * run is working anywhere in the tree (a branch deleted under a running agent comes back
- * with its next push). A closed node counts only while the run holding its claim has not
- * finished (`closedNodeRun`). Who may type the command is the parse step's: it reads nothing from
+ * with a freeze in it, and while any node in the tree is on the machine's turn or cannot
+ * be read (`standNode`): a branch deleted under a running agent comes back with its next
+ * push. A closed node counts only while the run holding its claim has not finished
+ * (`closedNodeRun`). Who may type the command is the parse step's: it reads nothing from
  * a person who cannot write to the repository.
  *
  * Env: GITHUB_REPOSITORY, GH_TOKEN
@@ -37,12 +37,11 @@ import { standingUnfinishedMarker } from "../../adapters/github/unfinished.ts";
 import { parseArgs } from "node:util";
 import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../adapters/github/ops/comment.ts";
-import { deleteBranch } from "../../adapters/github/ops/branch.ts";
-import { closeIssueAsNotPlannedByRest } from "../../adapters/github/ops/issue.ts";
 import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
 import { closedNodeRun } from "../../adapters/github/node-lock.ts";
+import { closeNotPlannedFromView, deleteBranchFromView } from "../../adapters/github/node-writes.ts";
 import { LLM_CONTEXT_TAG, UNFINISHED_LIFTED_TAG } from "../../adapters/github/tags.ts";
-import { readWorkTree } from "../../adapters/github/work-tree.ts";
+import { restandWorkTree } from "../../adapters/github/work-tree.ts";
 import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
 import { freezeOnThread } from "../../adapters/github/freeze-gate.ts";
 import { subtree } from "../../domain/work/work-tree.ts";
@@ -83,7 +82,8 @@ function main(): void {
 
   // The whole tree, or nothing: a branch under a child this could not read would be left
   // behind, and the close would then stand over it.
-  const { nodes, problems } = readWorkTree(repo, number);
+  const view = restandWorkTree(repo, number);
+  const { nodes, problems } = view;
   if (nodes.length === 0 || problems.length > 0) {
     refuse({ kind: "unreadable", detail: `could not read the work under #${number} (${problems.join("; ")})` }, true);
   }
@@ -121,7 +121,7 @@ function main(): void {
   const kept: string[] = [];
   for (const name of branches) {
     // `-X DELETE` on the ref, as the merge's own cleanup does (`merge-execution.ts`).
-    (deleteBranch(repo, name).code === 0 ? deleted : kept).push(name);
+    (deleteBranchFromView(view, name).code === 0 ? deleted : kept).push(name);
   }
   if (kept.length > 0) refuse({ kind: "not-deleted", branches: kept, deleted }, true);
 
@@ -139,7 +139,7 @@ function main(): void {
     }
   }
 
-  const close = closeIssueAsNotPlannedByRest(repo, number);
+  const close = closeNotPlannedFromView(view);
   if (close.code !== 0) {
     console.error(`::error::Could not close #${number}: ${(close.stderr || close.stdout).trim()}`);
     process.exit(1);

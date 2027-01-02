@@ -26,7 +26,8 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
-import { commentOn } from "../../adapters/github/ops/comment.ts";
+import { commentFromView } from "../../adapters/github/ops/comment.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
 import { holdForQueue, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
@@ -34,6 +35,7 @@ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/upda
 import { AUTO_MERGE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
@@ -55,15 +57,18 @@ export const ref = defineScript<AutoMergeArgs>(import.meta.url);
 function handBack(repo: string, number: number, detail: string): void {
   if (leftFrozen(repo, number, "handing back")) return;
   console.error(`[auto-merge] #${number} is left to a person: ${detail}`);
-  applyTurnLabels("with-person", repo, String(number), { handoffCheck: false });
-  commentOn(repo, number, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
+  const view = restandWear(repo, number);
+  applyTurnLabels("with-person", view, { handoffCheck: false });
+  commentFromView(view, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
 }
 
 /** Records the head as waiting to be merged and starts the queue of its base. */
-function enqueue(repo: string, number: number, head: string, base: string): void {
+function enqueue(view: Fresh<NodeRef>, head: string, base: string): void {
+  const { repo } = view;
+  const number = Number(view.number);
   const note = `Atomaton: queued to merge into \`${base}\`. The queue brings the base in and waits for CI as needed, then merges.`;
   const record = { kind: "entered", head, base, approvedAt: Math.floor(Date.now() / 1000) } as const;
-  if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
+  if (!commentFromView(view, queueRecordBody(record, withLLMContext("exclude", note))).ok) {
     handBack(repo, number, "it could not be put in the merge queue");
     return;
   }
@@ -120,7 +125,7 @@ function main(): void {
   }
   if (execution.stage === "frozen") return;
   if (execution.stage === "held") {
-    enqueue(repo, number, execution.refs.headRefOid, execution.refs.baseRefName);
+    enqueue(execution.view, execution.refs.headRefOid, execution.refs.baseRefName);
     return;
   }
   handBack(repo, number, execution.detail);

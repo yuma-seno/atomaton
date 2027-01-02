@@ -72,7 +72,8 @@
  * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop|context_limit] [--ask ID] [--run-id ID] [--ending-comment-id ID]
  */
 import { parseArgs } from "node:util";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import type { Fresh, NodeRef } from "../../adapters/github/fresh.ts";
+import { restandRecordStanding } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -137,6 +138,7 @@ async function main(): Promise<void> {
   // A stand-down is not a failure: the newer flow that took the turn will speak for the
   // run, and the notice would be a second, older word over it.
   const askId = Number(values.ask ?? 0) || 0;
+  let view: Fresh<NodeRef> | undefined;
   if (askId > 0) {
     // The word this notice rides behind: the ending comment when the ending writer
     // wrote one, the claim otherwise — both are this run's own words, and neither
@@ -144,7 +146,7 @@ async function main(): Promise<void> {
     const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
     const runId = Number(values["run-id"] ?? 0) || 0;
     const verdict = handbackStands({
-      standing: threadStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
+      standing: (view = restandRecordStanding({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number })).standing,
       // Not read: a limit ending is a `spent`/`looped` one, and the runner arms no wait
       // behind it for a verdict flow to own.
       checksScope: "none",
@@ -196,8 +198,7 @@ async function main(): Promise<void> {
   // from the environment, because this script is given a number and nothing else — the
   // read-back needs a path, and `gh`'s own default repository is the same value.
   await postCommentVerified({
-    repo: process.env.GITHUB_REPOSITORY ?? "",
-    number: values.number,
+    ...(view ? { view } : { repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
     body: withLLMContext("exclude", notice),
     what: `the limit notice on #${values.number}`,
   });

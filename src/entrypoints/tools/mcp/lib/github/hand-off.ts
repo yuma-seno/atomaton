@@ -59,7 +59,7 @@ export function handOffAfterCi(a: z.infer<typeof HAND_OFF_AFTER_CI_SCHEMA>): Mcp
     [
       ...(agent === "" ? [] : [AGENT_TAG.write(agent)]),
       CHANGED_TAG.write(changedSoFar(OPS_LOG_PATH) ? "yes" : "no"),
-      ENDED_TAG.write({ verb: "waiting", answers, run, to: "agent", checksSha: head }),
+      ENDED_TAG.write({ verb: "done", answers, run, to: "agent", checksSha: head }),
       NEXT_TAG.write(onGreen),
       NEXT_ON_RED_TAG.write(onRed),
       report,

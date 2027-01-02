@@ -18,22 +18,37 @@ function readWaits(repo: string, number: number, list = listComments): { awaited
   const awaited = new Set<number>();
   const unreported = new Set<number>();
   let claimed = false;
+  // Resumed for, and gone once a run takes the node: that run collects the wait.
+  const resumed = new Set<number>();
   for (const { body = "", user } of list(repo, number)) {
     // A tag is a record only where the machinery wrote it, so no person can park a node.
     if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
-    if (TOOK_TAG.readProse(body) !== undefined) claimed = true;
-    if (RESUMED_BY_TAG.readProse(body) !== undefined) unreported.clear();
+    // Ahead of the claim: a run may claim the very comment that resumed it.
+    const by = RESUMED_BY_TAG.readProse(body);
+    if (by !== undefined) {
+      resumed.add(by);
+      unreported.clear();
+    }
+    if (TOOK_TAG.readProse(body) !== undefined) {
+      claimed = true;
+      for (const issue of resumed) awaited.delete(issue);
+      resumed.clear();
+    }
     const on = AWAITS_TAG.readProse(body);
-    const verb = ENDED_TAG.readProse(body)?.verb;
-    if (on !== undefined || verb === "waiting") claimed = false;
+    const ended = ENDED_TAG.readProse(body);
+    if (on !== undefined || ended?.verb === "launched") claimed = false;
     if (on !== undefined) {
       awaited.add(on);
       unreported.add(on);
     }
-    // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
-    // node a person holds would read as working until the environment issue closed.
     // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
-    else if (!["waiting", "refused"].includes(verb ?? "waiting")) {
+    else if (ended === undefined || ended.verb === "launched" || ended.verb === "refused") continue;
+    // A run that only answered something ends on a `done` of its own, and leaves the wait.
+    // An old `waiting` says the same.
+    else if (ended.verb === "waiting" || (ended.verb === "done" && ended.to === undefined && ended.run)) claimed = false;
+    // Any other ending (a `/stop`, a hand-off, the machinery handing the node back) ends the
+    // wait, or a node a person holds would read as working until the environment issue closed.
+    else {
       awaited.clear();
       unreported.clear();
     }
@@ -50,8 +65,8 @@ function stillOpen(repo: string, awaited: Set<number>): number[] {
 }
 
 /** The issues the thread records `number` as waiting for, open or closed. */
-export function awaitedOn(repo: string, number: number): number[] {
-  return [...readWaits(repo, number).awaited];
+export function awaitedOn(repo: string, number: number, list = listComments): number[] {
+  return [...readWaits(repo, number, list).awaited];
 }
 
 /** The awaited issues no resume has told `number` about yet. */

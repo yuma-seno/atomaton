@@ -20,11 +20,11 @@ import {
 } from "./stale-lock.ts";
 
 /**
- * The one judgement the dispatch hold, the claim path and the guard share, asked of
+ * The one judgement the dispatch hold and the claim path share, asked of
  * strings and instants alone.
  *
- * All of them act on this answer — one writes an ending, one ignores a dead claim, one
- * stops deleting — so the cases here are the states the whole issue is about: a run that
+ * All of them act on this answer — one writes an ending, one ignores a dead
+ * claim — so the cases here are the states the whole issue is about: a run that
  * finished and left its claim, a run still going, a park whose collection never came, and
  * every shape where the question cannot be answered. The unanswerable ones matter most: an
  * unreadable run must never come back as `stale`, because that is a live run's comments
@@ -313,13 +313,10 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
   });
 });
 
-describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
-  // `lockAbandoned` in adapters/github/node-lock.ts IS this comparison by name — the
-  // guard keeps a person's comment exactly when the verdict below says release. The
-  // park cases here are the guard's too, since the outside sweep that used to be the
-  // only park releaser is gone and the read is where a missed park recovers. The
-  // detailed park matrix lives in the describes above; these pin the shapes the guard
-  // acts on.
+describe("when a hold is released, `lockVerdict === 'release'`", () => {
+  // The park cases belong here too: the outside sweep that used to be the only park
+  // releaser is gone, and the read is where a missed park recovers. The detailed park
+  // matrix lives in the describes above.
   const unparked = (c: ClaimLock | undefined, run: RunStatusRead): string =>
     lockVerdict({ claim: c, parked: false, parkedSince: "", openUnder: 0, liveness: livenessOn(run), nowMs: NOW });
   const parked = (args: { claim?: ClaimLock; openUnder: number; run?: RunStatusRead }): string =>
@@ -332,12 +329,12 @@ describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
       nowMs: NOW,
     });
 
-  test("a finished run's standing claim is released, so the guard keeps the comment", () => {
+  test("a finished run's standing claim is released", () => {
     expect(unparked(claim(7), OVER)).toBe("release");
   });
 
   test("a live run's claim is held, and so is one nobody could ask about", () => {
-    // The guard's whole safety margin: the two answers it must never delete on.
+    // The safety margin: neither answer may release the node.
     expect(unparked(claim(7), LIVE)).toBe("hold");
     expect(unparked(claim(7), UNREAD)).toBe("undetermined");
   });

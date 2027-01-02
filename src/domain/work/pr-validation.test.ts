@@ -214,14 +214,6 @@ describe("a request waiting for the checks decides who is started", () => {
     expect(owedToPerson(outcome, toPerson)).toBe(true);
   });
 
-  test("a request to the subtree starts nobody and is not owed to a person", () => {
-    const toSubtree: ValidationRequest = { claim: { kind: "comment", id: 4 }, to: "subtree" };
-    const outcome = decide("success", toSubtree);
-    expect(outcome.next).toBeUndefined();
-    expect(handsToPerson(outcome, toSubtree)).toBe(false);
-    expect(owedToPerson(outcome, toSubtree)).toBe(false);
-  });
-
   test("a request that names no agent starts nobody on green, and the brief says so", () => {
     const outcome = decide("success", { claim: { kind: "comment", id: 1 }, to: "agent" });
     expect(outcome.next).toBeUndefined();
@@ -659,10 +651,8 @@ describe("an update pull request whose CI is red", () => {
     expect(red({ hold: { kind: "parked" } }).repair).toBeDefined();
   });
 
-  test("starts the repair agent where the request names a person or the subtree", () => {
-    for (const to of ["person", "subtree"] as const) {
-      expect(red({ request: { claim: { kind: "comment", id: 1 }, to } }).repair, to).toBeDefined();
-    }
+  test("starts the repair agent where the request names a person", () => {
+    expect(red({ request: { claim: { kind: "comment", id: 1 }, to: "person" } }).repair).toBeDefined();
   });
 
   test("mentions a person instead once it has been called", () => {

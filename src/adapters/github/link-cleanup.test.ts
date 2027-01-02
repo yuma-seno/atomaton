@@ -61,7 +61,7 @@ function fakeGithub(init: { events: Ev[]; shown?: number; childStarted?: string 
   const stamp = () => `2027-01-01T00:00:${String(++state.clock).padStart(2, "0")}Z`;
   const io: CleanupIo = {
     read,
-    relink: (parent) => {
+    relink: (_view, parent) => {
       const target = Number(parent.slice(1));
       if (state.shown !== undefined && state.shown !== target) {
         state.events.push({ type: "ParentIssueRemovedEvent", at: stamp(), parent: state.shown, bot: true });
@@ -70,14 +70,19 @@ function fakeGithub(init: { events: Ev[]; shown?: number; childStarted?: string 
       state.shown = target;
       state.mutations.push(`relink:${target}`);
     },
-    unlink: (parent) => {
+    unlink: (_view, parent) => {
       const target = Number(parent.slice(1));
       state.events.push({ type: "ParentIssueRemovedEvent", at: stamp(), parent: target, bot: true });
       state.shown = undefined;
       state.mutations.push(`unlink:${target}`);
     },
-    commentBodies: () => state.comments,
-    comment: (_repo, _n, body) => void state.comments.push(body),
+    thread: (repo, number) => ({
+      repo,
+      number: String(number),
+      comments: state.comments.map((body, id) => ({ id, body })),
+      fresh: true,
+    }),
+    comment: (_view, body) => void state.comments.push(body),
   };
   return { state, read, io };
 }

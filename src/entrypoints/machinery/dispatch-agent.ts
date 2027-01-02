@@ -51,6 +51,7 @@ import type { WatchComment } from "../../domain/work/run-report.ts";
 import { ENDED_TAG, HANDOVER_TAG } from "../../adapters/github/tags.ts";
 import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { restandWear } from "../../adapters/github/node-snapshot.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { isTrue } from "./lib/flags.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
@@ -102,7 +103,7 @@ export interface DispatchAgentArgs {
    *
    * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends the
    * chain releases the node, so the thread's newest word stops being "a hand-off", which
-   * `runInFlight` reads as a run working or coming, forever, and the labels move to a
+   * reads as a run coming, and the labels move to a
    * person. Which record that is depends on the refusal: a closed target and an
    * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the
    * notice, and GitHub rejecting the call settles a handover that never completed —
@@ -415,9 +416,9 @@ function main(): void {
   const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
   if (refusalLabelMove) {
     if (outcome === "refused-closed") {
-      // No read: the act names its side, and a closed node's labels come off through the
-      // applier's own #352 read.
-      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, values.repo ?? "", String(number));
+      // No thread read: the act names its side, and a closed node's labels come off
+      // through the #352 check on the `restandWear` read.
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, restandWear(values.repo ?? "", number));
     } else {
       const repo = values.repo ?? "{owner}/{repo}";
       const anchor = refusalHandover(repo, number, refusalEnding);
@@ -426,7 +427,7 @@ function main(): void {
       const standing = threadStandingOn({ repo, number, nodeClosed: false, siblings: true });
       const verdict = handbackStands({ standing, checksScope: "none", anchor });
       if (verdict.stands) {
-        applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, values.repo ?? "", String(number));
+        applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, restandWear(values.repo ?? "", number));
       } else {
         console.error(`the label move on #${number} stands down: ${verdict.why}`);
       }

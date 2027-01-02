@@ -130,7 +130,7 @@ describe("dispatch-agent.ts", () => {
 
   /**
    * #194: a hand-off is a PROMISE, and the refusal breaks it. The thread's newest word
-   * would stay "a hand-off" — read by `runInFlight` as a run working or coming, forever
+   * would stay "a hand-off" — read as a run coming
    * — so the refusal writes the ending itself, answering the ask the successor was to
    * claim with this run's id on it.
    */
@@ -346,6 +346,7 @@ describe("a verdict that started nobody (#1230)", () => {
 
   test("the same dispatch goes out when the body still asks for that agent", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
+      { match: ["comments", "POST"], stdout: "900" },
       body("/reviewer"),
       comments([HOLD]),
       open,
@@ -355,8 +356,10 @@ describe("a verdict that started nobody (#1230)", () => {
     expect(r.status).toBe(0);
     const dispatch = r.ghCalls.find((call) => call[0] === "workflow") ?? [];
     expect(dispatch.join(" ")).toContain("agent=reviewer");
-    // No id to claim: the run mints its own marker at claim time (#636).
-    expect(dispatch.join(" ")).toContain("--field ask= ");
+    // The run claims the dispatch's marker, which records the body line as served.
+    const marker = r.ghCalls.find((call) => call.includes("POST")) ?? [];
+    expect(marker.join(" ")).toContain("atomaton:dispatches=0 ");
+    expect(dispatch.join(" ")).toContain("ask=900 ");
     expect(removed(r.ghCalls)).toBe(false);
   });
 

@@ -13,7 +13,7 @@ import type { StopFacts } from "./lib/stop-close.ts";
 import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
 import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
 import { stopRequested } from "./watch-for-stop.ts";
-import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG, stopRequestTagsOnly } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
@@ -30,7 +30,7 @@ describe("withdrawalNotice", () => {
   // After a stop no reader takes the request for a wait: the notice points at the
   // request's own comment, which is what moves it to `withdrawn`.
   test("moves the request it answers out of waiting", () => {
-    const ask: RequestEntry = { id: 501, ended: { verb: "waiting", answers: 500, to: "subtree" } };
+    const ask: RequestEntry = { id: 501, ended: { verb: "handoff", answers: 500, to: "agent" } };
     expect(requestOf([ask])?.state).toBe("waiting");
     const notice = withdrawalNotice(501);
     const withdrawal: RequestEntry = { id: 502, ...requestFieldsOf(notice) };
@@ -386,7 +386,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     CLAIM,
     {
       id: 502,
-      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=launched answers=500 run=4000 -->\nWaiting on the children.",
       created_at: minutesAgo(85),
       user: { type: "Bot" },
     },
@@ -420,6 +420,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     }),
   };
   const runs = (listed: unknown[], code = 0) => ({ match: ["run", "list"], stdout: JSON.stringify(listed), code });
+  const NO_RUN_SINCE = { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
   const WRITES = [
     { match: ["--method", "DELETE"] },
     { match: ["issue", "comment"] },
@@ -445,6 +446,8 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
           NO_PRS,
           NO_LINKS,
           runs(listed, opts.runCode),
+          NO_RUN_SINCE,
+          { match: ["actions/runs/4000"], stdout: JSON.stringify({ status: "in_progress" }) },
           ...WRITES,
         ],
       });
@@ -582,10 +585,9 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop(PARKED, []);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    // The receipt, the park's ending, and the withdrawal of the waiting request.
-    expect(bodies).toHaveLength(3);
+    // The receipt and the park's ending. A park asks nobody, so there is no request to withdraw.
+    expect(bodies).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
-    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(HANDOVER_TAG.has(bodies[1] ?? "")).toBe(false);
     // #1339: the sentence names the agent the parked run was, read off the thread, so the
     // person is given the command that starts work again rather than told to guess it.
@@ -602,7 +604,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
       CLAIM,
       {
         id: 502,
-        body: "<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the checks.",
+        body: "<!-- atomaton:ended=done answers=500 run=4000 when=checks@abc1234 -->\nWaiting on the checks.",
         created_at: minutesAgo(85),
         user: { type: "Bot" },
       },
@@ -610,10 +612,9 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop(anonymous, []);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    // The receipt, the park's ending, and the withdrawal of the waiting request.
-    expect(bodies).toHaveLength(3);
+    // The receipt and the park's ending. A park asks nobody, so there is no request to withdraw.
+    expect(bodies).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
-    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(bodies[1]).toContain("came back to you");
     expect(bodies[1]).not.toContain("Comment `/");
   });
@@ -643,7 +644,7 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     { id: 501, body: "<!-- atomaton:took=500 run=4000 -->", created_at: minutesAgo(89), user: { type: "Bot" } },
     {
       id: 502,
-      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=launched answers=500 run=4000 -->\nWaiting on the children.",
       created_at: minutesAgo(85),
       user: { type: "Bot" },
     },
@@ -708,6 +709,8 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
           NO_PRS,
           NO_LINKS,
           NO_RUNS,
+          // The run that resumed the park and claimed the ask is still going.
+          { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           ...WRITES,
         ],
       });
@@ -749,7 +752,7 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
         body: [
           "<!-- atomaton:agent=engineer -->",
           "<!-- atomaton:changed=yes -->",
-          "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+          "<!-- atomaton:ended=done answers=500 run=4000 when=checks@abc1234 -->",
           "Waiting for the required checks.",
         ].join("\n"),
         created_at: minutesAgo(2),
@@ -759,10 +762,9 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     const r = stop(held);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    // The receipt, the park's ending, and the withdrawal of the waiting request.
-    expect(bodies).toHaveLength(3);
+    // The receipt and the park's ending. A park asks nobody, so there is no request to withdraw.
+    expect(bodies).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
-    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(moved(r)).toContain("atomaton/waiting-for-person");
     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
   });
@@ -813,6 +815,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     }),
   };
   const runs = (listed: unknown[]) => ({ match: ["run", "list"], stdout: JSON.stringify(listed) });
+  /** No run has started since the request, which is what its turn is judged from. */
+  const NO_RUN_SINCE = { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
   const WRITES = [
     { match: ["--method", "DELETE"] },
     { match: ["issue", "comment"] },
@@ -826,7 +830,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), ...WRITES],
+        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), NO_RUN_SINCE, ...WRITES],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -847,15 +851,15 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       [],
     );
     expect(r.status).toBe(0);
-    // Read → judge → write (#1066): three reads happen before the judgment — the park's,
-    // the standing ask's, and the work tree's — and the judgment makes its own fourth,
-    // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
-    // read, so the "claimed in the window" case below puts a claim on it that the
-    // before never saw; a handback judged on a reused listing never reads it. The fifth
-    // is the holding read the receipt's own sentence is written from (#1051). The sixth
-    // is the release every stop makes whatever it finds: the launch-gate record's read. The
-    // sixth is the request read the withdrawal is decided from.
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
+    // Read → judge → write (#1066): three reads of the thread happen before the judgment —
+    // the one listing the park, the request and the standing ask share, the work tree's,
+    // and the holding read the receipt's own sentence is written from (#1051). The judgment
+    // makes its own fourth, which the notice follows. The tail in this file's `thread()`
+    // fixture IS that fourth read, so the "claimed in the window" case below puts a claim on
+    // it that the before never saw; a handback judged on a reused listing never reads it.
+    // The fifth is the launch-gate record's read, which every stop makes.
+    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("/comments --paginate") || call.join(" ").includes("query NodeThread"));
+    expect(threadReads).toHaveLength(5);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
@@ -933,8 +937,9 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       { comments: [], code: 1 },
       [],
     );
-    // Whether a run is under way there was not read, so the step is red.
-    expect(r.status).toBe(1);
+    // `readWaits` shares one read, so the failure hits the launch record and the handover's
+    // own re-read; neither fails the step, and the handover stands down.
+    expect(r.status).toBe(0);
     expect(posted(r)).toHaveLength(1);
     expect(moved(r)).toEqual([]);
   });
@@ -951,7 +956,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       { id: 501, body: "<!-- atomaton:took=500 run=4000 -->", created_at: minutesAgo(80), user: { type: "Bot" } },
       {
         id: 502,
-        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
+        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=launched answers=500 run=4000 -->\nWaiting on the children.",
         created_at: minutesAgo(85),
         user: { type: "Bot" },
       },
@@ -959,7 +964,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       // that is not the park's — the shape the judgment stands a handover down on.
       {
         id: 503,
-        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=505 run=44 -->\nThe newer turn parked on its own wait.",
+        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=launched answers=505 run=44 -->\nThe newer turn parked on its own wait.",
         created_at: minutesAgo(1),
         user: { type: "Bot" },
       },
@@ -971,10 +976,9 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     );
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    // The receipt, the park's ending, and the withdrawal of the waiting request.
-    expect(bodies).toHaveLength(3);
+    // The receipt and the park's ending. A park asks nobody, so there is no request to withdraw.
+    expect(bodies).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
-    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 });
@@ -1037,6 +1041,8 @@ describe("request-stop.ts and the person who typed it", () => {
     NO_PRS,
     NO_LINKS,
     { match: ["run", "list"], stdout: "[]" },
+    { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) },
+    { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) },
     { match: ["--method", "DELETE"] },
     { match: ["issue", "comment"] },
     { match: ["issue", "edit"] },
@@ -1185,7 +1191,7 @@ describe("request-stop.ts and the waits under the node it was typed on", () => {
   const parkedThread = (base: number) => [
     bot(base, "<!-- atomaton:dispatch=atomaton -->"),
     bot(base + 1, `<!-- atomaton:took=${base} run=${base} -->`),
-    bot(base + 2, `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=waiting answers=${base} run=${base} -->\nWaiting on the children.`),
+    bot(base + 2, `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=launched answers=${base} run=${base} -->\nWaiting on the children.`),
   ];
   const RECORD = { id: "g1", sha: "abc1234", by: "atomaton", reds: 0, tasks: [{ issue: 10, agent: "engineer" }] };
   // 900 → 901 (parked on 902) → 902 (a run is working); 903 holds what a CI wait leaves.
@@ -1244,6 +1250,8 @@ describe("request-stop.ts and the waits under the node it was typed on", () => {
           ]),
           { match: ["pr", "list", "parent-issue="], stdout: "[]" },
           { match: ["run", "list"], stdout: "[]" },
+          { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) },
+          { match: ["actions/runs/300"], stdout: JSON.stringify({ status: "in_progress" }) },
           { match: ["--method", "DELETE"] },
           { match: ["issue", "comment"] },
           { match: ["issue", "close"] },
@@ -1261,8 +1269,8 @@ describe("request-stop.ts and the waits under the node it was typed on", () => {
     expect(r.status, r.stderr).toBe(0);
     const writes = commentWrites(r.ghCalls);
     const endings = writes.filter((write) => ENDED_TAG.readProse(write.body) !== undefined);
-    // Two per parked node: the park's ending, then the withdrawal of its request.
-    expect(endings.map((write) => String(write.number)).sort()).toEqual(["900", "900", "901", "901"]);
+    // One per parked node: the park's ending.
+    expect(endings.map((write) => String(write.number)).sort()).toEqual(["900", "901"]);
     const child = endings.find((write) => String(write.number) === "901")!.body;
     expect(ENDED_TAG.readProse(child)).toEqual({ verb: "stopped", answers: 200, run: 0 });
 

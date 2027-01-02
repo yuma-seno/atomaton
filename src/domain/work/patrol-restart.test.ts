@@ -13,6 +13,7 @@ const quiet: RestartFacts = {
   nodeClosed: false,
   stopRequested: false,
   endedStopped: false,
+  handedBackSince: false,
   humanSpokeSince: false,
   runOutcome: undefined,
   attempts: 0,
@@ -28,6 +29,7 @@ describe("restartDecision", () => {
     ["closed", { nodeClosed: true }],
     ["stop-requested", { stopRequested: true }],
     ["stopped", { endedStopped: true }],
+    ["handed-back", { handedBackSince: true }],
     ["human-commented", { humanSpokeSince: true }],
     ["cancelled", { runOutcome: { kind: "cancelled", url: "" } }],
   ] as const)("a person's decision (%s) is not undone, even over a spent budget", (why, facts) => {
@@ -71,7 +73,7 @@ describe("runOutcomeSince", () => {
   const since = Date.UTC(2026, 0, 1, 2);
 
   test("the newest run since the request decides", () => {
-    expect(runOutcomeSince([ended("cancelled", 3), ended("success", 4)], 5, since, RUNNER)).toBeUndefined();
+    expect(runOutcomeSince([ended("cancelled", 3), ended("success", 4)], 5, since, RUNNER)?.kind).toBe("succeeded");
     expect(runOutcomeSince([ended("success", 3), ended("cancelled", 4)], 5, since, RUNNER)).toEqual({
       kind: "cancelled",
       url: "u4",

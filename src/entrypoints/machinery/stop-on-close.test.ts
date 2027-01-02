@@ -94,13 +94,16 @@ describe("stop-on-close.ts", () => {
   });
   const NO_NATIVE_LINKS = subIssues();
 
+  /** Every claimed run is still going, unless a test answers for it first. */
+  const RUNS_ARE_LIVE = { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) };
+
   function run(args: string[], rules: FakeGhRule[]) {
     const configDir = makeConfigDir({});
     try {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules],
+        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules, RUNS_ARE_LIVE],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -303,11 +306,16 @@ describe("stop-on-close.ts", () => {
    *
    * The cause was a reader, not a racer: every merged pull request's thread ended
    * `ended=handoff` (the post-merge dispatch of the issue it delivers, written onto the
-   * pull request), and `runInFlight` reads a hand-off as a run working or coming. So
+   * pull request), and a hand-off was read as a run working or coming. So
    * the assertion is the whole criterion — neither the sentence about runs nor the
    * stop request appears, because there was nothing to stop.
    */
   describe("closing a parent whose only children are merged pull requests", () => {
+    /** What the thread read says about #817 itself, which the listing row does not reach. */
+    const MERGED_PR_NODE = {
+      match: ["api", "issues/817"],
+      stdout: JSON.stringify({ state: "closed", pull_request: { merged_at: "2026-11-05T00:00:00Z" } }),
+    };
     const MERGED_PR = {
       number: 817,
       body: "<!-- atomaton:parent-issue=803 -->",
@@ -320,6 +328,7 @@ describe("stop-on-close.ts", () => {
         { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
         // The pull request's own thread, still carrying the hand-off the old shape wrote.
         { match: ["api", "issues/817/comments"], stdout: MERGED_PR_HANDOFF_THREAD },
+        MERGED_PR_NODE,
         { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
         {
           match: ["pr", "list", "parent-issue="],
@@ -345,6 +354,7 @@ describe("stop-on-close.ts", () => {
         { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
         { match: ["api", "issues/807/comments"], stdout: IDLE_THREAD },
         { match: ["api", "issues/817/comments"], stdout: MERGED_PR_HANDOFF_THREAD },
+        MERGED_PR_NODE,
         { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
         {
           match: ["pr", "list", "parent-issue="],
@@ -477,13 +487,16 @@ describe("stop-on-close.ts and the person who closed it", () => {
   };
   const POST = { match: ["issue", "comment"] };
 
+  /** Every claimed run is still going, unless a test answers for it first. */
+  const RUNS_ARE_LIVE = { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) };
+
   function run(args: string[], rules: FakeGhRule[]) {
     const configDir = makeConfigDir({});
     try {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules],
+        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules, RUNS_ARE_LIVE],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });

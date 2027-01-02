@@ -14,8 +14,8 @@ describe("prune-rescue-branches.ts", () => {
           { match: ["matching-refs"], stdout: refs.join("\n") },
           { match: ["DELETE"] },
           { match: ["repos/owner/repo/issues/3", "--jq"], stdout: "closed" },
-          { match: ["repos/owner/repo/issues/3"], stdout: '{"state":"closed","state_reason":"completed"}' },
-          { match: ["repos/owner/repo/issues/4"], stdout: "open" },
+          { match: ["repos/owner/repo/issues/3"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) },
+          { match: ["repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open" }) },
           // Unreadable: the branch stays.
           { match: ["repos/owner/repo/issues/5"], code: 1 },
         ],

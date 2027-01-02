@@ -14,17 +14,18 @@ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import {
   escalationBody,
-  patrolRecords,
   PATROL_ATTEMPT_LIMIT,
   redispatchRecordBody,
   validationRecordBody,
 } from "./patrol-turns.ts";
+import { patrolRecords } from "./lib/restart-facts.ts";
 import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 import {
   commentWrites,
   githubWrites,
   linkHistoryRule,
   makeConfigDir,
+  nodeThreadRule,
   removeTemp,
   runWithFakeGh,
   scriptPath,
@@ -357,10 +358,42 @@ function rulesWearing(comments: unknown[], labels: string[]): FakeGhRule[] {
   return base;
 }
 
+/**
+ * `ghRules` with the one-query read of each node (`NodeThread`) answering what its REST
+ * comments list answers, so a fixture states a thread once. A refused list refuses it too.
+ */
+function withNodeThreads(ghRules: FakeGhRule[]): FakeGhRule[] {
+  const threads: FakeGhRule[] = [];
+  const listing = ghRules.find((rule) => rule.match[1] === "issues?state=open")?.stdout;
+  const listed = JSON.parse(listing ?? "[]") as { number: number; pull_request?: unknown }[];
+  const head = /"headRefOid":"([^"]+)"/.exec(ghRules.map((rule) => rule.stdout ?? "").join(""))?.[1] ?? "abc1234";
+  for (const rule of ghRules) {
+    const number = /^issues\/(\d+)\/comments$/.exec(rule.match[1] ?? "")?.[1];
+    if (number === undefined || rule.match.includes("POST")) continue;
+    const n = Number(number);
+    if (rule.code !== undefined && rule.code !== 0) {
+      threads.push({ match: ["graphql", "NodeThread", `number=${n}`], code: rule.code, stderr: rule.stderr });
+      continue;
+    }
+    const state = ghRules.find((candidate) => candidate.match[1] === `issues/${n}`)?.stdout;
+    threads.push(
+      nodeThreadRule(n, JSON.parse(rule.stdout || "[]") as Parameters<typeof nodeThreadRule>[1], {
+        closed: (JSON.parse(state ?? "{}") as { state?: string }).state === "closed",
+        ...(listed.some((node) => node.number === n && node.pull_request !== undefined)
+          ? { pullRequest: { head, base: "main" } }
+          : {}),
+      }),
+    );
+  }
+  // A case's own answer for a later read of a thread goes ahead of the one derived here.
+  const given = ghRules.filter((rule) => rule.match.includes("NodeThread") && rule.attempt !== undefined);
+  return [...given, ...threads, ...ghRules];
+}
+
 function run(args: string[], ghRules: FakeGhRule[], config: Record<string, unknown> = { patrol: { mode: "on" } }) {
   const configDir = makeConfigDir(config);
   try {
-    return runWithFakeGh(scriptPath("patrol-turns.ts"), args, { cwd: configDir, rules: ghRules });
+    return runWithFakeGh(scriptPath("patrol-turns.ts"), args, { cwd: configDir, rules: withNodeThreads(ghRules) });
   } finally {
     removeTemp(configDir);
   }
@@ -606,6 +639,76 @@ describe("a waiting request that expired", () => {
     // The first pass waits out the marker read-back delays.
   }, 30_000);
 
+  /** The claim path's marker for request 900, whose run died before claiming it (#2478). */
+  const unclaimed = {
+    id: 901,
+    body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:dispatches=900 -->\nAtomaton: `reviewer` starting on this issue.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(2.9),
+  };
+
+  /**
+   * A pass over `thread` where the read-back of the posted marker shows it: the node read
+   * answers `thread` alone, and the comment list answers the pass's own restart marker too.
+   */
+  function restarting(thread: unknown[], attempt: number, extra: FakeGhRule[] = [], late: unknown[] = []) {
+    const configDir = makeConfigDir({ patrol: { mode: "on" } });
+    const posted = { ...markerVisible(), body: restartMarker("reviewer", 900, attempt), created_at: hoursAgo(0) };
+    const readBack: FakeGhRule = { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([...thread, ...late, posted]) };
+    try {
+      return runWithFakeGh(scriptPath("patrol-turns.ts"), PASS, {
+        cwd: configDir,
+        rules: [readBack, ...withNodeThreads(rules(thread, extra))],
+      });
+    } finally {
+      removeTemp(configDir);
+    }
+  }
+
+  test("is restarted when the run its marker started died before claiming it", () => {
+    const r = restarting([request(900, 3), unclaimed], 1);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls)[0]).toContain("atomaton:dispatches=900");
+  });
+
+  test("is not restarted over a marker another dispatcher posted after the pass read the thread", () => {
+    const r = restarting([request(900, 3)], 1, [], [{ ...unclaimed, created_at: hoursAgo(0) }]);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  test("is restarted a second time when the first restart's run died too", () => {
+    const restart = { id: 902, body: restartMarker("reviewer", 900, 1), user: { type: "Bot" }, created_at: hoursAgo(2) };
+    const r = restarting([request(900, 3), unclaimed, restart], 2);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls)[0]).toContain("attempt 2 of 3");
+  });
+
+  test("on a commit's checks is started directly when the run judged for it died before claiming it", () => {
+    const head = "abc1234def";
+    const conditioned = {
+      ...request(900, 3),
+      body: request(900, 3).body.replace("to=agent", "to=agent when=checks@abc1234"),
+    };
+    const r = restarting(
+      [conditioned, unclaimed],
+      1,
+      [
+        // The head carries the verdict the dead run was started on.
+        {
+          match: ["api", `commits/${head}/check-runs`],
+          stdout: JSON.stringify({ check_runs: [{ id: 1, name: "atomaton-check", status: "completed", conclusion: "success", external_id: MIRROR_EXTERNAL_ID }] }),
+        },
+        { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {} }]) },
+        {
+          match: ["pr", "view"],
+          stdout: JSON.stringify({ headRefOid: head, headRefName: "atomaton/issue-1", baseRefName: "main", state: "OPEN", body: "", labels: [] }),
+        },
+      ],
+    );
+    expect(dispatched(r.ghCalls)).toContain("atomaton-runner.yml");
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+  });
+
   test("is left waiting inside the grace", () => {
     const r = run(PASS, rules([request(900, 0.1)]));
     expect(r.status).toBe(0);
@@ -618,11 +721,11 @@ describe("a waiting request that expired", () => {
     expect(returnedBodies(r.ghCalls)).toEqual([]);
   });
 
-  /** A park on children: the request `requestOf` returns as waiting on the subtree. */
-  function park(id: number, hours: number) {
+  /** A park on children, or the same ending as an old thread wrote it, with no launch recorded. */
+  function park(id: number, hours: number, verb: "launched" | "waiting" = "launched") {
     return {
       id,
-      body: `<!-- atomaton:ended=waiting answers=1 run=42 to=subtree -->\n\nAtomaton: waiting on the work under this node.`,
+      body: `<!-- atomaton:ended=${verb} answers=1 run=42 -->\n\nAtomaton: waiting on the work under this node.`,
       user: { type: "Bot" },
       created_at: hoursAgo(hours),
     };
@@ -637,6 +740,12 @@ describe("a waiting request that expired", () => {
     expect(told.length).toBeGreaterThan(0);
     expect(told[0]).toContain("contradicts itself");
     expect(told[0]).toContain("@alice");
+  });
+
+  test("that records no launch of children has none to be missing, so nobody is told", () => {
+    const r = run(PASS, rules([markerVisible(), park(900, 3, "waiting")]));
+    expect(r.status).toBe(0);
+    expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
   });
 
   test("that waits on children when there are none is not told again once a person was told", () => {
@@ -731,7 +840,13 @@ describe("patrol-turns.ts", () => {
 
   test("a restart whose run never came is restarted again, counted as the second attempt", () => {
     const earlier = { id: 900, body: restartMarker("reviewer", 899, 1), user: { type: "Bot" }, created_at: hoursAgo(3) };
-    const r = run(PASS, rules([markerVisible(), earlier]));
+    const asked = {
+      id: 899,
+      body: "<!-- atomaton:ended=handoff answers=1 run=42 to=agent -->\n<!-- atomaton:next=reviewer -->\n\n/reviewer",
+      user: { type: "Bot" },
+      created_at: hoursAgo(4),
+    };
+    const r = run(PASS, rules([markerVisible(), asked, earlier]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
     const [markerBody = ""] = markersPosted(r.ghCalls);
@@ -948,7 +1063,7 @@ describe("patrol-turns.ts", () => {
     match: ["run", "list"],
     stdout: JSON.stringify([
       {
-        databaseId: 8,
+        databaseId: 42,
         displayTitle: "reviewer on #5",
         status: "completed",
         conclusion,
@@ -1255,7 +1370,7 @@ describe("patrol-turns.ts", () => {
   /**
    * The one rule the dispatch hold's judgement cannot give on its own: a node whose last
    * word gave the turn back to a person is nobody's to start, however stale the request
-   * behind that word is. `standingAskVerdict` answers `release` here — the older ask
+   * behind that word is. The stranded-ask verdict answers `release` here — the older ask
    * nothing answered looks exactly like a stranded one — so the holder is what stops it.
    */
   test("a node whose turn a run gave back to a person is not started", () => {
@@ -1627,7 +1742,7 @@ describe("patrol-turns.ts", () => {
     function reviewerHandoff() {
       return {
         id: 920,
-        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 -->",
+        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 to=agent -->",
         user: { type: "Bot" },
         created_at: hoursAgo(2),
       };
@@ -1926,34 +2041,16 @@ describe("patrol-turns.ts", () => {
    * say "a person has this" on a node wearing neither.
    */
   test("a node that closes after the listing gets no notice and no label move", () => {
-    const r = run(
-      PASS,
-      rules(
-        [
-          marker(900, "reviewer", 3),
-          record(910, "redispatched", 2.5),
-          record(911, "redispatched", 2),
-          record(912, "redispatched", 1.5),
-        ],
-        [
-          // The node as the handover's own read finds it. The listing at the top of the pass
-          // answered `open`; this is the same node, one read later and closed. `notMatch`
-          // keeps the answer off the comments read and off `applyTurnLabels`' own reads,
-          // which share the path as a prefix.
-          {
-            match: ["api", "issues/5"],
-            notMatch: ["comments", "labels"],
-            stdout: JSON.stringify({
-              state: "closed",
-              state_reason: "completed",
-              login: "alice",
-              type: "User",
-              labels: [],
-            }),
-          },
-        ],
-      ),
-    );
+    const thread = [
+      markerVisible(),
+      marker(900, "reviewer", 3),
+      record(910, "redispatched", 2.5),
+      record(911, "redispatched", 2),
+      record(912, "redispatched", 1.5),
+    ];
+    // Open when the pass reads the node, closed when the handover reads it again.
+    const closed = { match: ["api", "issues/5"], notMatch: ["comments", "labels"], stdout: JSON.stringify({ state: "closed", state_reason: "completed", login: "alice", type: "User", labels: [] }) };
+    const r = run(PASS, rules(thread.slice(1), [{ ...nodeThreadRule(5, thread), attempt: 1 }, closed]));
     expect(r.status).toBe(0);
     expect(posted(r.ghCalls), "nothing is written on a node that closed under the pass").toEqual([]);
     expect(addedLabels(r.ghCalls)).toEqual([]);
@@ -2144,13 +2241,14 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
     match: ["api", "issues?state=open"],
     stdout: JSON.stringify([{ number: 5, ...node }]),
   });
-  const reads = (calls: readonly (readonly string[])[]) => calls.filter((c) => c.some((a) => a.includes("issues/5")));
-
   test("a node with no turn label and no comment is not read again for its labels", () => {
     const silent = run(PASS, rules([], [listed({ comments: 0, labels: [{ name: "bug" }] })]));
     const spoken = run(PASS, rules([], [listed({ comments: 1, labels: [{ name: "bug" }] })]));
     expect(silent.status).toBe(0);
-    expect(reads(silent.ghCalls).length).toBeLessThan(reads(spoken.ghCalls).length);
+    const threadReads = (calls: readonly (readonly string[])[]) => calls.filter((c) => c.some((a) => a.includes("query NodeThread")));
+    expect(threadReads(silent.ghCalls)).toHaveLength(1);
+    // Nothing was written on it, so the node that has a thread is not read a second time either.
+    expect(threadReads(spoken.ghCalls)).toHaveLength(1);
     expect(addedLabels(silent.ghCalls)).toEqual([]);
     expect(removedLabels(silent.ghCalls)).toEqual([]);
   });
@@ -2222,7 +2320,7 @@ describe("a run that failed on a temporary provider fault and left its ask unans
     match: ["run", "list"],
     stdout: JSON.stringify([
       {
-        databaseId: 8,
+        databaseId: 42,
         displayTitle: "reviewer on #5",
         status: "completed",
         conclusion,
@@ -2432,7 +2530,7 @@ describe("a pull request queued to merge (#2190)", () => {
     id: 700,
     body: queueRecordBody(
       { kind: "entered", head: QUEUED_HEAD, base: "main", approvedAt: 2_000_000_000 },
-      turnCommentBody({ ended: "waiting", audience: "model", agent: "reviewer", body: "LGTM" }),
+      turnCommentBody({ ended: "launched", audience: "model", agent: "reviewer", body: "LGTM" }),
     ),
     user: { login: "github-actions[bot]", type: "Bot" },
     created_at: hoursAgo(3),
@@ -2532,7 +2630,7 @@ describe("a pass over more nodes than one run may reach (#2163)", () => {
     const configDir = makeConfigDir({ patrol: { mode: "on" } });
     try {
       const rules = [...extra, ...rulesForNodes(stranded())];
-      return runWithFakeGh(scriptPath("patrol-turns.ts"), PASS, { cwd: configDir, rules, env });
+      return runWithFakeGh(scriptPath("patrol-turns.ts"), PASS, { cwd: configDir, rules: withNodeThreads(rules), env });
     } finally {
       removeTemp(configDir);
     }
@@ -2621,15 +2719,15 @@ describe("a hand-back to a person after a request for an agent shows the person'
   const toPerson = { added: ["atomaton/waiting-for-person"], removed: ["atomaton/in-progress"] };
   const person = "atomaton/waiting-for-person";
   const running = "atomaton/in-progress";
-  // A person's label is never taken off. A running one stays where the hand-back answers no
-  // ask after the reviewer's call to itself -- the same as main, left to #1974.
+  // A person's label is never taken off. A running one moves to the person after any
+  // hand-back: the label says what `standNode` says.
   const rows: [keyof typeof endings, keyof typeof handBacks, string, typeof stays][] = [
     ["the reviewer calls itself back", "the checks wait ran out, the claim answered", person, stays],
     ["the reviewer calls itself back", "the checks wait ran out, the claim answered", running, toPerson],
     ["the reviewer calls itself back", "the checks wait ran out, no claim", person, stays],
-    ["the reviewer calls itself back", "the checks wait ran out, no claim", running, stays],
+    ["the reviewer calls itself back", "the checks wait ran out, no claim", running, toPerson],
     ["the reviewer calls itself back", "the validation failed, answering no ask", person, stays],
-    ["the reviewer calls itself back", "the validation failed, answering no ask", running, stays],
+    ["the reviewer calls itself back", "the validation failed, answering no ask", running, toPerson],
     ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", person, stays],
     ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", running, toPerson],
     ["the engineer hands to the reviewer", "the checks wait ran out, no claim", person, stays],
@@ -2654,6 +2752,57 @@ describe("a hand-back to a person after a request for an agent shows the person'
     expect(dispatches(r.ghCalls)).toEqual([]);
     expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual(expected);
   }, 60_000);
+
+  // The turn while the reviewer's call to itself is pending is the machinery's: CI is running,
+  // then the named reviewer is. Both label writers that visit such a node must say so.
+  describe("a reviewer that called itself back wears the machine's turn", () => {
+    const ask = { id: 900, body: "/reviewer", user: { type: "User", login: "alice" }, created_at: hoursAgo(1) };
+    const took = { id: 901, body: TOOK_TAG.write({ ask: 900, run: 42 }), user: bot, created_at: hoursAgo(1) };
+    const asked = () => [
+      ask,
+      took,
+      ...endingWhileChecksRun([ask, took], "reviewer", endings["the reviewer calls itself back"].answer).map((body, index) => ({
+        id: 902 + index,
+        body,
+        user: bot,
+        created_at: hoursAgo(0.3),
+      })),
+    ];
+    const launched = () => [
+      ...asked(),
+      marker(930, "reviewer", 0.2),
+      { id: 931, body: TOOK_TAG.write({ ask: 930, run: 43 }), user: bot, created_at: hoursAgo(0.1) },
+    ];
+    const over = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+    const alive = { match: ["api", "actions/runs/43"], stdout: JSON.stringify({ status: "in_progress", run_started_at: hoursAgo(0.1) }) };
+    const noRunsSince = { match: ["api", "actions/runs?created="], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
+    const writers = {
+      patrol: (ghRules: FakeGhRule[]) => run(PASS, ghRules),
+      "the run's end": (ghRules: FakeGhRule[]) => {
+        const dir = makeConfigDir({});
+        try {
+          return runWithFakeGh(
+            scriptPath("manage-turn-labels.ts"),
+            ["--act", "reconciling", "--number", "5", "--repo", REPO, "--ask", "900", "--run-id", "42"],
+            { cwd: dir, rules: withNodeThreads(ghRules) },
+          );
+        } finally {
+          removeTemp(dir);
+        }
+      },
+    };
+
+    test.each([
+      ["while CI runs", "patrol", asked],
+      ["while CI runs", "the run's end", asked],
+      ["once it is started", "patrol", launched],
+      ["once it is started", "the run's end", launched],
+    ] as const)("%s, written by %s", (_, writer, thread) => {
+      const r = writers[writer]([over, alive, noRunsSince, ...rulesWearing(thread(), [person])]);
+      expect(r.status, r.stderr).toBe(0);
+      expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual({ added: [running], removed: [person] });
+    }, 60_000);
+  });
 });
 
 describe("a request the quota left with no dispatch mark (#2301)", () => {
@@ -2665,7 +2814,7 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
   /** A run's closing comment as the hand-off writes it, with the call spelled `line`. */
   const handoff = (line: string) => ({
     id: 902,
-    body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=900 run=42 -->\n<!-- atomaton:next=reviewer -->\n\nDone.\n\n${line}`,
+    body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=900 run=42 to=agent -->\n<!-- atomaton:next=reviewer -->\n\nDone.\n\n${line}`,
     user: { type: "Bot" },
     created_at: hoursAgo(2),
   });

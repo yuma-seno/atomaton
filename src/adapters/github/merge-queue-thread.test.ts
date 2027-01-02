@@ -9,7 +9,7 @@ const comment = (body: string, user = bot): Comment => ({ id: 1, body, user, cre
 const records = (...comments: Comment[]) => queueThreadOf(comments).records;
 
 describe("a place in the queue, read off a thread", () => {
-  const written = queueRecordBody(record, turnCommentBody({ ended: "waiting", audience: "model", body: "LGTM" }));
+  const written = queueRecordBody(record, turnCommentBody({ ended: "done", checksSha: "abc1234", audience: "model", body: "LGTM" }));
 
   test("is the mark merge_pr put on its report, footer or not", () => {
     expect(records(comment(written))).toEqual([record]);

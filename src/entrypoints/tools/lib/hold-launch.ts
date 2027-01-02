@@ -15,6 +15,7 @@
  *
  * Every read and write is a dependency, so each branch is testable without GitHub.
  */
+import type { Fresh, NodeRef } from "../../../adapters/github/fresh.ts";
 import { findReusableCiRun, type CiRun } from "../../../adapters/actions/ci-run.ts";
 import type { CiStart } from "../../../adapters/actions/dispatch-targets.ts";
 import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields, type LaunchTask } from "../../../domain/work/launch-gate.ts";
@@ -26,9 +27,9 @@ export interface HoldDeps {
   readonly runs: () => CiRun[];
   readonly workflow: string;
   /** The newest record on the parent's thread, for the reds a repeated request carries. */
-  readonly standing: () => GateStanding | undefined;
+  readonly standing: () => Fresh<NodeRef & { readonly standing: GateStanding | undefined }>;
   /** Writes the record on the parent. Throws when it did not land. */
-  readonly writeRecord: (record: LaunchGateRecordFields) => void;
+  readonly writeRecord: (view: Fresh<NodeRef>, record: LaunchGateRecordFields) => void;
   readonly startCi: (sha: string) => CiStart;
   readonly newId: () => string;
 }
@@ -47,17 +48,18 @@ export function holdLaunchForCi(
   if (sha === undefined) return { held: false };
   if (findReusableCiRun(deps.runs(), deps.workflow, sha)?.status === "completed") return { held: false };
 
+  const parent = deps.standing();
   const record: LaunchGateRecordFields = {
     id: deps.newId(),
     sha,
     by,
-    reds: redsCarriedInto(deps.standing(), tasks),
+    reds: redsCarriedInto(parent.standing, tasks),
     tasks,
   };
   // The record goes down BEFORE the run list is read again. Written after, a run that
   // finished in between would have ended with no record to find, and nothing would ever
   // settle the launch.
-  deps.writeRecord(record);
+  deps.writeRecord(parent, record);
 
   // A run still going will find the record. One that finished in the gap may not have, so
   // it is not relied on and CI is asked again.

@@ -6,15 +6,19 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain, removeTemp, runWithFakeGh, scriptPath, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
+import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, nodeThreadRule, parentChain, removeTemp, runWithFakeGh, scriptPath, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 import { fakeGhEnv, rootPullReads } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { turnEvents, runComing } from "../../../domain/work/thread.ts";
+import { runComing, shapedThread } from "../../../domain/work/thread.ts";
+
+/** The turn events a thread folds to, from its comment bodies oldest first (a `/` command is a person's). */
+const eventsOf = (bodies: string[]) =>
+  shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { AWAITS_TAG, DISPATCH_TAG, HOLD_TAG, LAUNCH_GATE_TAG, ORIGIN_AGENT_TAG, TOOK_TAG, UNFINISHED_LIFTED_TAG, UNFINISHED_TAG, WAITING_ISSUE_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { AWAITS_TAG, DISPATCH_TAG, ENDED_TAG, HOLD_TAG, LAUNCH_GATE_TAG, ORIGIN_AGENT_TAG, TOOK_TAG, UNFINISHED_LIFTED_TAG, UNFINISHED_TAG, WAITING_ISSUE_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
 import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 import { GITHUB_WORKFLOWS_REFUSAL, INIT_PARAMS, INIT_REQUEST, SCRIPTS_DIR, fakeGhSeam, git, makeRemoteBranchFixture, refusePushesAsGitHub, sendRequest } from "../../machinery/testing/mcp-server.ts";
@@ -1094,10 +1098,15 @@ describe("mcp/github.ts", () => {
         .split("\n")
         .map((line) => JSON.parse(line) as string[])
         .flatMap((argv) => argv.filter((arg) => arg.startsWith("body=") && arg.includes("atomaton:hold=validation")));
+      // The issue's own record says the run started work under it, not that anything waits.
+      const onIssue = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[])
+        .find((argv) => argv[0] === "issue" && argv[1] === "comment" && argv[2] === "1");
+      expect(onIssue?.join(" ")).toContain("atomaton:ended=launched ");
       expect(posted).toHaveLength(1);
       const comment = { id: 9, body: posted[0]!.slice("body=".length) };
       const head = HOLD_TAG.readProse(comment.body)?.head;
       expect(head).toBeDefined();
+      expect(ENDED_TAG.readProse(comment.body)).toEqual({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: head });
       expect(waitingForChecks(requestOf([requestEntryOfBody(comment.id, comment.body, false)]), head!)).toMatchObject({
         ask: comment.id,
         to: "agent",
@@ -4432,7 +4441,7 @@ describe("mcp/github.ts", () => {
       try {
         const filed = await file("new", 21, "[]");
         expect(filed.r.result._meta).toEqual({ session_ends: true });
-        expect(commentOnIssue(filed.calls, "21")).toContain("atomaton:ended=waiting");
+        expect(commentOnIssue(filed.calls, "21")).toContain("atomaton:ended=done ");
         expect(commentOnIssue(filed.calls, "21")).toContain("<!-- atomaton:awaits=13 -->");
 
         const again = await file("duplicate", 21, JSON.stringify([{ number: 12, title: "A defect" }]));
@@ -5877,7 +5886,7 @@ describe("mcp/github.ts", () => {
         expect(mark).toContain(`head=${head}`);
         expect(mark).toContain(`base=${base}`);
         expect(body).toContain("Reviewed: the change is sound.");
-        expect(body).toContain("ended=waiting");
+        expect(body).toContain("ended=done ");
 
         expect(dispatches).toHaveLength(1);
         expect(dispatches[0]).toContain("atomaton-merge-queue.yml");
@@ -7257,7 +7266,7 @@ describe("mcp/github.ts", () => {
       // The ask comes before the report, because it is the sentence the reader acts on.
       expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
-      expect(runComing(turnEvents(["/engineer", body], readers))).toBe(false);
+      expect(runComing(eventsOf(["/engineer", body]))).toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -8080,7 +8089,7 @@ describe("mcp/atomaton.ts", () => {
 
     async function launch(child: {
       thread: unknown[];
-      /** What the runner's run listing shows; `null` is a listing that cannot be read. */
+      /** The runs GitHub lists for the child; `null` is a listing that cannot be read. */
       runs?: unknown[] | null;
       /** The status of the run the thread's claim names. */
       claimRun?: string;
@@ -8100,12 +8109,26 @@ describe("mcp/atomaton.ts", () => {
             NUMBER: "3",
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              nodeThreadRule(7, child.thread as Parameters<typeof nodeThreadRule>[1]),
               nothingUnder(7),
               ...launchableParent(3),
               ...parentChain(7, 3),
+              { match: ["api", "collaborators/someone/permission"], stdout: "write" },
               runs === null
-                ? { match: ["run", "list"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" }
-                : { match: ["run", "list"], stdout: JSON.stringify(runs) },
+                ? { match: ["actions/runs?created="], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" }
+                : {
+                    match: ["actions/runs?created="],
+                    stdout: JSON.stringify({
+                      workflow_runs: (runs as typeof liveRunnerRun).map((run) => ({
+                        id: run.databaseId,
+                        path: ".github/workflows/atomaton-runner.yml",
+                        display_title: run.displayTitle,
+                        status: run.status,
+                        conclusion: run.conclusion || null,
+                        created_at: run.createdAt,
+                      })),
+                    }),
+                  },
               { match: ["api", "actions/runs/4242"], stdout: JSON.stringify({ status: child.claimRun ?? "in_progress" }) },
               { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
               // The fake cannot add this launch's own marker as it is posted, so its id is listed
@@ -8170,7 +8193,9 @@ describe("mcp/atomaton.ts", () => {
     });
 
     test("nothing is started when whether a run is working cannot be read", async () => {
-      const refused = await launch({ thread: [marker, took], runs: null });
+      // No claim names a run, so only the listing can say, and the launch is old enough to ask it.
+      const unclaimed = { ...marker, created_at: "2026-01-01T00:00:00Z" };
+      const refused = await launch({ thread: [unclaimed], runs: null });
       expect(refused.started).toBe(false);
       expect(refused.result.isError).toBe(true);
       expect(refused.text).toContain("could not be read");
@@ -8277,6 +8302,53 @@ describe("mcp/atomaton.ts", () => {
             { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
               { id: 910, body: "<!-- atomaton:ended=done answers=12 run=34 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
               { id: 911, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
+            ]) },
+            { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["api", "git/ref/heads/atomaton/issue-3"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
+            ...parentChain(7, 3),
+            { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
+            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
+            { match: ["api", "issues/7", "--jq"], stdout: "" },
+            { match: ["issue", "edit"] },
+            { match: ["workflow", "run"] },
+            // The child's own state, read by the dispatch itself.
+            { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(true);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("launch_sub_agent still launches when a person's command landed during a turn the thread never closed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-interrupting-command-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 63, method: "tools/call",
+          params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
+            // The thread of #2350: a parked turn released by a `done` that answers the
+            // waiting ending rather than the claim's ask, then a person's command. The
+            // claim never closes, so the command reads as an interruption of that turn.
+            { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
+              { id: 920, body: "<!-- atomaton:took=919 run=30 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+              { id: 921, body: "<!-- atomaton:ended=waiting answers=919 run=30 -->", user: { type: "Bot" }, created_at: "2026-01-01T01:00:00Z" },
+              { id: 922, body: "<!-- atomaton:ended=done answers=921 run=0 -->", user: { type: "Bot" }, created_at: "2026-01-01T02:00:00Z" },
+              { id: 923, body: "/atomaton", user: { login: "owner", type: "User" }, created_at: "2026-01-02T00:00:00Z" },
+              { id: 924, body: "<!-- atomaton:took=923 run=31 -->", user: { type: "Bot" }, created_at: "2026-01-02T00:01:00Z" },
             ]) },
             { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
             { match: ["api", "git/ref/heads/atomaton/issue-3"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
@@ -8457,6 +8529,9 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The request arrives between the launch's look at the child and the dispatch's.
+            { ...nodeThreadRule(7, []), attempt: 1 },
+            nodeThreadRule(7, [{ id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", created_at: new Date().toISOString(), user: { type: "Bot" } }]),
             { match: ["run", "list"], stdout: "[]" },
             ...issueLinksGraphql(7),
             // The dispatch marker, posted first, and the thread read that follows it.
@@ -8527,7 +8602,7 @@ describe("mcp/atomaton.ts", () => {
    * comment could carry a tag nobody read, which is the gap that made #90 survive its
    * own fix.
    */
-  test("launch_sub_agent's dispatch comment ends the turn as `waiting`", async () => {
+  test("launch_sub_agent's dispatch comment ends the turn as `launched`", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-ending-"));
     const log = join(dir, "gh.log");
     try {
@@ -8571,11 +8646,7 @@ describe("mcp/atomaton.ts", () => {
       // #15: the dispatch call carries no report, so the comment is the list and
       // nothing else. A fold here would be a second place for the run's conclusion.
       expect(body).not.toContain("<details>");
-      expect(await readers.ending(body)).toBe("waiting");
-      // The parked turn stays with the machinery (#208, 案1): a person's comment made
-      // while the children run is an interruption the guard removes, not a turn the
-      // person holds.
-      expect(runComing(turnEvents(["/atomaton", body], readers))).toBe(true);
+      expect(body).toContain("atomaton:ended=launched ");
     } finally {
       removeTemp(dir);
     }
@@ -9381,6 +9452,9 @@ describe("mcp/atomaton.ts", () => {
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).toContain("Could not dispatch the new run");
       const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+      // The hand-off says who it is for; no reader infers that from the word.
+      const handOff = calls.find((argv: string[]) => argv[0] === "issue" && argv[1] === "comment");
+      expect(handOff?.join(" ")).toContain("to=agent");
       const deleted = calls.filter((argv: string[]) => argv.includes("DELETE") && argv.join(" ").includes("comments/999"));
       expect(deleted.length, "the hand-off was taken back").toBe(1);
     } finally {

@@ -94,7 +94,7 @@ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/endi
 import { buildCommentBody, leavesForPatrol, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
 import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordAndTurnOn } from "./lib/thread-standing.ts";
 import { endingFromStanding } from "../../domain/work/turn-standing.ts";
 import { ownHold } from "../../domain/work/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
@@ -490,16 +490,15 @@ async function main(): Promise<void> {
   // not a pull request has no head to wait for and no children question to answer the
   // other way round, which is why the two reads are chosen by the kind.
   const isPullRequest = values.type === "pr";
-  const standing = threadStandingOn({
+  const runId = Number(values["run-id"] ?? 0) || 0;
+  const view = recordAndTurnOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number,
-    // A run this turn started is still on its way — the fact the guard and the mention
-    // both read. Read for every node: a park and a hand-off are the same question here.
-    runLiveness: true,
     // Work open UNDER the node is an issue-tree fact. A pull request has no subtree.
     siblings: !isPullRequest,
     mergeSignals: isPullRequest,
-  });
+  }, runId);
+  const { standing, turn } = view;
   // The run's own account of itself, and the standing's account of the node, folded
   // where `decide-turn-ending.ts` folds them too — so the tag this comment writes and
   // the label the next step moves are one answer asked twice (#1122).
@@ -510,6 +509,7 @@ async function main(): Promise<void> {
     reported: isTrue(values.reported),
     directive,
     isPullRequest,
+    turn,
   };
   const standingEnding = endingFromStanding(standing, word);
   const ending = standingEnding.ending;
@@ -525,6 +525,7 @@ async function main(): Promise<void> {
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,
     isPullRequest,
+    turn,
   };
   // Kept apart from `mentionSignals` so the runner's gate sees exactly the signals it did
   // before, and spread in beside them: `mentionLine` receives the whole object and reads
@@ -564,7 +565,6 @@ async function main(): Promise<void> {
   // holds can be moved, and a handover judged on nothing would stand down every run
   // that reached here without a claim.
   const askId = Number(values.ask ?? 0) || 0;
-  const runId = Number(values["run-id"] ?? 0) || 0;
   // A closed node whose thread was read never reaches the judgment below (#1195): the ONE
   // thing a stand-down would withhold there is the mention — the report is the run's own
   // and belongs on the thread either way — and `makesCompletionMention` answers false for
@@ -574,7 +574,11 @@ async function main(): Promise<void> {
   // rule 2 for every other caller (a limit notice, an expiry, a label move), and for an
   // unreadable thread, where nobody can tell whether the run's own ending is still the
   // thread's last word.
-  const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
+  // Only a run still on its way leaves the mention off without judging the handover. A
+  // live claim by another run is a newer word, and an unreadable turn says nothing: both
+  // are judged against the thread.
+  const awaited = turn.kind === "settled" && turn.turn.holder === "machine" && turn.turn.on !== "run";
+  const personWard = makesCompletionMention(standing, { ...mentionSignals, turn: awaited ? turn : undefined }) || ending.ended === "awaiting-checks";
   if (personWard && askId > 0) {
     // The standing above IS the read this judgment is passed on (#1066, #1122): the
     // thread and the node's closure, asked once for the ending and the judgment together —
@@ -684,8 +688,7 @@ async function main(): Promise<void> {
   // leaves the thread claiming a turn nobody can see. See `lib/posted-comment.ts`, and
   // `claim-turn.ts` — the write this machinery already held to that standard.
   const posted = await postCommentVerified({
-    repo: process.env.GITHUB_REPOSITORY ?? "",
-    number: values.number,
+    view,
     body,
     what: `the result comment on #${values.number}`,
   }).catch((e: unknown) => {

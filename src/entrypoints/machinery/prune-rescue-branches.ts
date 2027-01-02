@@ -15,7 +15,9 @@
 import { unfinishedNeeds } from "../../adapters/github/unfinished.ts";
 import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
-import { deleteBranch } from "../../adapters/github/ops/branch.ts";
+import { restandWear, type NodeWear } from "../../adapters/github/node-snapshot.ts";
+import type { Fresh } from "../../adapters/github/fresh.ts";
+import { deleteBranchFromView } from "../../adapters/github/node-writes.ts";
 import { RESCUE_PREFIX, rescueNodeOf } from "../../domain/work/rescue.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -38,19 +40,17 @@ function main(): void {
     console.log(`::warning::could not list the rescue branches: ${(listed.stderr || listed.stdout).trim()}`);
     return;
   }
-  const states = new Map<number, string>();
+  const nodes = new Map<number, Fresh<NodeWear>>();
   for (const line of listed.stdout.split("\n")) {
     const branch = line.trim().replace(/^refs\/heads\//, "");
     const number = rescueNodeOf(branch);
     if (number === undefined) continue;
-    if (!states.has(number)) {
-      const read = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".state");
-      states.set(number, read.code === 0 ? read.stdout.trim() : "");
-    }
-    if (states.get(number) !== "closed") continue;
+    const node = nodes.get(number) ?? restandWear(repo, number);
+    nodes.set(number, node);
+    if (!node.state.known || node.state.state === "open") continue;
     if (leftFrozen(repo, number, "deleting the rescue branch of")) continue;
     if (mayGoOn(repo, number)) continue;
-    const deleted = deleteBranch(repo, branch);
+    const deleted = deleteBranchFromView(node, branch);
     if (deleted.code !== 0) console.log(`::warning::could not delete ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
     else console.error(`prune-rescue-branches: deleted ${branch} (#${number} is closed)`);
   }

@@ -15,13 +15,14 @@
  * Runs where a run of the machinery starts on a node (`fetch-events.ts`): `sub_issues` is not an
  * Actions trigger, so nothing can run the moment a person edits a link.
  */
-import { commentOnDetailed } from "./ops/comment.ts";
+import { commentFromView } from "./ops/comment.ts";
+import type { Fresh, NodeRef } from "./fresh.ts";
 import { ghGraphqlRead } from "./gh.ts";
 import { addSubIssue, removeSubIssue } from "./ops/sub-issue.ts";
-import { linkDrift } from "./issue-links.ts";
+import { restandLinkDrift } from "./issue-links.ts";
 import type { GraphqlRead } from "./link-history.ts";
 import { LINK_INVALIDATED_TAG, withLLMContext } from "./tags.ts";
-import { listComments } from "./thread.ts";
+import { restandThread, type NodeThread } from "./node-snapshot.ts";
 
 /** What the child is told. Both kinds of edit read the same, because the remedy is the same: ask the parent. */
 const NOTICE =
@@ -31,22 +32,22 @@ const NOTICE =
 export interface CleanupIo {
   read: GraphqlRead;
   /** Put `sub` back under `parent`, out from under whatever it is shown under now. */
-  relink(parent: string, sub: string): void;
-  unlink(parent: string, sub: string): void;
-  commentBodies(repo: string, number: number): string[];
-  comment(repo: string, number: number, body: string): void;
+  relink(view: Fresh<NodeRef>, parent: string, sub: string): void;
+  unlink(view: Fresh<NodeRef>, parent: string, sub: string): void;
+  thread(repo: string, number: number): Fresh<NodeThread>;
+  comment(view: Fresh<NodeRef>, body: string): void;
 }
 
 const liveIo: CleanupIo = {
   read: ghGraphqlRead,
   // `replaceParent` takes the child out of whatever it is shown under now, so one call
   // covers an invalid add and an invalid remove at once.
-  relink: (parent, sub) => addSubIssue(parent, sub, { replaceParent: true }),
-  unlink: removeSubIssue,
-  commentBodies: (repo, number) => listComments(repo, number).map((comment) => comment.body ?? ""),
-  comment: (repo, number, body) => {
-    const posted = commentOnDetailed(repo, number, body);
-    if (!posted.ok) throw new Error(`could not comment on #${number}: ${posted.stderr || posted.stdout}`);
+  relink: (_view, parent, sub) => addSubIssue(parent, sub, { replaceParent: true }),
+  unlink: (_view, parent, sub) => removeSubIssue(parent, sub),
+  thread: restandThread,
+  comment: (view, body) => {
+    const posted = commentFromView(view, body);
+    if (!posted.ok) throw new Error(`could not comment on #${view.number}: ${posted.stderr || posted.stdout}`);
   },
 };
 
@@ -60,7 +61,7 @@ query($owner:String!, $name:String!, $child:Int!, $parent:Int!) {
 
 /** Puts `number`'s shown parent right and tells it why. Returns what it did, for the log. Throws on a failed read or write. */
 export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo): string[] {
-  const drift = linkDrift(repo, number, io.read);
+  const drift = restandLinkDrift(repo, number, io.read);
   const [owner, name] = repo.split("/");
   const done: string[] = [];
 
@@ -68,11 +69,9 @@ export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo):
   for (const invalid of [drift.invalidAdd, drift.invalidRemove]) {
     if (!invalid || explained.has(invalid.eventId)) continue;
     explained.add(invalid.eventId);
-    const already = io
-      .commentBodies(repo, number)
-      .some((body) => LINK_INVALIDATED_TAG.readProse(body) === invalid.eventId);
-    if (already) continue;
-    io.comment(repo, number, withLLMContext("exclude", `${LINK_INVALIDATED_TAG.write(invalid.eventId)}\n${NOTICE}`));
+    const view = io.thread(repo, number);
+    if (view.comments.some((comment) => LINK_INVALIDATED_TAG.readProse(comment.body ?? "") === invalid.eventId)) continue;
+    io.comment(view, withLLMContext("exclude", `${LINK_INVALIDATED_TAG.write(invalid.eventId)}\n${NOTICE}`));
     done.push(`commented on #${number} about ${invalid.eventId}`);
   }
 
@@ -85,10 +84,10 @@ export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo):
     parent: target,
   }).repository;
   if (drift.invalidRemove) {
-    io.relink(ids.parent.id, ids.child.id);
+    io.relink(drift, ids.parent.id, ids.child.id);
     done.push(`put #${number} back under #${drift.invalidRemove.parent}`);
   } else {
-    io.unlink(ids.parent.id, ids.child.id);
+    io.unlink(drift, ids.parent.id, ids.child.id);
     done.push(`took #${number} out from under #${target}`);
   }
   return done;

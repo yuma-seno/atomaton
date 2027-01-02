@@ -15,10 +15,11 @@
  */
 import { parseArgs } from "node:util";
 import { cancelRun } from "../../adapters/github/ops/workflow-run.ts";
-import { commentOn, commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+import { commentFromView, commentOn } from "../../adapters/github/ops/comment.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
-import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
+import { openClaimOn } from "../../adapters/github/thread.ts";
+import { rememberingRuns, restandThread, restandWear, type NodeThread } from "../../adapters/github/node-snapshot.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
@@ -28,6 +29,8 @@ import { handbackStands } from "../../domain/work/handback.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
+import type { Fresh } from "../../adapters/github/fresh.ts";
+import { cancelRunFromView } from "../../adapters/github/node-writes.ts";
 import { stopAndClose, type StopFacts } from "./lib/stop-close.ts";
 import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -36,7 +39,7 @@ import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { doneBody, gateEntries } from "../../adapters/github/launch-gate-thread.ts";
 import { gateStanding, stoppedLaunchDone } from "../../domain/work/launch-gate.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { restandThreadStanding } from "./lib/thread-standing.ts";
 
 export interface RequestStopArgs {
   number: string | number;
@@ -300,6 +303,11 @@ export function stopUnconfirmedNotice(): string {
  * because the named node is read before the stop writes anything on it.
  */
 interface Waits {
+  /**
+   * The thread these were read from, absent when it could not be listed (and then none of
+   * them is set). Read before this script writes: a later read would see its own receipt.
+   */
+  view: Fresh<NodeThread> | undefined;
   park: { ask: number; run: number } | undefined;
   parkedAgent: string;
   stranded: WrappedUpHandover | undefined;
@@ -312,10 +320,13 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // it is long gone, and nothing else writes an ending there. Best-effort, because a
   // failed read must not lose the rest of the stop. `parkExit` decides whether an ending
   // applies at all.
+  // One listing answers every question below, all asked before anything is written.
+  let view: Fresh<NodeThread> | undefined;
+  const list = () => (view ??= restandThread(repo, number)).comments;
   let park: { ask: number; run: number } | undefined;
   let claim: ReturnType<typeof openClaimOn> = undefined;
   try {
-    claim = openClaimOn(repo, number);
+    claim = openClaimOn(repo, number, list);
     park = parkExit(claim);
   } catch (e) {
     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
@@ -329,7 +340,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // the stop and its receipt stand either way.
   let waiting: Request | undefined;
   try {
-    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
+    const request = claim === undefined || park !== undefined ? readRequest(repo, number, list) : undefined;
     waiting = request?.state === "waiting" ? request : undefined;
   } catch (e) {
     console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
@@ -338,7 +349,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
   // name a person left out, and `""` — nothing named one, or the thread could not be read
   // — is the wording that names no command.
-  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number);
+  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number, list);
 
   // And the other shape: a request no run ever took up (#987), read through #985's
   // device so this is not a second judgement about the same thread. Read only when the
@@ -348,7 +359,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   let stranded: WrappedUpHandover | undefined;
   if (park === undefined) {
     try {
-      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns())));
+      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns()), undefined, undefined, list));
     } catch (e) {
       console.error(
         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
@@ -357,7 +368,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
     }
   }
 
-  return { park, parkedAgent, stranded, waiting };
+  return { view, park, parkedAgent, stranded, waiting };
 }
 
 /**
@@ -368,19 +379,26 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
  *
  * False when a write that had to land did not.
  */
-function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () => LiveRunListing): boolean {
-  const { park, parkedAgent, stranded, waiting } = waits;
+function releaseNode(
+  repo: string,
+  number: number,
+  waits: Waits,
+  liveRuns: () => LiveRunListing,
+): boolean {
+  const { view, park, parkedAgent, stranded, waiting } = waits;
   let ok = true;
 
   // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
   // launch waiting for CI is released here whatever the branches below
   // find. Each is best-effort and named in the follow-up receipt only when it happened.
   const released: string[] = [];
+  let launch: Fresh<NodeThread> | undefined;
   try {
-    const done = stoppedLaunchDone(gateStanding(gateEntries(listComments(repo, number))));
+    launch = restandThread(repo, number);
+    const done = stoppedLaunchDone(gateStanding(gateEntries(launch.comments)));
     if (done !== undefined) {
       const text = "A person stopped this node, so the launch waiting for CI was dropped: no child starts and no agent restarts on its result.";
-      if (commentOn(repo, number, doneBody(done, text))) released.push("the launch waiting for CI");
+      if (commentFromView(launch, doneBody(done, text)).ok) released.push("the launch waiting for CI");
       else {
         console.error(`::error::could not settle the pending launch record on #${number}`);
         ok = false;
@@ -397,7 +415,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
   // goes on — the node the park held is now the person's. When the node closed
   // meanwhile, `applyTurnLabels` takes both off instead (#352). Verified like every
   // label write (#1125): a move that does not land fails this run.
-  if (park !== undefined) {
+  if (park !== undefined && view !== undefined) {
     // ## The deliberate exception to the shared handover judgment (#998)
     //
     // The park exit does NOT pass `handbackStands`. A person's `/stop` is what the
@@ -407,10 +425,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
     // stale dispatch marker out-prioritize the person's stop, which is backwards. The
     // call site is where the exception is pinned, and the test that fixes it is the
     // one with a newer dispatch marker on the thread.
-    //
-    // `repo` is `undefined`, so no `--repo` is passed: `gh` resolves the repository from
-    // the environment here, which is the argv this call has always run with.
-    const ending = commentOnDetailed(undefined, number, parkEndedNotice(park, parkedAgent));
+    const ending = commentFromView(view, parkEndedNotice(park, parkedAgent));
     if (ending.code !== 0) {
       // The ending IS the park's exit: without it the thread still reads parked, and the
       // labels are left where they are because moving them would say the turn is the
@@ -420,7 +435,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
       );
       ok = false;
     } else {
-      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, restandWear(repo, number));
       console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
     }
   } else if (stranded !== undefined) {
@@ -440,16 +455,17 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
     // against run 0) is the check that can catch the window, and a newer event is
     // what the newest-event rule catches. A stand-down posts no notice and moves no
     // labels — the newer flow will speak for the node.
+    // Read at the judgment (#1066): the ask was found stranded on an earlier read,
+    // and a run that claimed it in the window makes "no run ever took it" false.
+    const judged = restandThreadStanding({ repo, number });
     const verdict = handbackStands({
-      // Read at the judgment (#1066): the ask was found stranded on an earlier read,
-      // and a run that claimed it in the window makes "no run ever took it" false.
-      standing: threadStandingOn({ repo, number }),
+      standing: judged.standing,
       // Nothing machinery-side stands behind the head's checks for a stranded ask.
       checksScope: "none",
       anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
     });
     if (verdict.stands) {
-      const record = commentOnDetailed(undefined, number, strandedAskNotice(stranded));
+      const record = commentFromView(judged, strandedAskNotice(stranded));
       if (record.code !== 0) {
         // Same rule as the park's ending: the record is the write that hands the node
         // back, and labels moved over a record that never landed would leave the guard
@@ -459,13 +475,13 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
         );
         ok = false;
       } else {
-        applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
+        applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, restandWear(repo, number));
         console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
         // After the record, so a run that starts failing as it is cancelled finds the
         // ask already settled. A queued run runs no step, which is why nothing inside it
         // could have closed the ask.
         for (const id of liveRunIdsFor(liveRuns(), number, askingRunId())) {
-          const cancel = cancelRun(repo, id);
+          const cancel = cancelRunFromView(judged, id);
           if (cancel.code !== 0) console.error(`::warning::could not cancel run ${id} for #${number}: ${cancel.stderr || cancel.stdout}`);
         }
       }
@@ -476,8 +492,8 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
 
   // The request, withdrawn last: the park's ending and the stranded record above are judged
   // against the newest comment of the thread, and this one is newer than both.
-  if (waiting !== undefined) {
-    const withdrawn = commentOnDetailed(undefined, number, withdrawalNotice(waiting.ask));
+  if (waiting !== undefined && view !== undefined) {
+    const withdrawn = commentFromView(view, withdrawalNotice(waiting.ask));
     if (withdrawn.code !== 0) {
       console.error(
         `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
@@ -487,7 +503,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
   }
 
   // The park and the stranded ask carry their own ending comment, which is their receipt.
-  if (released.length > 0) commentOn(repo, number, stopReleasedNotice(released));
+  if (released.length > 0 && launch !== undefined) commentFromView(launch, stopReleasedNotice(released));
 
   return ok;
 }
@@ -520,13 +536,15 @@ function main(): void {
   // Read before this run writes anything on the node.
   const rootWaits = readWaits(repo, root, liveRuns);
 
+  // Shared with the receipt's read of the root, so a run's status is asked once.
+  const liveRun = rememberingRuns(repo, "every-answer");
   const result = stopAndClose(repo, root, {
     actor: commenter,
     receipt: (facts) => stopRequestedNotice(commenter, facts, commands),
     // A receipt that says what became of other commands is posted whoever reads it (#297).
     receiptOnlyRepeats: commands.length === 0,
     // Read at the write, not from the tree: the receipt's sentence about a run is about now (#1051).
-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
+    runHoldingRoot: () => runHoldingOn({ repo, number: root, liveRun }).holding,
     release: (node) => releaseNode(repo, node, readWaits(repo, node, liveRuns), liveRuns),
   });
   for (const problem of result.problems) console.error(`::warning::${problem}`);

@@ -77,7 +77,7 @@ Add one repository secret under **Settings > Secrets and variables > Actions > N
 | `antigravity` (1st in `models.yaml`) | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |
 | `claude-code` (2nd) | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude subscription | [`claude setup-token`](docs/setup/providers.md#claude-code) |
 | `orcarouter` (3rd; recommended API key) | `ORCAROUTER_API_KEY` | An API key | [Get a key from OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) |
-| `codex` | `CODEX_API_KEY` | An OpenAI API key; a `codex login` subscription cannot be used | [Codex](docs/setup/providers.md#codex) |
+| `codex` | `CODEX_API_KEY` or `CODEX_AUTH_JSON` | An OpenAI API key, or a ChatGPT subscription (`~/.codex/auth.json` from `codex login`) | [Codex](docs/setup/providers.md#codex) |
 
 For `codex`, or to change the order or models, edit `.github/atomaton/models.yaml`: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
 

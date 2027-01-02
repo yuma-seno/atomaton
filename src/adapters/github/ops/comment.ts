@@ -17,6 +17,7 @@
  */
 import { gh, ghRead, type RunResult } from "../gh.ts";
 import { pause } from "../../runner/pause.ts";
+import type { Fresh, NodeRef } from "../fresh.ts";
 
 /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
 export function commentOn(repo: string | undefined, number: number | string, body: string): boolean {
@@ -236,4 +237,29 @@ export function commentOnVerified(repo: string, number: number | string, body: s
  */
 export function getCommentsIfChanged(url: string, etag: string | undefined): RunResult {
   return gh("api", "-i", ...(etag === undefined ? [] : ["-H", `If-None-Match: ${etag}`]), url);
+}
+
+/*
+ * The same calls for a write that is decided from a node: they take the view and write to
+ * the node that was read. The ones above stay for comments no view decides (see `fresh.ts`).
+ */
+
+export function commentFromView(view: Fresh<NodeRef>, body: string): CommentPost {
+  return commentOnDetailed(view.repo, view.number, body);
+}
+
+export function commentFromViewWithId(view: Fresh<NodeRef>, body: string): CommentPostWithId {
+  return commentOnWithIdDetailed(view.repo, view.number, body);
+}
+
+export function commentOnVerifiedFromView(view: Fresh<NodeRef>, body: string): VerifiedCommentPost {
+  return commentOnVerified(view.repo, view.number, body);
+}
+
+export function updateCommentFromView(view: Fresh<NodeRef>, commentId: number | string, body: string): CommentPost {
+  return updateCommentDetailed(view.repo, commentId, body);
+}
+
+export function deleteCommentFromView(view: Fresh<NodeRef>, commentId: number | string): CommentPost {
+  return deleteComment(view.repo, commentId);
 }

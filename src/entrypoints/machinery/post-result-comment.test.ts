@@ -12,6 +12,7 @@ import {
   CHECKS_NOT_LANDED,
   CHECKS_UNREAD,
   NO_RUN,
+  MACHINE_TURN,
   RUN_COMING,
   RUN_UNREAD,
   SIBLINGS_UNREAD,
@@ -24,7 +25,13 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
-import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes, withNodeThread } from "./testing/harness.ts";
+
+/** `runWithFakeGh`, with the one-query read of the node answered from the same rules. */
+const runOnThread = (script: string, args: string[], opts: NonNullable<Parameters<typeof runWithFakeGh>[2]> = {}) => {
+  const number = Number(args[args.indexOf("--number") + 1]);
+  return runWithFakeGh(script, args, { ...opts, rules: withNodeThread(number, opts.rules ?? []) });
+};
 
 /**
  * The body over the thread these tests mean, with the read defaulted to "says nothing".
@@ -50,7 +57,7 @@ const makesCompletionMention = (
 };
 
 describe("post-result-comment.ts buildCommentBody", () => {
-  test("a park carries no `changed` tag, so it is never read as a check wait (#1701)", () => {
+  test("a park names no checks, so it is never read as a check wait (#1701)", () => {
     const parked = buildCommentBody({
       agent: "engineer",
       isPullRequest: false,
@@ -58,10 +65,8 @@ describe("post-result-comment.ts buildCommentBody", () => {
       runUrl: "http://example.com/run/1",
       output: "Merged.",
     });
-    expect(parked).toContain("atomaton:ended=waiting");
-    expect(parked).not.toContain("atomaton:changed");
-    const finished = buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." });
-    expect(finished).toContain("atomaton:changed=");
+    expect(parked).toContain("atomaton:ended=done");
+    expect(parked).not.toContain("when=checks@");
   });
 
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -78,16 +83,16 @@ describe("post-result-comment.ts buildCommentBody", () => {
   });
 
   /**
-   * #937: the comment a turn waiting for checks leaves says `waiting`, and mentions
+   * #937: the comment a turn waiting for checks leaves names the commit, and mentions
    * nobody.
    *
-   * Both halves are the thread's next reader's input. `waiting` is what makes
+   * Both halves are the thread's next reader's input. `when=checks` is what makes
    * `verdictHold` read the node as parked — a person is not holding it, so a green
    * verdict may dispatch the agent this pull request names. And the mention is the
    * notification budget: "no agent will be automatically executed next" is false
    * while the machinery holds the node for the checks it armed.
    */
-  test("a turn waiting for checks writes `waiting`, and mentions nobody", () => {
+  test("a turn waiting for checks writes `when=checks`, and mentions nobody", () => {
     const args = {
       agent: "reviewer",
       notify: "octocat",
@@ -96,7 +101,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       output: "The required check `test` has not finished, so this merge cannot be decided.",
     };
     const body = buildCommentBody(args);
-    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
+    expect(body).toContain("<!-- atomaton:ended=done answers=0 run=0 when=checks@abc1234 -->");
     expect(body).not.toContain("handoff");
     expect(body).not.toContain("@octocat");
     expect(makesCompletionMention(args)).toBe(false);
@@ -153,7 +158,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(body).toContain("\n/reviewer");
   });
 
-  test("a park and a checks wait write to=subtree; a plain finish writes no request", () => {
+  test("a park and a plain finish write `done` and no request", () => {
     expect(
       buildCommentBody({
         agent: "engineer",
@@ -162,7 +167,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
         runUrl: "http://example.com/run/1",
         output: "Started.",
       }),
-    ).toContain("ended=waiting answers=0 run=0 to=subtree -->");
+    ).toContain("ended=done answers=0 run=0 -->");
     expect(buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." })).not.toContain(
       " to=",
     );
@@ -199,13 +204,10 @@ describe("post-result-comment.ts buildCommentBody", () => {
    * The run behind #1105 dispatched another node mid-work and then handed off: the
    * runner's own ops-log read called that a park while this tag said `handoff`, so the
    * thread promised a dispatch that had been dropped. Work open under the node is the
-   * park now, and a hand-off written over it wins. A park is not a finish (#208): a
-   * turn whose work is running UNDER the node has not handed back to a person, and
-   * `waiting` is the word `endedTag` has for it — the ending is what every later reader
-   * asks, so a park that wrote `done` said "nothing is happening here" about a subtree
-   * that was already working.
+   * park now, and a hand-off written over it wins. The park's ending is `done`: the wait
+   * itself is read off the links under the node.
    */
-  test("work open under the node writes `waiting`, and a hand-off over it writes `handoff`", () => {
+  test("work open under the node writes `done`, and a hand-off over it writes `handoff`", () => {
     const parked = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
@@ -213,7 +215,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       runUrl: "http://example.com/run/1",
       output: "Opened PR #9. Running CI.",
     });
-    expect(parked).toContain("<!-- atomaton:ended=waiting");
+    expect(parked).toContain("<!-- atomaton:ended=done");
     expect(parked).not.toContain("handoff");
     // A park beats the directive beside it (`endingOf`): the child is already running,
     // so the thread's ball is the machinery's and not a successor agent's.
@@ -235,12 +237,11 @@ describe("post-result-comment.ts buildCommentBody", () => {
 
   /**
    * And the park is the PULL REQUEST too, which is the shape a leaf issue is in (#1145
-   * review). `create_pr` posts its own `waiting` on the issue and dispatches validation for
-   * the pull request, so a result comment that wrote `done` over it cancelled the tool's
-   * park — `thread.ts`'s `newestWaiting` reads only the newest event — and released the
-   * node while a reviewer worked.
+   * review). `create_pr` posts its own `launched` on the issue and dispatches validation for
+   * the pull request; the result comment over it says only that the run ended, and asks
+   * nobody.
    */
-  test("an open pull request under the node writes `waiting` too, with no child at all", () => {
+  test("an open pull request under the node writes a park too, with no child at all", () => {
     const body = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
@@ -248,7 +249,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       runUrl: "http://example.com/run/1",
       output: "Opened PR #9. Running CI.",
     });
-    expect(body).toContain("<!-- atomaton:ended=waiting");
+    expect(body).toContain("<!-- atomaton:ended=done");
     expect(body).not.toContain("@octocat");
   });
 
@@ -544,7 +545,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      standing: standingOf({ comments: ASKING, runLiveness: RUN_COMING }),
+      turn: MACHINE_TURN,
       runUrl: "http://example.com/run/1",
       output: "Dispatched.",
     });
@@ -849,7 +850,7 @@ describe("post-result-comment.ts main", () => {
     try {
       // A file the old relative read would have found and posted from.
       writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--agent", "engineer", "--run-url", "http://example.com/run/1"],
         { cwd: dir, rules: [{ match: ["comments", "POST"] }] },
@@ -905,7 +906,7 @@ describe("post-result-comment.ts main", () => {
           ],
         }),
       );
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -938,7 +939,7 @@ describe("post-result-comment.ts main", () => {
           atoma_runs: [{ ended_because: "failed" }],
         }),
       );
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -962,7 +963,7 @@ describe("post-result-comment.ts main", () => {
       try {
         writeFileSync(join(dir, "atomaton_output.txt"), stdout);
         if (session !== undefined) writeFileSync(join(dir, "session.json"), JSON.stringify(session));
-        const r = runWithFakeGh(
+        const r = runOnThread(
           scriptPath("post-result-comment.ts"),
           [
             "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -1013,7 +1014,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "831", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -1045,7 +1046,7 @@ describe("post-result-comment.ts main", () => {
   test("posts a no-report notice when the output file is missing", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1062,7 +1063,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "   \n");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1103,7 +1104,7 @@ describe("post-result-comment.ts main", () => {
       }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "194", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
@@ -1128,7 +1129,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "186", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
@@ -1149,7 +1150,7 @@ describe("post-result-comment.ts main", () => {
     writeFileSync(join(dir, "atomaton_output.txt"), "");
     writeFileSync(join(dir, "session.json"), "not a session at all");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -1191,7 +1192,7 @@ describe("post-result-comment.ts main", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages }));
       try {
-        const r = runWithFakeGh(
+        const r = runOnThread(
           scriptPath("post-result-comment.ts"),
           // prettier-ignore
           ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1",
@@ -1229,7 +1230,7 @@ describe("post-result-comment.ts main", () => {
         ],
       }));
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
@@ -1240,7 +1241,7 @@ describe("post-result-comment.ts main", () => {
         {
           cwd: dir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
-          rules: [{ match: ["issues/comments/42"], stdout: "<!-- atomaton:ended=waiting -->\nAtomaton: PR #123 created. Running CI." }],
+          rules: [{ match: ["issues/comments/42"], stdout: "<!-- atomaton:ended=launched -->\nAtomaton: PR #123 created. Running CI." }],
         },
       );
       expect(r.status).toBe(0);
@@ -1273,7 +1274,7 @@ describe("post-result-comment.ts main", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
@@ -1317,7 +1318,7 @@ describe("post-result-comment.ts main", () => {
       }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -1345,7 +1346,7 @@ describe("post-result-comment.ts main", () => {
       JSON.stringify({ messages: [{ role: "user", content: "begin" }] }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -1364,7 +1365,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1408,7 +1409,7 @@ describe("post-result-comment.ts main", () => {
       }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "240", "--agent", "reviewer", "--run-url", "http://example.com/run/1",
@@ -1432,7 +1433,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "Merged and closed.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--reported", "true", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -1468,7 +1469,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "Work in progress.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--ended-because", "failed", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -1481,7 +1482,7 @@ describe("post-result-comment.ts main", () => {
             {
               match: ["api", "repos/owner/repo/issues/4/comments"],
               stdout: JSON.stringify([
-                { id: 900, body: "<!-- atomaton:ended=waiting answers=55 run=99 -->", user: { type: "Bot" } },
+                { id: 900, body: "<!-- atomaton:ended=launched answers=55 run=99 -->", user: { type: "Bot" } },
               ]),
             },
             { match: ["api", "repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open", labels: [] }) },
@@ -1504,7 +1505,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "Reviewed.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "7", "--type", "pr", "--agent", "reviewer", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1793,7 +1794,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
         ],
       }));
       writeFileSync(join(dir, "atomaton_logs.txt"), "starting up\nATOMA_LLM_ERROR: label=x code=400 type=invalid_request Session exceeded its context limit (200430 of 200000 tokens)\n");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
@@ -1826,7 +1827,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -1858,7 +1859,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "12" }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "atomaton", "--ended-because", "failed",
@@ -1979,7 +1980,7 @@ describe("the run that reached a limit", () => {
     // A closed sub-issue is silent by design here, so the notice still speaks.
     expect(makesCompletionMention({ notify: "octocat", endedBecause: "runtime", isSubIssue: true, issueClosed: true })).toBe(false);
     // A tool call already started the next run.
-    expect(makesMention(standingOf({ comments: ASKING, runLiveness: RUN_COMING }), { notify: "octocat", endedBecause: "runtime", isPullRequest: false })).toBe(false);
+    expect(makesMention(standingOf({}), { notify: "octocat", endedBecause: "runtime", isPullRequest: false, turn: MACHINE_TURN })).toBe(false);
   });
 });
 
@@ -2128,7 +2129,7 @@ describe("post-result-comment.ts on a closing message", () => {
 
   function post(dir: string, args: string[]) {
     writeFileSync(join(dir, "callees.json"), PEOPLE);
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("post-result-comment.ts"),
       [
         "--number", "9", "--type", "issue", "--agent", "engineer",
@@ -2214,7 +2215,7 @@ describe("post-result-comment.ts on a run that reached its limit", () => {
       const githubOutput = join(dir, "github_output");
       writeFileSync(output, "I was part-way through the callers.");
       if (session !== undefined) writeFileSync(join(dir, "session.json"), session);
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--agent", "engineer", "--ended-because", "runtime",
@@ -2492,7 +2493,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("posts exactly one comment, and it is the did-not-finish notice", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2532,7 +2533,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("leaves the run green when the failure was atoma's own and the notice landed", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2554,7 +2555,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("leaves the run red when the failure was the machinery's, having still healed the thread", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2578,7 +2579,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2602,7 +2603,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("posts for a crash on a run that claimed no ask, with the ids reading 0", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "461", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
@@ -2632,7 +2633,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     const dir = crashDir();
     try {
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "461" }));
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules("43"),
@@ -2653,7 +2654,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     const dir = crashDir("all fine\nnothing to report\n");
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -2678,7 +2679,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("exits non-zero when the comment itself cannot be posted", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         // The thread listing the judgment reads (#998) first — an empty page, which
@@ -2713,7 +2714,7 @@ describe("post-result-comment.ts on a hard crash", () => {
         "\u001b[2matoma::runner\u001b[0m: Run failed: timed out\n",
     );
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2737,7 +2738,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("exits non-zero when the posted comment does not read back as written", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: [
@@ -2770,11 +2771,11 @@ describe("post-result-comment.ts on a hard crash", () => {
    * comment is written. It used to be `--open-under` from a step of its own, read before
    * this one and therefore before the comment existed.
    */
-  test("writes `waiting` when work is open under the node, read off the thread", () => {
+  test("writes a park when work is open under the node, read off the thread", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
@@ -2825,11 +2826,10 @@ describe("post-result-comment.ts on a hard crash", () => {
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
       const body = postedBody(posted);
-      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
-      // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
-      // person nor claims that nothing runs next, and it does not ask the handover
-      // judgment — a judgment that could stand the ending down would leave the thread
-      // with no `waiting` on it at all.
+      expect(body).toContain("<!-- atomaton:ended=done answers=0 run=0 -->");
+      // The sentence agrees with the park: it neither mentions the person nor claims
+      // that nothing runs next, and it does not ask the handover judgment — a judgment
+      // that could stand the ending down would leave the thread with no ending at all.
       expect(body).not.toContain("@octocat");
       expect(body).not.toContain("No agent runs next");
     } finally {
@@ -2855,7 +2855,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
       const output = join(dir, "github-output");
       writeFileSync(output, "");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output }, rules },
@@ -2887,13 +2887,15 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   const post = { match: ["comments", "POST"], stdout: "42" };
   /**
    * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
-   * decision) and the judgment's (#1066). The comments listing is a different path and
-   * carries `--paginate`, so it is not one of these.
+   * decision) and the judgment's (#1066), which comes with the thread.
    */
   const stateReads = (r: { ghCalls: string[][] }) =>
     r.ghCalls
       .map((call, index) => ({ call, index }))
-      .filter(({ call }) => call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700")
+      .filter(
+        ({ call }) =>
+          (call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700") || call.join(" ").includes("query NodeThread"),
+      )
       .map(({ index }) => index);
   const postedAt = (r: { ghCalls: string[][] }) =>
     r.ghCalls.findIndex((call) => call.includes("--method") && call.includes("POST"));
@@ -2916,7 +2918,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   test("the node's state is read again at the judgment, not taken from the facts read", () => {
     // The mention decision reads the node once (`nodeFacts` → `readTargetState`) and then
     // its parent over GraphQL; the judgment reads the node again through
-    // `threadStandingOn` (#1066). So there are TWO state reads, and the second sits after
+    // `recordStandingOn` (#1066). So there are TWO state reads, and the second sits after
     // the parent read — the position a standing reused from `facts`, or one hoisted above
     // `nodeFacts` to take its place, cannot produce. (`attempt` rules cannot tell the two
     // apart: the GraphQL and comments calls match the same needles, so their counters
@@ -2925,7 +2927,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.status, r.stderr).toBe(0);
     const states = stateReads(r);
     expect(states).toHaveLength(2);
-    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql"));
+    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql") && !call.join(" ").includes("query NodeThread"));
     expect(parentAt).toBeGreaterThan(states[0]!);
     expect(states[1]!).toBeGreaterThan(parentAt);
     expect(states[1]!).toBeLessThan(postedAt(r));
@@ -2948,6 +2950,66 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.status).toBe(0);
     expect(r.post, "the newer flow owns the turn").toHaveLength(0);
     expect(r.stderr).toContain("stands down");
+  });
+
+  /** `standNode` reads an ask nothing has taken up yet as a run that is coming. */
+  test("a dispatch written just now is a run coming: the report posts and mentions nobody", () => {
+    const r = run(PERSON_ARGS, [
+      listing([
+        askCommand,
+        {
+          id: 801,
+          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+          created_at: new Date().toISOString(),
+          user: { type: "Bot" },
+        },
+      ]),
+      { match: ["actions/runs?created="], stdout: '{"workflow_runs":[]}' },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(1);
+    expect(r.body).not.toContain("@octocat");
+  });
+
+  /** The claim of the run writing the ending is open, and GitHub still calls that run live. */
+  test("the ending run is not counted as a run holding the node, and no run is listed", () => {
+    const r = run(PERSON_ARGS, [
+      listing([askCommand, { id: 801, body: "<!-- atomaton:took=800 run=42 -->", created_at: minutesAt(10), user: { type: "Bot" } }]),
+      { match: ["api", "repos/owner/repo/actions/runs/42"], stdout: '{"status":"in_progress"}' },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.body).toContain("@octocat");
+    expect(r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list")).toHaveLength(0);
+  });
+
+  /** A live claim is a newer word than the ending run's, whatever turn it makes the node. */
+  test("another run's live claim posts nothing", () => {
+    const r = run(PERSON_ARGS, [
+      listing([askCommand, { id: 801, body: "<!-- atomaton:took=800 run=99 -->", created_at: minutesAt(10), user: { type: "Bot" } }]),
+      { match: ["api", "repos/owner/repo/actions/runs/99"], stdout: '{"status":"in_progress"}' },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("a turn that cannot be read, on a thread that can, posts the report and mentions nobody", () => {
+    const r = run(PERSON_ARGS, [
+      listing([{ id: 800, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAt(0), user: { type: "Bot" } }]),
+      { match: ["actions/runs?created="], code: 1, stderr: "boom" },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(1);
+    expect(r.body).not.toContain("@octocat");
+    expect(r.ghCalls.some((call) => call.join(" ").includes("actions/runs?created="))).toBe(true);
   });
 
   /**
@@ -3218,7 +3280,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the park is written").toHaveLength(1);
-    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 to=subtree -->");
+    // No merge-readiness read answered, so there is no commit to name. The wait is recorded all the same.
+    expect(r.body).toContain("<!-- atomaton:ended=done answers=810 run=42 when=checks@unread -->");
   });
 
   /** The verdict yields to a claimed run, so a conclusion cannot make this one yield back (#2211). */

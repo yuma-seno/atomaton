@@ -6,10 +6,11 @@
  * and is only told of the newer one. A close reads as "this version is declined"
  * (`prOnHead`), which is per branch and so per version.
  */
-import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
+import { commentFromView, commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
+import type { Fresh } from "../../../adapters/github/fresh.ts";
+import { restandThread, type NodeThread } from "../../../adapters/github/node-snapshot.ts";
 import { ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
 import { closePullRequest, listOpenPullRequestHeads } from "../../../adapters/github/ops/pull-request.ts";
-import { commentBodies } from "../../../adapters/github/thread.ts";
 import { withLLMContext } from "../../../adapters/github/tags.ts";
 import {
   UPDATE_BRANCH_PREFIX,
@@ -105,11 +106,13 @@ function tellOfNewer({ repo, pr, tag, log }: Superseding, number: number): void 
       `write (or its commits could not be read), so it is left open: bring anything still needed over to #${pr}, ` +
       "then close this one.",
   );
+  let view: Fresh<NodeThread> | undefined;
   try {
-    if (commentBodies(repo, number).includes(said)) return;
+    view = restandThread(repo, number);
+    if (view.comments.some((comment) => (comment.body ?? "") === said)) return;
   } catch (error) {
     log(`WARN could not read #${number} to check whether this was already said: ${(error as Error).message}`);
   }
-  const told = commentOnDetailed(repo, number, said);
+  const told = view ? commentFromView(view, said) : commentOnDetailed(repo, number, said);
   if (!told.ok) log(`WARN could not comment on #${number}: ${told.stderr.trim()}`);
 }

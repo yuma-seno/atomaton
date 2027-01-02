@@ -31,7 +31,8 @@ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
 import { requestReaderOf } from "./test-request-reader.ts";
 import type { NodeState } from "./work-tree.ts";
 import { shouldMentionOnCompletion } from "./completion-mention.ts";
-import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
+import { armsChecksWait, type TurnEnding } from "./turn.ts";
+import type { Standing } from "./node-standing.ts";
 import { endingFromStanding, type RunWord } from "./turn-standing.ts";
 
 /** The vocabulary the fold reads, stubbed — the same shape `thread.test.ts` uses. */
@@ -108,8 +109,10 @@ const mentioned = (ending: TurnEnding, chainContinues: boolean): boolean =>
   });
 
 const LIVE: RunLiveness = { source: "run-infrastructure", node: { read: true, live: true } };
+const COMING: Standing = { kind: "settled", turn: { holder: "machine", on: "start" }, due: { kind: "nothing" } };
+const PERSONS: Standing = { kind: "settled", turn: { holder: "person" }, due: { kind: "nothing" } };
+const NO_TURN: Standing = { kind: "unreadable", why: "refused" };
 const IDLE: RunLiveness = { source: "run-infrastructure", node: { read: true, live: false } };
-const UNREADABLE: RunLiveness = { source: "run-infrastructure", node: { read: false, why: "refused" } };
 
 /** One child, as the tree says it stands; open unless the case is about a closed one. */
 type ChildFact = { state?: NodeState };
@@ -170,53 +173,33 @@ describe("endingFromStanding", () => {
   });
 
   describe("the dispatch still on its way", () => {
-    /**
-     * The thread can only say half of it: an ask with no claim is a request nothing has
-     * taken up. Whether anything is coming is the listing's answer, and the two together
-     * are the fact — which is why this is a fold and not two readers.
-     */
-    test("an unclaimed ask and a live run mean a run is coming", () => {
-      const ended = endingFromStanding(standing({ thread: ASKING, runLiveness: LIVE }), word());
+    /** Whose turn the node is comes from `standNode`; the machine holding it is a run coming. */
+    test("the machine holding the node means a run is coming", () => {
+      const ended = endingFromStanding(standing(), word({ turn: COMING }));
       expect(ended.chainContinues).toBe(true);
       expect(ended.ending.ended, "a run on another node is not a hand-off here (#449)").toBe("finished");
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
-    test("the same ask with nothing listed is nothing coming", () => {
-      const ended = endingFromStanding(standing({ thread: ASKING, runLiveness: IDLE }), word());
-      expect(ended.chainContinues).toBe(false);
-      expect(shouldReleaseGuard(ended.ending)).toBe(true);
-    });
-
-    test("a claim on the thread has taken it up", () => {
-      const claimed = [entry(10, "DISPATCH reviewer"), entry(11, "CLAIM 10 RUN 7")];
-      const ended = endingFromStanding(standing({ thread: claimed, runLiveness: IDLE }), word());
+    test("a person's turn is nothing coming, whatever a run listing would say", () => {
+      const ended = endingFromStanding(standing({ thread: ASKING, runLiveness: LIVE }), word({ turn: PERSONS }));
       expect(ended.chainContinues).toBe(false);
     });
 
     /** "Nobody could tell" is not "nothing is coming" (#1105): the node stays held. */
-    test("a listing that could not be read holds", () => {
-      const ended = endingFromStanding(standing({ thread: ASKING, runLiveness: UNREADABLE }), word());
+    test("a turn that could not be read holds", () => {
+      const ended = endingFromStanding(standing(), word({ turn: NO_TURN }));
       expect(ended.chainContinues).toBe(true);
       expect(ended.ending.continues).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("and a thread nobody could read holds too", () => {
-      const ended = endingFromStanding(standing({ thread: undefined, runLiveness: LIVE }), word());
+      const ended = endingFromStanding(standing({ thread: undefined }), word({ turn: NO_TURN }));
       expect(ended.chainContinues).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("a thread nobody could read parks an issue, and is never a wait for its checks (#1701)", () => {
       const ended = endingFromStanding(standing({ thread: undefined }), word({ isPullRequest: false }));
       expect(ended.ending.ended).toBe("parked");
-    });
-
-    test("a thread that asks nothing decides nothing about a run", () => {
-      // The listing saying "live" without the thread asking is a run working somewhere
-      // else: this node's turn is over and nothing here is waiting for it.
-      expect(endingFromStanding(standing({ runLiveness: LIVE }), word()).chainContinues).toBe(false);
     });
   });
 
@@ -225,7 +208,6 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ siblings: children({ state: "open" }, { state: "done" }) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("nothing open under it is a finish", () => {
@@ -245,7 +227,6 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ siblings: children({}, { state: "done" }) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
       expect(mentioned(ended.ending, ended.chainContinues)).toBe(false);
     });
 
@@ -262,7 +243,6 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ siblings: pullRequests(["open"]) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("and a pull request that landed is not", () => {
@@ -274,7 +254,6 @@ describe("endingFromStanding", () => {
     test("an open environment issue the turn waits for is a park too", () => {
       const ended = endingFromStanding(standing({ siblings: { ...pullRequests([]), awaited: [40] } as SiblingsRead }), word());
       expect(ended.ending.ended).toBe("parked");
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("a path that did not ask the tree holds nothing", () => {
@@ -290,7 +269,6 @@ describe("endingFromStanding", () => {
       );
       expect(ended.ending.ended).toBe("awaiting-checks");
       expect(armsChecksWait(ended.ending)).toBe(true);
-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     /** A required context the commit carries nothing of is the same wait, for the same reason. */
@@ -408,7 +386,7 @@ describe("endingFromStanding", () => {
    * as what it is: a destination this turn chose.
    */
   test("a directive is a hand-off, and a run already coming outranks it as `continues`", () => {
-    const handed = endingFromStanding(standing({ thread: ASKING, runLiveness: LIVE }), word({ directive: addressed("engineer") }));
+    const handed = endingFromStanding(standing({ thread: ASKING }), word({ turn: COMING, directive: addressed("engineer") }));
     expect(handed.ending.ended).toBe("handed-off");
     expect(handed.ending.continues).toBe(true);
   });
