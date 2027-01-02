@@ -24,6 +24,7 @@
  * and one path is the whole of what a caller has to remember.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
+import type { PullRequestDiffLineCounts, PullRequestDiffOmissions } from "../../../../../adapters/github/pull-request.ts";
 import { WORKSPACE_PATH } from "../../../../../domain/work/workspace.ts";
 import { capText } from "../../../../../shared/tool-output.ts";
 
@@ -48,6 +49,12 @@ export interface PrDiffSummary {
   deletions: number;
 }
 
+/** Optional metadata from the per-file fallback when GitHub refused the whole diff. */
+export interface SavePrDiffOptions {
+  readonly omitted?: PullRequestDiffOmissions;
+  readonly lineCounts?: PullRequestDiffLineCounts;
+}
+
 /** What one call to `get_pr_diff` answered, and what it left on disk. */
 export interface SavedPrDiff extends PrDiffSummary {
   saved_to: string;
@@ -55,6 +62,10 @@ export interface SavedPrDiff extends PrDiffSummary {
   truncated: boolean;
   /** Characters of the diff that are not in the file. */
   dropped: number;
+  /** Present when GitHub omitted `patch` for one or more entries in `pulls/<n>/files`. */
+  omitted_patches?: number;
+  /** Present when one or more entries in `pulls/<n>/files` could not be parsed. */
+  unreadable_entries?: number;
 }
 
 /**
@@ -92,7 +103,12 @@ export function prDiffSummary(diff: string): PrDiffSummary {
  * being told the result is a path is the failure this file exists to end. The error
  * names the path and the reason, which is what a caller can act on.
  */
-export function savePrDiff(repo: string, number: number, diff: string): SavedPrDiff {
+export function savePrDiff(
+  repo: string,
+  number: number,
+  diff: string,
+  options?: SavePrDiffOptions,
+): SavedPrDiff {
   const saved_to = `${PR_DIFF_DIR}/${repo.split("/").join("-")}-pr-${number}.diff`;
   const kept = capText(diff, PR_DIFF_FILE_BUDGET, "head");
   try {
@@ -101,10 +117,17 @@ export function savePrDiff(repo: string, number: number, diff: string): SavedPrD
   } catch (error) {
     throw new Error(`the diff could not be saved to ${saved_to}: ${(error as Error).message}`);
   }
+  const summary = prDiffSummary(diff);
+  const omittedPatches = options?.omitted?.omittedPatches ?? 0;
+  const unreadableEntries = options?.omitted?.unreadableEntries ?? 0;
   return {
     saved_to,
-    ...prDiffSummary(diff),
-    truncated: kept.dropped > 0,
+    files_changed: summary.files_changed,
+    insertions: options?.lineCounts?.insertions ?? summary.insertions,
+    deletions: options?.lineCounts?.deletions ?? summary.deletions,
+    truncated: kept.dropped > 0 || omittedPatches > 0 || unreadableEntries > 0,
     dropped: kept.dropped,
+    ...(omittedPatches > 0 ? { omitted_patches: omittedPatches } : {}),
+    ...(unreadableEntries > 0 ? { unreadable_entries: unreadableEntries } : {}),
   };
 }
