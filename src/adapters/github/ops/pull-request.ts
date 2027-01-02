@@ -10,7 +10,7 @@
  * each caller depends on its own. A caller picks the question; none of them picks the
  * argv.
  */
-import { gh, ghAs, ghJson, ghRead, ghReadAs, type RunResult } from "../gh.ts";
+import { gh, ghAs, ghJson, ghRead, ghReadAs, ghWithStdin, type RunResult } from "../gh.ts";
 import type { UpdateToken } from "../update-token.ts";
 
 /** Open one pull request. An empty `base` leaves the choice to `gh`: the default branch. */
@@ -19,11 +19,13 @@ export function createPullRequest(
   pr: { title: string; head: string; base?: string; body?: string },
 ): RunResult {
   const { title, head, base, body } = pr;
-  return gh(
+  const argv = [
     "pr", "create", "--repo", repo, "--title", title, "--head", head,
-    ...(body ? ["--body", body] : []),
+    ...(body ? ["--body-file", "-"] : []),
     ...(base ? ["--base", base] : []),
-  );
+  ];
+  // Pass body on stdin so multi-release update PRs do not exceed Windows' argv limit.
+  return body ? ghWithStdin(body, ...argv) : gh(...argv);
 }
 
 /** Replace a pull request's body, and its title when one is given. No retry. */
@@ -33,10 +35,11 @@ export function editPullRequest(
   content: { title?: string; body: string },
 ): RunResult {
   const { title, body } = content;
-  return gh(
+  return ghWithStdin(
+    body,
     "pr", "edit", String(number), "--repo", repo,
     ...(title === undefined ? [] : ["--title", title]),
-    "--body", body,
+    "--body-file", "-",
   );
 }
 

@@ -48,20 +48,35 @@
  */
 import { readFileSync } from "node:fs";
 import { labelWrites, type LabelWrite } from "../label-writes.ts";
-import { commentWrites } from "../harness.ts";
+import { commentWrites, ghBodiesLogPath, readGhBodies } from "../harness.ts";
 
 const args = process.argv.slice(2);
 
+/** Read `--body-file` (`-` for stdin, or a path); leaves stdin unread for all other calls. */
+async function readBodyFile(argv: string[]): Promise<string | null> {
+  const at = argv.indexOf("--body-file");
+  const eq = argv.find((a) => a.startsWith("--body-file="));
+  const source = at !== -1 ? argv[at + 1] : eq?.slice("--body-file=".length);
+  if (source === undefined) return null;
+  if (source === "-") return await new Response(Bun.stdin.stream()).text();
+  return readFileSync(source, "utf8");
+}
+
+const bodyFromFile = await readBodyFile(args);
+
 const logPath = process.env.FAKE_GH_LOG;
 let history: string[][] = [];
+let bodies: (string | null)[] = [];
 if (logPath) {
   const { appendFileSync } = await import("node:fs");
   appendFileSync(logPath, JSON.stringify(args) + "\n");
+  appendFileSync(ghBodiesLogPath(logPath), JSON.stringify(bodyFromFile) + "\n");
   // Every invocation so far, this one included -- so the first call sees length 1.
   history = readFileSync(logPath, "utf8")
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line) as string[]);
+  bodies = readGhBodies(logPath);
 }
 
 interface Rule {
@@ -85,6 +100,8 @@ function lastBody(): string {
     const argv = history[i] ?? [];
     const at = argv.indexOf("--body");
     if (at !== -1 && argv[at + 1] !== undefined) return argv[at + 1] ?? "";
+    const fromFile = bodies[i];
+    if (fromFile !== undefined && fromFile !== null) return fromFile;
     const field = argv.find((a) => a.startsWith("body="));
     if (field !== undefined) return field.slice("body=".length);
   }

@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -103,6 +103,30 @@ export interface RunWithFakeGhResult {
   stderr: string;
   /** Every `gh` invocation made during the run, in order, as argv arrays. */
   ghCalls: string[][];
+  /** Body read from `--body-file` for each invocation (or `null`), aligned with `ghCalls`. */
+  ghBodies: (string | null)[];
+}
+
+/** Sidecar log holding one JSON-encoded `--body-file` body (or `null`) per `FAKE_GH_LOG` line. */
+export function ghBodiesLogPath(logPath: string): string {
+  return `${logPath}.bodies.jsonl`;
+}
+
+/** Bodies fake `gh` read from `--body-file` (stdin or file path), aligned with `FAKE_GH_LOG`. */
+export function readGhBodies(logPath: string): (string | null)[] {
+  const path = ghBodiesLogPath(logPath);
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as string | null);
+}
+
+/** The body passed to one fake `gh` call, whether via `--body-file` or `--body`. */
+export function ghBodyOf(argv: readonly string[], bodyFromFile?: string | null): string {
+  if (bodyFromFile !== undefined && bodyFromFile !== null) return bodyFromFile;
+  const at = argv.indexOf("--body");
+  return at !== -1 ? (argv[at + 1] ?? "") : "";
 }
 
 const readsThread = (call: readonly string[]): boolean =>
@@ -230,7 +254,8 @@ export function runWithFakeGh(
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line) as string[]);
-    return { status: r.status, stdout: r.stdout, stderr: r.stderr, ghCalls };
+    const ghBodies = readGhBodies(logPath);
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr, ghCalls, ghBodies };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

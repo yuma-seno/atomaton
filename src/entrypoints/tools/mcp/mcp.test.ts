@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, nodeThreadRule, parentChain, removeTemp, runWithFakeGh, scriptPath, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
+import { commentWrites, ghBodyOf, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, nodeThreadRule, parentChain, readGhBodies, removeTemp, runWithFakeGh, scriptPath, serveAsRepository } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
@@ -810,10 +810,11 @@ describe("mcp/github.ts", () => {
         work,
       );
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
-      const created = readFileSync(log, "utf8").trim().split("\n")
-        .map((line) => JSON.parse(line) as string[])
-        .find((argv) => argv.includes("pr") && argv.includes("create"));
-      const body = created?.[created.indexOf("--body") + 1] ?? "";
+      const calls = readFileSync(log, "utf8").trim().split("\n")
+        .map((line) => JSON.parse(line) as string[]);
+      const bodies = readGhBodies(log);
+      const createIndex = calls.findIndex((argv) => argv.includes("pr") && argv.includes("create"));
+      const body = createIndex === -1 ? "" : ghBodyOf(calls[createIndex]!, bodies[createIndex]);
       expect(body).toContain("_Opened by [`engineer`](https://github.com/owner/repo/actions/runs/42)_");
       // The hidden tag stays; the visible line is beside it, not instead of it.
       expect(body).toContain("<!-- atomaton:origin-agent=engineer -->");
@@ -1490,8 +1491,9 @@ describe("mcp/github.ts", () => {
       expect(JSON.parse(response.result.content[0].text).validation_dispatched, "CI still runs").toBe(true);
 
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
-      const created = calls.find((argv) => argv.includes("pr") && argv.includes("create"));
-      const body = created?.[created.indexOf("--body") + 1] ?? "";
+      const bodies = readGhBodies(log);
+      const createIndex = calls.findIndex((argv) => argv.includes("pr") && argv.includes("create"));
+      const body = createIndex === -1 ? "" : ghBodyOf(calls[createIndex]!, bodies[createIndex]);
       // No name, so no `/<agent>` line: an empty reviewer is not an agent called "".
       expect(body, "no reviewer line is written").not.toMatch(/^\//m);
       // Two comments on the pull request now (#965): the hold the validation runs
@@ -1772,9 +1774,10 @@ describe("mcp/github.ts", () => {
         work,
       );
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
-      const create = calls.find((c) => c[0] === "pr" && c[1] === "create");
-      expect(create, r.result.content[0].text).toBeDefined();
-      expect(ORIGIN_AGENT_TAG.readProse(create![create!.indexOf("--body") + 1]!)).toBe("engineer");
+      const bodies = readGhBodies(log);
+      const createIndex = calls.findIndex((c) => c[0] === "pr" && c[1] === "create");
+      expect(createIndex, r.result.content[0].text).toBeGreaterThanOrEqual(0);
+      expect(ORIGIN_AGENT_TAG.readProse(ghBodyOf(calls[createIndex]!, bodies[createIndex]))).toBe("engineer");
     } finally {
       removeTemp(root);
     }
@@ -1837,6 +1840,16 @@ describe("mcp/github.ts", () => {
       "",
     ].join("\n");
 
+    /** The body of one `gh` invocation this test made, whether via `--body-file` or `--body`. */
+    function bodyOf(log: string, ...needles: string[]): string {
+      if (!existsSync(log)) return "";
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean)
+        .map((line) => JSON.parse(line) as string[]);
+      const bodies = readGhBodies(log);
+      const index = calls.findIndex((argv) => needles.every((needle) => argv.includes(needle)));
+      return index === -1 ? "" : ghBodyOf(calls[index]!, bodies[index]);
+    }
+
     /** The argv of one `gh` invocation this test made, or undefined if it made none. */
     function argvOf(log: string, ...needles: string[]): string[] | undefined {
       if (!existsSync(log)) return undefined;
@@ -1875,8 +1888,7 @@ describe("mcp/github.ts", () => {
         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
         expect(JSON.parse(r.result.content[0].text)).toEqual({ number: 770, url: "https://github.com/owner/repo/pull/770" });
 
-        const argv = argvOf(join(dir, "gh.log"), "pr", "edit");
-        const body = argv?.[argv.indexOf("--body") + 1] ?? "";
+        const body = bodyOf(join(dir, "gh.log"), "pr", "edit");
         // The order `create_pr` writes: the directive first, where it is read from, then
         // the tags and the visible `Part of #N`, then the text, then the footnote.
         expect(
@@ -1911,8 +1923,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await callUpdatePr({ pull_number: 770, body: NEW_TEXT }, "Old description.", dir);
         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        const argv = argvOf(join(dir, "gh.log"), "pr", "edit");
-        expect(argv?.[argv.indexOf("--body") + 1]).toBe(NEW_TEXT);
+        expect(bodyOf(join(dir, "gh.log"), "pr", "edit")).toBe(NEW_TEXT);
       } finally {
         removeTemp(dir);
       }
@@ -1929,8 +1940,7 @@ describe("mcp/github.ts", () => {
         const quoted = "```html\n<!-- atomaton:parent-issue=999 -->\n```\nAn old description.";
         const r = await callUpdatePr({ pull_number: 770, body: NEW_TEXT }, quoted, dir);
         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        const argv = argvOf(join(dir, "gh.log"), "pr", "edit");
-        expect(argv?.[argv.indexOf("--body") + 1]).toBe(NEW_TEXT);
+        expect(bodyOf(join(dir, "gh.log"), "pr", "edit")).toBe(NEW_TEXT);
       } finally {
         removeTemp(dir);
       }

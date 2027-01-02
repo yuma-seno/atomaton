@@ -11,7 +11,7 @@ import { codeOf, productionSources } from "./source-files.ts";
 
 const GH = "src/adapters/github/gh.ts";
 const COMPONENTS = "src/adapters/github/ops/";
-const WRITERS = ["gh", "ghAs", "ghGraphql"];
+const WRITERS = ["gh", "ghAs", "ghGraphql", "ghWithStdin"];
 
 /** Whether `source` can reach a writing call: named, the whole namespace, or a re-export. */
 function takesAWriter(path: string): boolean {
