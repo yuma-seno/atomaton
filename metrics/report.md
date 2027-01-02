@@ -680,10 +680,10 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Runner | `api repos/:repo/compare/main...0ebffd30a92f8bdfdba456603ce6ff475c84fa96` | 1 |
 | Atomaton Runner | `api repos/:repo/compare/main...4ebf3ed73acecee5f211fbc6e73980717e032e9d` | 1 |
 | Atomaton Runner | `api repos/:repo/compare/main...a184f048c4fe4f2c71ad0e04d6c2c3e7c37b1b56` | 1 |
-| **Atomaton Validate PR** | (all) | 525 |
+| **Atomaton Validate PR** | (all) | 523 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 119 |
 | Atomaton Validate PR | `run list` | 64 |
-| Atomaton Validate PR | `pr view` | 53 |
+| Atomaton Validate PR | `pr view` | 52 |
 | Atomaton Validate PR | `api graphql` | 44 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n` | 40 |
 | Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 23 |
@@ -709,7 +709,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Validate PR | `issue comment` | 3 |
 | Atomaton Validate PR | `api repos/:repo/collaborators/yuma-seno/permission` | 2 |
 | Atomaton Validate PR | `api repos/:repo/commits/fbe461f13a788ad82c335e589a5ddad00082cfd4/check-runs` | 2 |
-| Atomaton Validate PR | `api repos/:repo/compare/75044d81ca5422e42618d0389658d3b15a68c79e...fbe461f13a788ad82c335e589a5ddad00082cfd4` | 2 |
+| Atomaton Validate PR | `api repos/:repo/compare/75044d81ca5422e42618d0389658d3b15a68c79e...fbe461f13a788ad82c335e589a5ddad00082cfd4` | 1 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n/labels` | 1 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n/labels/atomaton%2Fin-progress` | 1 |
 | Atomaton Validate PR | `label create` | 1 |
@@ -752,10 +752,10 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Entry | `pr create` | 1 |
 | Atomaton Entry | `run list` | 1 |
 | Atomaton Entry | `workflow run` | 1 |
-| **Atomaton Check** | (all) | 99 |
-| Atomaton Check | `api repos/:repo/issues/:n/comments` | 23 |
+| **Atomaton Check** | (all) | 97 |
+| Atomaton Check | `api repos/:repo/issues/:n/comments` | 22 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 21 |
-| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 9 |
+| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 8 |
 | Atomaton Check | `pr view` | 8 |
 | Atomaton Check | `api graphql` | 7 |
 | Atomaton Check | `api repos/:repo/pulls/:n/files` | 7 |
@@ -792,7 +792,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton New Release | `api repos/:repo/releases/latest` | 1 |
 | Atomaton New Release | `issue list` | 1 |
 
-Total: 2107 calls.
+Total: 2103 calls.
 
 ### By hour
 
