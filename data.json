@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T16:09:13.583Z",
-  "fullReadAt": "2027-01-02T16:09:13.583Z",
+  "generatedAt": "2027-01-02T17:07:50.850Z",
+  "fullReadAt": "2027-01-02T17:07:50.850Z",
   "truncated": [],
   "issues": [
     {
@@ -18936,59 +18936,6 @@
           "agent": "reviewer",
           "issues": [
             1746
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1749,
-      "title": "更新 PR の CI が落ちたら、エージェントを呼んで直させる（#1463 の兄弟 C の取りこぼし）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1749",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-19T16:19:32Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-19T16:19:47Z",
-      "prs": [
-        {
-          "number": 1752,
-          "title": "Start the engineer once when an update pull request's CI is red",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1752",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T16:16:54Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1749
           ]
         }
       ]
