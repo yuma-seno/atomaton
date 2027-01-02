@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2565: 同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）\n**Labels:** atomaton/in-progress\n\n## 何を直すか\n\n#2475 の受け入れ条件 2「同じ依頼が 2 回起動されない」では、次の 2 つの場面が守られないまま残りました。#2475 では例外として認め、この Issue で扱います。\n\n1. **本文の依頼が同時に 2 度起動される。** Issue や PR の本文に書いた依頼が同時に 2 度起動されると、今の仕組みでは防げません。\n2. **claim の経路で印の投稿に失敗する。** run は起動しますが、依頼の記録が残りません。\n\n出典:\n- #2475 の例外の報告（条件 2 の行）：https://github.com/yuma-seno/atomaton/issues/2475#issuecomment-8269507605\n- #2478 の親への引き継ぎ：https://github.com/yuma-seno/atomaton/issues/2478#issuecomment-8245999260\n\n背景：#2478 で、起動の判断と依頼の記録を `dispatchRunner`（`src/adapters/actions/dispatch.ts`）にまとめました。claim と起動の印が交差する順序は、試験で防いでいます。\n\n## 受け入れ条件\n\n1. 上の 2 つの場面それぞれについて、同じ依頼が 2 回起動されない、または記録が欠けないことを試験で示す。直す前にその試験が落ちることを確かめる。再現できなければ、PR にそう書く。\n2. run ごとの API の回数が増えていない。#2461 の本文の数え方で、前後の値を PR の本文に書く。\n\n## 着手の時期\n\n親 #1974 が `main` にマージされてから着手します（#1974 で起動の仕組みが変わるため）。この Issue は今は起動しません。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2565",
+        "author": "yuma-seno",
+        "created_at": "2027-01-01T19:12:09Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n#1974（PR #2576）が main に入ったので、切り出してあった二重起動の残り 2 場面に着手してください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8297844610,
+        "author": "yuma-seno",
+        "created_at": "2027-01-02T03:29:27Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "2 場面は同じ箇所（`src/adapters/actions/dispatch.ts:1765-1772`）にあり、本文の依頼の `ask` 受け渡しで結び付いています。分割せず 1 本の PR として `engineer` に任せます。\n\n/engineer\n#2565 を実装してください。本文の依頼の同時起動と、claim 経路で起動マーカーの投稿に失敗した場面を塞ぎ、#2461 の数え方で API 呼び出し回数の前後を PR 本文に書いてください。\n\n<details><summary>調査で見えた箇所・受け入れ条件・制約・検証</summary>\n\n### 現状の箇所\n\n1. 本文の依頼の同時起動\n   - `src/adapters/actions/dispatch.ts:1765-1772` の claim 経路は、`verifyBodyClaim`（`:1338-1382`）でスレッドを読んでから `postDispatchMarker`（`servedBy` が `atomaton:dispatches=0` を書く、`:806-809`）を呼びます。投稿後の突き合わせはありません。\n   - 2 つの起動が重なると、どちらも `verifyBodyClaim` を抜けて `dispatches=0` のマーカーを投稿し、`startRun` を 2 回呼びます。\n   - `src/entrypoints/machinery/claim-turn.ts:393-398` の `requestOfAsk` は `link.kind === \"comment\"` だけを比較対象にします。`mintMarker`（`:365-386`）が手動起動や `issues.opened` で同じ `atomaton:dispatches=0` を書くためです（`:389-392`）。\n   - `src/workflows/atomaton-entry.wac.ts` には `concurrency` がなく、`ask` を渡さず `atomaton-runner` を呼びます。`src/workflows/atomaton-runner.wac.ts:1060-1072` の `workflow_dispatch` も `ask` を空のまま受け取ります。\n\n2. claim 経路でマーカーの投稿に失敗する\n   - `src/adapters/actions/dispatch.ts:1769-1772` は、`postDispatchMarker` が `undefined` を返しても `startRun` を呼びます。\n   - `d.claim.kind === \"comment\"` では `ask` が `d.claim.id` になり、起動マーカーなしで run が始まります。\n   - `d.claim.kind === \"body\"` では `ask` が `undefined` になり、run 開始時にマーカーがありません（`claim-turn.ts` で `minted = true` になります）。\n   - 参考として、claim なしの経路は `markerId === undefined` のときに `refuseUnconfirmed`（`:1000`, `:1166-1184`）で起動を止めています。`src/entrypoints/machinery/dispatch-agent.ts:451-457` は `unconfirmed` を exit 1 で扱います。\n\n### 受け入れ条件（#2565 より）\n\n1. 2 場面のそれぞれについて、同じ依頼が 2 回起動されない、または記録が欠けないことを試験で示します。修正前にその試験が落ちることを確かめます。再現できない場合は PR 本文にそう書きます。\n2. run ごとの API 呼び出し回数が増えていません。#2461 の本文の数え方で、着手時の `main` との前後の値を PR 本文に書きます。\n\n### 実装の注意点\n\n- 本文の依頼の同時起動を `dispatch.ts` の投稿後の再読だけで塞ぐと、body claim 1 回ごとに API 呼び出しが 1 回増えます。受け入れ条件 2 を守れる形を先に検討してください。たとえば `claim-turn.ts` では、`minted`（`:557-565`）で「手動・`ask` なしで起動した run」と「`dispatchRunner` から `ask=<markerId>` を受け取った run（`dispatches=0`）」を見分けられます。この見分け方は、手動起動の run を引かないかどうかも確認してください。\n- 場面 2 で `refuseUnconfirmed` を使う場合は、`refusalEnding` が付いたときに依頼が閉じて patrol が拾わなくなる点に注意してください（`:1169-1178`）。一時的な失敗なら `deferDispatch` を使う案もありますが、変更は小さく保ってください。また `d.claim.kind === \"body\"` で `ask` が `undefined` に落ちると、場面 1 の `!minted` 判定から外れる点にも注意してください。\n- 人が手動で `atomaton-runner` を起動した run（`mintMarker`）が、終了済みの `dispatches=0` の記録によって引かれないことを保ってください。\n- `package.json` の `version` は変えないでください。\n- 関連する既存試験は `src/adapters/actions/dispatch.test.ts:507-573`、`src/entrypoints/machinery/claim-turn.test.ts:154-210` と `:739-799`、`src/entrypoints/machinery/request-path.test.ts:552-578` です。\n\n### 検証\n\n- 修正前のコードで、追加した再現試験が落ちることを確かめてください。\n- #2461 の本文の数え方で、着手時の `main` と変更後の API 呼び出し回数を比べ、PR 本文に表で書いてください。\n- `bun run typecheck`、`bun run lint`、`bun run test`（および `bun run synth` が要る変更ならそれも）を実行し、結果を PR 本文に書いてください。\n\n</details>\n\n---\n_Tokens: 1757001 total (1737557 prompt + 19444 completion, 1593906 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/53242218698) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8298029590,
+        "author": "github-actions[bot]",
+        "created_at": "2027-01-02T03:40:39Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "bddf428fa416c707428d12553782eb5d7aa5ff1233030dcaa0abd9f35f027b34",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
