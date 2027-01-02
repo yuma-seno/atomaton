@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T05:09:57.202Z",
+  "generatedAt": "2027-01-02T05:24:29.944Z",
   "fullReadAt": "2027-01-02T05:09:57.202Z",
+  "runNumber": "5118",
   "truncated": [],
   "issues": [
     {
@@ -48,7 +49,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T05:08:27Z",
+          "updatedAt": "2027-01-02T05:14:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -60,6 +61,50 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2584,
+      "title": "20,000 行超の PR で get_pr_diff が後半ファイルの patch 欠落時も truncated: false を返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2584",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T05:19:53Z",
+      "prs": []
+    },
+    {
+      "number": 2583,
+      "title": "update.ts が Windows で PR 本文をコマンドライン引数に載せ、ENAMETOOLONG で取り込み PR を作れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2583",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T05:18:49Z",
+      "prs": []
     },
     {
       "number": 2545,
@@ -26122,13 +26167,13 @@
       "title": "Take Atomaton v0.46.5 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2581",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2027-01-02T05:03:56Z",
+      "updatedAt": "2027-01-02T05:23:59Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -26138,7 +26183,7 @@
         "login": "yuma-seno",
         "at": "2027-01-02T04:42:26Z"
       },
-      "agent": "engineer",
+      "agent": "reviewer",
       "issues": []
     },
     {
