@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T05:54:35.261Z",
+  "generatedAt": "2027-01-02T05:56:38.111Z",
   "fullReadAt": "2027-01-02T05:09:57.202Z",
-  "runNumber": "5124",
+  "runNumber": "5125",
   "truncated": [],
   "issues": [
     {
@@ -35,11 +35,13 @@
           "title": "Report omitted patches and unreadable entries as truncated in get_pr_diff",
           "url": "https://github.com/yuma-seno/atomaton/pull/2586",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2027-01-02T05:48:39Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-02T05:55:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -148,7 +150,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T05:51:15Z",
+          "updatedAt": "2027-01-02T05:56:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
