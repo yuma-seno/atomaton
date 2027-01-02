@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T06:45:14.055Z",
+  "generatedAt": "2027-01-02T06:52:48.652Z",
   "fullReadAt": "2027-01-02T06:14:06.879Z",
-  "runNumber": "5133",
+  "runNumber": "5134",
   "truncated": [],
   "issues": [
     {
@@ -60,60 +60,6 @@
       ]
     },
     {
-      "number": 2583,
-      "title": "update.ts が Windows で PR 本文をコマンドライン引数に載せ、ENAMETOOLONG で取り込み PR を作れない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2583",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2027-01-02T05:40:57Z",
-      "prs": [
-        {
-          "number": 2585,
-          "title": "test: pin pull request body delivery outside argv (#2583)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2585",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2027-01-02T06:40:55Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2583
-          ]
-        }
-      ]
-    },
-    {
       "number": 2565,
       "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2565",
@@ -143,20 +89,20 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T04:54:26Z",
+      "updatedAt": "2027-01-02T06:52:41Z",
       "prs": [
         {
           "number": 2582,
           "title": "本文の依頼の同時起動と claim 経路の印投稿失敗を防ぐ再現試験を追加 (#2565)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2582",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T06:42:21Z",
+          "updatedAt": "2027-01-02T06:52:36Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -166,6 +112,60 @@
           "agent": "reviewer",
           "issues": [
             2565
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2583,
+      "title": "update.ts が Windows で PR 本文をコマンドライン引数に載せ、ENAMETOOLONG で取り込み PR を作れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2583",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2027-01-02T06:52:16Z",
+      "prs": [
+        {
+          "number": 2585,
+          "title": "test: pin pull request body delivery outside argv (#2583)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2585",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2027-01-02T06:45:35Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2583
           ]
         }
       ]
