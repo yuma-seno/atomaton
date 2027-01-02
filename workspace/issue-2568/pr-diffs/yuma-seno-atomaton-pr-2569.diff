@@ -1,5 +1,5 @@
 diff --git a/docs/reference/pipeline-entries.md b/docs/reference/pipeline-entries.md
-index 592231d9b..5ba56c16a 100644
+index 592231d9b3..5ba56c16aa 100644
 --- a/docs/reference/pipeline-entries.md
 +++ b/docs/reference/pipeline-entries.md
 @@ -60,10 +60,10 @@ Its working tree is a checkout of one commit (`fetch-depth: 1`), with no tags an
@@ -16,7 +16,7 @@ index 592231d9b..5ba56c16a 100644
  The check commands themselves are read from the default branch, so a pull request cannot add a check, rename one or widen what one reaches. A deployment's `secrets` work the same way: the entry receives its own and no others. Inside a deployment, `$ATOMATON_DEPLOY_TARGET` holds the entry's name, so one script can serve several entries. For a check that needs a real credential, see [config.md](config.md#checks).
  
 diff --git a/src/content/config.yaml b/src/content/config.yaml
-index 19c27f3ad..92d0bc9c6 100644
+index 19c27f3ad1..92d0bc9c6c 100644
 --- a/src/content/config.yaml
 +++ b/src/content/config.yaml
 @@ -62,9 +62,9 @@ checks:
@@ -33,7 +33,7 @@ index 19c27f3ad..92d0bc9c6 100644
      - name: secrets
        commands:
 diff --git a/src/content/skills/delivery/pipeline-setup/SKILL.md b/src/content/skills/delivery/pipeline-setup/SKILL.md
-index b1d8a8a97..0886f1e6a 100644
+index b1d8a8a971..0886f1e6a4 100644
 --- a/src/content/skills/delivery/pipeline-setup/SKILL.md
 +++ b/src/content/skills/delivery/pipeline-setup/SKILL.md
 @@ -218,9 +218,9 @@ other branches. The secret scan fetches the history it reads by itself. A comman
@@ -50,7 +50,7 @@ index b1d8a8a97..0886f1e6a 100644
  **A CI script that such an entry runs goes under `$ATOMATON_MACHINERY_ROOT`**, which
  is your default branch: `"${ATOMATON_MACHINERY_ROOT:-.}/scripts/lint.sh"`. A relative
 diff --git a/src/entrypoints/machinery/scan-secrets.test.ts b/src/entrypoints/machinery/scan-secrets.test.ts
-index 957f9d3b1..dcb37335a 100644
+index 957f9d3b1b..dcb37335a9 100644
 --- a/src/entrypoints/machinery/scan-secrets.test.ts
 +++ b/src/entrypoints/machinery/scan-secrets.test.ts
 @@ -1,8 +1,8 @@
@@ -325,7 +325,7 @@ index 957f9d3b1..dcb37335a 100644
  
    test("without the token it fails", async () => {
 diff --git a/src/entrypoints/machinery/scan-secrets.ts b/src/entrypoints/machinery/scan-secrets.ts
-index 1e8fa46ca..9060c9b02 100644
+index 1e8fa46caa..9060c9b02e 100644
 --- a/src/entrypoints/machinery/scan-secrets.ts
 +++ b/src/entrypoints/machinery/scan-secrets.ts
 @@ -46,20 +46,29 @@
