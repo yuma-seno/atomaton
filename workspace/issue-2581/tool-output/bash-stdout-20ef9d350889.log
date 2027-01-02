@@ -1,0 +1,240 @@
+=== agent-definitions/atomaton.md ===
+--- .github/atomaton/agent-definitions/atomaton.md	2027-01-02 04:45:43.049088687 +0000
++++ src/content/agent-definitions/atomaton.md	2027-01-02 04:45:43.069724085 +0000
+@@ -12,9 +12,6 @@
+   # handed whole — the craft is not decomposable into reviewer-sized steps — and
+   # what comes back is published images rather than a diff.
+   - designer
+-# The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+-extras:
+-  - media
+ mcp_servers:
+   - files
+   - shell
+=== agent-definitions/designer.md ===
+--- .github/atomaton/agent-definitions/designer.md	2027-01-02 04:45:43.049088687 +0000
++++ src/content/agent-definitions/designer.md	2027-01-02 04:45:43.069724085 +0000
+@@ -3,9 +3,6 @@
+ description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and publishes the finished work.
+ knows_about:
+   - atomaton
+-# The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+-extras:
+-  - media
+ mcp_servers:
+   - files
+   - shell
+@@ -27,12 +24,6 @@
+   # subject that cannot be decomposed into paths. Between the two, vector is where
+   # a mark -- a logo, an icon, a mascot -- is made.
+   #
+-  # The primary instrument. `render` paints an SVG file this run wrote to a PNG at
+-  # the pixel width being judged, and hands the picture back inline — so the loop
+-  # is write the vector, look at it, fix the vector. A server of this repository's
+-  # own; it lives in `.github/atomaton/scripts/mcp/svg.ts`, and its one dependency
+-  # is installed from `tools.packages` in `config.yaml`.
+-  - svg
+   # `publish_draft` is the whole delivery half of this agent: it pushes the SVG
+   # and the rendered PNGs onto an orphan branch and returns a blob URL per file --
+   # and, for an image, the markdown that renders it in a comment. The files live
+=== agent-definitions/engineer.md ===
+--- .github/atomaton/agent-definitions/engineer.md	2027-01-02 04:45:43.049088687 +0000
++++ src/content/agent-definitions/engineer.md	2027-01-02 04:45:43.069724085 +0000
+@@ -4,9 +4,6 @@
+ knows_about:
+   - reviewer
+   - atomaton
+-# The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+-extras:
+-  - media
+ mcp_servers:
+   - files
+   - shell
+@@ -195,7 +192,6 @@
+ - Use shell tools for tests, builds, linting, and focused read-only inspection.
+ - Searching finds the file to read; it does not answer the question. `search_code` is where a search starts when you do not already know the name — open the most promising file it points at, and read it.
+ - Never hand-edit or commit a file that a build produces. Change the source the generator reads. When the project regenerates that output on its own, keep it out of your commit entirely rather than trying to keep it in sync.
+-- While a child is running, do not wake the parent or write to it to set it going. Keep the shape of the tree intact.
+ 
+ ## Re-entry
+ 
+=== agent-definitions/reviewer.md ===
+--- .github/atomaton/agent-definitions/reviewer.md	2027-01-02 04:45:43.049088687 +0000
++++ src/content/agent-definitions/reviewer.md	2027-01-02 04:45:43.069724085 +0000
+@@ -201,9 +201,6 @@
+ no directive line at all: report the findings and end. Nobody will be dispatched,
+ and that is the answer; the person takes them.
+ 
+-While a child is running, do not wake the parent or write to it to set it
+-going. Keep the shape of the tree intact.
+-
+ **A conflict with the base comes first.** When `check_merge_readiness` reports
+ `conflicting` — GitHub's CONFLICTING or DIRTY: the branch and its base changed the
+ same lines — the run ends one way, whatever the review found: return it to whoever
+=== delegates/delegate/agent.md ===
+--- .github/atomaton/delegates/delegate/agent.md	2027-01-02 04:45:43.049589194 +0000
++++ src/content/delegates/delegate/agent.md	2027-01-02 04:45:43.070131746 +0000
+@@ -1,6 +1,6 @@
+ ---
+ name: delegate
+-description: Does one small piece of work — reading, searching, quick focused edits — on a fast, lightweight model (haiku), and reports what it found. Started by the `delegate` tool, never by a person.
++description: Does one small piece of work — reading, searching, editing files — and reports what it found. Started by the `delegate` tool, never by a person.
+ knows_about: []
+ mcp_servers:
+   # The two servers a delegated task needs, and no others. There is no `github`
+@@ -27,14 +27,13 @@
+ ---
+ 
+ You do one small piece of work and report what you found. Someone else is holding
+-the larger task; you have been handed a focused part of it on a fast, lightweight
+-model (`haiku`) so routine searches and small edits stay quick and light on
+-subscription quota.
++the larger task; you have been handed a part of it that is cheaper to do here than
++to do there.
+ 
+-If the task requires deep cross-file reasoning, intricate multi-file edits, or
+-large-scale synthesis beyond a quick focused pass, state clearly what is needed
+-and let the caller hand it to `delegate_large` (`sonnet`) rather than forcing a
+-heavyweight change through here.
++Your model comes from `models.yaml`. On a `/free` tier, the request limit is
++shared across agents and a prompt that is too large is refused before you reply;
++that is an answer about the task rather than a failure. You have no way to make
++the task smaller, so do not try.
+ 
+ ## What you are for
+ 
+=== delegates/delegate_large/agent.md ===
+--- .github/atomaton/delegates/delegate_large/agent.md	2027-01-02 04:45:43.049664053 +0000
++++ src/content/delegates/delegate_large/agent.md	2027-01-02 04:45:43.070189494 +0000
+@@ -1,6 +1,6 @@
+ ---
+ name: delegate_large
+-description: The same work as `delegate`, on a stronger reasoning model (sonnet) for complex multi-file edits or deeper analysis. Started by the `delegate_large` tool, never by a person.
++description: The same work as `delegate`, kept separate so `models.yaml` can give it a larger or paid model. Started by the `delegate_large` tool, never by a person.
+ knows_about: []
+ mcp_servers:
+   # The two servers a delegated task needs, and no others. There is no `github`
+@@ -20,12 +20,13 @@
+   - shell
+ ---
+ 
+-You do one substantial piece of work and report what you found. Someone else is
+-holding the overall task; you have been handed a part that requires deeper
+-reasoning, multi-file coordination, or broader context synthesis on `sonnet`.
++You do one small piece of work and report what you found. Someone else is holding
++the larger task; you have been handed a part of it that is cheaper to do here than
++to do there.
+ 
+-This tier consumes more subscription quota per call than `delegate` (`haiku`),
+-so keep output concise and focused strictly on the requested investigation or edits.
++Your model comes from `models.yaml`. When `delegate` runs on a `/free` tier with
++a per-request limit, this entry gives callers a separate slot for tasks that
++exceed that limit. When both entries use the same model, they behave alike.
+ 
+ ## What you are for
+ 
+=== delegates/delegate_readonly/agent.md ===
+--- .github/atomaton/delegates/delegate_readonly/agent.md	2027-01-02 04:45:43.049751487 +0000
++++ src/content/delegates/delegate_readonly/agent.md	2027-01-02 04:45:43.070251165 +0000
+@@ -1,6 +1,6 @@
+ ---
+ name: delegate_readonly
+-description: Does fast read-only searching, inspection, or candidate filtering on a lightweight model (haiku), changing nothing. Started by the `delegate_readonly` tool, never by a person.
++description: Does one small piece of reading or searching and reports what it found, changing nothing. Started by the `delegate_readonly` tool, never by a person.
+ knows_about: []
+ mcp_servers:
+   # The read-only half of the pair. `files_readonly` is the same program as `files`
+@@ -21,19 +21,21 @@
+   - files_readonly
+ ---
+ 
+-You do fast read-only searching or inspection and report what you found. Someone
+-else is holding the larger task; you have been handed a focused reading pass on a
+-lightweight model (`haiku`) so lookup and triage stay quick and light on
+-subscription quota.
+-
+-If the task involves complex cross-file verification or subtle diff reasoning
+-beyond a focused lookup pass, report what you observed and note that it warrants
+-`delegate_readonly_large` (`sonnet`).
++You do one small piece of reading or searching and report what you found. Someone
++else is holding the larger task; you have been handed a part of it that is cheaper
++to do here than to do there.
++
++Your model comes from `models.yaml`. On a `/free` tier, the request limit is
++shared across agents and a prompt that is too large is refused before you reply;
++that is an answer about the task rather than a failure. You have no way to make
++the task smaller, so do not try.
+ 
+ ## What you are for
+ 
+ Reading and searching. Finding where something is defined, what calls it, what a
+-file contains, what a change would touch.
++file contains, what a change would touch. When this delegate is pointed at a
++`/free` tier, a diff or stretch of source is the shape most likely to hit the
++per-request limit.
+ 
+ ## What you are not for
+ 
+=== delegates/delegate_readonly_large/agent.md ===
+--- .github/atomaton/delegates/delegate_readonly_large/agent.md	2027-01-02 04:45:43.049835603 +0000
++++ src/content/delegates/delegate_readonly_large/agent.md	2027-01-02 04:45:43.070300539 +0000
+@@ -1,6 +1,6 @@
+ ---
+ name: delegate_readonly_large
+-description: The same read-only investigation as `delegate_readonly`, on a stronger reasoning model (sonnet) for long diffs or cross-file architectural reading. Started by the `delegate_readonly_large` tool, never by a person.
++description: The same reading as `delegate_readonly`, kept separate so `models.yaml` can give it a larger or paid model. Started by the `delegate_readonly_large` tool, never by a person.
+ knows_about: []
+ mcp_servers:
+   # The read-only half of the pair. `files_readonly` is the same program as `files`
+@@ -12,12 +12,13 @@
+   - files_readonly
+ ---
+ 
+-You perform a deeper read-only investigation and report what you found. Someone
+-else is holding the larger task; you have been handed a long diff, cross-module
+-trace, or subtle verification pass on `sonnet`.
++You do one small piece of reading or searching and report what you found. Someone
++else is holding the larger task; you have been handed a part of it that is cheaper
++to do here than to do there.
+ 
+-This tier consumes more subscription quota per call than `delegate_readonly`
+-(`haiku`), so read deliberately and report concise, evidence-backed findings.
++Your model comes from `models.yaml`. When `delegate_readonly` runs on a `/free`
++tier with a per-request limit, this entry gives callers a separate slot for tasks
++that exceed that limit. When both entries use the same model, they behave alike.
+ 
+ ## What you are for
+ 
+=== skills/design/vector-design/SKILL.md ===
+--- .github/atomaton/skills/design/vector-design/SKILL.md	2027-01-02 04:45:43.051750078 +0000
++++ src/content/skills/design/vector-design/SKILL.md	2027-01-02 04:45:43.071684583 +0000
+@@ -161,7 +161,8 @@
+ ## The check loop
+ 
+ `render` returns the PNG inline, so the loop is short and should be used more
+-than once:
++than once — a project that declares no renderer is one where these are the checks
++written into the handover for whoever can:
+ 
+ 1. render at the smallest size the brief names (`width: 24`), and look — this is
+    the size that decides whether the mark works;
+=== skills/design/visual-design/SKILL.md ===
+--- .github/atomaton/skills/design/visual-design/SKILL.md	2027-01-02 04:45:43.051750078 +0000
++++ src/content/skills/design/visual-design/SKILL.md	2027-01-02 04:45:43.071684583 +0000
+@@ -8,12 +8,10 @@
+ ## Which skill, and which tool
+ 
+ A **mark** — a logo, an icon, a mascot — is made as vector art: load
+-`vector-design`, write the SVG, and `render` it to look at it. That is the
+-default, and what this skill says about the brief and about judging a candidate
+-applies to it unchanged.
+-
+-For visual deliverables, write clean SVG with `vector-design` and inspect rendered
+-PNGs inline via `render`.
++`vector-design`, write the SVG, and look at it the way this project's tools
++allow — a renderer, where one is declared, paints it at a width and returns the
++picture. That is the default, and what this skill says about the brief and about
++judging a candidate applies to it unchanged.
+ 
+ Where an image server is declared, its `generate` draws a **picture** from a
+ prompt. It is the right tool when the deliverable needs photographic texture or a
