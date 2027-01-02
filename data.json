@@ -1,18 +1,19 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T04:43:34.080Z",
+  "generatedAt": "2027-01-02T04:50:24.944Z",
   "fullReadAt": "2027-01-02T04:10:45.738Z",
+  "runNumber": "2369",
   "truncated": [],
   "issues": [
     {
       "number": 2565,
       "title": "同じ依頼の二重起動で残った 2 場面を塞ぐ（本文の依頼の同時起動・claim の印の投稿失敗）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2565",
-      "state": "needs",
-      "subtreeState": "needs",
+      "state": "running",
+      "subtreeState": "running",
       "labels": [
-        "atomaton/waiting-for-person"
+        "atomaton/in-progress"
       ],
       "author": {
         "login": "yuma-seno",
@@ -35,7 +36,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T03:56:58Z",
+      "updatedAt": "2027-01-02T04:50:01Z",
       "prs": []
     },
     {
@@ -26099,18 +26100,23 @@
       "title": "Take Atomaton v0.46.5 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2581",
       "state": "OPEN",
-      "turnState": "needs",
+      "turnState": "running",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/waiting-for-person"
+        "atomaton/in-progress"
       ],
-      "updatedAt": "2027-01-02T04:27:18Z",
+      "updatedAt": "2027-01-02T04:49:57Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
       "lastHumanComment": {
         "login": "yuma-seno",
         "at": "2027-01-02T04:42:26Z"
