@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2027-01-02T06:34:48.717Z",
+  "generatedAt": "2027-01-02T06:37:15.589Z",
   "fullReadAt": "2027-01-02T06:14:06.879Z",
-  "runNumber": "5131",
+  "runNumber": "521",
   "truncated": [],
   "issues": [
     {
@@ -26,14 +26,36 @@
         }
       ],
       "lastHumanComment": null,
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T06:32:07Z",
-      "prs": []
+      "updatedAt": "2027-01-02T06:35:59Z",
+      "prs": [
+        {
+          "number": 2588,
+          "title": "explainer-video スキルに冒頭のゴール・現物の指差し・選択肢比較・シンプルな動き・音声解説の決まりを追加",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2588",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2027-01-02T06:35:55Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2587
+          ]
+        }
+      ]
     },
     {
       "number": 2584,
@@ -57,27 +79,27 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2027-01-02T05:43:11Z",
+      "updatedAt": "2027-01-02T06:35:49Z",
       "prs": [
         {
           "number": 2586,
           "title": "Report omitted patches and unreadable entries as truncated in get_pr_diff",
           "url": "https://github.com/yuma-seno/atomaton/pull/2586",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2027-01-02T06:31:30Z",
+          "updatedAt": "2027-01-02T06:36:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2584
           ]
