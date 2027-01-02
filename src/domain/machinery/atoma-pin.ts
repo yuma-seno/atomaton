@@ -295,5 +295,12 @@
  * kept-turns share, so compactions pay cold-cache input and re-trigger after a few
  * turns. Each ACP turn also logs `ATOMA_INFERENCE_USAGE` with `kind=acp_turn` and
  * `session_turn`.
+ *
+ * **`codex` accepts `CODEX_AUTH_JSON` for ChatGPT subscription login.** Written by the
+ * core from v0.12.19 (yuma-seno/atoma#396): `codex` authenticates with either
+ * `CODEX_API_KEY` or `CODEX_AUTH_JSON` (the contents of `~/.codex/auth.json`), rejects
+ * setting both as ambiguous, and strips both from every tool server's environment. An
+ * older binary does not recognise `CODEX_AUTH_JSON`, so a run holding only that secret
+ * fails credential detection.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.18";
+export const ATOMA_DEFAULT_VERSION = "v0.12.19";
