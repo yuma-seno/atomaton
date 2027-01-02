@@ -47,16 +47,16 @@ export type Provider = (typeof PROVIDERS)[number];
 /** Providers reached through an ACP CLI. They take no request headers or body of their own. */
 export const ACP_PROVIDERS: readonly Provider[] = ["claude-code", "codex", "antigravity"];
 
-/** The credential whose presence means a provider can be used. */
-export const CREDENTIAL_OF_PROVIDER: Readonly<Record<Provider, string>> = {
-  openai: "OPENAI_API_KEY",
-  openrouter: "OPENROUTER_API_KEY",
-  orcarouter: "ORCAROUTER_API_KEY",
-  anthropic: "ANTHROPIC_API_KEY",
-  "github-copilot": "ATOMA_COPILOT_TOKEN",
-  "claude-code": "CLAUDE_CODE_OAUTH_TOKEN",
-  antigravity: "ANTIGRAVITY_OAUTH_TOKEN_FILE",
-  codex: "CODEX_API_KEY",
+/** The credentials any one of which means a provider can be used. */
+export const CREDENTIALS_OF_PROVIDER: Readonly<Record<Provider, readonly string[]>> = {
+  openai: ["OPENAI_API_KEY"],
+  openrouter: ["OPENROUTER_API_KEY"],
+  orcarouter: ["ORCAROUTER_API_KEY"],
+  anthropic: ["ANTHROPIC_API_KEY"],
+  "github-copilot": ["ATOMA_COPILOT_TOKEN"],
+  "claude-code": ["CLAUDE_CODE_OAUTH_TOKEN"],
+  antigravity: ["ANTIGRAVITY_OAUTH_TOKEN_FILE"],
+  codex: ["CODEX_API_KEY", "CODEX_AUTH_JSON"],
 };
 
 /** The providers the core has a `<name>-responses` variant of. */
@@ -250,11 +250,15 @@ export class SelectionError extends Error {
   }
 }
 
-/** The first row whose provider has its secret, or a `SelectionError` naming why none does. */
+/** The first row whose provider has one of its secrets, or a `SelectionError` naming why none does. */
 export function selectRow(agent: string, entry: AgentModels, credentials: readonly string[]): ModelRow {
-  const row = entry.models.find((candidate) => credentials.includes(CREDENTIAL_OF_PROVIDER[candidate.provider]));
+  const row = entry.models.find((candidate) =>
+    CREDENTIALS_OF_PROVIDER[candidate.provider].some((cred) => credentials.includes(cred)),
+  );
   if (row !== undefined) return row;
-  const listed = entry.models.map((r) => `${r.provider} (${CREDENTIAL_OF_PROVIDER[r.provider]})`).join(", ");
+  const listed = entry.models
+    .map((r) => `${r.provider} (${CREDENTIALS_OF_PROVIDER[r.provider].join(" / ")})`)
+    .join(", ");
   throw new SelectionError(
     `no model can be chosen for agent '${agent}': none of its providers has a secret. ` +
       `models.yaml lists ${listed}. Secrets set: ${credentials.length === 0 ? "(none)" : credentials.join(", ")}. ` +
